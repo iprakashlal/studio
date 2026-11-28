@@ -16,6 +16,7 @@ import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, t
 import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnswer, readLookAnswer, resolvedLook, visibleAxes, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
 import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
+import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { designHost, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass } from "../lib/designapi";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
@@ -466,6 +467,14 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
     return () => clearTimeout(t);
   }, [a, copy, design?.themeId, files.logo, pass, host, sent, savedId]);
 
+  // Built-in analytics (Studio → Analytics → Design yourself page): the visit, and how far the visitor gets. Owners aren't counted.
+  useEffect(() => { if (!studio && host) diyVisit(host); }, [host, studio]);
+  useEffect(() => { if (!studio && passLive(pass)) diyStep("email"); }, [pass, studio, host]);
+  useEffect(() => { if (!studio && answered.length) diyStep("start"); }, [answered.length > 0, studio, host]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!studio && express) diyStep("quick"); }, [express, studio]);
+  useEffect(() => { if (!studio && a.kind) diyKind(a.kind); }, [a.kind, studio, host]);
+  useEffect(() => { if (!studio && showPreview) diyStep("preview"); }, [showPreview, studio]);
+  useEffect(() => { if (!studio && connect) diyStep("connect"); }, [connect, studio]);
   const answer = useCallback((s: Step, v: string) => { setA((o) => ({ ...o, [s.id]: v.trim() })); }, []);
   const submit = () => {
     if (!cur) return;
@@ -812,7 +821,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           </div>
         </div>
       )}
-      {connect && <ConnectPopup from={connectFrom} pass={pass} draft={savedId} a={a} design={design} copy={copy} files={files} host={host} sent={sent} onSent={() => setSent(true)} onClose={() => setConnect(false)} />}
+      {connect && <ConnectPopup from={connectFrom} pass={pass} draft={savedId} a={a} design={design} copy={copy} files={files} host={host} sent={sent} onSent={() => { setSent(true); if (!studio) diyStep("sent"); }} onClose={() => setConnect(false)} />}
     </div>
   );
 }

@@ -15,6 +15,7 @@ export const SECTIONS: [string, string, string][] = [
   ["audience", "Devices and countries", "Phones, tablets and computers; where visitors are"],
   ["time", "Time of day and week", "When visitors come, by hour and by weekday"],
   ["orders", "Orders and enquiries", "Orders, revenue, average order value, enquiries and conversion rate"],
+  ["diy", "Design yourself page", "How far visitors got, the types of website chosen, and the requests sent (for the Design yourself page)"],
 ];
 export type Criteria = {
   title: string; client: string; note: string; sites: string[]; group: "day" | "week" | "month"; compare: boolean;
@@ -100,6 +101,19 @@ function parts(s: SiteStats, c: Criteria, scope: string): Part[] {
     ["Conversion rate (orders per visitor)", pctOf(s.orders || 0, s.visitors, 2) + "%", ...(c.compare ? [pctOf(s.prevOrders || 0, s.prevVisitors, 2) + "%", ""] : [])],
     ...((s.regs || 0) + (s.prevRegs || 0) ? [["Registrations", s.regs || 0, ...(c.compare ? [s.prevRegs || 0, sign(pc(s.regs || 0, s.prevRegs || 0))] : [])], ["Registration revenue", money(s.regRevenue || 0), ...(c.compare ? ["", ""] : [])]] as Cell[][] : []),
     ["Enquiries", s.enquiries || 0, ...(c.compare ? ["", ""] : [])]] });
+  if (on("diy") && s.diy) {
+    const d = s.diy, name = (k: string) => (k ? k[0].toUpperCase() + k.slice(1) : "Other");
+    const steps: [string, number][] = [["Visited the page", s.visitors], ["Confirmed their email", d.steps.email || 0], ["Started answering", d.steps.start || 0], ["Saw their website's preview", d.steps.preview || 0], ["Opened the request form", d.steps.connect || 0], ["Sent a request", d.steps.sent || 0]];
+    out.push({ title: "Design yourself: how far visitors got", note: "Each visitor counted once a day at each step.", head: ["Step", "Visitors", "Of all visitors", "Fall from the step before"],
+      rows: steps.map(([l, v], i) => [l, v, pctOf(v, s.visitors) + "%", i && steps[i - 1][1] ? Math.round(((steps[i - 1][1] - v) / steps[i - 1][1]) * 100) + "%" : ""]) });
+    out.push({ title: "Design yourself: requests and saved designs", head: ["Measure", "This period", ...(c.compare ? ["Period before", "Change"] : [])], rows: [
+      ["Requests sent", d.requests, ...(c.compare ? [d.prevRequests, sign(pc(d.requests, d.prevRequests))] : [])],
+      ["Requests per 100 visitors", s.visitors ? +((d.requests / s.visitors) * 100).toFixed(1) : 0, ...(c.compare ? ["", ""] : [])],
+      ["Saved designs (Design previews)", d.drafts, ...(c.compare ? ["", ""] : [])],
+      ["Began with a file or link", d.steps.quick || 0, ...(c.compare ? ["", ""] : [])]] });
+    out.push({ title: "Design yourself: types of website", head: ["Type", "Visitors who chose it", "Requests sent"],
+      rows: [...new Set([...d.kinds.map((x) => x.k), ...d.reqKinds.map((x) => x.k)])].map((k) => [name(k), d.kinds.find((x) => x.k === k)?.v || 0, d.reqKinds.find((x) => x.k === k)?.v || 0]) });
+  }
   return out.map((p) => ({ ...p, title: p.title + (scope ? " · " + scope : "") }));
 }
 

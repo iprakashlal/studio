@@ -699,6 +699,17 @@ const aclip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f
 async function siteKnown(env: Env, site: string) {
   return !!((await env.DB.prepare("select 1 x from files where scope = ? and path = 'content.json'").bind("site:" + site).first()) || (await env.DB.prepare("select 1 x from site_repos where site = ?").bind(site).first()));
 }
+/** Where a view is counted: a site this database serves (b.site), or the Studio's own "Design yourself" page (b.diy: the
+ *  Studio's id), kept as "diy:<id>" so it never mixes with a site's numbers. "" when it isn't counted. */
+async function anTarget(env: Env, b: any, check = true): Promise<string> {
+  if (b.diy !== undefined) {
+    const id = String(b.diy || ""); if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(id)) return "";
+    if (check && !(await env.DB.prepare("select 1 x from files where scope = ? and path = 'studio.json'").bind("studio:" + id).first())) return "";
+    return "diy:" + id;
+  }
+  const site = String(b.site || ""); if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return "";
+  return !check || (await siteKnown(env, site)) ? site : "";
+}
 const visitorHash = async (env: Env, req: Request, site: string, day: string) => b64u(await hmac(env.SECRET, "v:" + site + ":" + day + ":" + (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "") + ":" + (req.headers.get("User-Agent") || ""))).slice(0, 16);
 const none = () => new Response(null, { status: 204, headers: cors });
 const pvOk = (v: unknown) => (/^[a-z0-9]{4,16}$/.test(String(v || "")) ? String(v) : "");
@@ -706,10 +717,8 @@ async function recordHit(env: Env, req: Request): Promise<Response> {
   const ua = req.headers.get("User-Agent") || "";
   if (BOT.test(ua)) return none();
   let b: any = {}; try { b = JSON.parse(await req.text()); } catch { return none(); }
-  const site = String(b.site || "");
-  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return none();
   await ensure(env);
-  if (!(await siteKnown(env, site))) return none();
+  const site = await anTarget(env, b); if (!site) return none();
   const now = Date.now(), day = dayOf(now), vh = await visitorHash(env, req, site, day);
   // One visitor's own reloads count once a minute per page, so a stuck refresh can't pump the numbers.
   let path = aclip(b.path, 200) || "/"; if (!path.startsWith("/")) path = "/" + path;
@@ -728,21 +737,21 @@ async function recordHit(env: Env, req: Request): Promise<Response> {
 /** The end of a page view: how long it was looked at (seconds, only while on screen) and how far down it was read. */
 async function recordEnd(env: Env, req: Request): Promise<Response> {
   let b: any = {}; try { b = JSON.parse(await req.text()); } catch { return none(); }
-  const site = String(b.site || ""), pv = pvOk(b.pv); if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pv) return none();
+  const site = await anTarget(env, b, false), pv = pvOk(b.pv); if (!site || !pv) return none();
   const sec = Math.max(0, Math.min(3600, Math.round(+b.sec || 0))), depth = Math.max(0, Math.min(100, Math.round(+b.depth || 0)));
   await ensure(env); if (!(await upgradedTo(env, "hits.engaged"))) return none();
   // Only the page view's own row, and only upwards (a page sends this each time it is left, and again when it is closed).
   await env.DB.prepare("update hits set dur = max(dur, ?), depth = max(depth, ?) where site = ? and pv = ? and ts > ?").bind(sec, depth, site, pv, Date.now() - 2 * 864e5).run();
   return none();
 }
-const EV_KINDS = ["imp", "cart", "call", "whatsapp", "email", "form", "out"];
+const EV_KINDS = ["imp", "cart", "call", "whatsapp", "email", "form", "out", /* Design yourself: how far a visitor got, and the type of website chosen */ "step", "kind"];
 /** What visitors did on a page: products seen and added to the cart, taps on call / WhatsApp / email, forms, links out. */
 async function recordEvents(env: Env, req: Request): Promise<Response> {
   if (BOT.test(req.headers.get("User-Agent") || "")) return none();
   let b: any = {}; try { b = JSON.parse(await req.text()); } catch { return none(); }
-  const site = String(b.site || ""), pv = pvOk(b.pv), list = Array.isArray(b.ev) ? b.ev.slice(0, 30) : [];
-  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pv || !list.length) return none();
-  await ensure(env); if (!(await siteKnown(env, site))) return none();
+  const pv = pvOk(b.pv), list = Array.isArray(b.ev) ? b.ev.slice(0, 30) : [];
+  if (!pv || !list.length) return none();
+  await ensure(env); const site = await anTarget(env, b); if (!site) return none();
   const now = Date.now(), day = dayOf(now), vh = await visitorHash(env, req, site, day);
   const rows = list.map((e: any) => ({ k: String(e?.k || ""), key: aclip(e?.key, 120) })).filter((e: any) => EV_KINDS.includes(e.k));
   if (rows.length) await env.DB.batch(rows.map((e: any) => env.DB.prepare("insert into events (site, day, ts, kind, key, vh, pv) values (?, ?, ?, ?, ?, ?, ?)").bind(site, day, now, e.k, e.key, vh, pv)));
@@ -778,7 +787,7 @@ async function siteStats(q: (sql: string, args: unknown[]) => Promise<any[]>, si
   for (const r of await safe("select key, kind, count(*) c from events where site = ? and day >= ? and day <= ? and kind in ('imp', 'cart') and key != '' group by key, kind", A)) { const x = pr(String(r.key)); if (r.kind === "imp") x.imp = +r.c; else x.cart = +r.c; }
   for (const r of await safe(`select substr(path, instr(path, '?p=') + 3) k, count(*) v, coalesce(avg(case when dur > 0 then dur end), 0) t ${W} and path like '%product.html?p=%' group by k`, A)) { let k = String(r.k); try { k = decodeURIComponent(k); } catch { /* as written */ } const x = pr(k); x.v += +r.v; x.t = Math.round(+r.t); }
   const products = [...P.values()].sort((a, b) => b.v - a.v || b.imp - a.imp || b.cart - a.cart).slice(0, n);
-  const actions: Record<string, number> = {}; for (const r of await safe("select kind, count(*) c from events where site = ? and day >= ? and day <= ? and kind != 'imp' group by kind", A)) actions[String(r.kind)] = +r.c;
+  const actions: Record<string, number> = {}; for (const r of await safe("select kind, count(*) c from events where site = ? and day >= ? and day <= ? and kind not in ('imp', 'step', 'kind') group by kind", A)) actions[String(r.kind)] = +r.c;
   const outs = (await safe(`select key k, count(*) v from events where site = ? and day >= ? and day <= ? and kind = 'out' group by key order by v desc limit ${n}`, A)).map((r) => ({ k: String(r.k), v: +r.v, u: +r.v }));
   // Orders and enquiries the site's forms saved in the period (the shop and restaurant orders carry an order number and a total).
   let orders = 0, revenue = 0, enquiries = 0, pOrders = 0, pRevenue = 0, regs = 0, regRevenue = 0, pRegs = 0;
@@ -794,6 +803,20 @@ async function siteStats(q: (sql: string, args: unknown[]) => Promise<any[]>, si
     orders, revenue: Math.round(revenue), enquiries, regs, regRevenue: Math.round(regRevenue), prevRegs: pRegs, prevOrders: pOrders, prevRevenue: Math.round(pRevenue), daily, hours, week,
     pages, entries: await edge("asc"), exits: await edge("desc"), refs: await top("ref", "and ref != ''"), sources: await top("src", "and src != ''"), devices: await top("dev"), countries: await top("cc", "and cc != ''"),
     products, actions, outs };
+}
+/** The "Design yourself" page's own numbers for the period siteStats chose: visitors at each step (each counted once a
+ *  day), the types of website they chose, and the requests and saved previews it brought (with the period before). */
+async function diyStats(q: (sql: string, args: unknown[]) => Promise<any[]>, sid: string, st: { from: string; to: string; days: number }) {
+  const safe = async (sql: string, args: unknown[]) => { try { return await q(sql, args); } catch { return [] as any[]; } };
+  const key = "diy:" + sid, A = [key, st.from, st.to], end = dayOf(Date.parse(st.to) + 864e5), prevFrom = dayOf(Date.parse(st.from) - st.days * 864e5);
+  const steps: Record<string, number> = {};
+  for (const r of await safe("select key, count(distinct day || vh) u from events where site = ? and day >= ? and day <= ? and kind = 'step' group by key", A)) steps[String(r.key)] = +r.u;
+  const kinds = (await safe("select key k, count(distinct day || vh) u from events where site = ? and day >= ? and day <= ? and kind = 'kind' and key != '' group by key order by u desc limit 20", A)).map((r) => ({ k: String(r.k), v: +r.u, u: +r.u }));
+  const [rq] = await safe("select sum(case when created_at >= ? then 1 else 0 end) c, sum(case when created_at < ? then 1 else 0 end) p from design_queries where studio = ? and created_at >= ? and created_at < ?", [st.from, st.from, sid, prevFrom, end]);
+  const reqKinds = (await safe("select kind k, count(*) v from design_queries where studio = ? and created_at >= ? and created_at < ? group by kind order by v desc", [sid, st.from, end])).map((r) => ({ k: String(r.k || "other"), v: +r.v, u: +r.v }));
+  const [dr] = await safe("select count(*) c from design_drafts where studio = ? and created_at >= ? and created_at < ?", [sid, st.from, end]);
+  const requests = +rq?.c || 0;
+  return { enquiries: requests, diy: { steps, kinds, requests, prevRequests: +rq?.p || 0, reqKinds, drafts: +dr?.c || 0 } };
 }
 /** The Resend the database itself sends with (the Studio's own emails, and every site that has none of its own): the
  *  Studio's Project defaults → Email (Resend) when the database was set up to use them (MAIL_PD), or when it has no key of
@@ -3539,6 +3562,15 @@ export default {
         await env.DB.prepare("delete from design_pics where studio = ? and ref = ?").bind(sid, qid).run().catch(() => {}); await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, qid).run(); return json({ ok: true });
       }
       // Built-in analytics: a site's numbers, for its own people (and the Studio's owners, who are members of the sites they publish).
+      // The Studio's own "Design yourself" page: its visits, how far visitors got, and the requests and previews it brought.
+      if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
+        await ensure(env);
+        await upgradedTo(env, "hits.engaged");
+        const g = (k: string) => u.searchParams.get(k) || undefined, sid = scope.slice(7);
+        const q = async (sql: string, args: unknown[]) => ((await env.DB.prepare(sql).bind(...args).all()).results || []) as any[];
+        const st: any = await siteStats(q, "diy:" + sid, { days: +(g("days") || 30), from: g("from"), to: g("to"), tz: +(g("tz") || 0), top: +(g("top") || 15) });
+        return json({ ...st, ...(await diyStats(q, sid, st)) });
+      }
       if (p === "/a/stats" && scope.startsWith("site:")) {
         await ensure(env);
         await upgradedTo(env, "hits.engaged");

@@ -444,7 +444,7 @@ export async function cfxImportSite(api: string, studio: string, account: string
  *  when signed in to it here, else through the Studio's database. */
 export async function siteMembers(cf: { api: string; site: string }, account?: string) {
   const scope = "scope=" + encodeURIComponent("site:" + cf.site);
-  const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
+  const l = !cf.site.startsWith("diy:") && !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
   const br = l ? (b: any) => cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account!), op: "mem", ...b }) }).then((r) => { if (r?.db) dbIds.set(account!, r.db); return r; }) : null;
   return {
     list: async (): Promise<{ email: string; role: string }[]> => (br ? (await br({ sub: "list" })).rows || [] : await cfCall<any[]>(cf.api, "/m?" + scope)),
@@ -470,6 +470,8 @@ export type SiteStats = { days: number; from: string; to?: string; views: number
   orders?: number; revenue?: number; enquiries?: number; prevOrders?: number; prevRevenue?: number;
   /** An event's registrations in the period (and their total), and the period before's count. */
   regs?: number; regRevenue?: number; prevRegs?: number;
+  /** The Studio's "Design yourself" page only: visitors at each step, the types of website chosen, and the requests and previews it brought. */
+  diy?: { steps: Record<string, number>; kinds: { k: string; v: number; u: number }[]; requests: number; prevRequests: number; reqKinds: { k: string; v: number; u: number }[]; drafts: number };
   daily: { day: string; v: number; u: number; d?: number }[]; hours?: number[]; week?: number[];
   pages: (Row3 & { t?: number; dp?: number })[]; entries?: Row3[]; exits?: Row3[]; refs: Row3[]; sources: Row3[]; devices: Row3[]; countries: Row3[];
   products?: { k: string; imp: number; v: number; t: number; cart: number }[]; actions?: Record<string, number>; outs?: Row3[] };
@@ -478,7 +480,9 @@ export async function siteStats(cf: { api: string; site: string }, ask: StatsAsk
   const o: StatsAsk = typeof ask === "number" ? { days: ask } : ask, tz = -new Date().getTimezoneOffset();
   const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
   if (l) { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account!), op: "stats", ...o, tz }) }); if (r?.db) dbIds.set(account!, r.db); return r.stats; }
-  const q = new URLSearchParams({ scope: "site:" + cf.site, tz: String(tz), ...(o.from && o.to ? { from: o.from, to: o.to } : { days: String(o.days || 30) }), ...(o.top ? { top: String(o.top) } : {}) });
+  // The Studio's own "Design yourself" page is counted in the Studio's database, under the Studio itself.
+  const diy = cf.site.startsWith("diy:");
+  const q = new URLSearchParams({ scope: diy ? "studio:" + cf.site.slice(4) : "site:" + cf.site, ...(diy ? { page: "diy" } : {}), tz: String(tz), ...(o.from && o.to ? { from: o.from, to: o.to } : { days: String(o.days || 30) }), ...(o.top ? { top: String(o.top) } : {}) });
   return cfCall<SiteStats>(cf.api, `/a/stats?${q}`);
 }
 export async function siteEnquiries(cf: { api: string; site: string }, account?: string) {

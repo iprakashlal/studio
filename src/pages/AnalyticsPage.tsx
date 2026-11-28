@@ -174,7 +174,6 @@ function SitePicker({ list, pick, onPick }: { list: Entry[]; pick: string; onPic
     const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; addEventListener("mousedown", off); return () => removeEventListener("mousedown", off); }, [open]);
   useEffect(() => setAt(0), [q]);
   const choose = (id: string) => { onPick(id); setOpen(false); setQ(""); };
-  const idx = list.findIndex((e) => e.p.id === pick), step = (d: number) => { if (!list.length) return; const n = idx < 0 ? (d > 0 ? 0 : list.length - 1) : (idx + d + list.length) % list.length; onPick(list[n].p.id); };
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div ref={box} className="relative">
@@ -197,7 +196,6 @@ function SitePicker({ list, pick, onPick }: { list: Entry[]; pick: string; onPic
           </ul>
         </div>}
       </div>
-      {list.length > 1 && <div className="flex gap-1"><button type="button" className="icon-btn h-10 w-10 rounded-xl" aria-label="Previous site" onClick={() => step(-1)}>‹</button><button type="button" className="icon-btn h-10 w-10 rounded-xl" aria-label="Next site" onClick={() => step(1)}>›</button></div>}
       {pick && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onPick("")}>← All sites</button>}
     </div>
   );

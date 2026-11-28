@@ -11,6 +11,7 @@ import { hides, limitsOf, setStudioHidden, useClientStudio } from "../lib/featur
 import { loadMyRole, myRole, roleHides, useMyRole } from "../lib/myrole";
 import { roleLabel, userRoot } from "../lib/roles";
 import { RoleManagement } from "../ui/RoleManagement";
+import { SiteRolesCard } from "../ui/SiteRolesCard";
 import { PinCard } from "../ui/PinSignIn";
 import { cfCall } from "../lib/cfdb";
 import { setThemeAllow, setThemeLimit } from "../themes/limit";
@@ -255,7 +256,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       {session.cfg.owner === "cloudflare" ? <StudioPeopleCard /> : <section className="card flex flex-col gap-2 p-5" aria-label="People and PIN"><h3 className="text-[15px] font-extrabold">Sign in with a PIN, and who can sign in</h3><p className="text-sm text-ink-300">These are for a Studio hosted on Cloudflare (Settings → Hostings). This Studio signs in with its GitHub account.</p></section>}
     </FoldCards></>);
     // Role Management: people, their roles, and what each role can do (kept in the Studio's database).
-    if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} /><PinCard api={role.api} /></div>);
+    if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
     if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} />);
     if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
     if (tab === "themes") return shell(<ThemesSettingsTab session={session} studio={studio} index={index} onIndex={setIndex} />);
@@ -302,11 +303,11 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
 function WhoseProjects({ role, viewAs, onPick }: { role: ReturnType<typeof useMyRole>; viewAs: string; onPick: (email: string) => void }) {
   const [people, setPeople] = useState<{ email: string; role: string }[]>([]), [open, setOpen] = useState(false), [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (role.admin && role.api) cfCall<any>(role.api, "/roles?scope=" + encodeURIComponent(role.scope)).then((r) => setPeople((r.members || []).filter((m: any) => m.role !== "owner" && m.role !== "partner"))).catch(() => {}); }, [role.admin, role.api, role.scope]);
+  useEffect(() => { if (role.admin && role.api) cfCall<any>(role.api, "/roles?scope=" + encodeURIComponent(role.scope)).then((r) => setPeople((r.members || []).filter((m: any) => m.role !== "owner" && m.role !== "partner").map((m: any) => ({ ...m, label: roleLabel(m.role, r.custom) })))).catch(() => {}); }, [role.admin, role.api, role.scope]);
   useEffect(() => { if (!open) return; const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; addEventListener("mousedown", out); return () => removeEventListener("mousedown", out); }, [open]);
-  if (!role.admin) return <p className="rounded-full border border-ink-700 bg-ink-900 px-3 py-1.5 text-[12.5px] text-ink-300" title="These are your own projects; only you and the Administrators see them.">Signed in as <b className="text-ink-100">{roleLabel(role.role)}</b></p>;
+  if (!role.admin) return <p className="rounded-full border border-ink-700 bg-ink-900 px-3 py-1.5 text-[12.5px] text-ink-300" title="These are your own projects; only you and the Administrators see them.">Signed in as <b className="text-ink-100">{role.label || roleLabel(role.role)}</b></p>;
   if (!people.length) return null;
-  const opts = [{ email: "", name: "Me and the Administrators", sub: "The Studio's main projects" }, ...people.map((m) => ({ email: m.email, name: m.email, sub: roleLabel(m.role) }))];
+  const opts = [{ email: "", name: "Me and the Administrators", sub: "The Studio's main projects" }, ...people.map((m) => ({ email: m.email, name: m.email, sub: (m as any).label || roleLabel(m.role) }))];
   const cur = opts.find((o) => o.email === viewAs) || opts[0];
   const pick = (email: string) => { setOpen(false); if (email !== viewAs) onPick(email); };
   const Face = ({ o }: { o: (typeof opts)[number] }) => <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-extrabold ${o.email ? "bg-brand-500/20 text-brand-200" : "bg-emerald-500/20 text-emerald-200"}`}>{o.email ? o.email[0].toUpperCase() : "★"}</span>;

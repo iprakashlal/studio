@@ -14,7 +14,14 @@ export const ROLES: { id: RoleId; label: string; hint: string }[] = [
   { id: "tester", label: "Tester (QA)", hint: "Works on their own projects to try things; doesn't publish." },
   { id: "demo", label: "Demo", hint: "A saved sandbox of their own that can never be published." },
 ];
-export const roleLabel = (r: string) => (r === "partner" ? "Studio Partner" : ROLES.find((x) => x.id === r)?.label || r);
+/** A role an Administrator made (Role Management → Add a role): its id is "c-" and a short name; its name, note and
+ *  privileges are kept with its privileges in `role_mgmt`. It works like the built-in roles that aren't Administrator:
+ *  the person's own projects, and only what its ticks allow. Each Studio and each site's admin page has its own. */
+export type CustomRole = { id: string; label: string; hint: string };
+export const isCustomRole = (r: unknown) => /^c-[a-z0-9][a-z0-9-]{0,39}$/.test(String(r || ""));
+/** The id for a new role's name ("Content editor" → "c-content-editor"), "" when the name has no letters or digits. */
+export const customRoleId = (name: string) => { const s = String(name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, ""); return s ? "c-" + s : ""; };
+export const roleLabel = (r: string, custom?: CustomRole[]) => (r === "partner" ? "Studio Partner" : ROLES.find((x) => x.id === r)?.label || custom?.find((x) => x.id === r)?.label || (isCustomRole(r) ? String(r).slice(2).replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()) : r));
 export const isAdminRole = (r: string | null | undefined) => r === "owner" || r === "partner";
 export const ROLE_IDS = ROLES.map((r) => r.id) as string[];
 

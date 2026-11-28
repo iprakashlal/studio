@@ -27,7 +27,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
 
 import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME } from "../src/lib/cfdbSchema";
 import { cleanDiyLook } from "../src/lib/diylook";
-import { ROLE_IDS, cleanPrivs, fileRule, isAdminRole, privsOf, userKey } from "../src/lib/roles";
+import { ROLE_IDS, cleanPrivs, fileRule, isAdminRole, isCustomRole, privsOf, userKey } from "../src/lib/roles";
 import { MAIL_KINDS, MAIL_TPL_MAX, codeBlock, mailEmail, sampleBlocks, tplOf } from "../src/lib/mailtpl";
 import { digestPage, sheetLinks } from "../src/lib/lookdigest";
 import { socialFromText } from "../src/lib/social";
@@ -2947,16 +2947,45 @@ export default {
         const rows = admin ? ((await env.DB.prepare("select role, privs, updated_at, updated_by from role_mgmt where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [];
         const saved: any = {}; for (const r of rows as any[]) { try { saved[r.role] = JSON.parse(r.privs); } catch { /* standard */ } }
         const roles: any = {}; for (const r of ROLE_IDS) roles[r] = privsOf(r, saved[r]);
+        // The roles the Administrators added, in the order they were made.
+        const custom = Object.keys(saved).filter(isCustomRole).sort((a, b) => String(saved[a]._made || "").localeCompare(String(saved[b]._made || ""))).map((id) => { roles[id] = privsOf(id, saved[id]); return { id, label: String(saved[id]._label || id.slice(2)), hint: String(saved[id]._hint || "") }; });
+        let myLabel = ""; if (isCustomRole(role)) { try { const r: any = await env.DB.prepare("select privs from role_mgmt where scope = ? and role = ?").bind(scope, role).first(); myLabel = String(JSON.parse(r?.privs || "{}")._label || ""); } catch { /* none */ } }
         const ready = !!(await env.DB.prepare("select 1 from sqlite_master where type = 'table' and name = 'role_mgmt'").first().catch(() => null));
-        return json({ me: { email, role, key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(admin ? { roles, members: (await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
+        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(admin ? { roles, custom, members: (await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
       }
       if (p === "/roles" && req.method === "POST") {
         if (role !== "owner") return err(403, "Only an Administrator can change Role Management.");
         const b = (await req.json().catch(() => ({}))) as any, r = String(b.role || "");
-        if (!ROLE_IDS.includes(r) || r === "owner") return err(400, "Choose a role other than Administrator: Administrators can always do everything.");
+        const custom = isCustomRole(r);
+        if ((!ROLE_IDS.includes(r) && !custom) || r === "owner") return err(400, "Choose a role other than Administrator: Administrators can always do everything.");
+        // A role an Administrator adds keeps its name and note with its privileges. A new one must have a name, and not one already used.
+        let meta: Record<string, string> = {};
+        if (custom) {
+          const old: any = await env.DB.prepare("select privs from role_mgmt where scope = ? and role = ?").bind(scope, r).first();
+          let was: any = {}; try { was = JSON.parse(old?.privs || "{}"); } catch { /* none */ }
+          if (b.create && old) return err(409, "There is already a role with that name.");
+          if (!b.create && !old) return err(404, "That role isn't here any more.");
+          const label = String(b.label ?? was._label ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40), hint = String(b.hint ?? was._hint ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 160);
+          if (!label) return err(400, "Give the role a name.");
+          if (["administrator", "manager", "developer", "tester (qa)", "tester", "demo", "studio partner"].includes(label.toLowerCase())) return err(400, "That name is a built-in role's. Choose another.");
+          const others = ((await env.DB.prepare("select role, privs from role_mgmt where scope = ? and role like 'c-%' and role != ?").bind(scope, r).all()).results || []) as any[];
+          if (others.some((o) => { try { return String(JSON.parse(o.privs)._label || "").toLowerCase() === label.toLowerCase(); } catch { return false; } })) return err(409, "There is already a role with that name.");
+          if (b.create && others.length >= 30) return err(400, "Up to 30 roles of your own.");
+          meta = { _label: label, _hint: hint, _made: String(was._made || new Date().toISOString()) };
+          if (!b.privs) b.privs = was;
+        }
         await env.DB.prepare("insert into role_mgmt (scope, role, privs, updated_at, updated_by) values (?, ?, ?, ?, ?) on conflict (scope, role) do update set privs = excluded.privs, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
-          .bind(scope, r, JSON.stringify(cleanPrivs(r, b.privs)), new Date().toISOString(), email).run();
+          .bind(scope, r, JSON.stringify({ ...cleanPrivs(r, b.privs), ...meta }), new Date().toISOString(), email).run();
         return json({ ok: true, privs: privsOf(r, cleanPrivs(r, b.privs)) });
+      }
+      // A role an Administrator added, removed: the people who had it are given another role first (Manager unless said).
+      if (p === "/roles/delete" && req.method === "POST") {
+        if (role !== "owner") return err(403, "Only an Administrator can change Role Management.");
+        const b = (await req.json().catch(() => ({}))) as any, r = String(b.role || ""), to = String(b.to || "member");
+        if (!isCustomRole(r)) return err(400, "Only the roles you added can be removed.");
+        if (to === r || (!ROLE_IDS.includes(to) && !(isCustomRole(to) && (await env.DB.prepare("select 1 x from role_mgmt where scope = ? and role = ?").bind(scope, to).first())))) return err(400, "Choose the role the people who have it get instead.");
+        await env.DB.batch([env.DB.prepare("update members set role = ? where scope = ? and role = ?").bind(to, scope, r), env.DB.prepare("delete from role_mgmt where scope = ? and role = ?").bind(scope, r)]);
+        return json({ ok: true });
       }
       // Whose a project is, set by an Administrator (handing a project to someone, or taking it back with email "").
       if (p === "/roles/project" && req.method === "POST") {
@@ -3439,7 +3468,9 @@ export default {
       if (p === "/m") return json((await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || []);
       if (p === "/m/add" && req.method === "POST") {
         if (role !== "owner" && role !== "partner") return err(403, "Only an Administrator can add people or change their role.");
-        const b = (await req.json()) as any; const e = String(b.email || "").trim().toLowerCase(), r = [...ROLE_IDS, "partner"].includes(b.role) ? b.role : "member";
+        const b = (await req.json()) as any; const e = String(b.email || "").trim().toLowerCase();
+        // A role the Administrators added counts only while it exists in this Studio or site.
+        const r = [...ROLE_IDS, "partner"].includes(b.role) || (isCustomRole(b.role) && (await env.DB.prepare("select 1 x from role_mgmt where scope = ? and role = ?").bind(scope, String(b.role)).first())) ? String(b.role) : "member";
         // The last Administrator can't be made something else: nobody could manage roles any more.
         if (r !== "owner" && (await roleOf(env, scope, e)) === "owner" && ((await env.DB.prepare("select count(*) n from members where scope = ? and role = 'owner'").bind(scope).first()) as any)?.n <= 1) return err(400, "This is the only Administrator. Make someone else an Administrator first.");
         if (!emailOk(e)) return err(400, "Enter a valid email.");

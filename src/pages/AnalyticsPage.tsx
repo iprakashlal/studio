@@ -10,6 +10,7 @@ import { useToast } from "../ui/kit";
 import { loadHostConfig } from "../lib/studiohost";
 import { siteAddress } from "../lib/hosting";
 import { TEMPLATES } from "../schema";
+import { readDesignSettings } from "../lib/designs";
 import { Skel } from "../ui/kit";
 
 type Src = { cf: { api: string; site: string }; account?: string };
@@ -24,10 +25,16 @@ const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? M
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : a ? 100 : 0);
 const flag = (cc: string) => (/^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌐");
 const country = (() => { let d: Intl.DisplayNames | null = null; try { d = new Intl.DisplayNames(["en"], { type: "region" }); } catch { /* old browser */ } return (cc: string) => { try { return (d && d.of(cc)) || cc; } catch { return cc; } }; })();
-const liveUrl = (p: ProjectMeta) => (p.host ? siteAddress(p.host) : p.publish ? `https://${p.publish.owner}.github.io/${p.publish.repo}/` : "");
+/** The Studio's own "Design yourself" page, shown in Analytics like a site (its id is "diy:<the Studio's id>"). */
+const DIY_KEY = "studio-analytics-diy";
+const isDiy = (p: ProjectMeta) => p.id.startsWith("diy:");
+const diyMeta = (studioId: string) => ({ id: "diy:" + studioId, name: "Design yourself page", template: "diy", client: "" }) as unknown as ProjectMeta;
+const diyUrl = () => { const d = readDesignSettings().domain; return d ? `https://${d}/` : location.origin + location.pathname + "#/design"; };
+const liveUrl = (p: ProjectMeta) => isDiy(p) ? diyUrl() : (p.host ? siteAddress(p.host) : p.publish ? `https://${p.publish.owner}.github.io/${p.publish.repo}/` : "");
 
 /** Where a project's views are counted, or why they aren't. */
 function sourceOf(p: ProjectMeta, studioDb: { api: string } | null): { src: Src | null; why?: string } {
+  if (isDiy(p)) return studioDb ? { src: { cf: { api: studioDb.api, site: p.id } } } : { src: null, why: "Counted by your Studio's database on Cloudflare: sign in to it on this device." };
   const h = p.host;
   if (h?.cf) return { src: { cf: h.cf, account: h.kind === "cloudflare" ? h.account : undefined } };
   if (h) return { src: null, why: "Its content is on Supabase. Built-in analytics counts sites whose database is on Cloudflare." };
@@ -49,7 +56,10 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
   const [list, setList] = useState<Entry[] | null>(() => { const sn = demo ? null : readSnap("d30"); return sn ? fromSnap(index.projects, sn) : null; });
   const [at, setAt] = useState<number | null>(() => (demo ? null : readSnap("d30")?.at ?? null)), [busy, setBusy] = useState(false), [again, setAgain] = useState(0);
   useEffect(() => { try { sessionStorage.setItem("studio-analytics-site", pick); } catch { /* private mode */ } }, [pick]);
-  const projects = useMemo(() => index.projects.slice(), [index.projects]);
+  // The Design yourself page sits first, beside the sites (its Studio's id is remembered so it shows at once next time).
+  const [diyId, setDiyId] = useState<string>(() => { if (demo) return "demo"; try { return localStorage.getItem(DIY_KEY) || ""; } catch { return ""; } });
+  useEffect(() => { if (demo) return; loadHostConfig().then((hc) => { const id = hc && hc.kind === "cloudflare" ? hc.studio : ""; setDiyId(id); try { if (id) localStorage.setItem(DIY_KEY, id); else localStorage.removeItem(DIY_KEY); } catch { /* private mode */ } }).catch(() => {}); }, [demo]);
+  const projects = useMemo(() => (diyId ? [diyMeta(diyId), ...index.projects] : index.projects.slice()), [index.projects, diyId]);
   useEffect(() => {
     let live = true;
     // What this device saw last for this period, straight away; the fresh numbers replace it as they come.
@@ -58,7 +68,7 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
     else { setList((old) => old && old.map((e) => ({ ...e, stats: e.src ? undefined : e.stats }))); setAt(null); }
     setBusy(true);
     (async () => {
-      if (demo) { if (live) { setList(projects.map((p, i) => ({ p, src: { cf: { api: "", site: p.id } }, stats: sample(rk, i) }))); setBusy(false); } return; }
+      if (demo) { if (live) { setList(projects.map((p, i) => ({ p, src: { cf: { api: "", site: p.id } }, stats: sample(rk, i, isDiy(p)) }))); setBusy(false); } return; }
       const hc = await loadHostConfig().catch(() => null);
       const studioDb = hc && hc.kind === "cloudflare" && cfSession.load(hc.api) ? { api: hc.api } : null;
       const base: Entry[] = projects.map((p) => { const x = sourceOf(p, studioDb), old = seen.get(p.id); return { p, ...x, ...(x.src && old ? { stats: old } : {}) }; });
@@ -140,7 +150,7 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
 
       {!pick && off.length > 0 && <Panel title="Not counted" note="These projects don't report visits yet.">
         <ul className="flex flex-col divide-y divide-ink-700 text-[13px]">
-          {off.map((e) => <li key={e.p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><b className="min-w-[10rem]">{e.p.name}</b><span className="text-ink-400">{TEMPLATES[e.p.template]?.name || e.p.template}</span><span className="flex-1 text-ink-300">{e.err || e.why}</span></li>)}
+          {off.map((e) => <li key={e.p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><b className="min-w-[10rem]">{e.p.name}</b><span className="text-ink-400">{isDiy(e.p) ? "Studio page" : TEMPLATES[e.p.template]?.name || e.p.template}</span><span className="flex-1 text-ink-300">{e.err || e.why}</span></li>)}
         </ul>
       </Panel>}
       </>}
@@ -238,6 +248,7 @@ function SiteView({ e, head = true }: { e: Entry; head?: boolean }) {
     {head && <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="font-display text-2xl font-extrabold">{e.p.name}</h2>{url && <a className="text-[13px] text-brand-300 underline-offset-2 hover:underline" href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗</a>}</div>}
     <Kpis s={s} />
     <GoalsPanel s={s} kind={e.p.template} />
+    {s.diy && <DiyPanel s={s} />}
     <Panel title="Views and visitors" right={<Legend />}><Chart s={s} /></Panel>
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Top pages" note="Views, then the average time on the page."><Bars rows={s.pages.map((r) => ({ ...r, label: pageName(r.k), extra: r.t ? dur(r.t) : "" }))} empty="No views in this period." /></Panel>
@@ -252,7 +263,7 @@ function SiteView({ e, head = true }: { e: Entry; head?: boolean }) {
       <Panel title="Exit pages" note="The last page of a visit."><Bars rows={(s.exits || []).map((r) => ({ ...r, label: pageName(r.k) }))} empty="No visits in this period." plain /></Panel>
       <ActionsPanel s={s} />
       <WhenPanel s={s} />
-      <div className="lg:col-span-2"><ProductsPanel s={s} /></div>
+      {!isDiy(e.p) && <div className="lg:col-span-2"><ProductsPanel s={s} /></div>}
       {(s.outs || []).length > 0 && <Panel title="Links out" note="Other sites visitors left to from yours."><Bars rows={(s.outs || []).map((r) => ({ ...r, label: r.k }))} empty="" plain /></Panel>}
       {s.sources.length > 0 && <Panel title="Campaigns" note="Links you shared with ?utm_source=… (or ?ref=…) at the end."><Bars rows={s.sources.map((r) => ({ ...r, label: r.k }))} empty="" /></Panel>}
     </div>
@@ -385,7 +396,10 @@ function combine(all: SiteStats[], rk: string): SiteStats {
     products: [...P.values()].map((p) => ({ ...p, t: Math.round(p.t) })).sort((x, y) => y.v - x.v || y.imp - x.imp).slice(0, 50), actions };
 }
 /** The demo's made-up numbers. */
-function sample(rk: string, seed: number): SiteStats {
+function sample(rk: string, seed: number, diy = false): SiteStats {
+  if (diy) { const s = sample(rk, seed), v = s.visitors, st = { email: Math.round(v * 0.46), start: Math.round(v * 0.41), quick: Math.round(v * 0.12), preview: Math.round(v * 0.24), connect: Math.round(v * 0.09), sent: Math.round(v * 0.05) };
+    return { ...s, orders: 0, revenue: 0, prevOrders: 0, prevRevenue: 0, regs: 0, regRevenue: 0, prevRegs: 0, products: [], actions: { out: Math.round(v * 0.02) }, enquiries: st.sent, pages: [{ k: "/design", v: s.views, u: v, t: 214, dp: 71 }], entries: [{ k: "/design", v, u: v }], exits: [{ k: "/design", v, u: v }],
+      diy: { steps: st, kinds: [["business", 0.38], ["portfolio", 0.27], ["store", 0.18], ["restaurant", 0.11], ["events", 0.06]].map(([k, f]) => ({ k: k as string, v: Math.round(st.start * (f as number)), u: Math.round(st.start * (f as number)) })), requests: st.sent, prevRequests: Math.round(st.sent * 0.8), reqKinds: [{ k: "business", v: Math.ceil(st.sent * 0.45), u: 0 }, { k: "portfolio", v: Math.floor(st.sent * 0.35), u: 0 }, { k: "store", v: Math.floor(st.sent * 0.2), u: 0 }], drafts: Math.round(v * 0.2) } }; }
   const days = spanOf(rk), a = askOf(rk), end = a.to ? Date.parse(a.to) : Date.now();
   let r = seed * 97 + 13; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   const daily = Array.from({ length: days }, (_, i) => { const day = new Date(end - (days - 1 - i) * 864e5).toISOString().slice(0, 10), v = Math.round(40 + 30 * Math.sin(i / 3 + seed) + rnd() * 50 + i * 0.6), u = Math.round(v * (0.55 + rnd() * 0.15)); return { day, v, u, d: Math.round(u * (60 + rnd() * 90)) }; });
@@ -452,7 +466,7 @@ function Reports({ list, rk: dashRk, loading }: { list: Entry[]; rk: string; loa
   const chosen = c.sites.length ? list.filter((e) => c.sites.includes(e.p.id)) : list;
   const shown = list.filter((e) => !q.trim() || e.p.name.toLowerCase().includes(q.trim().toLowerCase()) || (e.p.client || "").toLowerCase().includes(q.trim().toLowerCase()));
   const toggleSite = (id: string) => { const cur = c.sites.length ? c.sites : list.map((e) => e.p.id); const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; set({ sites: next.length === list.length ? [] : next }); };
-  const nSec = c.sections.filter((k) => !(chosen.length <= 1 && k === "sites")).length;
+  const nSec = c.sections.filter((k) => !(chosen.length <= 1 && k === "sites") && (k !== "diy" || chosen.some((e) => isDiy(e.p)))).length;
   const toggleSec = (k: string) => set({ sections: c.sections.includes(k) ? c.sections.filter((x) => x !== k) : SECTIONS.map(([x]) => x).filter((x) => x === k || c.sections.includes(x)) });
   const rangeFor = (r: string) => { if (r !== "lastMonth") return r; const d = new Date(), f = new Date(d.getFullYear(), d.getMonth() - 1, 1), t = new Date(d.getFullYear(), d.getMonth(), 0); return `c:${iso(f)}:${iso(t)}`; };
   const make = async (cc: Criteria, r: string) => {
@@ -503,7 +517,7 @@ function Reports({ list, rk: dashRk, loading }: { list: Entry[]; rk: string; loa
           </div>
         </Box>
         <Box n={num(4)} title="What goes in" right={<span className="flex gap-1.5"><button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ sections: SECTIONS.map(([k]) => k) })}>All</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ sections: ["summary"] })}>Only the summary</button></span>}>
-          <ul className="grid gap-2 md:grid-cols-2">{SECTIONS.filter(([k]) => !(one && k === "sites")).map(([k, l, d]) => { const on = c.sections.includes(k); return <li key={k}><label className={`flex h-full cursor-pointer gap-3 rounded-xl border p-3 text-[13px] ${on ? "border-brand-400/60 bg-brand-500/10" : "border-ink-700"}`}><input type="checkbox" className="mt-0.5 accent-brand-500" checked={on} onChange={() => toggleSec(k)} /><span><b className="block">{l}</b><span className="text-[12.5px] text-ink-400">{d}</span></span></label></li>; })}</ul>
+          <ul className="grid gap-2 md:grid-cols-2">{SECTIONS.filter(([k]) => !(one && k === "sites") && (k !== "diy" || chosen.some((e) => isDiy(e.p)))).map(([k, l, d]) => { const on = c.sections.includes(k); return <li key={k}><label className={`flex h-full cursor-pointer gap-3 rounded-xl border p-3 text-[13px] ${on ? "border-brand-400/60 bg-brand-500/10" : "border-ink-700"}`}><input type="checkbox" className="mt-0.5 accent-brand-500" checked={on} onChange={() => toggleSec(k)} /><span><b className="block">{l}</b><span className="text-[12.5px] text-ink-400">{d}</span></span></label></li>; })}</ul>
           <label className="flex items-center gap-2 text-[13px]"><span className="text-ink-400">Rows in each list</span><select className="input w-auto py-1.5" value={c.top} onChange={(e) => set({ top: +e.target.value })}>{[10, 15, 25, 50, 100].map((n) => <option key={n} value={n}>Top {n}</option>)}</select></label>
         </Box>
         <Box n={num(5)} title="Format">
@@ -565,12 +579,36 @@ const GOALS: Record<string, { title: string; note: string; tiles: (s: SiteStats)
   events: { title: "Event goals", note: "Registrations, and the visitors who asked about the event.", tiles: (s) => [
     ["Registrations", String(s.regs || 0), `${per100(s.regs, s.visitors)} per 100 visitors`], ["From registrations", money0(s.regRevenue), (s.regs ? `${money0((s.regRevenue || 0) / s.regs)} each` : "")],
     ["Change", (s.prevRegs ? pct(s.regs || 0, s.prevRegs) : 0) + "%", "registrations against the period before"], ["Messages", String(s.enquiries || 0), "sent through the site's forms"]] },
+  diy: { title: "Design yourself goals", note: "Visitors who designed a website and asked you to make it.", tiles: (s) => { const d = s.diy; return [
+    ["Requests sent", String(d?.requests || 0), `${per100(d?.requests, s.visitors)} per 100 visitors`], ["Change", (d?.prevRequests ? pct(d.requests, d.prevRequests) : 0) + "%", "requests against the period before"],
+    ["Previews seen", String(d?.steps.preview || 0), `${per100(d?.steps.preview, s.visitors)} per 100 visitors`], ["Saved designs", String(d?.drafts || 0), "kept in Projects → Design previews"]]; } },
   portfolio: { title: "Portfolio goals", note: "Visitors who reached out or went to your profiles.", tiles: (s) => { const c = (s.actions?.email || 0) + (s.actions?.form || 0) + (s.actions?.call || 0) + (s.actions?.whatsapp || 0); return [
     ["Contacts", String(c), `${per100(c, s.visitors)} per 100 visitors`], ["Profiles opened", String(s.actions?.out || 0), "links out (LinkedIn, GitHub…)"],
     ["Avg. time per visitor", dur(s.visitors ? (s.time || 0) / s.visitors : 0), "looking at your work"], ["Read to the end", (s.depth || 0) + "%", "average depth read"]]; } },
 };
 const per100 = (a?: number, b?: number) => (b ? (((a || 0) / b) * 100).toFixed(1) : "0");
 const money0 = (n?: number) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
+/** The Design yourself page: how far visitors got, step by step, and the types of website they chose and asked for. */
+const DIY_STEPS: [string, string][] = [["email", "Confirmed their email"], ["start", "Started answering"], ["preview", "Saw their website's preview"], ["connect", "Opened the request form"], ["sent", "Sent a request"]];
+const kindName = (k: string) => TEMPLATES[k]?.name || (k ? k[0].toUpperCase() + k.slice(1) : "Other");
+function DiyPanel({ s }: { s: SiteStats }) {
+  const d = s.diy!, rows: [string, number][] = [["Visited the page", s.visitors], ...DIY_STEPS.map(([k, l]) => [l, d.steps[k] || 0] as [string, number])], top = Math.max(1, s.visitors);
+  return <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+    <Panel title="How far visitors got" note="Each visitor counted once a day at each step. The fall from the step above shows where people stop.">
+      <ol className="flex flex-col gap-2">{rows.map(([l, v], i) => { const prev = i ? rows[i - 1][1] : 0, drop = i && prev ? Math.round(((prev - v) / prev) * 100) : 0; return (
+        <li key={l} className="relative overflow-hidden rounded-xl border border-ink-700 px-3 py-2 text-[13.5px]">
+          <span aria-hidden className="absolute inset-y-0 left-0 bg-brand-500/20" style={{ width: Math.max(2, (v / top) * 100) + "%" }} />
+          <span className="relative flex items-center gap-3"><span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-ink-800 text-[11px] font-bold">{i + 1}</span><span className="min-w-0 flex-1 truncate font-semibold">{l}</span>
+            <b className="tabular-nums">{fmt(v)}</b><span className="w-14 text-right text-[12px] tabular-nums text-ink-400">{per100(v, s.visitors)}%</span>
+            <span className={`w-16 text-right text-[12px] tabular-nums ${drop > 0 ? "text-red-300" : "text-ink-500"}`}>{i && drop > 0 ? "−" + drop + "%" : ""}</span></span></li>); })}</ol>
+      {(d.steps.quick || 0) > 0 && <p className="text-[12.5px] text-ink-400">{fmt(d.steps.quick)} began with a file or a link to their current website (the quick start).</p>}
+    </Panel>
+    <div className="flex flex-col gap-4">
+      <Panel title="Types of website chosen" note="Visitors who chose each type."><Bars rows={d.kinds.map((r) => ({ ...r, label: kindName(r.k) }))} empty="No type chosen in this period." plain /></Panel>
+      <Panel title="Requests by type" note="Requests sent in this period, in DIY Submissions."><Bars rows={d.reqKinds.map((r) => ({ ...r, label: kindName(r.k) }))} empty="No request in this period." plain /></Panel>
+    </div>
+  </div>;
+}
 function GoalsPanel({ s, kind }: { s: SiteStats; kind: string }) {
   const g = GOALS[kind] || GOALS.business;
   return <section className="card flex flex-col gap-3 border-brand-500/30 bg-gradient-to-br from-brand-500/10 via-transparent to-transparent p-5" aria-label={g.title}>

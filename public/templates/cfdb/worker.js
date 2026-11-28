@@ -72,7 +72,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 119;
+var CFDB_VERSION = 120;
 var CFDB_WORKER_NAME = "picaffectz-db";
 
 // src/lib/diylook.ts
@@ -1785,6 +1785,17 @@ var aclip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, "").trim().sli
 async function siteKnown(env, site) {
   return !!(await env.DB.prepare("select 1 x from files where scope = ? and path = 'content.json'").bind("site:" + site).first() || await env.DB.prepare("select 1 x from site_repos where site = ?").bind(site).first());
 }
+async function anTarget(env, b, check = true) {
+  if (b.diy !== void 0) {
+    const id = String(b.diy || "");
+    if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(id)) return "";
+    if (check && !await env.DB.prepare("select 1 x from files where scope = ? and path = 'studio.json'").bind("studio:" + id).first()) return "";
+    return "diy:" + id;
+  }
+  const site = String(b.site || "");
+  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return "";
+  return !check || await siteKnown(env, site) ? site : "";
+}
 var visitorHash = async (env, req, site, day2) => b64u(await hmac(env.SECRET, "v:" + site + ":" + day2 + ":" + (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "") + ":" + (req.headers.get("User-Agent") || ""))).slice(0, 16);
 var none = () => new Response(null, { status: 204, headers: cors });
 var pvOk = (v) => /^[a-z0-9]{4,16}$/.test(String(v || "")) ? String(v) : "";
@@ -1797,10 +1808,9 @@ async function recordHit(env, req) {
   } catch {
     return none();
   }
-  const site = String(b.site || "");
-  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return none();
   await ensure(env);
-  if (!await siteKnown(env, site)) return none();
+  const site = await anTarget(env, b);
+  if (!site) return none();
   const now = Date.now(), day2 = dayOf(now), vh = await visitorHash(env, req, site, day2);
   let path = aclip(b.path, 200) || "/";
   if (!path.startsWith("/")) path = "/" + path;
@@ -1833,15 +1843,26 @@ async function recordEnd(env, req) {
   } catch {
     return none();
   }
-  const site = String(b.site || ""), pv = pvOk(b.pv);
-  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pv) return none();
+  const site = await anTarget(env, b, false), pv = pvOk(b.pv);
+  if (!site || !pv) return none();
   const sec = Math.max(0, Math.min(3600, Math.round(+b.sec || 0))), depth = Math.max(0, Math.min(100, Math.round(+b.depth || 0)));
   await ensure(env);
   if (!await upgradedTo(env, "hits.engaged")) return none();
   await env.DB.prepare("update hits set dur = max(dur, ?), depth = max(depth, ?) where site = ? and pv = ? and ts > ?").bind(sec, depth, site, pv, Date.now() - 2 * 864e5).run();
   return none();
 }
-var EV_KINDS = ["imp", "cart", "call", "whatsapp", "email", "form", "out"];
+var EV_KINDS = [
+  "imp",
+  "cart",
+  "call",
+  "whatsapp",
+  "email",
+  "form",
+  "out",
+  /* Design yourself: how far a visitor got, and the type of website chosen */
+  "step",
+  "kind"
+];
 async function recordEvents(env, req) {
   if (BOT.test(req.headers.get("User-Agent") || "")) return none();
   let b = {};
@@ -1850,10 +1871,11 @@ async function recordEvents(env, req) {
   } catch {
     return none();
   }
-  const site = String(b.site || ""), pv = pvOk(b.pv), list = Array.isArray(b.ev) ? b.ev.slice(0, 30) : [];
-  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pv || !list.length) return none();
+  const pv = pvOk(b.pv), list = Array.isArray(b.ev) ? b.ev.slice(0, 30) : [];
+  if (!pv || !list.length) return none();
   await ensure(env);
-  if (!await siteKnown(env, site)) return none();
+  const site = await anTarget(env, b);
+  if (!site) return none();
   const now = Date.now(), day2 = dayOf(now), vh = await visitorHash(env, req, site, day2);
   const rows = list.map((e) => ({ k: String(e?.k || ""), key: aclip(e?.key, 120) })).filter((e) => EV_KINDS.includes(e.k));
   if (rows.length) await env.DB.batch(rows.map((e) => env.DB.prepare("insert into events (site, day, ts, kind, key, vh, pv) values (?, ?, ?, ?, ?, ?, ?)").bind(site, day2, now, e.k, e.key, vh, pv)));
@@ -1919,7 +1941,7 @@ async function siteStats(q, site, o) {
   }
   const products = [...P.values()].sort((a, b) => b.v - a.v || b.imp - a.imp || b.cart - a.cart).slice(0, n);
   const actions = {};
-  for (const r of await safe("select kind, count(*) c from events where site = ? and day >= ? and day <= ? and kind != 'imp' group by kind", A)) actions[String(r.kind)] = +r.c;
+  for (const r of await safe("select kind, count(*) c from events where site = ? and day >= ? and day <= ? and kind not in ('imp', 'step', 'kind') group by kind", A)) actions[String(r.kind)] = +r.c;
   const outs = (await safe(`select key k, count(*) v from events where site = ? and day >= ? and day <= ? and kind = 'out' group by key order by v desc limit ${n}`, A)).map((r) => ({ k: String(r.k), v: +r.v, u: +r.v }));
   let orders = 0, revenue = 0, enquiries = 0, pOrders = 0, pRevenue = 0, regs = 0, regRevenue = 0, pRegs = 0;
   for (const r of await safe("select data, created_at from enquiries where site = ? and created_at >= ? and created_at < ? and status != 'cancelled' limit 20000", [site, prevFrom, dayOf(Date.parse(to) + 864e5)])) {
@@ -1981,6 +2003,24 @@ async function siteStats(q, site, o) {
     actions,
     outs
   };
+}
+async function diyStats(q, sid, st) {
+  const safe = async (sql, args) => {
+    try {
+      return await q(sql, args);
+    } catch {
+      return [];
+    }
+  };
+  const key = "diy:" + sid, A = [key, st.from, st.to], end = dayOf(Date.parse(st.to) + 864e5), prevFrom = dayOf(Date.parse(st.from) - st.days * 864e5);
+  const steps = {};
+  for (const r of await safe("select key, count(distinct day || vh) u from events where site = ? and day >= ? and day <= ? and kind = 'step' group by key", A)) steps[String(r.key)] = +r.u;
+  const kinds = (await safe("select key k, count(distinct day || vh) u from events where site = ? and day >= ? and day <= ? and kind = 'kind' and key != '' group by key order by u desc limit 20", A)).map((r) => ({ k: String(r.k), v: +r.u, u: +r.u }));
+  const [rq] = await safe("select sum(case when created_at >= ? then 1 else 0 end) c, sum(case when created_at < ? then 1 else 0 end) p from design_queries where studio = ? and created_at >= ? and created_at < ?", [st.from, st.from, sid, prevFrom, end]);
+  const reqKinds = (await safe("select kind k, count(*) v from design_queries where studio = ? and created_at >= ? and created_at < ? group by kind order by v desc", [sid, st.from, end])).map((r) => ({ k: String(r.k || "other"), v: +r.v, u: +r.v }));
+  const [dr] = await safe("select count(*) c from design_drafts where studio = ? and created_at >= ? and created_at < ?", [sid, st.from, end]);
+  const requests = +rq?.c || 0;
+  return { enquiries: requests, diy: { steps, kinds, requests, prevRequests: +rq?.p || 0, reqKinds, drafts: +dr?.c || 0 } };
 }
 var pdMail = { at: 0, v: null };
 async function withStudioMail(env) {
@@ -5732,6 +5772,14 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         });
         await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, qid).run();
         return json({ ok: true });
+      }
+      if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
+        await ensure(env);
+        await upgradedTo(env, "hits.engaged");
+        const g = (k) => u.searchParams.get(k) || void 0, sid = scope.slice(7);
+        const q = async (sql, args) => (await env.DB.prepare(sql).bind(...args).all()).results || [];
+        const st = await siteStats(q, "diy:" + sid, { days: +(g("days") || 30), from: g("from"), to: g("to"), tz: +(g("tz") || 0), top: +(g("top") || 15) });
+        return json({ ...st, ...await diyStats(q, sid, st) });
       }
       if (p === "/a/stats" && scope.startsWith("site:")) {
         await ensure(env);

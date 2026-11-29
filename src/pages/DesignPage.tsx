@@ -783,7 +783,8 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
         </div>
         {!needMail && cur && (
           <div data-tour="diy-answer" className="sticky bottom-0 -mx-3 border-t border-ink-800 bg-ink-950/95 px-3 pb-4 pt-4 backdrop-blur sm:-mx-6 sm:px-6">
-            <div className="diy-col mx-auto flex max-h-[62vh] max-w-5xl flex-col gap-4 overflow-y-auto px-0.5 py-0.5">
+            {/* The list scrolls when it is long; the room around it (taken back with negative margins) keeps the cards' shadows from being cut off square at its edges. */}
+            <div className="diy-col mx-auto max-w-5xl"><div className="-mx-6 -my-4 flex max-h-[calc(62vh+2rem)] flex-col gap-4 overflow-y-auto px-6 py-4">
               {!chatStarted ? <>{chips(cur)}
                 <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />{word("typeOwn")}<span className="h-px flex-1 bg-ink-800" /></div>{bar}</> : cur.id === "how" ? <>
                 {/* After the kind of website: a file or a link fills the answers, or the person types them. */}
@@ -808,7 +809,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
                 </section>
                 <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />or<span className="h-px flex-1 bg-ink-800" /></div>
                 <button type="button" data-tour="diy-manual" className="diy-chip card mx-auto w-full max-w-5xl rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" disabled={reading} onClick={() => answer(cur, "type")}><b className="text-[14.5px] text-ink-100">Enter manually</b><span className="block text-[12.5px] leading-snug text-ink-400">Answer a few short questions instead.</span></button>{cardBar}</> : <>{(cur.type === "choice" || cur.type === "many") && chips(cur)}{cardBar}</>}
-            </div>
+            </div></div>
           </div>
         )}
         {needMail && <div className="sticky bottom-0 -mx-3 border-t border-ink-800 bg-ink-950/95 px-3 pb-4 pt-4 backdrop-blur sm:-mx-6 sm:px-6"><div className="diy-col mx-auto max-w-5xl">{mailChat.composer}</div></div>}

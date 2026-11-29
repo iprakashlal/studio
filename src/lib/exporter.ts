@@ -12,7 +12,7 @@ import { TEMPLATES } from "../schema";
 import type { Repo } from "./repo";
 import { bytesB64 } from "./repo";
 import { blobToBytes, collectAssetPaths, getP, textToBytes } from "./util";
-import { adminFile, adminForward } from "../schema/common";
+import { adminFile, adminForward, adminHeaders } from "../schema/common";
 import { siteBase, bakeHead, pageLabel } from "./head";
 import { assetBase, cfAssetBase, cleanUrl, type CfSiteCfg, type SbCfg } from "./supa";
 
@@ -74,7 +74,10 @@ export function siteFiles(template: TemplateDef, c: any, base: string, admin: st
     if (template.id === "store") for (const p of (Array.isArray(c?.products) ? c.products : [])) { const slug = p && p.hidden !== true ? p.slug || slugify(p.name) || p.id : ""; if (slug) urls.push(base + "product.html?p=" + encodeURIComponent(slug)); }
   }
   const day = new Date().toISOString().slice(0, 10), list = [...new Set(urls)].slice(0, 5000);
-  const robots = ["User-agent: *", hidden ? "Disallow: /" : "Allow: /", ...(hidden ? [] : ["Disallow: /" + admin.replace(/\.html$/, ""), ...(admin !== "admin.html" ? ["Disallow: /admin"] : []), "Disallow: /cms/"]), ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
+  // The admin page (and the old /admin that forwards to it) are not blocked here on purpose: a search engine that may not
+  // read a page can't see its "noindex", and keeps an address it found elsewhere listed. They say noindex themselves
+  // (in the page, and as a header on hosts that read _headers), so they are dropped from search results instead.
+  const robots = ["User-agent: *", hidden ? "Disallow: /" : "Allow: /", ...(hidden ? [] : ["Disallow: /cms/"]), ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
   const out = [{ path: "robots.txt", text: robots }];
   if (list.length) out.push({ path: "sitemap.xml", text: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${list.map((u) => `  <url><loc>${xml(u)}</loc><lastmod>${day}</lastmod></url>`).join("\n")}\n</urlset>\n` });
   return out;
@@ -143,6 +146,9 @@ export async function buildSite(opts: {
   // The "Powered by" badge's look (the Studio-wide setting); each site's content says whether it shows.
   files.push({ path: "assets/badge.js", data: textToBytes(badgeScript(opts.badge)) });
   if (!opts.host) files.push({ path: ".nojekyll", data: new Uint8Array() });
+  // Hosts that read a _headers file (Cloudflare, Netlify) also send "noindex" with the admin page, its old address and the
+  // CMS files, so search engines drop them even before reading the page. Other hosts ignore the file.
+  files.push({ path: "_headers", data: textToBytes(adminHeaders(admin)) });
   files.push({
     path: "cms/site.json",
     data: textToBytes(JSON.stringify({ template: template.id, name: opts.name, version: opts.version, admin, exportedAt: new Date().toISOString(), generator: "Site Studio", studioBuild: STUDIO_BUILD, badge: badgeVersion(opts.badge), ...(currentMenus()[template.id] ? { menu: currentMenus()[template.id] } : {}), menuV: menuVersion(currentMenus()[template.id]), ...(pdVersion(template.id) ? { pdV: pdVersion(template.id) } : {}), ...(opts.signin && !opts.host ? { signin: opts.signin } : {}), ...(opts.host ? { host: "api" in opts.host ? { kind: "cloudflare", api: opts.host.api, site: opts.host.site } : { kind: "supabase", url: cleanUrl(opts.host.url), key: opts.host.key, site: opts.host.site } } : {}) }, null, 2)),

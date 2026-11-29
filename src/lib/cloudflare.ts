@@ -179,8 +179,11 @@ export class Cloudflare {
    */
   async deploySite(account: string, name: string, sub: string, files: { path: string; data?: Uint8Array; hash?: string; size?: number }[], o: { spa?: boolean; get?: (path: string) => Promise<Uint8Array>; progress?: (done: number, total: number) => void } = {}): Promise<{ url: string }> {
     const manifest: Record<string, { hash: string; size: number }> = {}, byHash = new Map<string, (typeof files)[number]>();
+    // A _headers file (e.g. noindex for the admin page) isn't a page: Cloudflare takes its rules with the deploy's settings.
+    let headers = "";
     for (const f of files) {
       if (f.path === ".nojekyll") continue;
+      if (f.path === "_headers") { try { headers = new TextDecoder().decode(f.data || (o.get ? await o.get(f.path) : new Uint8Array())); } catch { /* without it */ } continue; }
       const hash = f.hash || await assetHash(f.path, f.data!), size = f.size ?? f.data!.length;
       manifest["/" + f.path.replace(/^\/+/, "")] = { hash, size };
       if (!byHash.has(hash)) byHash.set(hash, f);
@@ -209,7 +212,10 @@ export class Cloudflare {
       }
       await send();
     }
-    await this.upload(account, name, SITE_WORKER, { assets: { jwt: completion, config: { html_handling: "auto-trailing-slash", not_found_handling: o.spa ? "single-page-application" : "404-page" } } });
+    const config = { html_handling: "auto-trailing-slash", not_found_handling: o.spa ? "single-page-application" : "404-page" };
+    // If this account's Cloudflare doesn't take header rules, the site still goes live without them (the pages say noindex too).
+    try { await this.upload(account, name, SITE_WORKER, { assets: { jwt: completion, config: headers ? { ...config, _headers: headers } : config } }); }
+    catch (e) { if (!headers) throw e; await this.upload(account, name, SITE_WORKER, { assets: { jwt: completion, config } }); }
     await this.enableWorkersDev(account, name);
     return { url: `https://${name}.${sub}.workers.dev/` };
   }

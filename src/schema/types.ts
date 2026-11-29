@@ -68,7 +68,8 @@ export type Field =
   | { t: "previewPages"; pages: { file: string; label: string }[]; text?: string }
   /** Languages: the table of the site's texts and their translations (content.i18n.t). */
   | { t: "translations" }
-  | { t: "siteWords" };
+  | { t: "siteWords" }
+  | { t: "feedLinks" };
 
 export type Card = { title: string; fields: Field[]; /** Shown in the Studio only, not in the site's admin page. */ studio?: boolean; /** Shown only when this returns true for the content (e.g. the page layout draws it). */ showIf?: (content: any) => boolean };
 export type Category = { id: string; label: string; group: string; /** A folding sub-heading inside the group (e.g. "Sections"). */ sub?: string; desc: string; cards: Card[]; /** Show the category only when this returns true for the current content. */ showIf?: (content: any) => boolean;

@@ -24,8 +24,9 @@ import { SupabaseRepo, assetBase, cfAssetBase, type CfSiteCfg, type SbCfg } from
 import { SbGate, SbAccount, sbSignOut } from "./SbGate";
 import { blobToBytes, clone, safeFileName, textToB64 } from "../lib/util";
 import { adminFile, adminForward, adminHeaders } from "../schema/common";
+import { feedFiles } from "../lib/feeds";
 import { pagesViaDb } from "../lib/pages";
-import { bakeHead, headChanged, pageLabel } from "../lib/head";
+import { bakeHead, headChanged, pageLabel, siteBase } from "../lib/head";
 import { Editor } from "../editor/Editor";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
@@ -352,14 +353,16 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
         setSaving(false);
         return;
       }
-      if (!draftSha && oldAdmin === newAdmin && !bake) {
+      // A shop's or restaurant's product feeds (Google, Facebook, Instagram) are files beside the pages here: kept up to date with every save.
+      const here = new URL("./", location.href).href, feedOut = feedFiles(tpl.id, draft, siteBase(draft, here) || here, siteBase(draft, here) || here);
+      if (!draftSha && oldAdmin === newAdmin && !bake && !feedOut.length) {
         const next = await repo.putFile("content.json", jsonB64(draft), "Update site content", sha);
         setSha(next);
       } else {
         // One commit for everything. Check first that nobody published from elsewhere since this page loaded.
         const cur = await repo.getJSON("content.json");
         if (cur && sha && cur.sha !== sha) throw Object.assign(new Error("changed"), { status: 409 });
-        const files = [{ path: "content.json", base64: jsonB64(draft) }];
+        const files = [{ path: "content.json", base64: jsonB64(draft) }, ...feedOut.map((f) => ({ path: f.path, base64: textToB64(f.text) }))];
         const remove = draftSha ? [DRAFT] : [];
         if (bake) {
           const base = new URL("./", location.href).href;

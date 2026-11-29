@@ -16,6 +16,8 @@ import { LEGAL_PAGES, a11yChecks, collects, identity, legalPage, makeLegalPage, 
 import { getP, setP, clone, vpaOk, paypalOk, httpsOk, hostIs, emailOk, phoneOk } from "../lib/util";
 import { AiDraw, aiDrawInEditor } from "../ui/AiDraw";
 import { Field, ProgressBar, Toggle, useConfirm, useToast } from "../ui/kit";
+import { feedItems } from "../lib/feeds";
+import { siteBase } from "../lib/head";
 import { GatewayForm, SiteDbSignIn, WhatsAppForm, useSiteDbSigned } from "../pages/Connections";
 import { MAIL_KINDS } from "../lib/mailtpl";
 import { MailTemplateEditor } from "./MailTemplate";
@@ -61,7 +63,7 @@ function checkMsg(kind: string | undefined, v: string): string | undefined {
 
 /** Text boxes whose words don't show on the page as text (addresses, codes, keys): no colour button there. */
 const NO_INK = /(url|href|link|email|phone|mobile|whats|slug|domain|vpa|upi|gstin|pan|code|css|html|js|id|key|token|secret|password|handle|username|map|embed|src|file|path|color|colour|lang|currency|pin|zip|date|time)$/i;
-export const canInk = (path: string) => !NO_INK.test(path.split(".").pop() || "");
+export const canInk = (path: string) => !/^feeds\./.test(path) && !NO_INK.test(path.split(".").pop() || "");
 const INK_HEX = /^#[0-9a-f]{6}$/i;
 /** A colour for one piece of text. It is kept beside the text (title → titleInk) so it follows the item when a list is moved or copied. */
 function TextInk({ obj, k, label }: { obj: any; k: string; label: string }) {
@@ -126,6 +128,50 @@ function LineFx({ obj, k, line, label }: { obj: any; k: string; line: string; la
   return <FxBar value={map[line]} label={label} disabled={!line.trim()} onChange={(v) => { const m = { ...map }; if (v) m[line] = v; else delete m[line]; setP(obj, ck, m); bump(); }} />;
 }
 
+/** The product feed's links and what to do with them: copy, open, and the page in each service where it is added. */
+function FeedLinks() {
+  const { root, tpl, site, cf } = useCtx();
+  const toast = useToast();
+  const here = site && typeof location !== "undefined" ? new URL("./", location.href).href : "";
+  const base = siteBase(root, here);
+  const items = base ? feedItems(tpl.id, root, base) : [];
+  const noPic = items.filter((i) => !i.image).length;
+  // A site on its own Cloudflare database serves the feed live from there (always current); any other site has the files beside its pages.
+  const live = cf?.api && cf.site ? `${cf.api.replace(/\/+$/, "")}/feed/${encodeURIComponent(cf.site)}/` : "";
+  const q = live && !siteBase(root) && base ? "?base=" + encodeURIComponent(base) : "";
+  const url = (f: string) => (live ? live + f + q : base ? base + "feeds/" + f : "");
+  const copy = (u: string, what: string) => navigator.clipboard?.writeText(u).then(() => toast(what + " link copied."), () => toast("Couldn't copy: select the link and copy it.", "bad"));
+  const row = (f: string, label: string, note: string) => { const u = url(f); return (
+    <div className="flex flex-col gap-1.5 rounded-xl border border-ink-700 p-3">
+      <div className="flex items-baseline justify-between gap-2"><b className="text-[13.5px]">{label}</b><span className="text-[11.5px] text-ink-400">{note}</span></div>
+      {u ? <div className="flex items-stretch gap-1.5"><input className="input min-w-0 flex-1 py-1.5 font-mono text-[12px]" readOnly value={u} onFocus={(e) => e.currentTarget.select()} aria-label={label + " link"} />
+        <button type="button" className="btn btn-sm" onClick={() => copy(u, label)}>Copy</button><a className="btn btn-ghost btn-sm" href={u} target="_blank" rel="noopener">Open</a></div>
+        : <p className="text-[12.5px] text-amber-200">Set your site's address under SEO → Site address (or publish the site) to get this link.</p>}
+    </div>); };
+  return (
+    <div className="flex flex-col gap-3">
+      {base && <p className={`rounded-lg border px-3 py-2 text-[12.5px] ${items.length ? "border-ink-700 text-ink-300" : "border-amber-400/40 text-amber-100"}`}>
+        {items.length ? <>{items.length} {tpl.id === "restaurant" ? "dish" + (items.length === 1 ? "" : "es") : "product" + (items.length === 1 ? "" : "s")} in the feed{noPic ? <>. <b className="text-amber-200">{noPic} without a photo</b>: Google and Meta need one for each, so add photos to list them all</> : ""}.</>
+          : tpl.id === "restaurant" ? "No dish with a name and a price yet." : "No product with a name and a price yet (sample products are left out)."}
+        {!live && " The feed files are updated each time you save here or publish."}</p>}
+      {row("google.xml", "Google feed", "Google Merchant Center · Meta can use it too")}
+      {row("meta.csv", "Meta feed", "Facebook & Instagram Shops")}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3 text-[12.5px] text-ink-300">
+          <b className="text-[13.5px] text-ink-100">Google Shopping</b>
+          <ol className="list-decimal space-y-0.5 pl-4"><li>Copy the Google feed link.</li><li>In Merchant Center: <b>Add products → Add products from a file → Add a link to your file</b>.</li><li>Paste it and choose <b>Daily</b>.</li></ol>
+          <a className="btn btn-pri btn-sm self-start" href="https://merchants.google.com/mc/products/sources" target="_blank" rel="noopener" onClick={() => url("google.xml") && copy(url("google.xml"), "Google feed")}>Copy link & open Merchant Center ↗</a>
+        </div>
+        <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3 text-[12.5px] text-ink-300">
+          <b className="text-[13.5px] text-ink-100">Facebook & Instagram</b>
+          <ol className="list-decimal space-y-0.5 pl-4"><li>Copy the Meta feed link.</li><li>In Commerce Manager: <b>Catalogue → Data sources → Add items → Data feed → Scheduled feed</b>.</li><li>Paste it and choose <b>Daily</b>. Instagram uses the same catalogue.</li></ol>
+          <a className="btn btn-pri btn-sm self-start" href="https://business.facebook.com/commerce/" target="_blank" rel="noopener" onClick={() => url("meta.csv") && copy(url("meta.csv"), "Meta feed")}>Copy link & open Commerce Manager ↗</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
   const ctx = useCtx(); const { bump, root, tpl } = ctx;
   const id = `f-${base}-${"path" in f ? f.path : ""}`.replace(/[^\w-]/g, "_");
@@ -149,6 +195,8 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
       );
     case "translations":
       return <Translations root={root} bump={bump} />;
+    case "feedLinks":
+      return <FeedLinks />;
     case "siteWords":
       return <SiteWords root={root} bump={bump} />;
     case "mailtpl":

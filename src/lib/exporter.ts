@@ -3,6 +3,7 @@
 // and packs it as a ZIP or pushes it to a GitHub repository in one commit.
 
 import { pdVersion } from "./projdefaults";
+import { feedFiles, feedSettings, feedsFor } from "./feeds";
 import { badgeScript, badgeVersion, type BadgeCfg } from "./badge";
 import { currentMenus, menuVersion } from "./menus";
 import { STUDIO_BUILD } from "../build-info";
@@ -156,6 +157,11 @@ export async function buildSite(opts: {
   // robots.txt and sitemap.xml, for search engines. The sitemap needs the site's address (SEO → Site address, or the
   // address it is being published to); without one only robots.txt is written.
   { const sm = siteFiles(template, hc0, siteBase(hc0, opts.base), admin, new Set([...m.files, ...optional])); for (const f of sm) files.push({ path: f.path, data: textToBytes(f.text) }); }
+  // Product feeds for Google Merchant Center and Meta (Facebook, Instagram): feeds/google.xml and feeds/meta.csv. A site on its
+  // own Cloudflare database also has them live from there; these copies are for any other host.
+  { const b = siteBase(hc0, opts.base);
+    if (feedsFor(template.id) && feedSettings(content).on && !b) warnings.push("Product feeds are on, but the site's address isn't known: set it under SEO → Site address to make the feed files.");
+    for (const f of feedFiles(template.id, content, b, opts.host ? ("api" in opts.host ? cfAssetBase(opts.host) : assetBase(opts.host)) : b)) files.push({ path: f.path, data: textToBytes(f.text) }); }
   if (opts.includeContent) {
     files.push({ path: "content.json", data: textToBytes(JSON.stringify(content, null, 2)) });
     for (const p of collectAssetPaths(content)) {

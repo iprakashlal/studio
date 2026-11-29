@@ -1,4 +1,4 @@
-// "Design yourself" talks only to the Studio's own database on Cloudflare (worker/db-worker.ts): the request is
+// "DIY Studio" talks only to the Studio's own database on Cloudflare (worker/db-worker.ts): the request is
 // saved there and emailed to the owners, the text is written there (or on this device), and the Studio's look for
 // signed-out visitors comes from it. Without that database the page still works, but a request can't be sent from it.
 import { cfCall } from "./cfdb";

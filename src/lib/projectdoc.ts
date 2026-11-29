@@ -1,5 +1,5 @@
 // A project started from the owner's own file (New project → "Start from your file"): the same reading and the same checks as
-// Design yourself (a details sheet answer by answer, any other document read in whatever order; it must fit the kind of website).
+// DIY Studio (a details sheet answer by answer, any other document read in whatever order; it must fit the kind of website).
 import { readDoc, textOf, type DocRead } from "./docread";
 import type { DocFile } from "./doctext";
 import { docFits } from "./docfit";

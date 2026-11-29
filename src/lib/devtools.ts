@@ -1,4 +1,4 @@
-// Notices when the browser's developer tools are opened on a page (used by "Design yourself", so a visitor can't poke
+// Notices when the browser's developer tools are opened on a page (used by "DIY Studio", so a visitor can't poke
 // at the preview's data). A browser can't be stopped from opening them: this is a best-effort check using two signs,
 // the window being squeezed by a docked panel and the console reading an object it was handed. It can miss a
 // detached panel in some browsers, and it never runs for a signed-in Studio owner.

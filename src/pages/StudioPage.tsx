@@ -27,7 +27,7 @@ export function StudioPageLinks({ host, repo, where, className = "" }: { host: S
   return <nav aria-label="Studio pages" className={`flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-ink-400 ${className}`}>{list.map((p) => <a key={p.id} className="hover:text-ink-100 hover:underline" href={pageHref(p)}>{p.navLabel || p.title}</a>)}</nav>;
 }
 
-/** The same links at the bottom of a public page (Design yourself, Themes), found from the Studio's own address. */
+/** The same links at the bottom of a public page (DIY Studio, Themes), found from the Studio's own address. */
 export function StudioPageLinksHere({ where, repo }: { where: "design" | "themes"; repo?: Repo | null }) {
   const [host, setHost] = useState<StudioHostCfg | null | undefined>(undefined);
   useEffect(() => { loadHostConfig().then(setHost).catch(() => setHost(null)); }, []);
@@ -82,7 +82,7 @@ export function StudioPagesCard({ repo }: { repo: Repo }) {
   }, []);
   const addr = location.origin + basePath() + "#/pages/";
   const fields = useMemo(() => [{ t: "list" as const, path: "pages", max: 30, add: () => studioPageDefault(), title: (it: any) => `${it?.title || "Untitled page"}${it?.show === false ? " (hidden)" : ""}`,
-    item: staticPageFields(addr, [{ t: "toggle", path: "inGate", label: "Link on the sign-in screen" }, { t: "toggle", path: "inFooter", label: "Link at the bottom of the Studio" }, { t: "toggle", path: "inDesign", label: "Link at the bottom of Design yourself" }, { t: "toggle", path: "inThemes", label: "Link at the bottom of the Themes page" }, { t: "text", path: "navLabel", label: "Link name (optional)", ph: "the title" }], "Show “Studio / page” at the top") }], [addr]);
+    item: staticPageFields(addr, [{ t: "toggle", path: "inGate", label: "Link on the sign-in screen" }, { t: "toggle", path: "inFooter", label: "Link at the bottom of the Studio" }, { t: "toggle", path: "inDesign", label: "Link at the bottom of DIY Studio" }, { t: "toggle", path: "inThemes", label: "Link at the bottom of the Themes page" }, { t: "text", path: "navLabel", label: "Link name (optional)", ph: "the title" }], "Show “Studio / page” at the top") }], [addr]);
   const dirty = !!draft && JSON.stringify(draft.pages) !== saved;
   const save = async () => {
     if (!draft) return;
@@ -97,7 +97,7 @@ export function StudioPagesCard({ repo }: { repo: Repo }) {
   return (
     <section className="card flex flex-col gap-4 p-5" aria-label="Additional pages">
       <h3 className="text-[15px] font-extrabold">Additional pages</h3>
-      <p className="text-sm text-ink-300">The Studio's own reading pages, such as its privacy policy and terms. Each one opens at <span className="font-mono text-[12.5px]">{addr}&lt;name&gt;</span> and can be linked on the sign-in screen, at the bottom of the Studio, Design yourself and the Themes page. Saved in the Studio's files (<code className="font-mono text-xs">{PAGES_FILE}</code>), so every device shows the same.</p>
+      <p className="text-sm text-ink-300">The Studio's own reading pages, such as its privacy policy and terms. Each one opens at <span className="font-mono text-[12.5px]">{addr}&lt;name&gt;</span> and can be linked on the sign-in screen, at the bottom of the Studio, DIY Studio and the Themes page. Saved in the Studio's files (<code className="font-mono text-xs">{PAGES_FILE}</code>), so every device shows the same.</p>
       {reach === "update" && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100">People who aren't signed in can read these after one update of your Studio's database: Settings → Hostings → Sites and hosting accounts → Update the database.</p>}
       {reach === "private" && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100">This Studio keeps its files in a private GitHub repository, so only people signed in to the Studio can read these pages. A Studio on Cloudflare (Settings → Migration) shows them to everyone.</p>}
       {!draft ? <SkelRows n={3} label="Loading the pages" /> : (

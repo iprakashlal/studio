@@ -48,7 +48,7 @@ function link(p: { v: Kind; t?: string; list?: string[] }) {
   return location.origin + location.pathname + "#/themes" + (s ? "?" + s : "");
 }
 const values = (k: Kind, t: Theme) => (k === "store" ? storeThemeValues(t) : k === "business" ? businessThemeValues(t) : k === "restaurant" ? restaurantThemeValues(t) : k === "events" ? eventThemeValues(t) : portfolioThemeValues(t));
-// Business and restaurant sample pages have no photo, which leaves the picture side of many heroes empty: a sample picture in the theme's colours stands in (as in Design yourself).
+// Business and restaurant sample pages have no photo, which leaves the picture side of many heroes empty: a sample picture in the theme's colours stands in (as in DIY Studio).
 const withTheme = (sample: any, k: Kind, t: Theme) => {
   if (!sample) return sample;
   if (k === "events") sample = eventSample(sample, (t as Partial<EvtTheme>).evt?.type || "", (t as Partial<EvtTheme>).evt?.regKind);
@@ -143,7 +143,7 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
           {signedIn ? <a href="#/" className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{studioBrand.name}</a> : <span className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{studioBrand.name}</span>}
           <span className="text-ink-500">/</span><span className="font-bold">Theme gallery</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {designOn && <a href="#/design" className="btn btn-pri btn-sm">✦ Design yourself</a>}
+            {designOn && <a href="#/design" className="btn btn-pri btn-sm">✦ DIY Studio</a>}
             <button type="button" className="btn btn-sm" onClick={() => copy(link({ v: kind }), "Gallery link copied")}>Copy gallery link</button>
             {signedIn && <a href="#/" className="btn btn-sm">Back to projects</a>}
           </div>

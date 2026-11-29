@@ -1,5 +1,5 @@
 // The words inside a document someone already has (PDF, Word, Excel, CSV or plain text), read on their own device:
-// nothing is uploaded to be read. Used by Design yourself to fill in the answers from a file.
+// nothing is uploaded to be read. Used by DIY Studio to fill in the answers from a file.
 import JSZip from "jszip";
 import { pdfLines, pdfBase } from "./pdftext";
 import { rowsOf, rowsFromRuns, type DocRow, type DocPage } from "./docread";

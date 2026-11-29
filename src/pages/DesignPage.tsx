@@ -17,6 +17,7 @@ import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnsw
 import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
+import { diyPreset } from "../lib/diypresets";
 import { designHost, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass } from "../lib/designapi";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
@@ -35,7 +36,7 @@ type Draft = { a: Answers; copy: Copy | null; id: string; sent: boolean };
 const readDraft = (): Draft => { try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || "{}"); return { a: d.a && typeof d.a === "object" ? d.a : {}, copy: d.copy || null, id: typeof d.id === "string" ? d.id : "", sent: !!d.sent }; } catch { return { a: {}, copy: null, id: "", sent: false }; } };
 
 // ---- Help: a short tour of the page, and one of the preview (shown by itself each time the finished preview opens).
-// Settings → Design yourself → "Help tour" turns both off.
+// Settings → DIY Studio → "Help tour" turns both off.
 const helpOn = () => readDesignSettings().help !== false;
 const CHAT_HELP: MiniStep[] = [
   { title: "Design your website in minutes", text: "Answer a few short questions and your website takes shape as you go. It's only a preview: nothing is published." },
@@ -153,10 +154,12 @@ function NoticeBar() {
   if (n?.on === false) return null;
   return <div role="note" className="w-full bg-[#b8abba] px-4 py-2 text-center text-[13px] font-medium leading-snug text-white">{n?.text || NOTICE_TEXT}</div>;
 }
-/** The page's own wording (Settings → Design yourself → Wording), or the standard text. {brand} is the page's name. */
+/** The page's own wording (Settings → DIY Studio → Wording), or the standard text. {brand} is the page's name. */
 const diyName = () => readDesignSettings().ui?.name || "Picaffectz";
 const word = (k: DiyWord, brandName?: string) => (readDesignSettings().words?.[k] || DIY_WORDS[k][1]).replace(/\{brand\}/g, readDesignSettings().ui?.name || brandName || "Picaffectz");
-/** The page's own logo (Settings → Design yourself → Page look), or the Studio's. */
+/** Fonts that don't come in every weight (Google Fonts refuses the whole request when one is asked for that doesn't exist). */
+const FONT_WEIGHTS: Record<string, string> = { "Patrick Hand": "400", Caveat: "400;500;600;700", Fredoka: "400;500;600;700" };
+/** The page's own logo (Settings → DIY Studio → Page look), or the Studio's. */
 function DiyMark({ size = 26 }: { size?: number }) { const l = readDesignSettings().ui?.logo; return l ? <img src={l} alt="" width={size} height={size} className="flex-none rounded-md object-contain" style={{ width: size, height: size }} /> : <BrandMark fallback={<Logo />} size={size} />; }
 /** Wears the page's own look while it is open: light or dark and the accent (the Studio's own colours come back on leaving),
  *  corners, chat width and fonts. They are set on the document, so dialogs and menus opened from the page wear them too. */
@@ -165,19 +168,21 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
   // means the light colours, whatever was chosen), then the owner's choice.
   const ui = readDesignSettings().ui || {}, base = useBrand(), pg = readDesignSettings().bg?.on || readDesignSettings().chat?.image ? "" : readDesignSettings().chat?.page || "";
   const byPage = pg ? ((() => { const n = parseInt(pg.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55 ? "light" : "dark"; })() as "light" | "dark") : "";
-  const mode = auto || byPage || ui.mode;
+  const pre = diyPreset(ui.preset), mode = auto || byPage || ui.mode || pre?.mode, accent = ui.accent || pre?.accent;
   // The Studio puts its own colours back on the page whenever its name and logo arrive from the database (for a visitor that is
   // just after the page opens, with the same values as last time). So the page's look is put on again each time that happens, and
   // each time the settings arrive: not only when one of its own values changes.
   const [again, setAgain] = useState(0);
   useEffect(() => { const f = () => setAgain((n) => n + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
   useEffect(() => {
-    if (mode || ui.accent) applyTint(ui.accent || base.tint || null, mode || base.mode);
+    if (mode || accent) applyTint(accent || base.tint || null, mode || base.mode);
     return () => { const b = brand(); applyTint(b.tint || null, b.mode); };
-  }, [mode, ui.accent, base, again]);
+  }, [mode, accent, base, again]);
   useEffect(() => {
     const de = document.documentElement, id = "diy-look";
     if (ui.radius) de.dataset.diyR = ui.radius; else delete de.dataset.diyR;
+    if (pre) de.dataset.diyT = pre.id; else delete de.dataset.diyT;
+    const font = ui.font || pre?.font, head = ui.head || pre?.head;
     if (ui.bubble) de.dataset.diyB = ui.bubble; else delete de.dataset.diyB;
     const flag = (k: string, v: unknown) => { if (v) de.dataset[k] = "1"; else delete de.dataset[k]; };
     flag("diyFrame", ui.frame); flag("diyAura", ui.aura); flag("diyGb", ui.glowBub); flag("diyGf", ui.glowField); flag("diyGn", ui.glowBtn);
@@ -187,14 +192,16 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
     const S = readDesignSettings(), bgk = S.bg?.on ? S.bg : null, pageCol = bgk ? (bgk.kind ? "transparent" : bgk.color || "") : S.chat?.image ? "transparent" : S.chat?.page || "";
     if (ui.width) de.dataset.diyW = ui.width; else delete de.dataset.diyW;
     let st = document.getElementById(id) as HTMLStyleElement | null, link = document.getElementById(id + "-font") as HTMLLinkElement | null;
-    const fam = [...new Set([ui.font, ui.head].filter(Boolean))] as string[];
-    if (fam.length) { if (!link) { link = document.createElement("link"); link.id = id + "-font"; link.rel = "stylesheet"; document.head.appendChild(link); } const href = "https://fonts.googleapis.com/css2?" + fam.map((f) => "family=" + f.replace(/ /g, "+") + ":wght@400;500;600;700;800").join("&") + "&display=swap"; if (link.href !== href) link.href = href; } else link?.remove();
+    const fam = [...new Set([font, head].filter(Boolean))] as string[];
+    if (fam.length) { if (!link) { link = document.createElement("link"); link.id = id + "-font"; link.rel = "stylesheet"; document.head.appendChild(link); } const href = "https://fonts.googleapis.com/css2?" + fam.map((f) => "family=" + f.replace(/ /g, "+") + ":wght@" + (FONT_WEIGHTS[f] || "400;500;600;700;800")).join("&") + "&display=swap"; if (link.href !== href) link.href = href; } else link?.remove();
     const css = [
+      // the page's theme (Page look → Theme) first: everything below, and the owner's own choices, go over it
+      pre?.css || "",
       // the page's own background (see useDiyBg): the colours the drawn backgrounds read, a background that stays put while the chat scrolls, and see-through bars over it
       `.diy-page{--c1:rgb(var(--brand-500,91 124 255));--c2:rgb(var(--brand-300,170 190 255));--c3:rgb(var(--brand-600,63 95 224));--bg:rgb(var(--ink-950,11 15 23));--text:rgb(var(--ink-100,230 235 245));--soft:rgb(var(--ink-300,160 170 190));--surface:rgb(var(--ink-900,15 20 29));--line:rgb(var(--ink-700,34 44 59))}`,
       `.diy-page{overflow-x:clip}.diy-page.has-sbg>.sbg{position:fixed}.diy-page.has-sbg>header{background-color:rgb(var(--ink-950,11 15 23)/.55)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}`,
       // the answer bar at the bottom is no band of its own: it fades into the page's own colour (or shows the picture behind it)
-      `.diy-page{--diy-bg:${pageCol || "rgb(var(--ink-950,11 15 23))"}}.diy-page .sticky.bottom-0{background:linear-gradient(to top,var(--diy-bg) 62%,transparent)!important;border-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}`,
+      `${pageCol ? ".diy-page.diy-page.diy-page" : ".diy-page"}{--diy-bg:${pageCol || "rgb(var(--ink-950,11 15 23))"}}.diy-page .sticky.bottom-0{background:linear-gradient(to top,var(--diy-bg) 62%,transparent)!important;border-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}`,
       // the top bar's own colour, with text that reads on it
       !ui.header && pageCol && pageCol !== "transparent" ? `.diy-page:not(.has-sbg)>header,.diy-page.has-sbg[data-sbg=color]>header{background-color:color-mix(in srgb,var(--diy-bg) 92%,transparent)!important}` : "",
       ui.header ? `.diy-page.diy-page.diy-page>header{background:${ui.header}!important;border-color:transparent!important;--ink-100:${on(ui.header)};--ink-200:${on(ui.header)};--ink-300:${on(ui.header)};--ink-400:${on(ui.header)};--ink-500:${on(ui.header)};color:rgb(${on(ui.header)})}.diy-page>header .btn{color:rgb(${on(ui.header)});border-color:rgb(${on(ui.header)}/.35);background:transparent}` : "",
@@ -239,8 +246,8 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
       `:root[data-diy-b=crayon] .diy-bub,:root[data-diy-b=crayon] .diy-page .diy-field{position:relative;border-color:transparent!important;box-shadow:none!important;border-radius:255px 18px 225px 18px/18px 225px 18px 255px!important}:root[data-diy-b=crayon] .diy-bub{background:color-mix(in srgb,var(--cb) 13%,transparent)!important;color:rgb(var(--ink-100,230 235 245))!important}:root[data-diy-b=crayon] .diy-page .diy-field{background:color-mix(in srgb,var(--cb) 7%,transparent)}:root[data-diy-b=crayon] .diy-bub::after,:root[data-diy-b=crayon] .diy-page .diy-field::after{content:"";position:absolute;inset:-2px;border-radius:inherit;border:3px solid var(--cb);outline:1.5px solid color-mix(in srgb,var(--cb) 55%,transparent);outline-offset:-7px;filter:url(#diy-crayon);pointer-events:none}`,
       `:root[data-diy-b=sketch] .diy-bub,:root[data-diy-b=sketch] .diy-page .diy-field{position:relative;border-color:transparent!important;box-shadow:none!important;border-radius:18px 24px 16px 26px/24px 16px 26px 18px!important}:root[data-diy-b=sketch] .diy-bub{background:var(--diy-bg)!important;color:rgb(var(--ink-100,230 235 245))!important}:root[data-diy-b=sketch] .diy-you{background:color-mix(in srgb,var(--cb) 16%,var(--diy-bg))!important}:root[data-diy-b=sketch] .diy-page .diy-field{background:var(--diy-bg)}:root[data-diy-b=sketch] .diy-bub::after,:root[data-diy-b=sketch] .diy-page .diy-field::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid rgb(var(--ink-100,230 235 245));box-shadow:4px 5px 0 0 var(--cb);filter:url(#diy-sketch);pointer-events:none}`,
       `:root[data-diy-b=tech] .diy-bub,:root[data-diy-b=tech] .diy-page .diy-field{position:relative;border-radius:0!important;border:1px dashed color-mix(in srgb,var(--cb) 60%,transparent)!important;box-shadow:none!important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}:root[data-diy-b=tech] .diy-bub{background:linear-gradient(rgb(var(--brand-500,91 124 255)/.08) 1px,transparent 1px) 0 0/100% 14px,linear-gradient(90deg,rgb(var(--brand-500,91 124 255)/.08) 1px,transparent 1px) 0 0/14px 100%,rgb(var(--ink-900,15 20 29)/.65)!important;color:rgb(var(--ink-100,230 235 245))!important}:root[data-diy-b=tech] .diy-page .diy-field{background:linear-gradient(rgb(var(--brand-500,91 124 255)/.08) 1px,transparent 1px) 0 0/100% 14px,linear-gradient(90deg,rgb(var(--brand-500,91 124 255)/.08) 1px,transparent 1px) 0 0/14px 100%,rgb(var(--ink-900,15 20 29)/.65)}:root[data-diy-b=tech] .diy-page .diy-field :is(input,textarea){font-family:inherit}:root[data-diy-b=tech] .diy-bub::after,:root[data-diy-b=tech] .diy-page .diy-field::after{content:"";position:absolute;inset:-5px;border:2px solid var(--cb);pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) 0 0/12px 12px no-repeat,linear-gradient(#000 0 0) 100% 0/12px 12px no-repeat,linear-gradient(#000 0 0) 0 100%/12px 12px no-repeat,linear-gradient(#000 0 0) 100% 100%/12px 12px no-repeat;mask:linear-gradient(#000 0 0) 0 0/12px 12px no-repeat,linear-gradient(#000 0 0) 100% 0/12px 12px no-repeat,linear-gradient(#000 0 0) 0 100%/12px 12px no-repeat,linear-gradient(#000 0 0) 100% 100%/12px 12px no-repeat}`,
-      ui.font ? `.diy-page, .diy-page .input, .diy-page .btn, [role=dialog]{font-family:"${ui.font}",ui-sans-serif,system-ui,sans-serif}` : "",
-      ui.head || ui.font ? `.diy-page :is(h1,h2,h3,.font-display), [role=dialog] :is(h1,h2,h3,.font-display){font-family:"${ui.head || ui.font}",ui-sans-serif,system-ui,sans-serif}` : "",
+      font ? `.diy-page, .diy-page .input, .diy-page .btn, [role=dialog]{font-family:"${font}",ui-sans-serif,system-ui,sans-serif}` : "",
+      head || font ? `.diy-page :is(h1,h2,h3,.font-display), [role=dialog] :is(h1,h2,h3,.font-display){font-family:"${head || font}",ui-sans-serif,system-ui,sans-serif}` : "",
       `:root[data-diy-r=sharp] .diy-page :is(.rounded-md,.rounded-lg,.rounded-xl,.rounded-2xl,.rounded-3xl,.btn,.input,.card), :root[data-diy-r=sharp] [role=dialog], :root[data-diy-r=sharp] [role=dialog] :is(.btn,.input){border-radius:4px!important}`,
       `:root[data-diy-r=sharp] .diy-page .rounded-full:not(.w-8):not(.h-1\\.5){border-radius:4px!important}`,
       `:root[data-diy-r=round] .diy-page :is(.btn,.input){border-radius:999px!important}:root[data-diy-r=round] .diy-page textarea.input{border-radius:1.4rem!important}:root[data-diy-r=round] .diy-page :is(.rounded-2xl,.rounded-3xl){border-radius:1.75rem!important}`,
@@ -254,10 +261,10 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
       d.innerHTML = '<svg width="0" height="0"><filter id="diy-crayon" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="6" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="1" seed="8" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 1.75" result="m"/><feComposite in="d" in2="m" operator="in"/></filter><filter id="diy-sketch" x="-5%" y="-10%" width="110%" height="125%"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="5" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.5"/></filter></svg>';
       document.body.appendChild(d);
     }
-    return () => { for (const k of ["diyFrame", "diyAura", "diyGb", "diyGf", "diyGn"]) delete de.dataset[k]; delete de.dataset.diyR; delete de.dataset.diyW; delete de.dataset.diyB; document.getElementById("diy-fx")?.remove(); document.getElementById(id)?.remove(); document.getElementById(id + "-font")?.remove(); };
-  }, [ui.radius, ui.width, ui.font, ui.head, ui.header, ui.btn, ui.field, ui.chip, ui.bubble, ui.frame, ui.aura, ui.glowBub, ui.glowField, ui.glowBtn, ui.glow2, ui.glowSpeed, JSON.stringify([readDesignSettings().bg?.on, readDesignSettings().bg?.kind, readDesignSettings().bg?.color, readDesignSettings().chat?.page, !!readDesignSettings().chat?.image])]);
+    return () => { for (const k of ["diyFrame", "diyAura", "diyGb", "diyGf", "diyGn"]) delete de.dataset[k]; delete de.dataset.diyR; delete de.dataset.diyT; delete de.dataset.diyW; delete de.dataset.diyB; document.getElementById("diy-fx")?.remove(); document.getElementById(id)?.remove(); document.getElementById(id + "-font")?.remove(); };
+  }, [ui.preset, ui.radius, ui.width, ui.font, ui.head, ui.header, ui.btn, ui.field, ui.chip, ui.bubble, ui.frame, ui.aura, ui.glowBub, ui.glowField, ui.glowBtn, ui.glow2, ui.glowSpeed, JSON.stringify([readDesignSettings().bg?.on, readDesignSettings().bg?.kind, readDesignSettings().bg?.color, readDesignSettings().chat?.page, !!readDesignSettings().chat?.image])]);
 }
-/** The page's own background and text (Settings → Design yourself → Background and text): drawn by fx.js, the script that draws a
+/** The page's own background and text (Settings → DIY Studio → Background and text): drawn by fx.js, the script that draws a
  *  website section's background, so every kind works the same here. It says whether light or dark text suits the background; the
  *  page then wears its dark or light colours to match (returned here), unless the owner chose a text colour. */
 function useDiyBg(on: boolean): "" | "light" | "dark" {
@@ -292,7 +299,7 @@ function useDiyBg(on: boolean): "" | "light" | "dark" {
   }, [key, on]);
   return auto;
 }
-/** The strip of stages above the chat (Settings → Design yourself → Page look): the questions fall into four stages, and the
+/** The strip of stages above the chat (Settings → DIY Studio → Page look): the questions fall into four stages, and the
  *  finished preview is the fifth. A stage is done when every question of it that applies has an answer. */
 const STAGES: DiyWord[] = ["stBasic", "stLook", "stDetails", "stContact", "stPreview"];
 const stageOf = (s: Step) => ((s.group || "basics") !== "basics" ? 2 : ["kind", "doc", "name", "tagline"].includes(s.id) ? 0 : ["colour", "logo", "style", "genre"].includes(s.id) ? 1 : 3);
@@ -308,7 +315,7 @@ function PhoneNotice() {
       <header className="flex items-center gap-2 border-b border-ink-800 px-4 py-3 font-extrabold"><DiyMark /><span>{diyName()}</span><span className="text-ink-600" aria-hidden>|</span><span className="font-semibold text-ink-300">{readDesignSettings().ui?.tag || "DIY your web"}</span></header>
       <main className="flex flex-1 items-center justify-center px-5 py-10">
         <div className="card flex max-w-sm flex-col gap-3 p-6 text-center" role="alert">
-          <h1 className="m-0 text-lg font-extrabold">Design yourself is not available on mobile</h1>
+          <h1 className="m-0 text-lg font-extrabold">DIY Studio is not available on mobile</h1>
           <p className="m-0 text-[14px] leading-relaxed text-ink-300">Website design and editing are available only on a desktop, laptop or tablet display. Please open this page on one of those devices to continue.</p>
           <a href="#/themes" className="btn mx-auto mt-1 inline-flex">← Back to themes</a>
         </div>
@@ -317,7 +324,7 @@ function PhoneNotice() {
   );
 }
 export function DesignPage(props: { studio?: Studio; index?: StudioIndex | null; onIndex?: (i: StudioIndex) => void }) {
-  // On a phone: the "use a larger screen" notice, unless Settings → Design yourself lets phones use the page. Decided when the
+  // On a phone: the "use a larger screen" notice, unless Settings → DIY Studio lets phones use the page. Decided when the
   // page opens (and when the setting changes), not on every resize: turning a phone sideways must not swap the page out and back,
   // which looked like the page reloading.
   // The setting can arrive after the page opens (a visitor's settings come from the database): follow it when it changes.
@@ -406,11 +413,11 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const answered = STEPS.filter((s) => s.id in a && (s.when ? s.when(a) : true));
   const total = STEPS.filter((x) => (x.when ? x.when(a) : true)).length;
 
-  useEffect(() => { document.title = "Design yourself · " + brand.name; }, [brand.name]);
+  useEffect(() => { document.title = "DIY Studio · " + brand.name; }, [brand.name]);
   const [hostDone, setHostDone] = useState(false), [fontsOk, setFontsOk] = useState(false);
   const needMail = !studio && hostDone && !!host && !passLive(pass);
   const mailChat = useEmailChat(host, (p) => { ownPass(p); setA((o) => (o.email ? o : { ...o, email: p.email })); });
-  // The "contact email" question switched off in Settings → Design yourself → Questions: the address the visitor has already given
+  // The "contact email" question switched off in Settings → DIY Studio → Questions: the address the visitor has already given
   // (the one they confirmed at the start) is used for it, so their website still shows an email. It is put back after "Start again" too.
   const emailAsked = STEPS.some((s) => s.id === "email" && (s.when ? s.when(a) : true));
   useEffect(() => { const e = pass?.email; if (!emailAsked && e && passLive(pass) && !a.email) setA((o) => (o.email ? o : { ...o, email: e })); }, [emailAsked, pass, a.email]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -467,7 +474,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
     return () => clearTimeout(t);
   }, [a, copy, design?.themeId, files.logo, pass, host, sent, savedId]);
 
-  // Built-in analytics (Studio → Analytics → Design yourself page): the visit, and how far the visitor gets. Owners aren't counted.
+  // Built-in analytics (Studio → Analytics → DIY Studio page): the visit, and how far the visitor gets. Owners aren't counted.
   useEffect(() => { if (!studio && host) diyVisit(host); }, [host, studio]);
   useEffect(() => { if (!studio && passLive(pass)) diyStep("email"); }, [pass, studio, host]);
   useEffect(() => { if (!studio && answered.length) diyStep("start"); }, [answered.length > 0, studio, host]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -724,7 +731,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const showSteps = !!readDesignSettings().ui?.steps && !needMail;
   return (
     <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : chatBg}>
-      <DevtoolsGuard /><LoadVeil title="Loading Design yourself" steps={["Loading the designer", "Reading the Studio's settings"]} done={(fontsOk ? 1 : 0) + (hostDone ? 1 : 0)} />
+      <DevtoolsGuard /><LoadVeil title="Loading DIY Studio" steps={["Loading the designer", "Reading the Studio's settings"]} done={(fontsOk ? 1 : 0) + (hostDone ? 1 : 0)} />
       <header className={`sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6 ${showSteps ? "diy-hs" : ""}`}>
         <div className="flex min-w-0 items-center gap-3">
           {/* The Studio's name is a link only for someone signed in: it goes to their projects. */}
@@ -999,7 +1006,7 @@ function Group({ title, note, open, children }: { title: string; note?: string; 
 }
 const fieldLabel = "text-[12px] font-semibold text-ink-300";
 
-/** "Play with your design": the colours, layouts, style and interactions of the chosen type, changed live. What is offered here is set in the Studio's Settings → Design yourself. */
+/** "Play with your design": the colours, layouts, style and interactions of the chosen type, changed live. What is offered here is set in the Studio's Settings → DIY Studio. */
 function Tweaks({ a, design, onTweak, onClose }: { a: Answers; design: Design; onTweak: (p: Answers) => void; onClose: () => void }) {
   const kind = design.kind as LookKind;
   const settings = useMemo(readDesignSettings, [a.kind]);
@@ -1145,7 +1152,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
   );
 }
 
-/** Design yourself starts here: the visitor's email, confirmed with a code, before any question. */
+/** DIY Studio starts here: the visitor's email, confirmed with a code, before any question. */
 function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thread: React.ReactNode; composer: React.ReactNode } {
   const toast = useToast();
   const [email, setEmail] = useState(""), [code, setCode] = useState(""), [asked, setAsked] = useState(false), [wait, setWait] = useState(0), [busy, setBusy] = useState(false);

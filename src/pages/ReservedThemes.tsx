@@ -1,5 +1,5 @@
 // Settings → Themes → Reserved themes: themes kept for the Studio's own projects and hidden from visitors (the public gallery
-// and Design yourself). Two ways to set them, kept in step: theme IDs typed in a box (comma separated), or a switch on each
+// and DIY Studio). Two ways to set them, kept in step: theme IDs typed in a box (comma separated), or a switch on each
 // theme in a list per type of site, which also says how many of the Studio's projects use each theme.
 import { useEffect, useMemo, useState } from "react";
 import { THEMES, type Theme } from "../themes/catalog";

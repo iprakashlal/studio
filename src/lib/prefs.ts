@@ -15,7 +15,7 @@ export type SyncedPrefs = {
   payHidden?: string[];
   /** Click-to-edit in the preview is on. */
   clickToEdit?: boolean;
-  /** The "Design yourself" page: on or off, and where requests are sent. */
+  /** The "DIY Studio" page: on or off, and where requests are sent. */
   design?: import("./designs").DesignSettings;
   /** Own links in the Studio's header (name + address), after the standard ones. */
   links?: { label: string; url: string }[];

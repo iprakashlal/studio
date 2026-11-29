@@ -46,8 +46,8 @@ export function App() {
   const [host, setHost] = useState<StudioHostCfg | null | undefined>(undefined);
   // GitHub Pages can share the moved Studio's database (studio.share.json); ?data=github opens the older GitHub data.
   useEffect(() => { loadHostConfig().then((c) => setHost(c && sharedSource(c) && githubData() ? null : c)); }, []);
-  // Signed out on a Studio kept in Cloudflare: its own name, logo and colours (and whether Design yourself is on) come from its database, so the sign-in and public pages look like the Studio even on a browser that has never been signed in.
-  // Until it has answered, the plain address shows a loader, not the sign-in: on the Design yourself or theme gallery address the answer sends the visitor straight to that page, and the sign-in would flash first.
+  // Signed out on a Studio kept in Cloudflare: its own name, logo and colours (and whether DIY Studio is on) come from its database, so the sign-in and public pages look like the Studio even on a browser that has never been signed in.
+  // Until it has answered, the plain address shows a loader, not the sign-in: on the DIY Studio or theme gallery address the answer sends the visitor straight to that page, and the sign-in would flash first.
   const [brandDone, setBrandDone] = useState(false);
   useEffect(() => {
     if (!host || host.kind !== "cloudflare" || session) return;
@@ -57,7 +57,7 @@ export function App() {
       if (!live || !b) return;
       setBrand({ name: b.name, logo: b.logo, v: b.v, tint: b.tint, mode: b.mode, anim: b.anim, layout: b.layout });
       writeDesignSettings(b.design);
-      // The Design yourself page's own address opens straight on that page.
+      // The DIY Studio page's own address opens straight on that page.
       const dom = b.design?.domain, here = location.hostname.toLowerCase().replace(/^www\./, "");
       if (dom && here === dom && !/^#\/design/.test(location.hash)) location.hash = "#/design";
       if (b.design?.gallery?.domain && here === b.design.gallery.domain && !/^#\/themes/.test(location.hash)) location.hash = "#/themes";
@@ -99,12 +99,12 @@ export function App() {
   const handed = helperHandoff.fromHash(hash);
   if (handed) return <HelperLanding url={handed} />;
 
-  // Themes and Design yourself are public pages: no sign-in is checked for them; they open at once (a tab that is already signed in keeps showing them as signed in).
+  // Themes and DIY Studio are public pages: no sign-in is checked for them; they open at once (a tab that is already signed in keeps showing them as signed in).
   const publicHash = /^#\/(design|themes)(\?|$)/.test(hash);
   if (publicHash && !repo && host === undefined) return <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files"]} /></div>;
 
   // The theme gallery is public: anyone with the link can browse it without signing in.
-  // Design yourself: a chat that builds a preview site. Signed in, the Studio shows it (and keeps the previews).
+  // DIY Studio: a chat that builds a preview site. Signed in, the Studio shows it (and keeps the previews).
   if (/^#\/design(\?|$)/.test(hash) && !repo) return <DesignPage />;
   if (/^#\/themes(\?|$)/.test(hash)) return <ThemesPage signedIn={!!repo} />;
 

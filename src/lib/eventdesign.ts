@@ -1,4 +1,4 @@
-// Design yourself, for an event: the answers (kind of event, date, place, tickets, line-up, schedule) laid over the
+// DIY Studio, for an event: the answers (kind of event, date, place, tickets, line-up, schedule) laid over the
 // sample page of that kind of event. Nothing is made up: a part the person said nothing about is hidden.
 import { EVT_TYPES, EVT_TYPE_INFO, REG_KINDS, eventTypeOf, type EvtTheme } from "../themes/events";
 import { eventSample } from "./eventcopy";

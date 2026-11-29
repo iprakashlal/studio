@@ -433,7 +433,7 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
               </select>
             </Field>
           </div>
-          {/* Optional: start from the owner's own file, read and checked the same way as on Design yourself. */}
+          {/* Optional: start from the owner's own file, read and checked the same way as on DIY Studio. */}
           <section aria-label="Start from your file" className="flex flex-col gap-2 rounded-xl border border-dashed border-ink-600 bg-ink-950/40 p-3"
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void readFile(e.dataTransfer.files?.[0]); }}>
             <span className="flex flex-wrap items-center gap-2"><b className="text-[13.5px]">Start from your file</b><span className="chip py-0 text-[11px]">optional</span>

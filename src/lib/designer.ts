@@ -1,4 +1,4 @@
-// "Design yourself": a plain-language question flow that builds a preview website for any of the four types.
+// "DIY Studio": a plain-language question flow that builds a preview website for any of the four types.
 // Nothing here is published: the result is a preview (kept on this device, and in the Studio when signed in).
 import { EVT_THEMES, EVT_TYPES, EVT_TYPE_INFO, regKindName } from "../themes/events";
 import { REG_HAS_TICKETS, eventDesign, eventTypeFor, regKindFor } from "./eventdesign";
@@ -97,7 +97,7 @@ const YN = (): Opt[] => [{ v: "yes", label: "Yes" }, { v: "no", label: "No" }];
 const doc = (a: Answers, key: keyof DocSections) => { const v: any = unpackSections(a.docsec)[key]; return !!(v && v.length); };
 const P = (a: Answers) => k(a) === "portfolio", S = (a: Answers) => k(a) === "store", B = (a: Answers) => k(a) === "business", R = (a: Answers) => k(a) === "restaurant", E = (a: Answers) => k(a) === "events";
 
-/** Every question, in the order they are asked. `group` is where the Studio's Settings → Design yourself → Questions lists it; `soon` ones (they need a picture upload) are listed but not asked yet. */
+/** Every question, in the order they are asked. `group` is where the Studio's Settings → DIY Studio → Questions lists it; `soon` ones (they need a picture upload) are listed but not asked yet. */
 const RAW: Step[] = [
   { id: "kind", group: "basics", label: "Type", type: "choice", ask: () => "Hi! Let's design your website together. What kind of website do you want?", options: () => KIND_OPTIONS },
   {
@@ -273,7 +273,7 @@ export const STEPS: Step[] = RAW.filter((s) => !s.soon).map((s) => ({
   help: (a: Answers) => qrule(s)?.p ?? (ROWS[`${s.group}.${s.id}`] ? "Fill one row for each. Use the + button to add more." : s.help?.(a) ?? ""),
 }));
 
-/** The owner's own order of the questions (Settings → Design yourself → Questions): within each group the questions change
+/** The owner's own order of the questions (Settings → DIY Studio → Questions): within each group the questions change
  *  places among that group's own slots, so the basics and a type's questions stay where the conversation expects them. The
  *  first question (the type of website) is never moved: the others depend on it. STEPS is reordered in place, at load and
  *  whenever the settings change, so everything that reads it sees the same order. */
@@ -421,7 +421,7 @@ function scoreThemes(a: Answers) {
 /** The themes that go with what the person told us, best first: for a business, every theme made for its type; for the other kinds, the closest matches in feel and colour. */
 export function relatedThemes(a: Answers, max = 14): Theme[] {
   const { kind, scored, mine } = scoreThemes(a);
-  // Set in Settings → Design yourself: show exactly the themes the owner ticked, instead of the ones that match the answers.
+  // Set in Settings → DIY Studio: show exactly the themes the owner ticked, instead of the ones that match the answers.
   if (readDesignSettings().carousel?.[kind] === "custom") return scored.slice(0, 30).map((x) => x.t);
   const typed = kind === "business" && mine.length ? scored.filter((x) => mine.some((ty) => x.t.tags.includes(ty))) : [];
   const genre = kind !== "business" && a.genre && a.genre !== "Any" ? scored.filter((x) => x.t.tags.includes(a.genre!)) : [];

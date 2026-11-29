@@ -16,7 +16,7 @@ export const CLIENT_FEATURES: { key: string; label: string; hint?: string }[] = 
   { key: "delete", label: "Delete sites" },
   { key: "themes", label: "Themes gallery" },
   { key: "analytics", label: "Analytics (visits to their sites)" },
-  { key: "design", label: "Design yourself page and previews" },
+  { key: "design", label: "DIY Studio page and previews" },
   { key: "festival", label: "Festival overlay on their sites" },
   { key: "brand", label: "Studio name and logo", hint: "Settings" },
   { key: "badge", label: "“Powered by” badge", hint: "Settings" },

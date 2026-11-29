@@ -1,4 +1,4 @@
-// Settings → Project defaults → Studio: the emails the Studio itself sends (its sign-in code, Design yourself's email
+// Settings → Project defaults → Studio: the emails the Studio itself sends (its sign-in code, DIY Studio's email
 // code, a new website request, an answer on a design shared for approval). Kept in the Studio's public/emails.json, which
 // its Cloudflare database reads when it sends each one. Each has its subject and, if wanted, a whole template written
 // in the same editor the sites' emails use.

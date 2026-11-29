@@ -467,7 +467,7 @@ async function translateTexts(env: Env, q: any): Promise<any> {
 const VIEWS_V = "v1";
 const SITE_OF = "substr(scope, 6)", STUDIO_OF = "substr(scope, 8)";
 const VIEWS: Record<string, string> = {
-  // Design yourself: every query sent in and every saved draft, newest first.
+  // DIY Studio: every query sent in and every saved draft, newest first.
   v_diy: `select 'query' as what, q.studio as studio, cast(q.id as text) as id, q.name as name, q.kind as kind, q.person as person, q.email as email, q.phone as phone, q.status as status, '' as theme,
       (select count(*) from design_pics p where p.studio = q.studio and p.ref = q.id) as pictures, q.created_at as at from design_queries q
     union all select 'draft', d.studio, d.id, d.name, d.kind, '', d.email, '', '', d.theme_name, 0, d.updated_at from design_drafts d
@@ -699,7 +699,7 @@ const aclip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f
 async function siteKnown(env: Env, site: string) {
   return !!((await env.DB.prepare("select 1 x from files where scope = ? and path = 'content.json'").bind("site:" + site).first()) || (await env.DB.prepare("select 1 x from site_repos where site = ?").bind(site).first()));
 }
-/** Where a view is counted: a site this database serves (b.site), or the Studio's own "Design yourself" page (b.diy: the
+/** Where a view is counted: a site this database serves (b.site), or the Studio's own "DIY Studio" page (b.diy: the
  *  Studio's id), kept as "diy:<id>" so it never mixes with a site's numbers. "" when it isn't counted. */
 async function anTarget(env: Env, b: any, check = true): Promise<string> {
   if (b.diy !== undefined) {
@@ -744,7 +744,7 @@ async function recordEnd(env: Env, req: Request): Promise<Response> {
   await env.DB.prepare("update hits set dur = max(dur, ?), depth = max(depth, ?) where site = ? and pv = ? and ts > ?").bind(sec, depth, site, pv, Date.now() - 2 * 864e5).run();
   return none();
 }
-const EV_KINDS = ["imp", "cart", "call", "whatsapp", "email", "form", "out", /* Design yourself: how far a visitor got, and the type of website chosen */ "step", "kind"];
+const EV_KINDS = ["imp", "cart", "call", "whatsapp", "email", "form", "out", /* DIY Studio: how far a visitor got, and the type of website chosen */ "step", "kind"];
 /** What visitors did on a page: products seen and added to the cart, taps on call / WhatsApp / email, forms, links out. */
 async function recordEvents(env: Env, req: Request): Promise<Response> {
   if (BOT.test(req.headers.get("User-Agent") || "")) return none();
@@ -804,7 +804,7 @@ async function siteStats(q: (sql: string, args: unknown[]) => Promise<any[]>, si
     pages, entries: await edge("asc"), exits: await edge("desc"), refs: await top("ref", "and ref != ''"), sources: await top("src", "and src != ''"), devices: await top("dev"), countries: await top("cc", "and cc != ''"),
     products, actions, outs };
 }
-/** The "Design yourself" page's own numbers for the period siteStats chose: visitors at each step (each counted once a
+/** The "DIY Studio" page's own numbers for the period siteStats chose: visitors at each step (each counted once a
  *  day), the types of website they chose, and the requests and saved previews it brought (with the period before). */
 async function diyStats(q: (sql: string, args: unknown[]) => Promise<any[]>, sid: string, st: { from: string; to: string; days: number }) {
   const safe = async (sql: string, args: unknown[]) => { try { return await q(sql, args); } catch { return [] as any[]; } };
@@ -1582,7 +1582,7 @@ async function writeSite(env: Env, q: any) {
 
 
 /* ============================================================
-   Design yourself: a visitor answers a few questions on the Studio's own page, gets a preview, and sends the request.
+   DIY Studio: a visitor answers a few questions on the Studio's own page, gets a preview, and sends the request.
    The request is kept in this database (design_queries) and emailed to the Studio's owners. The Studio's own look
    (GET /sb/<studio>) and its chosen AI engine are read from the Studio's own files here: nothing leaves this database
    except the email and, when the owner chose Cloudflare AI or their own AI API, the text-writing call.
@@ -1617,7 +1617,7 @@ function dqCopy(c: any) {
 }
 const b64Of = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
 
-/** The owner's Design yourself choices that a visitor's page needs: on or off, colour palettes and layout choices (checked again by the page). */
+/** The owner's DIY Studio choices that a visitor's page needs: on or off, colour palettes and layout choices (checked again by the page). */
 function dqDesignPub(d: any) {
   const out: any = { on: d?.on !== false }; if (!d || typeof d !== "object") return out;
   const HEX = /^#[0-9a-f]{6}$/i, KEY = /^[A-Za-z]{1,20}$/;
@@ -1702,7 +1702,7 @@ async function dqBrand(env: Env, id: string) {
   return { name: clip(b.name, 80), logo, v: +b.v || 0, tint: /^#[0-9a-f]{6}$/i.test(b.tint || "") ? b.tint : "", mode: b.mode === "light" ? "light" : "dark", anim: clip(b.anim, 20), layout: clip(b.layout, 20), design: dqDesignPub(idx?.prefs?.design) };
 }
 
-/** Design yourself: a code to confirm the visitor's email (sent from this database), and the pass that code earns. */
+/** DIY Studio: a code to confirm the visitor's email (sent from this database), and the pass that code earns. */
 async function dqOtp(env: Env, id: string, req: Request, send: boolean): Promise<Response> {
   await ensure(env);
   if (!(await env.DB.prepare("select 1 from members where scope = ? limit 1").bind("studio:" + id).first())) return err(404, "Not found.");
@@ -1738,7 +1738,7 @@ async function dqPass(env: Env, id: string, email: string, otp: any, skip: any):
   if (+sexp > Date.now() && ssig === b64u(await hmac(env.SECRET, "dqskip:" + id + ":" + em + ":" + sexp))) return "skip";
   return "";
 }
-/** Design yourself: the progress of someone whose email is confirmed is kept here as they answer (Projects → Design previews), until they send it (then it is a DIY submission). */
+/** DIY Studio: the progress of someone whose email is confirmed is kept here as they answer (Projects → Design previews), until they send it (then it is a DIY submission). */
 async function dqDraft(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const raw = await req.text(); if (raw.length > 400_000) return err(413, "That is too big.");
@@ -1810,7 +1810,7 @@ async function dqSubmit(env: Env, id: string, req: Request, ctx?: { waitUntil(p:
       else {
         const rows: [string, string][] = [["Name", person], ["Phone", phone], ["Email", email], ["Type", DQ_LABEL[kind]], ["Website name", name], ["What they do", answers.about || ""], ["City", answers.city || ""], ["Pages", answers.pages || ""], ["Feel", answers.style || ""], ["Colour", answers.colour || ""], ["Items", (answers.items || "").replace(/\n/g, ", ")], ["Visitors can", answers.goal || ""], ["Hours", answers.hours || ""], ["Address", answers.address || ""], ["Their document", answers.doc || ""], ["Document link", answers.doclink || ""], ["Chosen look", [answers.theme, answers.accent, answers.mode].filter(Boolean).join(" · ")], ["Note", note]];
         const table = `<table style="border-collapse:collapse;margin:0 0 14px">${rows.filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top">${hesc(k)}</td><td style="padding:4px 0">${hesc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>`;
-        const E = await studioMails(env, id), M = studioMail(E, "diyRequest", { person, email, phone, name, type: DQ_LABEL[kind] || kind, studio: oneLine(String(E?.name || "")) }, { details: table }, { subject: `New website request: ${name} (${DQ_LABEL[kind]})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(person)}</b> designed a website on your Design yourself page and wants to take it forward.</p>${table}<p style="margin:0;color:#666">Open Projects → Design yourself Query in your Studio to see the preview.${pdf ? " A menu PDF is attached to the request there." : ""}</p>`) });
+        const E = await studioMails(env, id), M = studioMail(E, "diyRequest", { person, email, phone, name, type: DQ_LABEL[kind] || kind, studio: oneLine(String(E?.name || "")) }, { details: table }, { subject: `New website request: ${name} (${DQ_LABEL[kind]})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(person)}</b> designed a website on your DIY Studio page and wants to take it forward.</p>${table}<p style="margin:0;color:#666">Open Projects → DIY Studio Query in your Studio to see the preview.${pdf ? " A menu PDF is attached to the request there." : ""}</p>`) });
         await sendMail(env, owners, M.subject, M.html, EMAIL_RE.test(email) ? email : undefined);
       }
     } catch (e: any) { said = "Not emailed: " + String(e?.message || e).slice(0, 200); }
@@ -1820,7 +1820,7 @@ async function dqSubmit(env: Env, id: string, req: Request, ctx?: { waitUntil(p:
   return json({ ok: true });
 }
 
-/** "Design yourself": reads a public web page the visitor points to and returns its plain text and a few facts (name, description,
+/** "DIY Studio": reads a public web page the visitor points to and returns its plain text and a few facts (name, description,
  *  phone, email, Instagram), so the site can start from what they already have. Public pages only, small, rate-limited. */
 async function dqRead(env: Env, id: string, req: Request): Promise<Response> {
   const ip = req.headers.get("cf-connecting-ip") || "x";
@@ -1853,7 +1853,7 @@ async function dqRead(env: Env, id: string, req: Request): Promise<Response> {
   return json({ title, site, description, text });
 }
 
-/** The AI that serves Design yourself: the choice made under Settings → AI for Design yourself, else the Studio's engine (also Settings → AI). The Picaffectz system (or an engine that isn't ready) has no AI here: the visitor's own device does the work. */
+/** The AI that serves DIY Studio: the choice made under Settings → AI for DIY Studio, else the Studio's engine (also Settings → AI). The Picaffectz system (or an engine that isn't ready) has no AI here: the visitor's own device does the work. */
 async function dqEngine(env: Env, idx: any): Promise<{ choice: string; ai: any }> {
   const mine = idx?.prefs?.design?.ai, g = idx?.ai?.engine;
   const choice = mine === "custom" || mine === "system" || mine === "cloudflare" ? mine : g === "custom" ? "custom" : g === "system" ? "system" : "cloudflare";
@@ -2766,12 +2766,12 @@ export default {
         const L = got.live;
         return json({ no, at: hit.created_at, status: got.status, total: String(hd.total || ""), paid: hd._paid === "yes", track: trackShown(trackOf(hd)), live: L ? { st: L.st, label: TRACK_STATES[L.st] || L.say, say: L.say, eta: L.eta, link: L.link, ev: L.ev, at: L.t } : null });
       }
-      // ---- Design yourself (public): the Studio's own look, the request, and the text writer. See dqSubmit / dqWrite.
+      // ---- DIY Studio (public): the Studio's own look, the request, and the text writer. See dqSubmit / dqWrite.
       if (p.startsWith("/sb/") && req.method === "GET") {
         const id = studioId(p.split("/")[2] || ""); const b = id ? await dqBrand(env, id) : null; if (!b) return err(404, "Not found.");
         return new Response(JSON.stringify(b), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=60" } });
       }
-      // A details sheet the owner uploaded for one type of website (Settings → Design yourself), to download and fill in.
+      // A details sheet the owner uploaded for one type of website (Settings → DIY Studio), to download and fill in.
       if (p.startsWith("/sd/") && req.method === "GET") {
         const [, , sid, file] = p.split("/"), id = studioId(sid || ""), m = /^(business|restaurant|portfolio|store|events)\.(txt|xlsx|docx)$/.exec(decodeURIComponent(file || ""));
         if (!id || !m) return err(404, "Not found.");
@@ -3568,7 +3568,7 @@ export default {
         await env.DB.batch([env.DB.prepare("update customers set points = ? where site = ? and ckey = ?").bind(next, site, key), env.DB.prepare("insert into points (site, ckey, delta, why, order_no, at) values (?, ?, ?, ?, '', ?)").bind(site, key, real, oneLine(String(b.why || "Changed by the owner")).slice(0, 120), new Date().toISOString())]);
         return json({ ok: true, points: next });
       }
-      // ---- Design yourself requests, for the Studio's members
+      // ---- DIY Studio requests, for the Studio's members
       if (p === "/dq/drafts" || p === "/dq/draft-delete") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env); const sid = scope.slice(7);
@@ -3593,7 +3593,7 @@ export default {
         await env.DB.prepare("delete from design_pics where studio = ? and ref = ?").bind(sid, qid).run().catch(() => {}); await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, qid).run(); return json({ ok: true });
       }
       // Built-in analytics: a site's numbers, for its own people (and the Studio's owners, who are members of the sites they publish).
-      // The Studio's own "Design yourself" page: its visits, how far visitors got, and the requests and previews it brought.
+      // The Studio's own "DIY Studio" page: its visits, how far visitors got, and the requests and previews it brought.
       if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
         await ensure(env);
         await upgradedTo(env, "hits.engaged");

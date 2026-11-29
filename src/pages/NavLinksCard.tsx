@@ -22,7 +22,7 @@ export function NavLinksCard({ studio, index, onIndex }: { studio: Studio; index
   return (
     <section className="card flex flex-col gap-3 p-5" aria-label="Header links">
       <h3 className="text-[15px] font-extrabold">Header links</h3>
-      <p className="text-sm text-ink-300">Add your own links (up to 5) to the Studio's header, beside Projects and Settings: for example <b className="text-ink-100">Themes</b> → <code>#/themes</code> or <b className="text-ink-100">Design yourself</b> → <code>#/design</code>, or any web address starting with https://.</p>
+      <p className="text-sm text-ink-300">Add your own links (up to 5) to the Studio's header, beside Projects and Settings: for example <b className="text-ink-100">Themes</b> → <code>#/themes</code> or <b className="text-ink-100">DIY Studio</b> → <code>#/design</code>, or any web address starting with https://.</p>
       {rows.map((r, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[12rem_1fr_auto] sm:items-end">
           <label className="flex flex-col gap-1 text-xs text-ink-400">Name<input className="input" maxLength={24} placeholder="Themes" value={r.label} onChange={(e) => set(i, "label", e.target.value)} /></label>

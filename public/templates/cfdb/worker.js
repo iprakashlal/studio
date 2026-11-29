@@ -119,6 +119,7 @@ function cleanDiyLook(x) {
     if (DIY_FONTS.includes(s.font)) u.font = s.font;
     if (DIY_FONTS.includes(s.head)) u.head = s.head;
     if (s.radius === "sharp" || s.radius === "round") u.radius = s.radius;
+    if (typeof s.preset === "string" && /^[a-z]{2,20}$/.test(s.preset)) u.preset = s.preset;
     if (s.width === "narrow" || s.width === "wide") u.width = s.width;
     if (typeof s.logo === "string" && s.logo.length <= 14e4 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s.logo)) u.logo = s.logo;
     if (tx(s.name, 40)) u.name = tx(s.name, 40);
@@ -193,10 +194,10 @@ var PRIVS = [
   { key: "delete", label: "Delete projects", group: "Projects", where: "studio" },
   { key: "themes", label: "Themes gallery", group: "Features", where: "studio" },
   { key: "analytics", label: "Analytics (visits to the sites)", group: "Features", where: "studio" },
-  { key: "design", label: "Design yourself and its submissions", group: "Features", where: "studio" },
+  { key: "design", label: "DIY Studio and its submissions", group: "Features", where: "studio" },
   { key: "approve", label: "Share for approval", group: "Features", where: "studio" },
   { key: "festival", label: "Festival overlay", group: "Features", where: "studio" },
-  { key: "shared", label: "Change shared Studio settings", group: "Settings", where: "studio", hint: "Customize, Design yourself settings, Themes and Menus. Hostings, sign-in, updates and Role Management stay with Administrators." },
+  { key: "shared", label: "Change shared Studio settings", group: "Settings", where: "studio", hint: "Customize, DIY Studio settings, Themes and Menus. Hostings, sign-in, updates and Role Management stay with Administrators." },
   { key: "edit", label: "Edit and save the site's content", group: "This site", where: "site" },
   { key: "orders", label: "Orders, enquiries and customers", group: "This site", where: "site" },
   { key: "settings", label: "Backup and advanced setup panels", group: "This site", where: "site" }
@@ -311,7 +312,7 @@ var MAIL_KINDS = {
     sample: { studio: "Picaffectz Studio", email: "you@example.com", code: "482 913" }
   },
   diyCode: {
-    label: "Design yourself: email code",
+    label: "DIY Studio: email code",
     vars: [["studio", "your Studio's name"], ["email", "the visitor's email"], ["code", "the code, as words (for the subject)"]],
     blocks: [["code", "the 6-digit code, large"]],
     subject: "{code} is your code for {studio}",
@@ -323,7 +324,7 @@ var MAIL_KINDS = {
     vars: [["person", "the visitor's name"], ["email", "the visitor's email"], ["phone", "the visitor's phone"], ["name", "the website's name"], ["type", "the kind of website"], ["studio", "your Studio's name"]],
     blocks: [["details", "everything the visitor sent"]],
     subject: "New website request: {name} ({type})",
-    std: "**{person}** designed a website on your Design yourself page and wants to take it forward.\n\n{details}\n\n{muted:Open Projects \u2192 Design yourself Query in your Studio to see the preview.}",
+    std: "**{person}** designed a website on your DIY Studio page and wants to take it forward.\n\n{details}\n\n{muted:Open Projects \u2192 DIY Studio Query in your Studio to see the preview.}",
     sample: { person: "Asha Verma", email: "asha@example.com", phone: "98765 43210", name: "Asha's Bakery", type: "Restaurant & caf\xE9", studio: "Picaffectz", details: "Name: Asha Verma\nPhone: 98765 43210\nEmail: asha@example.com\nType: Restaurant & caf\xE9\nWebsite name: Asha's Bakery\nCity: Pune\nNote: Can we add online orders?" }
   },
   review: {
@@ -1510,7 +1511,7 @@ var VIEWS_V = "v1";
 var SITE_OF = "substr(scope, 6)";
 var STUDIO_OF = "substr(scope, 8)";
 var VIEWS = {
-  // Design yourself: every query sent in and every saved draft, newest first.
+  // DIY Studio: every query sent in and every saved draft, newest first.
   v_diy: `select 'query' as what, q.studio as studio, cast(q.id as text) as id, q.name as name, q.kind as kind, q.person as person, q.email as email, q.phone as phone, q.status as status, '' as theme,
       (select count(*) from design_pics p where p.studio = q.studio and p.ref = q.id) as pictures, q.created_at as at from design_queries q
     union all select 'draft', d.studio, d.id, d.name, d.kind, '', d.email, '', '', d.theme_name, 0, d.updated_at from design_drafts d
@@ -1860,7 +1861,7 @@ var EV_KINDS = [
   "email",
   "form",
   "out",
-  /* Design yourself: how far a visitor got, and the type of website chosen */
+  /* DIY Studio: how far a visitor got, and the type of website chosen */
   "step",
   "kind"
 ];
@@ -3454,7 +3455,7 @@ async function dqSubmit(env, id, req, ctx) {
       else {
         const rows = [["Name", person], ["Phone", phone], ["Email", email], ["Type", DQ_LABEL[kind]], ["Website name", name], ["What they do", answers.about || ""], ["City", answers.city || ""], ["Pages", answers.pages || ""], ["Feel", answers.style || ""], ["Colour", answers.colour || ""], ["Items", (answers.items || "").replace(/\n/g, ", ")], ["Visitors can", answers.goal || ""], ["Hours", answers.hours || ""], ["Address", answers.address || ""], ["Their document", answers.doc || ""], ["Document link", answers.doclink || ""], ["Chosen look", [answers.theme, answers.accent, answers.mode].filter(Boolean).join(" \xB7 ")], ["Note", note]];
         const table = `<table style="border-collapse:collapse;margin:0 0 14px">${rows.filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top">${hesc(k)}</td><td style="padding:4px 0">${hesc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>`;
-        const E2 = await studioMails(env, id), M = studioMail(E2, "diyRequest", { person, email, phone, name, type: DQ_LABEL[kind] || kind, studio: oneLine(String(E2?.name || "")) }, { details: table }, { subject: `New website request: ${name} (${DQ_LABEL[kind]})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(person)}</b> designed a website on your Design yourself page and wants to take it forward.</p>${table}<p style="margin:0;color:#666">Open Projects \u2192 Design yourself Query in your Studio to see the preview.${pdf ? " A menu PDF is attached to the request there." : ""}</p>`) });
+        const E2 = await studioMails(env, id), M = studioMail(E2, "diyRequest", { person, email, phone, name, type: DQ_LABEL[kind] || kind, studio: oneLine(String(E2?.name || "")) }, { details: table }, { subject: `New website request: ${name} (${DQ_LABEL[kind]})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(person)}</b> designed a website on your DIY Studio page and wants to take it forward.</p>${table}<p style="margin:0;color:#666">Open Projects \u2192 DIY Studio Query in your Studio to see the preview.${pdf ? " A menu PDF is attached to the request there." : ""}</p>`) });
         await sendMail(env, owners, M.subject, M.html, EMAIL_RE.test(email) ? email : void 0);
       }
     } catch (e) {

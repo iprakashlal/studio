@@ -1,5 +1,5 @@
 import { designHost, engineImage, stockPhotos, stockPhotoUsed, type StockPhoto } from "./designapi";
-// Default pictures for a website made in "Design yourself": drawn here (no photos, nothing downloaded) in the theme's own
+// Default pictures for a website made in "DIY Studio": drawn here (no photos, nothing downloaded) in the theme's own
 // colours, with a simple symbol that suits the kind of business or the theme type. They stand in until the person adds their own.
 
 type Glyph = { re: RegExp; d: string };

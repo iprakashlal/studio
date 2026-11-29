@@ -1,4 +1,4 @@
-// Visits to the "Design yourself" page, counted by the Studio's own database the same way a published site's are (see
+// Visits to the "DIY Studio" page, counted by the Studio's own database the same way a published site's are (see
 // assets/fx.js siteAnalytics): one view when the page opens, how long it was on screen and how far it was scrolled, and how
 // far the visitor got (each step once per visit). No cookies, nothing stored on the device, nothing that names a visitor.
 // A signed-in Studio owner, a browser that asks not to be tracked (Do Not Track / Global Privacy Control), robots and

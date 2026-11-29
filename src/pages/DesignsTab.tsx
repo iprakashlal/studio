@@ -24,7 +24,7 @@ export function useDrafts(): { host: DesignHost | null; list: Draft[]; reload: (
   return { host, list, reload: () => setN((x) => x + 1) };
 }
 
-/** Projects → Design previews: what people made on the "Design yourself" page. */
+/** Projects → Design previews: what people made on the "DIY Studio" page. */
 export function DesignsTab({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast(), confirm = useConfirm();
   const saved = index.designs || [], dr = useDrafts();
@@ -36,7 +36,7 @@ export function DesignsTab({ studio, index, onIndex }: { studio: Studio; index: 
   const load = async (rec: DesignRec) => { const d = await buildDesign(rec.answers, rec.copy, rec.logo ? { logo: rec.logo } : null); if (!d) throw new Error("This preview can't be rebuilt."); return d; };
   const act = async (id: string, fn: () => Promise<void>) => { setBusy(id); try { await fn(); } catch (e) { toast(explain(e), "bad"); } setBusy(""); };
 
-  if (!list.length) return <Empty title="No design previews yet" body="When someone confirms their email and answers the questions on the Design yourself page, their progress is kept here as a card. Once they send it, it moves to DIY Submissions. Open the page from the Themes gallery." action={<a className="btn btn-pri" href="#/design">Open Design yourself</a>} />;
+  if (!list.length) return <Empty title="No design previews yet" body="When someone confirms their email and answers the questions on the DIY Studio page, their progress is kept here as a card. Once they send it, it moves to DIY Submissions. Open the page from the Themes gallery." action={<a className="btn btn-pri" href="#/design">Open DIY Studio</a>} />;
   return (
     <>
       <p className="text-sm text-ink-400">Websites designed by answering simple questions. They are previews: nothing is published. Turn one into a real project when you take it forward.</p>

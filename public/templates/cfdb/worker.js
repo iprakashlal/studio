@@ -72,7 +72,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 121;
+var CFDB_VERSION = 122;
 var CFDB_WORKER_NAME = "picaffectz-db";
 
 // src/lib/diylook.ts

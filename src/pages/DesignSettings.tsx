@@ -349,7 +349,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
 
       <Block title="Page look" note="How the DIY Studio page looks to a visitor: start from a theme, then change anything. Anything left unset follows the theme, or your Studio's own look. Your Studio itself is not changed.">
         {(() => {
-          const u = d.ui || {}, c = d.chat || {}, sel = "input w-full text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold";
+          const u = d.ui || {}, c = d.chat || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold";
           const setC = (p: Partial<NonNullable<typeof d.chat>>) => { const n: any = { ...c, ...p }; for (const k of Object.keys(n)) if (n[k] === undefined || n[k] === "" || n[k] === 0) delete n[k]; upd({ chat: Object.keys(n).length ? n : undefined }); };
           /** One colour: its name, the swatch, and a way back to the standard one. All the same size, so they line up. */
           const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void) => (
@@ -373,14 +373,15 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
           };
           return <>
             <div className="flex flex-col gap-3 rounded-xl border border-ink-700 bg-ink-900/40 p-3 sm:flex-row sm:items-center">
-              <label className={lab + " sm:w-72"}>Theme<select className={sel} value={u.preset || ""} onChange={(e) => usePreset(e.target.value)}><option value="">None (the settings below only)</option>{DIY_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+              <label className={lab + " sm:w-80 sm:flex-none"}>Theme<select className={sel} value={u.preset || ""} onChange={(e) => usePreset(e.target.value)}><option value="">None (my own settings)</option>{DIY_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
               {pre ? <div className="flex min-w-0 flex-1 items-center gap-3">
                 <span aria-hidden className="flex h-[58px] w-[92px] flex-none flex-col justify-center gap-1 rounded-lg border border-ink-600 p-1.5" style={{ background: pre.swatch.bg }}>
                   <span className="h-2.5 w-12 rounded-full" style={{ background: pre.swatch.bot, boxShadow: "0 1px 2px rgb(0 0 0/.15)" }} />
                   <span className="ml-auto h-2.5 w-9 rounded-full" style={{ background: pre.swatch.you }} />
                   <span className="h-3.5 w-full rounded-md" style={{ background: pre.swatch.field, border: `1px solid ${pre.swatch.ink}33` }} />
                 </span>
-                <span className="min-w-0 text-[12.5px] text-ink-300"><b className="block text-ink-100">{pre.label}</b>{pre.note} <span className="text-ink-500">Fonts: {pre.font}{pre.head ? " and " + pre.head : ""}.</span></span>
+                <span className="min-w-0 text-[12.5px] text-ink-300"><b className="block text-ink-100">{pre.label}</b>{pre.note} <span className="text-ink-500">Fonts: {pre.font}{pre.head ? " and " + pre.head : ""}.</span>
+                {d.bg?.on && <span className="mt-1 block text-amber-200">Background and text (below) is on, so its background is used instead of the theme's. Turn it off to see the theme's own background.</span>}</span>
               </div> : <span className="text-[12.5px] text-ink-400">A theme is a whole look to start from: the page, the top bar, the messages, the answer box, the choices and the buttons. Anything you set below is put on over it.</span>}
             </div>
             <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -439,45 +440,68 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
 
       <Block title="Background and text" note="A background of any kind for the page (colour, picture or GIF, slideshow, video, animated, pattern), like a website section's. The text turns light or dark by itself to suit it.">
         {(() => {
-          const b = d.bg || {}, sel = "input w-full text-[13px]", lab = "flex flex-col gap-1 text-[13px] font-semibold";
+          const b = d.bg || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold", G = "grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3";
           const addPic = async (f: File | undefined, slide?: boolean) => { if (!f) return; try { const u = await fitBackdrop(f); if (slide) setBg({ slides: [...(b.slides || []), u].slice(0, 4) }); else setBg({ image: u }); } catch (e: any) { alert(e?.message || "Couldn't use that picture."); } };
           const media = b.kind === "image" || b.kind === "slides" || b.kind === "video";
+          // The same controls as Page look: a label over a box of one height (a dropdown, a colour, or a slider with its value).
+          const pick = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
+            <label key={label} className={lab}><span className="truncate">{label}</span><select className={sel} value={value} onChange={(e) => set(e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          );
+          const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void, none = "standard") => (
+            <label key={label} className={lab}><span className="truncate">{label}</span>
+              <span className="input flex h-[46px] items-center gap-2 py-0">
+                <input type="color" aria-label={label} className="h-6 w-8 flex-none cursor-pointer rounded border-0 bg-transparent p-0" value={value || def} onChange={(e) => set(e.target.value)} />
+                <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-normal text-ink-400">{value || none}</span>
+                {value && <button type="button" className="flex-none text-[11.5px] font-normal text-ink-400 underline hover:text-ink-100" onClick={(e) => { e.preventDefault(); set(undefined); }}>reset</button>}
+              </span></label>
+          );
+          const rng = (label: string, value: number, min: number, max: number, step: number, unit: string, set: (v: number) => void) => (
+            <label key={label} className={lab}><span className="truncate">{label}</span>
+              <span className="input flex h-[46px] items-center gap-3 py-0"><input type="range" aria-label={label} className="min-w-0 flex-1" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /><span className="w-12 flex-none text-right font-mono text-[12px] font-normal text-ink-300">{value}{unit}</span></span></label>
+          );
           return <>
             <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={!!b.on} onChange={(e) => setBg({ on: e.target.checked })} /><span><b className="block">Give this page its own background and text</b></span></label>
             {b.on && <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className={lab}>Background<select className={sel} value={b.kind || ""} onChange={(e) => setBg({ kind: e.target.value as any })}><option value="">A colour</option><option value="image">A picture or GIF</option><option value="slides">A slideshow of pictures</option><option value="video">A video</option><option value="anim">An animated background</option><option value="pattern">A pattern</option></select></label>
-                <label className={lab}>Colour{b.kind ? " (shows behind it, and while it loads)" : ""}
-                  <span className="flex items-center gap-2"><input type="color" aria-label="Background colour" className="h-[46px] w-14 cursor-pointer rounded-lg border border-ink-600 bg-transparent p-1" value={b.color || "#101622"} onChange={(e) => setBg({ color: e.target.value })} /><span className="font-mono text-xs font-normal text-ink-400">{b.color || "the page's own"}</span>{b.color && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBg({ color: undefined })}>Reset</button>}</span></label>
+              <div className={G}>
+                {pick("Background", b.kind || "", (v) => setBg({ kind: v as any }), [["", "A colour"], ["image", "A picture or GIF"], ["slides", "A slideshow of pictures"], ["video", "A video"], ["anim", "An animated background"], ["pattern", "A pattern"]])}
+                {col(b.kind ? "Colour (behind it, and while it loads)" : "Colour", b.color, "#101622", (v) => setBg({ color: v }), "the page's own")}
+                {b.kind === "anim" && <>
+                  {pick("Animated background", b.anim || "", (v) => setBg({ anim: v }), [["", "Choose one"], ...ANIM_BGS.map(([v, l]) => [v, l] as [string, string])])}
+                  {pick("Speed", b.animSpeed || "", (v) => setBg({ animSpeed: (v || undefined) as any }), ANIM_SPEEDS.map((o) => [o.value, o.label] as [string, string]))}
+                  {rng("Strength", b.animStrength || 60, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
+                </>}
+                {b.kind === "pattern" && pick("Pattern", b.pattern || "", (v) => setBg({ pattern: v }), [["", "Choose one"], ...BG_PATTERNS.map(([v, l]) => [v, l] as [string, string])])}
+                {b.kind === "slides" && <>
+                  {rng("Seconds per picture", b.slideSecs || 5, 2, 12, 1, "s", (v) => setBg({ slideSecs: v }))}
+                  {pick("Change of picture", b.slideFx || "", (v) => setBg({ slideFx: (v || undefined) as any }), [["", "Fade"], ["zoom", "Fade with a slow zoom"], ["slide", "Slide"]])}
+                </>}
               </div>
-              {b.kind === "image" && <div className="flex flex-col gap-2"><span className="text-[13px] font-semibold">Picture or GIF</span>
+              {b.kind === "image" && <div className="flex flex-col gap-2"><span className="text-[12.5px] font-semibold">Picture or GIF</span>
                 <div className="flex flex-wrap items-center gap-2">{b.image && <img src={b.image} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" />}<label className="btn btn-sm cursor-pointer">{b.image ? "Replace" : "Choose a picture"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0]); e.target.value = ""; }} /></label>{b.image && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBg({ image: undefined })}>Remove</button>}</div>
-                <input className="input h-9 py-0 text-[13px]" aria-label="Or a picture's address" placeholder="Or a picture's or GIF's address: https://…" value={b.image && b.image.startsWith("https://") ? b.image : ""} onChange={(e) => setBg({ image: e.target.value.trim() || undefined })} />
+                <input className="input text-[13px]" aria-label="Or a picture's address" placeholder="Or a picture's or GIF's address: https://…" value={b.image && b.image.startsWith("https://") ? b.image : ""} onChange={(e) => setBg({ image: e.target.value.trim() || undefined })} />
                 <span className="text-[11.5px] text-ink-500">An uploaded picture is shrunk to stay small. For a GIF, or a large sharp picture, give its https address instead.</span></div>}
-              {b.kind === "slides" && <div className="flex flex-col gap-2"><span className="text-[13px] font-semibold">Pictures of the slideshow (2 to 4)</span>
+              {b.kind === "slides" && <div className="flex flex-col gap-2"><span className="text-[12.5px] font-semibold">Pictures of the slideshow (2 to 4)</span>
                 <div className="flex flex-wrap items-center gap-2">{(b.slides || []).map((u, i) => <span key={i} className="relative"><img src={u} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" /><button type="button" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink-700 text-[11px]" aria-label={`Remove picture ${i + 1}`} onClick={() => setBg({ slides: (b.slides || []).filter((_, j) => j !== i) })}>×</button></span>)}
-                  {(b.slides || []).length < 4 && <label className="btn btn-sm cursor-pointer">Add a picture<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0], true); e.target.value = ""; }} /></label>}</div>
-                <div className="grid gap-3 sm:grid-cols-2"><label className={lab}>Seconds per picture ({b.slideSecs || 5})<input type="range" min={2} max={12} step={1} value={b.slideSecs || 5} onChange={(e) => setBg({ slideSecs: +e.target.value })} /></label>
-                  <label className={lab}>Change of picture<select className={sel} value={b.slideFx || ""} onChange={(e) => setBg({ slideFx: (e.target.value || undefined) as any })}><option value="">Fade</option><option value="zoom">Fade with a slow zoom</option><option value="slide">Slide</option></select></label></div></div>}
-              {b.kind === "video" && <div className="flex flex-col gap-2"><label className={lab}>Video link<input className="input text-[13px] font-normal" placeholder="https://youtu.be/…  or  https://vimeo.com/…  or  https://…/film.mp4" value={b.videoUrl || ""} onChange={(e) => setBg({ videoUrl: e.target.value })} /></label>
-                <div className="grid gap-2 sm:grid-cols-2"><label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={!!b.videoOnce} onChange={(e) => setBg({ videoOnce: e.target.checked })} />Play once (do not loop)</label><label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={!!b.videoControls} onChange={(e) => setBg({ videoControls: e.target.checked })} />Show pause and sound buttons</label></div>
+                  {(b.slides || []).length < 4 && <label className="btn btn-sm cursor-pointer">Add a picture<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0], true); e.target.value = ""; }} /></label>}</div></div>}
+              {b.kind === "video" && <div className="flex flex-col gap-2"><label className={lab}><span>Video link</span><input className="input text-[13px] font-normal" placeholder="https://youtu.be/…  or  https://vimeo.com/…  or  https://…/film.mp4" value={b.videoUrl || ""} onChange={(e) => setBg({ videoUrl: e.target.value })} /></label>
+                <div className={G}>{([["videoOnce", "Play once (do not loop)"], ["videoControls", "Show pause and sound buttons"]] as const).map(([k, l]) => <label key={k} className="input flex h-[46px] cursor-pointer items-center gap-2.5 py-0 text-[13px] font-normal"><input type="checkbox" className="flex-none" checked={!!b[k]} onChange={(e) => setBg({ [k]: e.target.checked })} /><span className="truncate">{l}</span></label>)}</div>
                 <span className="text-[11.5px] text-ink-500">A YouTube or Vimeo link, or the address of a video file. It starts by itself, without sound, and loops unless you turn that off. A video can't be uploaded here: the page's settings are kept small so every visitor gets them at once.</span></div>}
-              {b.kind === "anim" && <div className="grid gap-3 sm:grid-cols-3"><label className={lab}>Animated background<select className={sel} value={b.anim || ""} onChange={(e) => setBg({ anim: e.target.value })}><option value="">Choose one</option>{ANIM_BGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                <label className={lab}>Speed<select className={sel} value={b.animSpeed || ""} onChange={(e) => setBg({ animSpeed: (e.target.value || undefined) as any })}>{ANIM_SPEEDS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
-                <label className={lab}>Strength ({b.animStrength || 60}%)<input type="range" min={20} max={100} step={5} value={b.animStrength || 60} onChange={(e) => setBg({ animStrength: +e.target.value })} /></label></div>}
-              {b.kind === "pattern" && <label className={lab + " max-w-sm"}>Pattern<select className={sel} value={b.pattern || ""} onChange={(e) => setBg({ pattern: e.target.value })}><option value="">Choose one</option>{BG_PATTERNS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
-              {media && <div className="grid gap-3 sm:grid-cols-3">
-                <label className={lab}>Blur the picture or video ({b.blur || 0}px)<input type="range" min={0} max={30} step={1} value={b.blur || 0} onChange={(e) => setBg({ blur: +e.target.value })} /></label>
-                <label className={lab}>Backdrop over it<select className={sel} value={b.shade || ""} onChange={(e) => setBg({ shade: (e.target.value || undefined) as any })}><option value="">Automatic (as much as the text needs)</option><option value="dark">Dark backdrop</option><option value="light">Light backdrop</option></select></label>
-                <label className={lab}>Strength of the backdrop ({b.dim || 0}%)<input type="range" min={0} max={90} step={5} value={b.dim || 0} onChange={(e) => setBg({ dim: +e.target.value })} /></label></div>}
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <label className={lab}>Text colour<select className={sel} value={b.text || ""} onChange={(e) => setBg({ text: (e.target.value || undefined) as any })}><option value="">Automatic (light or dark, to suit the background)</option><option value="light">Light text (for a dark background)</option><option value="dark">Dark text (for a light background)</option><option value="custom">A colour of my own</option></select></label>
-                {b.text === "custom" && <label className={lab}>Colour of the text<input type="color" aria-label="Colour of the text" className="h-[46px] w-14 cursor-pointer rounded-lg border border-ink-600 bg-transparent p-1" value={b.textColor || "#ffffff"} onChange={(e) => setBg({ textColor: e.target.value })} /></label>}
-                <label className={lab}>Font<select className={sel} value={b.font || ""} onChange={(e) => setBg({ font: e.target.value || undefined })}><option value="">The page's fonts</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
-                <label className={lab}>Use the font for<select className={sel} value={b.fontFor || ""} onChange={(e) => setBg({ fontFor: (e.target.value || undefined) as any })}><option value="">All the text here</option><option value="head">The headings only</option></select></label>
-                <label className={lab}>Text style<select className={sel} value={b.fontStyle || ""} onChange={(e) => setBg({ fontStyle: (e.target.value || undefined) as any })}><option value="">The page's own</option><option value="bold">Bold</option><option value="light">Light</option><option value="italic">Italic</option><option value="bolditalic">Bold italic</option><option value="upper">CAPITALS</option><option value="spaced">Spaced out</option></select></label>
+              {media && <div className={G}>
+                {rng("Blur the picture or video", b.blur || 0, 0, 30, 1, "px", (v) => setBg({ blur: v }))}
+                {pick("Backdrop over it", b.shade || "", (v) => setBg({ shade: (v || undefined) as any }), [["", "Automatic (as the text needs)"], ["dark", "Dark backdrop"], ["light", "Light backdrop"]])}
+                {rng("Strength of the backdrop", b.dim || 0, 0, 90, 5, "%", (v) => setBg({ dim: v }))}
+              </div>}
+              <div className="flex flex-col gap-2 border-t border-ink-700/60 pt-4">
+                <span className="text-[12.5px] font-semibold">Text</span>
+                <div className={G}>
+                  {pick("Text colour", b.text || "", (v) => setBg({ text: (v || undefined) as any }), [["", "Automatic (to suit the background)"], ["light", "Light text (dark background)"], ["dark", "Dark text (light background)"], ["custom", "A colour of my own"]])}
+                  {b.text === "custom" && col("Colour of the text", b.textColor, "#ffffff", (v) => setBg({ textColor: v || "#ffffff" }), "#ffffff")}
+                  {pick("Font", b.font || "", (v) => setBg({ font: v || undefined }), [["", "The page's fonts"], ...DIY_FONTS.map((f) => [f, f] as [string, string])])}
+                  {pick("Use the font for", b.fontFor || "", (v) => setBg({ fontFor: (v || undefined) as any }), [["", "All the text here"], ["head", "The headings only"]])}
+                  {pick("Text style", b.fontStyle || "", (v) => setBg({ fontStyle: (v || undefined) as any }), [["", "The page's own"], ["bold", "Bold"], ["light", "Light"], ["italic", "Italic"], ["bolditalic", "Bold italic"], ["upper", "CAPITALS"], ["spaced", "Spaced out"]])}
+                </div>
+                <span className="text-[11.5px] text-ink-500">On automatic, the page turns light or dark to suit the background, whatever Page look says.</span>
               </div>
-              <span className="text-[11.5px] text-ink-500">On automatic, the page turns light or dark to suit the background, whatever Page look says.</span>
             </>}
           </>;
         })()}

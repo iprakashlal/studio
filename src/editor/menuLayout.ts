@@ -16,7 +16,7 @@ const RESTAURANT: Row[] = [
   // Website pages: the home page and its sections
   ["pages", "Website pages"], ["menu", "Website pages"],
   ["hero", "Website pages", "Sections"], ["highlights", "Website pages", "Sections"], ["about", "Website pages", "Sections"], ["gallery", "Website pages", "Sections"], ["chef", "Website pages", "Sections"], ["events", "Website pages", "Sections"], ["press", "Website pages", "Sections"], ["testimonials", "Website pages", "Sections", "Guest quotes & dish reviews"], ["video", "Website pages", "Sections"], ["wall", "Website pages", "Sections"], ["order", "Website pages", "Sections", "Order links"], ["faq", "Website pages", "Sections"], ["cta", "Website pages", "Sections"],
-  ["static-pages", "Website pages"],
+  ["static-pages", "Website pages"], ["custom", "Website pages"],
   // Hours & contact: what guests look for first
   ["hours", "Hours & contact"], ["contact", "Hours & contact"], ["forms", "Hours & contact"], ["social", "Hours & contact"], ["footer", "Hours & contact"],
   // Look & feel
@@ -35,7 +35,7 @@ const STORE: Row[] = [
   // Selling & checkout: how a shopper pays and gets it
   ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"],
   // Website pages
-  ["home", "Website pages"], ["shop", "Website pages"], ["portfolio", "Website pages"], ["video", "Website pages"], ["wall", "Website pages"], ["nav", "Website pages"], ["menu", "Website pages"], ["static-pages", "Website pages"],
+  ["home", "Website pages"], ["shop", "Website pages"], ["portfolio", "Website pages"], ["video", "Website pages"], ["wall", "Website pages"], ["nav", "Website pages"], ["menu", "Website pages"], ["static-pages", "Website pages"], ["custom", "Website pages"],
   // Contact & policies
   ["contact", "Contact & policies"], ["social", "Contact & policies"],
   // Look & feel
@@ -49,7 +49,7 @@ const PORTFOLIO: Row[] = [
   // Pages & navigation: the order and the menu first, then every page (section) in the order it is on the site
   ["layout", "Pages & navigation", undefined, "Sections & order"], ["menu", "Pages & navigation"],
   ["linkedin", "Pages & navigation", "Pages", "Import from LinkedIn"], ["hero", "Pages & navigation", "Pages"], ["about", "Pages & navigation", "Pages"], ["skills", "Pages & navigation", "Pages"], ["work", "Pages & navigation", "Pages"], ["projects", "Pages & navigation", "Pages"], ["learning", "Pages & navigation", "Pages"], ["extras", "Pages & navigation", "Pages", "Query Form"], ["video", "Pages & navigation", "Pages"], ["wall", "Pages & navigation", "Pages"],
-  ["static-pages", "Pages & navigation"],
+  ["static-pages", "Pages & navigation"], ["custom", "Pages & navigation"],
   // Contact & social
   ["contact", "Contact & social"], ["social", "Contact & social"],
   // Look & feel

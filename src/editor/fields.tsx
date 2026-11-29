@@ -94,6 +94,38 @@ function LineInk({ obj, k, line, label }: { obj: any; k: string; line: string; l
   );
 }
 
+/** Bold, italic, underline and size for one piece of text, kept beside it like its colour (title → titleFx = "b i 120").
+ *  The site's script puts it on the text wherever it shows (assets/fx.js tcStyle). */
+const FX_OK = /^(?:[biu]|\d{2,3})(?: (?:[biu]|\d{2,3}))*$/;
+const FX_SIZES: [string, string][] = [["", "Size"], ["85", "Smaller"], ["115", "Larger"], ["135", "Much larger"], ["165", "Big"], ["200", "Huge"]];
+const fxRead = (v: unknown) => { const w = typeof v === "string" && FX_OK.test(v.trim()) ? v.trim().split(" ") : []; return { b: w.includes("b"), i: w.includes("i"), u: w.includes("u"), s: w.find((x) => /^\d+$/.test(x)) || "" }; };
+const fxWrite = (o: { b: boolean; i: boolean; u: boolean; s: string }) => [o.b && "b", o.i && "i", o.u && "u", o.s].filter(Boolean).join(" ");
+function FxBar({ value, onChange, label, disabled }: { value: unknown; onChange: (v: string) => void; label: string; disabled?: boolean }) {
+  const o = fxRead(value), on = o.b || o.i || o.u || !!o.s, set = (p: Partial<typeof o>) => onChange(fxWrite({ ...o, ...p }));
+  const tog = (k: "b" | "i" | "u", txt: string, cls: string, name: string) => (
+    <button type="button" className={`grid h-8 w-8 place-items-center rounded-lg border text-[14px] leading-none transition ${o[k] ? "border-brand-500 bg-brand-500 text-white" : "border-ink-700 text-ink-300 hover:border-ink-500 hover:text-ink-100"}`}
+      aria-pressed={o[k]} aria-label={`${name}: ${label}`} title={name} disabled={disabled} onClick={() => set({ [k]: !o[k] })}><span className={cls}>{txt}</span></button>
+  );
+  return (
+    <div data-ink-ctl className={`basis-full items-center gap-1.5 ${on ? "flex" : "hidden group-focus-within/tx:flex"}`} role="group" aria-label={`Text style: ${label}`}>
+      {tog("b", "B", "font-extrabold", "Bold")}{tog("i", "I", "font-serif italic", "Italic")}{tog("u", "U", "underline underline-offset-2", "Underline")}
+      <select className="h-8 rounded-lg border border-ink-700 bg-transparent px-2 text-[12.5px] text-ink-200" aria-label={`Text size: ${label}`} title="Text size" disabled={disabled} value={o.s} onChange={(e) => set({ s: e.target.value })}>
+        {FX_SIZES.map(([v, l]) => <option key={v} value={v}>{v ? l : "Standard size"}</option>)}
+      </select>
+      {on && <button type="button" className="text-[12px] text-ink-400 underline hover:text-ink-100" onClick={() => onChange("")}>Plain</button>}
+    </div>
+  );
+}
+function TextFx({ obj, k, label }: { obj: any; k: string; label: string }) {
+  const { bump } = useCtx();
+  return <FxBar value={getP(obj, k + "Fx")} label={label} onChange={(v) => { setP(obj, k + "Fx", v); bump(); }} />;
+}
+function LineFx({ obj, k, line, label }: { obj: any; k: string; line: string; label: string }) {
+  const { bump } = useCtx();
+  const ck = k + "Fxs", map: Record<string, string> = getP(obj, ck) && typeof getP(obj, ck) === "object" ? getP(obj, ck) : {};
+  return <FxBar value={map[line]} label={label} disabled={!line.trim()} onChange={(v) => { const m = { ...map }; if (v) m[line] = v; else delete m[line]; setP(obj, ck, m); bump(); }} />;
+}
+
 export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
   const ctx = useCtx(); const { bump, root, tpl } = ctx;
   const id = `f-${base}-${"path" in f ? f.path : ""}`.replace(/[^\w-]/g, "_");
@@ -128,18 +160,18 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
       if (f.ml) {
         return (
           <Field label={f.label} htmlFor={id} hint={f.hint || "Enter starts a new line."}>
-            <div className="flex items-start gap-1.5">
+            <div className="group/tx flex flex-wrap items-start gap-1.5">
               <div className="min-w-0 flex-1"><GrowText id={id} value={val ?? ""} ph={f.ph} onChange={set} /></div>
-              {canInk(f.path) && <TextInk obj={obj} k={f.path} label={f.label} />}
+              {canInk(f.path) && <><TextInk obj={obj} k={f.path} label={f.label} /><TextFx obj={obj} k={f.path} label={f.label} /></>}
             </div>
           </Field>
         );
       }
       return (
         <Field label={f.label} htmlFor={id} hint={f.show ? f.show(String(val ?? "")) : f.hint} warn={checkMsg(f.check, String(val ?? ""))}>
-          <div className="flex items-start gap-1.5">
+          <div className="group/tx flex flex-wrap items-start gap-1.5">
             <input id={id} className="input min-w-0 flex-1" value={val ?? ""} placeholder={f.ph} spellCheck={!f.check} onChange={(e) => set(e.target.value)} />
-            {!f.check && canInk(f.path) && <TextInk obj={obj} k={f.path} label={f.label} />}
+            {!f.check && canInk(f.path) && <><TextInk obj={obj} k={f.path} label={f.label} /><TextFx obj={obj} k={f.path} label={f.label} /></>}
           </div>
         </Field>
       );
@@ -157,11 +189,11 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
             const t = getP(obj, "title");
             if (r.title && (!String(t ?? "").trim() || /^(new page|untitled page)$/i.test(String(t)))) { setP(obj, "title", r.title); bump(); }
           }} />}
-          {f.rich ? <RichEditor id={id} value={String(val ?? "")} onChange={set} label={f.label} minRows={f.rows || 14} /> : <div className="flex items-start gap-1.5">
+          {f.rich ? <RichEditor id={id} value={String(val ?? "")} onChange={set} label={f.label} minRows={f.rows || 14} /> : <div className="group/tx flex flex-wrap items-start gap-1.5">
           <textarea id={id} className={`input min-w-0 flex-1 min-h-[84px] resize-y leading-relaxed${f.code ? " font-mono text-[13px]" : ""}${f.code ? " whitespace-pre" : ""}`} rows={f.rows || 3} value={val ?? ""} placeholder={f.ph} spellCheck={f.code ? false : undefined} autoCapitalize={f.code ? "off" : undefined} autoCorrect={f.code ? "off" : undefined} wrap={f.code ? "off" : undefined}
             onKeyDown={f.code ? (e) => { if (e.key !== "Tab" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return; e.preventDefault(); const el = e.currentTarget, a = el.selectionStart, b = el.selectionEnd; set(el.value.slice(0, a) + "  " + el.value.slice(b)); requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = a + 2; }); } : undefined}
             onChange={(e) => set(e.target.value)} />
-            {!f.code && !f.pdf && canInk(f.path) && <TextInk obj={obj} k={f.path} label={f.label} />}
+            {!f.code && !f.pdf && canInk(f.path) && <><TextInk obj={obj} k={f.path} label={f.label} /><TextFx obj={obj} k={f.path} label={f.label} /></>}
           </div>}
         </Field>
       );
@@ -553,6 +585,8 @@ function StringsField({ f, arr, set, id, obj }: { f: Extract<F, { t: "strings" }
     if (obj && typeof old === "string" && typeof v === "string" && old !== v) {
       const m = getP(obj, f.path + "Inks");
       if (m && typeof m === "object" && m[old]) { const n = { ...m }; if (v.trim()) n[v] = n[old]; delete n[old]; setP(obj, f.path + "Inks", n); }
+      const x = getP(obj, f.path + "Fxs");
+      if (x && typeof x === "object" && x[old]) { const n = { ...x }; if (v.trim()) n[v] = n[old]; delete n[old]; setP(obj, f.path + "Fxs", n); }
     }
     set(a);
   };
@@ -562,13 +596,14 @@ function StringsField({ f, arr, set, id, obj }: { f: Extract<F, { t: "strings" }
       <span className="label">{f.label}</span>
       <div className="flex flex-col gap-2">
         {arr.map((s, i) => (
-          <div key={i} className="flex items-start gap-2">
+          <div key={i} className="group/tx flex flex-wrap items-start gap-2">
             {f.multiline
-              ? <textarea id={`${id}-${i}`} aria-label={`${f.label} ${i + 1}`} rows={2} className="input min-h-[56px] resize-y" value={s} onChange={(e) => upd(i, e.target.value)} />
-              : <input id={`${id}-${i}`} aria-label={`${f.label} ${i + 1}`} className="input" type={f.number ? "number" : "text"} value={s} onChange={(e) => upd(i, f.number ? Number(e.target.value) || 0 : e.target.value)} />}
+              ? <textarea id={`${id}-${i}`} aria-label={`${f.label} ${i + 1}`} rows={2} className="input min-h-[56px] min-w-0 flex-1 resize-y" value={s} onChange={(e) => upd(i, e.target.value)} />
+              : <input id={`${id}-${i}`} aria-label={`${f.label} ${i + 1}`} className="input min-w-0 flex-1" type={f.number ? "number" : "text"} value={s} onChange={(e) => upd(i, f.number ? Number(e.target.value) || 0 : e.target.value)} />}
             {obj && !f.number && canInk(f.path) && <LineInk obj={obj} k={f.path} line={String(s ?? "")} label={`${f.label} ${i + 1}`} />}
             <button type="button" className="icon-btn mt-1.5" aria-label="Move up" disabled={i === 0} onClick={() => move(i)}>↑</button>
             <button type="button" className="icon-btn mt-1.5 hover:text-red-300" aria-label="Remove" onClick={() => set(arr.filter((_, j) => j !== i))}>✕</button>
+            {obj && !f.number && canInk(f.path) && <LineFx obj={obj} k={f.path} line={String(s ?? "")} label={`${f.label} ${i + 1}`} />}
           </div>
         ))}
       </div>

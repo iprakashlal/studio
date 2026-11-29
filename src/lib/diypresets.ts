@@ -88,6 +88,35 @@ ${cols.map(([bg, e], i) => `${C}:nth-child(4n+${i + 1}){${block(bg, e)}}`).join(
 ${BP}{border:0;border-radius:16px;box-shadow:0 5px 0 rgb(0 0 0/.28)}${BP}:active{transform:translateY(4px);box-shadow:0 1px 0 rgb(0 0 0/.28)}${BT}{border:2px solid #3b2f22;border-radius:14px;background:#fffaf1;box-shadow:0 4px 0 #3b2f22}`;
 }
 
+function flat(): string {
+  const { s, P, H, B, Y, F, C, BP, BT, CARD } = parts("flat");
+  const cols = ["#1abc9c", "#3498db", "#9b59b6", "#e67e22", "#e74c3c", "#2ecc71"];
+  return `${P}{background:#ecf0f1;--diy-bg:#ecf0f1}${H}{background:#2c3e50;border:0}${H} :is(a,span,b,strong,p,div,h1,h2,button){color:#ecf0f1}${s} .diy-page :is(h1,h2,h3){color:#2c3e50}
+${B}{background:#fff;border:0;border-radius:8px;color:#2c3e50;box-shadow:none}${Y}{background:#3498db;border:0;border-radius:8px;color:#fff;box-shadow:none}
+${F}{background:#fff;border:2px solid #bdc3c7;border-radius:8px;box-shadow:none}${F}:focus-within{border-color:#3498db}
+${cols.map((c, i) => `${C}:nth-child(6n+${i + 1}){background:${c}}`).join("")}${C}{border:0;border-radius:8px;box-shadow:none;transition:filter .15s}${C},${C} *{color:#fff}${C}:hover{filter:brightness(1.08)}
+${BP}{border:0;border-radius:8px;box-shadow:none}${BT}{border:0;border-radius:8px;background:#bdc3c7;color:#2c3e50;box-shadow:none}${CARD}{border:0;border-radius:8px;box-shadow:none;background:#fff}`;
+}
+function crayon(): string {
+  const { s, P, H, B, Y, F, C, BP, BT } = parts("crayon");
+  const wob = "border-radius:255px 18px 225px 18px/18px 225px 18px 255px", wax = "background-image:repeating-linear-gradient(-35deg,rgb(255 255 255/.28) 0 2px,transparent 2px 6px)";
+  const cols = ["#ff6b6b", "#4d96ff", "#6bcb77", "#ff9f1c", "#9d4edd"];
+  return `${P}{background-color:#fffdf5;background-image:radial-gradient(30% 22% at 8% 12%,rgb(255 107 107/.12),transparent 70%),radial-gradient(26% 20% at 92% 30%,rgb(77 150 255/.12),transparent 70%),radial-gradient(30% 24% at 20% 92%,rgb(107 203 119/.14),transparent 70%);background-attachment:fixed;--diy-bg:#fffdf5}
+${H}{background:#fffdf5;border-bottom:4px solid transparent;border-image:repeating-linear-gradient(90deg,#ff6b6b 0 40px,#ffd93d 40px 80px,#6bcb77 80px 120px,#4d96ff 120px 160px) 1}${s} .diy-page :is(h1,h2,h3){color:#3a3a6a}
+${B}{background:#fff;border:3px solid #4d96ff;${wob};color:#2d2d4a;box-shadow:3px 4px 0 rgb(77 150 255/.25)}${Y}{background-color:#ffd93d;${wax};border:3px solid #f4a300;${wob};color:#4a3500;box-shadow:3px 4px 0 rgb(244 163 0/.3)}
+${F}{background:#fff;border:3px solid #9d4edd;${wob};box-shadow:4px 5px 0 rgb(157 78 221/.25)}
+${cols.map((c, i) => `${C}:nth-child(5n+${i + 1}){border-color:${c};box-shadow:3px 4px 0 ${c}55}`).join("")}${C}{background:#fff;border-width:3px;border-style:solid;${wob};color:#2d2d4a;transition:transform .15s}${C}:hover{transform:rotate(-.6deg) scale(1.01)}
+${BP}{${wob};border:0;${wax};box-shadow:3px 4px 0 rgb(0 0 0/.18)}${BT}{${wob};border:3px solid #2d2d4a;background:#fff}`;
+}
+function formal(): string {
+  const { s, P, H, B, Y, F, C, BP, BT, CARD } = parts("formal");
+  return `${P}{background:#faf8f3;--diy-bg:#faf8f3}${H}{background:#fff;border-bottom:3px double #b08d57}${s} .diy-page :is(h1,h2,h3){color:#1f2a44;letter-spacing:.01em}
+${B}{background:#fff;border:1px solid #e3ddd0;border-left:3px solid #b08d57;border-radius:2px;color:#262c3a;box-shadow:0 1px 2px rgb(31 42 68/.05)}${Y}{background:#1f2a44;border:0;border-radius:2px;color:#f6f1e6}
+${F}{background:#fff;border:1px solid #c9bfa9;border-radius:2px;box-shadow:none}${F}:focus-within{border-color:#1f2a44}
+${C}{background:#fff;border:1px solid #d8d0bf;border-radius:2px;box-shadow:none;transition:border-color .15s}${C}:hover{border-color:#1f2a44}${C} :is(b,strong){color:#1f2a44}
+${BP}{border-radius:2px;border:0;letter-spacing:.04em;box-shadow:none}${BT}{border-radius:2px;border:1px solid #c9bfa9;background:#fff}${CARD}{border-radius:2px;border:1px solid #e3ddd0;box-shadow:none;background:#fff}`;
+}
+
 export const DIY_PRESETS: DiyPreset[] = [
   { id: "light", label: "Light · clean", note: "Bright and plain: white messages on a soft grey page.", mode: "light", accent: "#4f46e5", font: "Inter", swatch: { bg: "#f7f8fb", bot: "#ffffff", you: "#4f46e5", field: "#ffffff", ink: "#1d2433" }, css: light() },
   { id: "dark", label: "Dark · midnight", note: "Deep navy with a soft glow at the top and violet-to-cyan messages.", mode: "dark", accent: "#8b7bff", font: "Plus Jakarta Sans", swatch: { bg: "#0d1020", bot: "#141927", you: "#7c5cff", field: "#111523", ink: "#e7eaf3" }, css: dark() },
@@ -97,5 +126,8 @@ export const DIY_PRESETS: DiyPreset[] = [
   { id: "neu", label: "Neumorphism", note: "One soft grey surface: everything is pressed out of it or into it.", mode: "light", accent: "#6c63ff", font: "DM Sans", swatch: { bg: "#e4e9f0", bot: "#e4e9f0", you: "#6c63ff", field: "#dde2ea", ink: "#3a4458" }, css: neu() },
   { id: "notebook", label: "Notebook · stationery", note: "Ruled paper with a margin line, taped notes, a sticky note for the visitor and pen-drawn boxes.", mode: "light", accent: "#2b59c3", font: "Patrick Hand", head: "Caveat", swatch: { bg: "#fdfbf4", bot: "#fffef9", you: "#fff39a", field: "#ffffff", ink: "#2a2f45" }, css: notebook() },
   { id: "montessori", label: "Montessori · tactile blocks", note: "Warm cream with chunky blocks in primary colours that press down when tapped.", mode: "light", accent: "#e4572e", font: "Lexend", head: "Fredoka", swatch: { bg: "#f7efe1", bot: "#fffaf1", you: "#2f80ed", field: "#ffffff", ink: "#3b2f22" }, css: montessori() },
+  { id: "flat", label: "Flat UI colours", note: "Solid, bright flat colours with no shadows or gradients: each choice its own colour, a midnight-blue top bar.", mode: "light", accent: "#3498db", font: "Nunito Sans", swatch: { bg: "#ecf0f1", bot: "#ffffff", you: "#3498db", field: "#ffffff", ink: "#2c3e50" }, css: flat() },
+  { id: "crayon", label: "Crayon", note: "Hand-drawn wobbly outlines in crayon colours, waxy strokes and a playful handwritten font.", mode: "light", accent: "#9d4edd", font: "Short Stack", head: "Gochi Hand", swatch: { bg: "#fffdf5", bot: "#ffffff", you: "#ffd93d", field: "#ffffff", ink: "#2d2d4a" }, css: crayon() },
+  { id: "formal", label: "Formal", note: "Ivory and navy with gold rules, square corners and serif type: calm and professional.", mode: "light", accent: "#1f2a44", font: "Lora", head: "Playfair Display", swatch: { bg: "#faf8f3", bot: "#ffffff", you: "#1f2a44", field: "#ffffff", ink: "#262c3a" }, css: formal() },
 ];
 export const diyPreset = (id?: string) => DIY_PRESETS.find((p) => p.id === id) || null;

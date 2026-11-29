@@ -62,7 +62,7 @@ function checkMsg(kind: string | undefined, v: string): string | undefined {
 }
 
 /** Text boxes whose words don't show on the page as text (addresses, codes, keys): no colour button there. */
-const NO_INK = /(url|href|link|email|phone|mobile|whats|slug|domain|vpa|upi|gstin|pan|code|css|html|js|id|key|token|secret|password|handle|username|map|embed|src|file|path|color|colour|lang|currency|pin|zip|date|time)$/i;
+const NO_INK = /(url|href|link|email|phone|mobile|whats|slug|domain|vpa|upi|gstin|pan|code|css|html|js|id|key|token|secret|password|handle|username|map|embed|src|file|path|color|colour|lang|currency|pin|zip|date|time|verification)$/i;
 export const canInk = (path: string) => !/^feeds\./.test(path) && !NO_INK.test(path.split(".").pop() || "");
 const INK_HEX = /^#[0-9a-f]{6}$/i;
 /** A colour for one piece of text. It is kept beside the text (title → titleInk) so it follows the item when a list is moved or copied. */

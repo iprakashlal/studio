@@ -1,6 +1,8 @@
 // Settings → Migration: put a copy of this Studio on Cloudflare or Netlify with its files in the Studio's
 // Cloudflare database or Supabase.
 import type { Pages } from "./pages";
+import { studioHeaders } from "./robots";
+import { readDesignSettings } from "./designs";
 import { bytesB64, type Repo } from "./repo";
 import { blobToBytes } from "./util";
 import { SupaMgmt } from "./supamgmt";
@@ -66,7 +68,10 @@ export async function deployStudioApp(pages: Pages, o: { siteId?: string; siteNa
     if (!r0.ok) throw new Error("This Studio build has no file list (app-files.json). Wait for the next GitHub build and try again.");
     const listBytes = new Uint8Array(await r0.arrayBuffer()); m = JSON.parse(new TextDecoder().decode(listBytes)) as AppFiles;
     try {
-      dep = await pages.deployApp(site.siteId, m, [{ path: "studio.config.json", data: cfg }, { path: "app-files.json", data: listBytes }], async (p) => {
+      // Search engines: noindex for the Studio's and the theme gallery's addresses, not for the DIY Studio page's.
+      const ds = readDesignSettings(), here = typeof location !== "undefined" ? location.hostname : "";
+      const hdrs = new TextEncoder().encode(studioHeaders({ studioHosts: here && !/^(localhost|127\.)/.test(here) ? [here] : [], galleryHost: ds.gallery?.domain, diyHost: ds.domain }));
+      dep = await pages.deployApp(site.siteId, m, [{ path: "studio.config.json", data: cfg }, { path: "app-files.json", data: listBytes }, { path: "_headers", data: hdrs }], async (p) => {
         const r = await fetch(o.source + p, { cache: "no-store" });
         if (!r.ok) throw new Error(`Couldn't read ${p} from the Studio.`);
         const bytes = new Uint8Array(await r.arrayBuffer()), want = (m.files as Record<string, string>)[p];

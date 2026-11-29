@@ -6,7 +6,7 @@
 export type MetaTag = { name: string; content: string };
 export type Seo = {
   title?: string; titlePattern?: string; description?: string; keywords?: string; author?: string;
-  image?: { path?: string } | null; siteUrl?: string; themeColor?: string; noindex?: boolean; googleVerification?: string; meta?: MetaTag[];
+  image?: { path?: string } | null; siteUrl?: string; themeColor?: string; noindex?: boolean; googleVerification?: string; bingVerification?: string; yandexVerification?: string; meta?: MetaTag[];
 };
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -67,7 +67,11 @@ export function bakeHead(html: string, c: any, opts: { file: string; label?: str
   meta("name", "author", s.author);
   if (s.noindex) meta("name", "robots", "noindex, nofollow");
   if (/^#[0-9a-f]{3,8}$/i.test(s.themeColor || "")) meta("name", "theme-color", s.themeColor);
-  meta("name", "google-site-verification", s.googleVerification);
+  // Search engines' ownership codes; a whole pasted <meta … content="…"> tag gives its content.
+  const code = (v: unknown) => { const t = String(v ?? ""); return /content=["']([^"']+)["']/i.exec(t)?.[1] || t; };
+  meta("name", "google-site-verification", code(s.googleVerification));
+  meta("name", "msvalidate.01", code(s.bingVerification));
+  meta("name", "yandex-verification", code(s.yandexVerification));
   if (url && !s.noindex) tags.push(`<link rel="canonical" href="${esc(url)}">`);
   meta("property", "og:type", "website");
   meta("property", "og:title", title);

@@ -1025,6 +1025,7 @@ export function seoCategory(shop: boolean): Category {
       ] },
       { title: "Advanced", fields: [
         g2({ t: "color", path: "seo.themeColor", label: "Browser bar colour on phones" }, { t: "text", path: "seo.googleVerification", label: "Google Search Console code", hint: "Only the content=\"…\" value of the verification tag." }),
+        g2({ t: "text", path: "seo.bingVerification", label: "Bing Webmaster Tools code (also Yahoo, DuckDuckGo)", hint: "The content=\"…\" value of Bing's msvalidate.01 tag, or the whole tag." }, { t: "text", path: "seo.yandexVerification", label: "Yandex Webmaster code", hint: "The content=\"…\" value of Yandex's tag, or the whole tag." }),
         { t: "toggle", path: "seo.noindex", label: "Hide this site from search engines" },
         { t: "list", path: "seo.meta", label: "More meta tags", max: 20, title: (it) => it.name ? `${it.name} = ${it.content || ""}` : "New tag", add: () => ({ name: "", content: "" }),
           item: [g2({ t: "text", path: "name", label: "Name or property", ph: "og:locale" }, { t: "text", path: "content", label: "Content", ph: "en_IN" })] },

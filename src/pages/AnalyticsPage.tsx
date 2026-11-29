@@ -454,16 +454,81 @@ const QUICK: { name: string; note: string; rk: string; c: Partial<Criteria> }[] 
   { name: "Traffic and audience", note: "90 days · PDF · sources, campaigns, devices, countries, when", rk: "d90", c: { format: "pdf", group: "week", sections: ["summary", "trend", "sources", "audience", "time", "entry"], title: "Traffic and audience" } },
   { name: "Full data export", note: "12 months · CSV files · every section, 100 rows each", rk: "d365", c: { format: "csv", group: "month", sections: SECTIONS.map(([k]) => k), top: 100, title: "Analytics data export" } },
 ];
+/** The sites in a report, for 5 sites or 500: search, a type filter, chosen-only, sorting by views or name, actions on
+ *  what is shown (choose, clear, only these, the 10 most viewed), the chosen ones as chips, and a compact list that scrolls.
+ *  sites = [] means every site; NONE alone means none (so "all" stays the default without listing every id). */
+const NONE = "__none";
+/** One numbered step of a report (kept outside Reports so what is inside keeps its state, and focus, as you type). */
+function Box({ n, title, children, right }: { n: number; title: string; children: React.ReactNode; right?: React.ReactNode }) {
+  return <section className="card flex flex-col gap-3 p-5"><div className="flex flex-wrap items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand-500/20 text-[12px] font-extrabold text-brand-300">{n}</span><h3 className="text-[15px] font-extrabold">{title}</h3>{right && <span className="ml-auto">{right}</span>}</div>{children}</section>;
+}
+function SitesPicker({ list, sites, onSites }: { list: Entry[]; sites: string[]; onSites: (s: string[]) => void }) {
+  const [q, setQ] = useState(""), [type, setType] = useState(""), [view, setView] = useState<"all" | "on" | "off">("all"), [sort, setSort] = useState<"views" | "name">("views");
+  const picked = useMemo(() => new Set(sites.length ? sites.filter((x) => x !== NONE) : list.map((e) => e.p.id)), [sites, list]);
+  const save = (n: Set<string>) => onSites(n.size === list.length ? [] : n.size ? list.map((e) => e.p.id).filter((id) => n.has(id)) : [NONE]);
+  const typeOf = (e: Entry) => (isDiy(e.p) ? "Studio page" : TEMPLATES[e.p.template]?.name || e.p.template || "Other");
+  const types = useMemo(() => [...new Set(list.map(typeOf))].sort(), [list]);
+  const w = q.trim().toLowerCase();
+  const shown = list.filter((e) => (!w || e.p.name.toLowerCase().includes(w) || (e.p.client || "").toLowerCase().includes(w)) && (!type || typeOf(e) === type) && (view === "all" || (view === "on") === picked.has(e.p.id)))
+    .sort((a, b) => (sort === "name" ? a.p.name.localeCompare(b.p.name) : (b.stats?.views || 0) - (a.stats?.views || 0) || a.p.name.localeCompare(b.p.name)));
+  const toggle = (id: string) => { const n = new Set(picked); n.has(id) ? n.delete(id) : n.add(id); save(n); };
+  const allShownOn = shown.length > 0 && shown.every((e) => picked.has(e.p.id));
+  const narrowed = !!(w || type || view !== "all");
+  const top10 = () => save(new Set([...list].sort((a, b) => (b.stats?.views || 0) - (a.stats?.views || 0)).slice(0, 10).map((e) => e.p.id)));
+  const chips = list.filter((e) => picked.has(e.p.id));
+  const big = list.length > 12;
+  return <div className="flex flex-col gap-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <input className="input min-w-[12rem] flex-1 py-2 sm:max-w-xs" type="search" placeholder={`Search ${list.length} sites or clients`} aria-label="Search sites" value={q} onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && shown.length === 1) { toggle(shown[0].p.id); setQ(""); } }} />
+      {types.length > 1 && <select className="input w-auto py-2 text-[13px]" aria-label="Type of site" value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t} value={t}>{t} ({list.filter((e) => typeOf(e) === t).length})</option>)}</select>}
+      <div className="flex rounded-xl border border-ink-700 p-0.5 text-[12.5px]" role="radiogroup" aria-label="Show">
+        {([["all", "All"], ["on", `Chosen (${picked.size})`], ["off", `Not chosen (${list.length - picked.size})`]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={view === k} className={`rounded-lg px-2.5 py-1.5 font-semibold ${view === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`} onClick={() => setView(k)}>{l}</button>)}
+      </div>
+      <select className="input w-auto py-2 text-[13px]" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="views">Most viewed first</option><option value="name">Name A–Z</option></select>
+    </div>
+    <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+      <span className="text-ink-400">{narrowed ? `${shown.length} shown:` : "Choose:"}</span>
+      {narrowed ? <>
+        <button type="button" className="btn btn-sm" disabled={!shown.length || allShownOn} onClick={() => save(new Set([...picked, ...shown.map((e) => e.p.id)]))}>Add these {shown.length}</button>
+        <button type="button" className="btn btn-sm" disabled={!shown.some((e) => picked.has(e.p.id))} onClick={() => { const n = new Set(picked); shown.forEach((e) => n.delete(e.p.id)); save(n); }}>Remove these</button>
+        <button type="button" className="btn btn-sm" disabled={!shown.length} onClick={() => save(new Set(shown.map((e) => e.p.id)))}>Only these</button>
+      </> : <>
+        <button type="button" className="btn btn-sm" disabled={picked.size === list.length} onClick={() => onSites([])}>All</button>
+        <button type="button" className="btn btn-sm" disabled={!picked.size} onClick={() => onSites([NONE])}>None</button>
+        {list.length > 10 && <button type="button" className="btn btn-sm" onClick={top10}>10 most viewed</button>}
+      </>}
+    </div>
+    {/* the chosen ones at a glance, when it isn't every site */}
+    {picked.size > 0 && picked.size < list.length && <div className="flex flex-wrap items-center gap-1.5">
+      {chips.slice(0, 8).map((e) => <span key={e.p.id} className="inline-flex max-w-[14rem] items-center gap-1 rounded-full border border-brand-400/50 bg-brand-500/10 py-0.5 pl-2.5 pr-1 text-[12px] font-semibold"><span className="truncate">{e.p.name}</span><button type="button" className="grid h-5 w-5 place-items-center rounded-full text-ink-300 hover:bg-ink-700 hover:text-ink-50" aria-label={`Remove ${e.p.name}`} onClick={() => toggle(e.p.id)}>×</button></span>)}
+      {chips.length > 8 && <button type="button" className="text-[12px] font-semibold text-brand-300 underline" onClick={() => setView("on")}>+{chips.length - 8} more</button>}
+    </div>}
+    {!list.length ? <p className="text-[13px] text-ink-400">No site is counted yet.</p> : !shown.length ? <p className="rounded-xl border border-dashed border-ink-700 px-3 py-4 text-center text-[13px] text-ink-400">No site matches. <button type="button" className="font-semibold text-brand-300 underline" onClick={() => { setQ(""); setType(""); setView("all"); }}>Show all</button></p> :
+      big ? <div className="overflow-hidden rounded-xl border border-ink-700">
+        <div className="grid grid-cols-[2rem_minmax(0,1fr)_8rem_5rem] items-center gap-2 border-b border-ink-700 bg-ink-900/60 px-3 py-2 text-[11.5px] font-semibold uppercase tracking-wide text-ink-400">
+          <input type="checkbox" className="accent-brand-500" aria-label="Choose all shown" checked={allShownOn} ref={(el) => { if (el) el.indeterminate = !allShownOn && shown.some((e) => picked.has(e.p.id)); }} onChange={() => { const n = new Set(picked); shown.forEach((e) => (allShownOn ? n.delete(e.p.id) : n.add(e.p.id))); save(n); }} />
+          <span>Site</span><span className="max-sm:hidden">Type</span><span className="text-right">Views</span>
+        </div>
+        <ul className="scroll-thin max-h-[320px] overflow-auto">{shown.map((e) => { const on = picked.has(e.p.id); return <li key={e.p.id}>
+          <label className={`grid cursor-pointer grid-cols-[2rem_minmax(0,1fr)_8rem_5rem] items-center gap-2 border-b border-ink-800/70 px-3 py-2 text-[13px] last:border-0 ${on ? "bg-brand-500/[.07]" : "hover:bg-ink-800/40"}`}>
+            <input type="checkbox" className="accent-brand-500" checked={on} onChange={() => toggle(e.p.id)} />
+            <span className="min-w-0 truncate"><b className="font-semibold">{e.p.name}</b>{e.p.client ? <span className="text-ink-400"> · {e.p.client}</span> : null}</span>
+            <span className="truncate text-[12px] text-ink-400 max-sm:hidden">{typeOf(e)}</span>
+            <span className="text-right text-[12px] tabular-nums text-ink-300">{e.stats ? fmt(e.stats.views) : "–"}</span>
+          </label></li>; })}</ul>
+      </div> :
+      <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{shown.map((e) => { const on = picked.has(e.p.id); return <li key={e.p.id}><label className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] ${on ? "border-brand-400/60 bg-brand-500/10" : "border-ink-700"}`}><input type="checkbox" checked={on} onChange={() => toggle(e.p.id)} className="accent-brand-500" /><span className="min-w-0 flex-1 truncate font-semibold">{e.p.name}</span>{e.stats && <span className="text-[11.5px] tabular-nums text-ink-400">{fmt(e.stats.views)}</span>}</label></li>; })}</ul>}
+  </div>;
+}
 function Reports({ list, rk: dashRk, loading }: { list: Entry[]; rk: string; loading: boolean }) {
   const toast = useToast();
   const [c, setC] = useState<Criteria>(() => ({ ...DEFAULT_CRITERIA, ...load<Partial<Criteria>>(LAST_KEY, {}) }));
   const [rk, setRk] = useState(dashRk), [presets, setPresets] = useState<Preset[]>(() => load<Preset[]>(PRESETS_KEY, []));
-  const [q, setQ] = useState(""), [busy, setBusy] = useState(""), [pname, setPname] = useState("");
+  const [busy, setBusy] = useState(""), [pname, setPname] = useState("");
   useEffect(() => keep(LAST_KEY, c), [c]);
   const set = (o: Partial<Criteria>) => setC((x) => ({ ...x, ...o }));
   const chosen = c.sites.length ? list.filter((e) => c.sites.includes(e.p.id)) : list;
-  const shown = list.filter((e) => !q.trim() || e.p.name.toLowerCase().includes(q.trim().toLowerCase()) || (e.p.client || "").toLowerCase().includes(q.trim().toLowerCase()));
-  const toggleSite = (id: string) => { const cur = c.sites.length ? c.sites : list.map((e) => e.p.id); const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; set({ sites: next.length === list.length ? [] : next }); };
   const nSec = c.sections.filter((k) => !(chosen.length <= 1 && k === "sites") && (k !== "diy" || chosen.some((e) => isDiy(e.p)))).length;
   const toggleSec = (k: string) => set({ sections: c.sections.includes(k) ? c.sections.filter((x) => x !== k) : SECTIONS.map(([x]) => x).filter((x) => x === k || c.sections.includes(x)) });
   const rangeFor = (r: string) => { if (r !== "lastMonth") return r; const d = new Date(), f = new Date(d.getFullYear(), d.getMonth() - 1, 1), t = new Date(d.getFullYear(), d.getMonth(), 0); return `c:${iso(f)}:${iso(t)}`; };
@@ -487,8 +552,6 @@ function Reports({ list, rk: dashRk, loading }: { list: Entry[]; rk: string; loa
   };
   const savePreset = () => { const name = pname.trim() || c.title; const next = [...presets.filter((x) => x.name !== name), { name, c, rk }]; setPresets(next); keep(PRESETS_KEY, next); setPname(""); toast(`Saved “${name}”.`); };
   const one = list.length <= 1, num = (n: number) => (one && n > 2 ? n - 1 : n);
-  const Box = ({ n, title, children, right }: { n: number; title: string; children: React.ReactNode; right?: React.ReactNode }) => (
-    <section className="card flex flex-col gap-3 p-5"><div className="flex flex-wrap items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand-500/20 text-[12px] font-extrabold text-brand-300">{n}</span><h3 className="text-[15px] font-extrabold">{title}</h3>{right && <span className="ml-auto">{right}</span>}</div>{children}</section>);
   const FORMATS: [Criteria["format"], string, string, string][] = [["pdf", "PDF", "A designed report to send or print: cover, headline tiles, charts and tables.", "📄"], ["xlsx", "Excel", "A workbook with a sheet per table, filters and frozen headings, ready to sort and chart.", "📊"], ["csv", "CSV", "Plain data files in a ZIP, one per table, for any other tool.", "🗂️"]];
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -500,10 +563,8 @@ function Reports({ list, rk: dashRk, loading }: { list: Entry[]; rk: string; loa
           </div>
           <label className="flex flex-col gap-1"><span className="label">Notes on the cover (optional)</span><textarea className="input min-h-[64px]" placeholder="What changed this month, campaigns that ran…" value={c.note} onChange={(e) => set({ note: e.target.value })} /></label>
         </Box>
-        {!one && <Box n={2} title="Sites" right={<span className="text-[12.5px] text-ink-400">{chosen.length} of {list.length} chosen</span>}>
-          <div className="flex flex-wrap gap-2"><input className="input max-w-xs py-2" placeholder="Search sites or clients" value={q} onChange={(e) => setQ(e.target.value)} /><button type="button" className="btn btn-sm" onClick={() => set({ sites: [] })}>All</button><button type="button" className="btn btn-sm" onClick={() => set({ sites: list.length ? [list[0].p.id] : [] })}>Just one</button></div>
-          {!list.length ? <p className="text-[13px] text-ink-400">No site is counted yet.</p> :
-            <ul className="scroll-thin grid max-h-56 gap-1.5 overflow-auto sm:grid-cols-2 lg:grid-cols-3">{shown.map((e) => { const on = !c.sites.length || c.sites.includes(e.p.id); return <li key={e.p.id}><label className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] ${on ? "border-brand-400/60 bg-brand-500/10" : "border-ink-700"}`}><input type="checkbox" checked={on} onChange={() => toggleSite(e.p.id)} className="accent-brand-500" /><span className="min-w-0 flex-1 truncate font-semibold">{e.p.name}</span>{e.stats && <span className="text-[11.5px] tabular-nums text-ink-400">{fmt(e.stats.views)}</span>}</label></li>; })}</ul>}
+        {!one && <Box n={2} title="Sites" right={<span className="text-[12.5px] text-ink-400">{chosen.length === list.length ? "All " + list.length : chosen.length + " of " + list.length} chosen</span>}>
+          <SitesPicker list={list} sites={c.sites} onSites={(sites) => set({ sites })} />
           {chosen.length > 1 && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-brand-500" checked={c.perSite} onChange={(e) => set({ perSite: e.target.checked })} />A section for each site too (after the totals for all of them)</label>}
         </Box>}
         <Box n={num(3)} title="Period">

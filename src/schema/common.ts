@@ -184,6 +184,28 @@ export function prepareSocial(c: any) {
   c.social.on = false; // seeded, not switched on: the owner decides
 }
 /** Footer → social links, for every template. */
+/** Google, Facebook and Instagram product feeds of a shop or a restaurant/café (src/lib/feeds.ts). */
+export function feedsCategory(group: string, what: "products" | "dishes"): Category {
+  const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
+  return {
+    id: "feeds", label: "Google & Meta product feeds", group,
+    desc: `Your ${what} in Google Shopping (free listings), and in your Facebook and Instagram Shop: turn the feed on, then add its link once in each service. It stays up to date by itself.`,
+    cards: [
+      { title: "Product feeds", fields: [
+        { t: "toggle", path: "feeds.on", label: `Make a product feed of my ${what} (for Google, Facebook and Instagram)` },
+        { t: "when", path: "feeds.on", is: "true", fields: [
+          { t: "feedLinks" },
+          g2({ t: "text", path: "feeds.brand", label: "Brand", ph: "Your business name", hint: "Shown as the brand of every item. Empty: your site's name." },
+            what === "products" ? { t: "select", path: "feeds.condition", label: "Condition", options: [{ value: "new", label: "New" }, { value: "refurbished", label: "Refurbished" }, { value: "used", label: "Used" }] } : { t: "note", text: "Dishes are listed as new, in Food Items, linked to your menu or ordering page." }),
+          g2({ t: "text", path: "feeds.googleCategory", label: "Google product category (optional)", ph: what === "products" ? "e.g. Home & Garden > Kitchen & Dining" : "Food, Beverages & Tobacco > Food Items", hint: "Google's own category names or number. Helps Google place your items." },
+            { t: "text", path: "feeds.country", label: "Country you sell in", ph: "IN", hint: "Two letters: IN, US, GB, AE… Used for shipping in Google's feed." }),
+          g2({ t: "text", path: "feeds.currency", label: "Currency (optional)", ph: what === "products" ? "From Settings (e.g. INR)" : "From the menu (₹ is INR)", hint: "Three letters, e.g. INR, USD. Empty: your site's own." },
+            { t: "toggle", path: "feeds.hideSoldOut", label: what === "products" ? "Leave sold-out products out (otherwise listed as out of stock)" : "Leave sold-out dishes out (otherwise listed as out of stock)" }),
+        ] },
+      ] },
+    ],
+  };
+}
 export function socialCategory(group = "Pages", sub?: string, extra = ""): Category {
   const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
   return {

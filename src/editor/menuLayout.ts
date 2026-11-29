@@ -12,7 +12,7 @@ const RESTAURANT: Row[] = [
   // Menu & dishes
   ["food", "Menu & dishes", undefined, "Food & drinks menu"], ["specials", "Menu & dishes"], ["offers", "Menu & dishes", undefined, "Offers & set menus"], ["inventory", "Menu & dishes", undefined, "Dish stock"],
   // Online ordering: how a guest orders and pays
-  ["ordering", "Online ordering"], ["delivery", "Online ordering"], ["checkout", "Online ordering"], ["payments", "Online ordering"], ["coupons", "Online ordering"], ["users", "Online ordering"], ["orderdelivery", "Online ordering"],
+  ["ordering", "Online ordering"], ["delivery", "Online ordering"], ["checkout", "Online ordering"], ["payments", "Online ordering"], ["coupons", "Online ordering"], ["users", "Online ordering"], ["orderdelivery", "Online ordering"], ["feeds", "Online ordering", undefined, "Google & Meta feeds"],
   // Website pages: the home page and its sections
   ["pages", "Website pages"], ["menu", "Website pages"],
   ["hero", "Website pages", "Sections"], ["highlights", "Website pages", "Sections"], ["about", "Website pages", "Sections"], ["gallery", "Website pages", "Sections"], ["chef", "Website pages", "Sections"], ["events", "Website pages", "Sections"], ["press", "Website pages", "Sections"], ["testimonials", "Website pages", "Sections", "Guest quotes & dish reviews"], ["video", "Website pages", "Sections"], ["wall", "Website pages", "Sections"], ["order", "Website pages", "Sections", "Order links"], ["faq", "Website pages", "Sections"], ["cta", "Website pages", "Sections"],
@@ -33,7 +33,7 @@ const STORE: Row[] = [
   // Products & stock
   ["products", "Products & stock"], ["categories", "Products & stock"], ["inventory", "Products & stock", undefined, "Stock"],
   // Selling & checkout: how a shopper pays and gets it
-  ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"],
+  ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"], ["feeds", "Selling & checkout", undefined, "Google & Meta feeds"],
   // Website pages
   ["home", "Website pages"], ["shop", "Website pages"], ["portfolio", "Website pages"], ["video", "Website pages"], ["wall", "Website pages"], ["nav", "Website pages"], ["menu", "Website pages"], ["static-pages", "Website pages"], ["custom", "Website pages"],
   // Contact & policies

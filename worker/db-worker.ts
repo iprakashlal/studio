@@ -27,6 +27,8 @@ function otherAccounts(env: any): { id: string; name: string }[] {
 
 import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME } from "../src/lib/cfdbSchema";
 import { cleanDiyLook } from "../src/lib/diylook";
+import { feedItems, feedSettings, feedsFor, googleFeed, metaFeed } from "../src/lib/feeds";
+import { siteBase } from "../src/lib/head";
 import { ROLE_IDS, cleanPrivs, fileRule, isAdminRole, isCustomRole, privsOf, userKey } from "../src/lib/roles";
 import { MAIL_KINDS, MAIL_TPL_MAX, codeBlock, mailEmail, sampleBlocks, tplOf } from "../src/lib/mailtpl";
 import { digestPage, sheetLinks } from "../src/lib/lookdigest";
@@ -2338,6 +2340,23 @@ export default {
       if (p === "/a/end" && req.method === "POST") return recordEnd(env, req);
       if (p === "/a/ev" && req.method === "POST") return recordEvents(env, req);
       // ---- public reads for hosted sites: /p/<site>/<path>
+      // ---- Product feeds of a shop or restaurant kept here, made live from its content (always up to date):
+      //      GET /feed/<site>/google.xml (Google Merchant Center; Meta reads it too) and /feed/<site>/meta.csv (Meta Commerce Manager).
+      //      The site's address is its SEO → Site address, else ?base= (the address the Studio shows the link with).
+      if (p.startsWith("/feed/") && req.method === "GET") {
+        const [, , site, file] = p.split("/");
+        if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !["google.xml", "meta.csv"].includes(file)) return err(404, "Not found.");
+        await ensure(env);
+        const f = await readFile(env, "site:" + site, "content.json"); if (!f) return err(404, "Not found.");
+        let c: any = null; try { c = JSON.parse(new TextDecoder().decode(f.bytes)); } catch { return err(404, "Not found."); }
+        const info = await readFile(env, "site:" + site, "cms/site.json"); let tpl = ""; try { tpl = info ? String(JSON.parse(new TextDecoder().decode(info.bytes)).template || "") : ""; } catch { /* below */ }
+        if (!tpl) tpl = Array.isArray(c?.products) ? "store" : c?.food ? "restaurant" : "";
+        const qb = u.searchParams.get("base") || "", base = siteBase(c, /^https:\/\/[^\s"<>]{3,300}$/.test(qb) ? qb : "");
+        if (!feedsFor(tpl) || !feedSettings(c).on || !base) return err(404, "This site's product feed is off.");
+        const items = feedItems(tpl, c, base, `${u.origin}/p/${encodeURIComponent(site)}/`);
+        const body = file === "google.xml" ? googleFeed(items, c, base) : metaFeed(items);
+        return new Response(body, { headers: { ...cors, "Content-Type": file === "google.xml" ? "application/xml; charset=utf-8" : "text/csv; charset=utf-8", "Cache-Control": "public, max-age=900", "X-Robots-Tag": "noindex" } });
+      }
       if (p.startsWith("/p/") && req.method === "GET") {
         const [, , site, ...rest] = p.split("/"); const path = decodeURIComponent(rest.join("/"));
         if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pathOk(path) || !publicPath(path)) return err(404, "Not found.");

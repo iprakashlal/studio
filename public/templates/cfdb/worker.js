@@ -72,7 +72,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 122;
+var CFDB_VERSION = 123;
 var CFDB_WORKER_NAME = "picaffectz-db";
 
 // src/lib/diylook.ts
@@ -172,6 +172,125 @@ function cleanDiyLook(x) {
     if (Object.keys(b).length) o.bg = b;
   }
   return o;
+}
+
+// src/lib/feeds.ts
+function feedSettings(c) {
+  const f = c?.feeds && typeof c.feeds === "object" ? c.feeds : {}, tx2 = (v, n) => typeof v === "string" ? v.replace(/[<>]/g, "").trim().slice(0, n) : "";
+  return { on: f.on === true, brand: tx2(f.brand, 70), condition: ["new", "refurbished", "used"].includes(f.condition) ? f.condition : "new", googleCategory: tx2(f.googleCategory, 200), country: /^[A-Z]{2}$/.test(String(f.country || "")) ? f.country : "IN", currency: /^[A-Z]{3}$/.test(String(f.currency || "")) ? f.currency : "", outOfStock: f.hideSoldOut !== true };
+}
+var feedsFor = (template) => template === "store" || template === "restaurant";
+var SYMBOL = { "\u20B9": "INR", "$": "USD", "\u20AC": "EUR", "\xA3": "GBP", "\xA5": "JPY", "AED": "AED", "\u062F.\u0625": "AED", "S$": "SGD", "A$": "AUD", "C$": "CAD", "Rs": "INR", "Rs.": "INR" };
+var num2 = (v) => {
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+};
+var slugify = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+var plain = (s, n = 5e3) => String(s ?? "").replace(/<[^>]*>/g, " ").replace(/[*_#`>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+function feedItems(template, c, base, assets = base) {
+  const s = feedSettings(c), brand = s.brand || plain(c?.brand?.name || c?.seo?.title, 70) || "Our shop";
+  const pic = (p) => {
+    const u = typeof p === "string" ? p : p && typeof p === "object" ? p.src || p.url || "" : "";
+    return !u || u.startsWith("data:") ? "" : /^https?:\/\//.test(u) ? u : assets + u.replace(/^\/+/, "");
+  };
+  const out = [];
+  if (template === "store") {
+    const cur = s.currency || (/^[A-Z]{3}$/.test(c?.settings?.currency || "") ? c.settings.currency : "INR");
+    const cats = new Map((Array.isArray(c?.categories) ? c.categories : []).map((x) => [String(x?.id), plain(x?.name, 120)]));
+    for (const p of Array.isArray(c?.products) ? c.products : []) {
+      if (!p || p.hidden === true || p.sample === true) continue;
+      const slug2 = p.slug || slugify(p.name) || p.id, kinds = p.kindsOn && Array.isArray(p.kinds) ? p.kinds.map((k) => num2(k?.price)).filter(Boolean) : [];
+      const price = kinds.length ? Math.min(...kinds) : num2(p.price), was = num2(p.compareAt);
+      if (!price || !plain(p.name)) continue;
+      const out0 = p.stock === "out" || p.stock === 0 || p.stock === "0";
+      if (out0 && !s.outOfStock) continue;
+      const imgs = (Array.isArray(p.images) ? p.images : [p.image]).map(pic).filter(Boolean);
+      out.push({
+        id: String(p.id || slug2),
+        title: plain(p.name, 150),
+        description: plain(p.description || p.short || p.name),
+        link: base + "product.html?p=" + encodeURIComponent(slug2),
+        image: imgs[0] || "",
+        images: imgs.slice(1, 10),
+        price: was > price ? was : price,
+        sale: was > price ? price : void 0,
+        currency: cur,
+        available: !out0,
+        brand,
+        condition: s.condition || "new",
+        category: cats.get(String(p.category)) || plain(p.category, 120),
+        googleCategory: s.googleCategory || ""
+      });
+    }
+  } else if (template === "restaurant") {
+    const sym = String(c?.food?.currency || "").trim(), cur = s.currency || SYMBOL[sym] || (/^[A-Z]{3}$/.test(sym) ? sym : "INR");
+    const link = base + (c?.ordering?.on ? "order.html" : "");
+    for (const cat of Array.isArray(c?.food?.categories) ? c.food.categories : []) {
+      for (const d of Array.isArray(cat?.items) ? cat.items : []) {
+        if (!d || !plain(d.name)) continue;
+        const vs = Array.isArray(d.variants) ? d.variants.map((v) => num2(v?.price)).filter(Boolean) : [], price = vs.length ? Math.min(...vs) : num2(d.price);
+        if (!price) continue;
+        if (d.soldOut && !s.outOfStock) continue;
+        const id = slugify(cat.name) + "-" + slugify(d.name), img = pic(d.image) || pic(cat.image);
+        out.push({
+          id,
+          title: plain(d.name, 150),
+          description: plain([d.desc, d.diet === "veg" ? "Vegetarian." : d.diet === "vegan" ? "Vegan." : "", d.allergens ? "Contains: " + d.allergens + "." : ""].filter(Boolean).join(" ")) || plain(d.name),
+          link: link + "#" + id,
+          image: img,
+          images: [],
+          price,
+          currency: cur,
+          available: !d.soldOut,
+          brand,
+          condition: "new",
+          category: plain(cat.name, 120),
+          googleCategory: s.googleCategory || "Food, Beverages & Tobacco > Food Items"
+        });
+      }
+    }
+  }
+  return out;
+}
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var money = (n, cur) => `${n.toFixed(2)} ${cur}`;
+function googleFeed(items, c, base) {
+  const s = feedSettings(c), ship = c?.settings && typeof c.settings === "object" ? c.settings : {}, fee = Number(ship.shippingFee);
+  const title = plain(c?.brand?.name || c?.seo?.title, 150) || "Products";
+  const rows = items.map((i) => [
+    `<g:id>${esc(i.id)}</g:id>`,
+    `<g:title>${esc(i.title)}</g:title>`,
+    `<g:description>${esc(i.description)}</g:description>`,
+    `<g:link>${esc(i.link)}</g:link>`,
+    i.image ? `<g:image_link>${esc(i.image)}</g:image_link>` : "",
+    ...i.images.map((x) => `<g:additional_image_link>${esc(x)}</g:additional_image_link>`),
+    `<g:availability>${i.available ? "in_stock" : "out_of_stock"}</g:availability>`,
+    `<g:price>${money(i.price, i.currency)}</g:price>`,
+    i.sale ? `<g:sale_price>${money(i.sale, i.currency)}</g:sale_price>` : "",
+    `<g:brand>${esc(i.brand)}</g:brand>`,
+    `<g:condition>${i.condition}</g:condition>`,
+    `<g:identifier_exists>no</g:identifier_exists>`,
+    i.category ? `<g:product_type>${esc(i.category)}</g:product_type>` : "",
+    i.googleCategory ? `<g:google_product_category>${esc(i.googleCategory)}</g:google_product_category>` : "",
+    Number.isFinite(fee) && fee >= 0 && ship.shippingFee !== void 0 ? `<g:shipping><g:country>${s.country}</g:country><g:price>${money(Number(ship.freeShippingOver) > 0 && i.price >= Number(ship.freeShippingOver) ? 0 : fee, i.currency)}</g:price></g:shipping>` : ""
+  ].filter(Boolean).join("")).map((r) => `<item>${r}</item>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${esc(title)}</title><link>${esc(base)}</link><description>${esc(title)} products</description>
+${rows.join("\n")}
+</channel></rss>
+`;
+}
+function metaFeed(items) {
+  const cols = ["id", "title", "description", "availability", "condition", "price", "sale_price", "link", "image_link", "additional_image_link", "brand", "product_type", "google_product_category"];
+  const q = (v) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const rows = items.map((i) => [i.id, i.title, i.description, i.available ? "in stock" : "out of stock", i.condition, money(i.price, i.currency), i.sale ? money(i.sale, i.currency) : "", i.link, i.image, i.images.join(","), i.brand, i.category, i.googleCategory].map((v) => q(String(v ?? ""))).join(","));
+  return [cols.join(","), ...rows].join("\n") + "\n";
+}
+
+// src/lib/head.ts
+function siteBase(c, fallback = "") {
+  const u = String(c?.seo?.siteUrl || fallback || "").trim();
+  return /^https?:\/\/[^\s"<>]+$/i.test(u) ? u.replace(/\/?$/, "/") : "";
 }
 
 // src/lib/roles.ts
@@ -337,7 +456,7 @@ var MAIL_KINDS = {
   }
 };
 var MAIL_TPL_MAX = 6e4;
-var esc = (x) => String(x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+var esc2 = (x) => String(x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 var URL2 = '((?:https?:\\/\\/|mailto:)[^\\s)<>"]+)';
 function inline(h) {
   return h.replace(/`([^`\n]+)`/g, '<code style="font:13px ui-monospace,Menlo,Consolas,monospace;background:#f1f2f5;border-radius:4px;padding:1px 5px">$1</code>').replace(new RegExp("\\[\\[([^\\]\\n]+)\\]\\]\\(" + URL2 + "\\)", "g"), '<a href="$2" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600">$1</a>').replace(new RegExp("\\[([^\\]\\n]+)\\]\\(" + URL2 + "\\)", "g"), '<a href="$2" style="color:#2456d6">$1</a>').replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+)__/g, "<u>$1</u>").replace(/~~([^~\n]+)~~/g, "<s>$1</s>").replace(/==([^=\n]+)==/g, '<mark style="background:#fff3a3;padding:0 2px">$1</mark>').replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>").replace(/\{(small|muted|big):([^{}]*)\}/g, (_m, k, t) => `<span style="${k === "big" ? "font-size:19px;font-weight:600" : k === "small" ? "font-size:13px" : "font-size:13px;color:#667"}">${t}</span>`);
@@ -345,11 +464,11 @@ function inline(h) {
 function sampleBlock(text) {
   const rows = text.split("\n").map((l) => {
     const i = l.indexOf(": ");
-    return i > 0 ? `<tr><td style="padding:6px 14px 6px 0;color:#667;vertical-align:top;white-space:nowrap">${esc(l.slice(0, i))}</td><td style="padding:6px 0">${esc(l.slice(i + 2))}</td></tr>` : "";
+    return i > 0 ? `<tr><td style="padding:6px 14px 6px 0;color:#667;vertical-align:top;white-space:nowrap">${esc2(l.slice(0, i))}</td><td style="padding:6px 0">${esc2(l.slice(i + 2))}</td></tr>` : "";
   }).join("");
-  return rows ? `<table style="border-collapse:collapse;margin:0 0 14px">${rows}</table>` : `<p style="margin:0 0 12px">${esc(text).replace(/\n/g, "<br>")}</p>`;
+  return rows ? `<table style="border-collapse:collapse;margin:0 0 14px">${rows}</table>` : `<p style="margin:0 0 12px">${esc2(text).replace(/\n/g, "<br>")}</p>`;
 }
-var codeBlock = (code) => `<p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:0 0 14px">${esc(code)}</p>`;
+var codeBlock = (code) => `<p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:0 0 14px">${esc2(code)}</p>`;
 function sampleBlocks(kind) {
   const K = MAIL_KINDS[kind], o = {};
   if (!K) return o;
@@ -357,7 +476,7 @@ function sampleBlocks(kind) {
   return o;
 }
 function mailMarkup(src, vars, blocks = {}) {
-  const fillLine = (s) => esc(s).replace(/\{(\w+)\}/g, (m, k) => k in vars ? esc(vars[k]).replace(/\n/g, "<br>") : m);
+  const fillLine = (s) => esc2(s).replace(/\{(\w+)\}/g, (m, k) => k in vars ? esc2(vars[k]).replace(/\n/g, "<br>") : m);
   const out = [];
   let para = [], list = [];
   const flush = () => {
@@ -416,7 +535,7 @@ function tplOf(emails, kind) {
 }
 var mailIsHtml = (src) => /^\s*<(!doctype\b|!--|[a-z][a-z0-9]*[\s>\/])/i.test(String(src || ""));
 function mailHtml(src, vars, blocks = {}) {
-  return String(src || "").slice(0, MAIL_TPL_MAX).replace(/<script\b[\s\S]*?(<\/script\s*>|$)/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|src|action)\s*=\s*(["']?)\s*javascript:[^"'\s>]*/gi, "$1=$2#").replace(/\{(\w+)\}/g, (m, k) => k !== "code" && k in blocks ? blocks[k] : k in vars ? esc(vars[k]).replace(/\n/g, "<br>") : m);
+  return String(src || "").slice(0, MAIL_TPL_MAX).replace(/<script\b[\s\S]*?(<\/script\s*>|$)/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|src|action)\s*=\s*(["']?)\s*javascript:[^"'\s>]*/gi, "$1=$2#").replace(/\{(\w+)\}/g, (m, k) => k !== "code" && k in blocks ? blocks[k] : k in vars ? esc2(vars[k]).replace(/\n/g, "<br>") : m);
 }
 function mailEmail(src, vars, blocks, wrap) {
   if (!mailIsHtml(src)) return wrap(mailMarkup(src, vars, blocks));
@@ -1080,12 +1199,12 @@ async function gsEmail(idToken, aud, nonce) {
   }
 }
 function gsPage(title, text, finish = false) {
-  const esc2 = (x) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+  const esc3 = (x) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
   const script = finish ? `<script>(function(){var q=new URLSearchParams(location.hash.slice(1)),h=document.getElementById("h"),p=document.getElementById("p");try{history.replaceState(null,"",location.pathname)}catch(e){}
 function say(a,b){h.textContent=a;p.textContent=b}
 if(q.get("error")||!q.get("id_token")){say("Not signed in",q.get("error")==="access_denied"?"You closed Google's sign-in. You can close this window.":"Google didn't finish the sign-in. Close this window and try again.");return}
 fetch("/auth/google/finish",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id_token:q.get("id_token"),state:q.get("state")})}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){if(x.ok){say("Signed in","You can close this window and go back.");setTimeout(function(){try{window.close()}catch(e){}},400)}else say("Not signed in",(x.j&&x.j.error)||"Something went wrong. Close this window and try again.")}).catch(function(){say("Not signed in","Couldn't reach the sign-in. Close this window and try again.")})})();</script>` : "";
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Sign in</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:420px;margin:18vh auto;padding:0 20px;color:#1d2433;text-align:center}p{color:#5b6475}</style><h1 id="h">${esc2(title)}</h1><p id="p">${esc2(text)}</p>${script}`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY" } });
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Sign in</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:420px;margin:18vh auto;padding:0 20px;color:#1d2433;text-align:center}p{color:#5b6475}</style><h1 id="h">${esc3(title)}</h1><p id="p">${esc3(text)}</p>${script}`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY" } });
 }
 var roleOf = async (env, scope, email) => email ? (await env.DB.prepare("select role from members where scope = ? and email = ?").bind(scope, email).first())?.role || null : null;
 async function privsFor(env, scope, role) {
@@ -2646,10 +2765,10 @@ async function pointsBal(env, site, phone, token, more) {
       return { key: who2.key, bal: Math.max(0, +r2?.points || 0), ok: true };
     }
   }
-  const cc = (await getSetting(env, "site:" + site, "wa").catch(() => null))?.cc || (await getSetting(env, "site:" + site, "sms").catch(() => null))?.cc, num2 = waNum(phone, cc), [exp, sig] = String(token || "").split(".");
-  if (!num2 || !(+exp > Date.now()) || sig !== b64u(await hmac(env.SECRET, "otp:" + site + ":" + num2 + ":" + exp))) return { key: num2, bal: 0, ok: false };
-  const r = await env.DB.prepare("select points from customers where site = ? and ckey = ?").bind(site, num2).first();
-  return { key: num2, bal: Math.max(0, +r?.points || 0), ok: true };
+  const cc = (await getSetting(env, "site:" + site, "wa").catch(() => null))?.cc || (await getSetting(env, "site:" + site, "sms").catch(() => null))?.cc, num3 = waNum(phone, cc), [exp, sig] = String(token || "").split(".");
+  if (!num3 || !(+exp > Date.now()) || sig !== b64u(await hmac(env.SECRET, "otp:" + site + ":" + num3 + ":" + exp))) return { key: num3, bal: 0, ok: false };
+  const r = await env.DB.prepare("select points from customers where site = ? and ckey = ?").bind(site, num3).first();
+  return { key: num3, bal: Math.max(0, +r?.points || 0), ok: true };
 }
 async function custOrder(env, site, c, data, cart, who2 = "") {
   const w = { cc: (await getSetting(env, "site:" + site, "wa").catch(() => null))?.cc || (await getSetting(env, "site:" + site, "sms").catch(() => null))?.cc };
@@ -2774,7 +2893,7 @@ function shopBill(c, q) {
     if (!p || p.stock === "out" || !isFinite(price) || price < 0) return { error: "Something in the cart is no longer sold. Refresh the page." };
     sub += price * Math.max(1, Math.min(max, Math.floor(+l.qty || 0)));
   }
-  const H = c?.shipping || {}, num2 = (v) => v === "" || v == null || isNaN(Number(v)) ? null : Math.max(0, Number(v));
+  const H = c?.shipping || {}, num3 = (v) => v === "" || v == null || isNaN(Number(v)) ? null : Math.max(0, Number(v));
   const pin = String(q?.pin || "").replace(/\D/g, "");
   let fee = null, freeOver = null;
   if (H.on && pin.length >= 4) {
@@ -2785,10 +2904,10 @@ function shopBill(c, q) {
     });
     const z = (Array.isArray(H.zones) ? H.zones : []).find((x) => x && x.on !== false && hit(x.pins));
     if (z) {
-      fee = num2(z.fee);
-      freeOver = num2(z.freeOver);
+      fee = num3(z.fee);
+      freeOver = num3(z.freeOver);
     } else if (H.rest === "no") return { error: "We don't deliver to that PIN code." };
-    else fee = num2(H.restFee);
+    else fee = num3(H.restFee);
   }
   const over = freeOver != null ? freeOver : Number(S2.freeShippingOver), free = over > 0 && sub >= over;
   const pt = pointsFor(c, q.points, +q._bal || 0, sub);
@@ -3974,10 +4093,10 @@ var db_worker_default = {
         let onWa = false, onSms = false;
         const waScope = typeof forSite === "string" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(forSite) ? "site:" + forSite : typeof forStudio === "string" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(forStudio) ? "studio:" + forStudio : "";
         if (waScope && await env.DB.prepare("select 1 from members where email = ? and scope = ? limit 1").bind(email2, waScope).first()) {
-          const w = await getSetting(env, waScope, "wa").catch(() => null), num2 = waReady(w) && w.login && String(w.tplOtp || "").trim() ? waNum(waPhoneOf(w.phones, email2), w.cc) : "";
+          const w = await getSetting(env, waScope, "wa").catch(() => null), num3 = waReady(w) && w.login && String(w.tplOtp || "").trim() ? waNum(waPhoneOf(w.phones, email2), w.cc) : "";
           const pol = waScope.startsWith("site:") ? msgPolicy(await siteContent(env, waScope.slice(5)).catch(() => null)).login : { wa: true, sms: true };
-          if (num2 && pol.wa) try {
-            await waSend(w, num2, w.tplOtp, [code], code);
+          if (num3 && pol.wa) try {
+            await waSend(w, num3, w.tplOtp, [code], code);
             onWa = true;
           } catch {
           }
@@ -4131,6 +4250,31 @@ var db_worker_default = {
       if (p === "/a/hit" && req.method === "POST") return recordHit(env, req);
       if (p === "/a/end" && req.method === "POST") return recordEnd(env, req);
       if (p === "/a/ev" && req.method === "POST") return recordEvents(env, req);
+      if (p.startsWith("/feed/") && req.method === "GET") {
+        const [, , site, file] = p.split("/");
+        if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !["google.xml", "meta.csv"].includes(file)) return err(404, "Not found.");
+        await ensure(env);
+        const f = await readFile(env, "site:" + site, "content.json");
+        if (!f) return err(404, "Not found.");
+        let c = null;
+        try {
+          c = JSON.parse(new TextDecoder().decode(f.bytes));
+        } catch {
+          return err(404, "Not found.");
+        }
+        const info = await readFile(env, "site:" + site, "cms/site.json");
+        let tpl = "";
+        try {
+          tpl = info ? String(JSON.parse(new TextDecoder().decode(info.bytes)).template || "") : "";
+        } catch {
+        }
+        if (!tpl) tpl = Array.isArray(c?.products) ? "store" : c?.food ? "restaurant" : "";
+        const qb = u.searchParams.get("base") || "", base = siteBase(c, /^https:\/\/[^\s"<>]{3,300}$/.test(qb) ? qb : "");
+        if (!feedsFor(tpl) || !feedSettings(c).on || !base) return err(404, "This site's product feed is off.");
+        const items = feedItems(tpl, c, base, `${u.origin}/p/${encodeURIComponent(site)}/`);
+        const body = file === "google.xml" ? googleFeed(items, c, base) : metaFeed(items);
+        return new Response(body, { headers: { ...cors, "Content-Type": file === "google.xml" ? "application/xml; charset=utf-8" : "text/csv; charset=utf-8", "Cache-Control": "public, max-age=900", "X-Robots-Tag": "noindex" } });
+      }
       if (p.startsWith("/p/") && req.method === "GET") {
         const [, , site, ...rest] = p.split("/");
         const path2 = decodeURIComponent(rest.join("/"));
@@ -4226,9 +4370,9 @@ var db_worker_default = {
         if (p.startsWith("/acct/in/")) {
           let key2 = "", kind = "";
           if (A.phone.length && b.phone) {
-            const num2 = waNum(b.phone, cw.cc), [exp2, sig] = String(b.otp || "").split(".");
-            if (num2 && +exp2 > Date.now() && sig === b64u(await hmac(env.SECRET, "otp:" + site + ":" + num2 + ":" + exp2))) {
-              key2 = num2;
+            const num3 = waNum(b.phone, cw.cc), [exp2, sig] = String(b.otp || "").split(".");
+            if (num3 && +exp2 > Date.now() && sig === b64u(await hmac(env.SECRET, "otp:" + site + ":" + num3 + ":" + exp2))) {
+              key2 = num3;
               kind = "phone";
             }
           } else if (A.email && b.email) {
@@ -4345,9 +4489,9 @@ var db_worker_default = {
         const site = p.split("/")[3], b = await req.json(), sc = await siteContent(env, site).catch(() => null), cw = await codeWays(env, site, sc), w = cw.w;
         if (!(cw.any && (cw.need || loyOf(sc).on || acctOf(env, sc, cw)?.phone.length))) return err(404, "Not found.");
         const via = b.via === "sms" && cw.sms ? "sms" : b.via === "wa" && cw.wa ? "wa" : cw.wa ? "wa" : "sms";
-        const num2 = waNum(b.phone, cw.cc);
-        if (!num2) return err(400, "Enter your mobile number with its country code.");
-        const k = "o:" + site + ":" + num2, now = Date.now();
+        const num3 = waNum(b.phone, cw.cc);
+        if (!num3) return err(400, "Enter your mobile number with its country code.");
+        const k = "o:" + site + ":" + num3, now = Date.now();
         if (p.startsWith("/otp/send/")) {
           const prev = await env.DB.prepare("select sent from otps where k = ?").bind(k).first();
           if (prev && now - prev.sent < 45e3) return err(429, "A code was just sent. Wait a minute before asking for another.");
@@ -4357,9 +4501,9 @@ var db_worker_default = {
           await env.DB.prepare("insert into otps (k, hash, expires, tries, sent) values (?, ?, ?, 0, ?) on conflict (k) do update set hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent").bind(k, b64u(await hmac(env.SECRET, k + ":" + code)), now + 10 * 6e4, now).run();
           try {
             if (via === "sms") {
-              const ref = await smsSend(cw.z, num2, code, siteName(sc, site));
+              const ref = await smsSend(cw.z, num3, code, siteName(sc, site));
               if (ref) await env.DB.prepare("update otps set hash = ? where k = ?").bind("ref:" + ref, k).run();
-            } else await waSend(w, num2, w.tplOtp, [code], code);
+            } else await waSend(w, num3, w.tplOtp, [code], code);
           } catch {
             return err(502, `We couldn't send the code ${via === "sms" ? "by SMS" : "on WhatsApp"} just now. Check the number${cw.wa && cw.sms ? ", try the other way" : ""}, or call us to order.`);
           }
@@ -4368,14 +4512,14 @@ var db_worker_default = {
         const c = await env.DB.prepare("select hash, expires, tries from otps where k = ?").bind(k).first();
         if (!c || c.expires < now) return err(403, "The code has expired. Ask for a new one.");
         if (c.tries >= 5) return err(429, "Too many tries. Ask for a new code.");
-        const typed = String(b.code || "").trim(), right = String(c.hash).startsWith("ref:") ? /^\d{4,8}$/.test(typed) && !!cw.z && await mcCheck(cw.z, num2, String(c.hash).slice(4), typed).catch(() => false) : c.hash === b64u(await hmac(env.SECRET, k + ":" + typed));
+        const typed = String(b.code || "").trim(), right = String(c.hash).startsWith("ref:") ? /^\d{4,8}$/.test(typed) && !!cw.z && await mcCheck(cw.z, num3, String(c.hash).slice(4), typed).catch(() => false) : c.hash === b64u(await hmac(env.SECRET, k + ":" + typed));
         if (!right) {
           await env.DB.prepare("update otps set tries = tries + 1 where k = ?").bind(k).run();
           return err(403, "That code isn't right.");
         }
         await env.DB.prepare("update otps set expires = 0 where k = ?").bind(k).run();
         const exp = now + 45 * 6e4;
-        return json({ ok: true, token: exp + "." + b64u(await hmac(env.SECRET, "otp:" + site + ":" + num2 + ":" + exp)) + (via === "sms" ? ".s" : "") });
+        return json({ ok: true, token: exp + "." + b64u(await hmac(env.SECRET, "otp:" + site + ":" + num3 + ":" + exp)) + (via === "sms" ? ".s" : "") });
       }
       if (/^\/hook\/pos\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "POST") {
         const site = p.split("/")[3], key = b64u(await hmac(env.SECRET, "pos:" + site)).slice(0, 32);
@@ -4823,8 +4967,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           if (me.kind === "phone") data._phone = "Verified (signed in)";
           if (me.kind === "email") data._email = "Verified (signed in)";
           if (cw.any && me.kind !== "phone") {
-            const num2 = waNum(data.phone, cw.cc), [exp, sig, how] = String(data.otp_token || "").split(".");
-            const proved = !!num2 && +exp > Date.now() && sig === b64u(await hmac(env.SECRET, "otp:" + site + ":" + num2 + ":" + exp));
+            const num3 = waNum(data.phone, cw.cc), [exp, sig, how] = String(data.otp_token || "").split(".");
+            const proved = !!num3 && +exp > Date.now() && sig === b64u(await hmac(env.SECRET, "otp:" + site + ":" + num3 + ":" + exp));
             if (proved) data._phone = how === "s" ? "Verified by SMS" : "Verified on WhatsApp";
             else if (cw.need) return err(403, "Please verify your mobile number first.");
           }

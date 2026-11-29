@@ -1,4 +1,5 @@
 import { GuideTourHost } from "../ui/GuideTour";
+import { setIndexable } from "../lib/robots";
 import { useEffect, useMemo, useState } from "react";
 import { session as sess, device, watchIdle, type Session } from "../lib/auth";
 import { GitHubRepo, MemoryRepo, type Repo } from "../lib/repo";
@@ -78,6 +79,8 @@ export function App() {
   useEffect(() => { if (host !== undefined && session && isHosted(session) !== !!host) { sess.clear(NS); setSession(null); } }, [host, session]);
   ghPublish.setLoginIsGitHub(!(session && isHosted(session)));
   const repo = useMemo<Repo | null>(() => (demo ? new MemoryRepo() : session ? (isHosted(session) && host ? backendOf(host).repo() : new GitHubRepo(session.cfg, session.token)) : null), [demo, session, host]);
+  // Search engines may list the DIY Studio page (as a visitor sees it); the Studio, its theme gallery and the rest stay out.
+  useEffect(() => { setIndexable(/^#\/design(\?|$)/.test(hash) && !repo); }, [hash, !!repo]);
 
   const signOut = () => {
     if (host) backendOf(host).signOut().catch(() => {});

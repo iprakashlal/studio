@@ -8,7 +8,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="robots" content="noindex" />
+    <!-- Search engines: the Studio and its theme gallery stay out of search results; the DIY Studio page (its own address, or
+         #/design) may be listed. The app keeps this right once it knows which page this address shows (src/lib/robots.ts). -->
+    <script>(function(){if(/^#\/design/.test(location.hash)||/^diy\./i.test(location.hostname))return;var m=document.createElement("meta");m.name="robots";m.content="noindex, nofollow";m.id="robots-meta";document.head.appendChild(m);})();</script>
     <title>Picaffectz Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" />

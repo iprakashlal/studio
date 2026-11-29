@@ -413,7 +413,13 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const answered = STEPS.filter((s) => s.id in a && (s.when ? s.when(a) : true));
   const total = STEPS.filter((x) => (x.when ? x.when(a) : true)).length;
 
-  useEffect(() => { document.title = "DIY Studio · " + brand.name; }, [brand.name]);
+  useEffect(() => {
+    document.title = "DIY Studio · " + brand.name;
+    // What search engines show for this public page (the Studio's own pages are kept out of search: lib/robots.ts).
+    let m = document.querySelector('meta[name="description"]') as HTMLMetaElement | null;
+    if (!m) { m = document.createElement("meta"); m.name = "description"; document.head.appendChild(m); }
+    m.content = `Design your own website with ${brand.name}: answer a few quick questions and watch a portfolio, shop, business, restaurant or event site take shape, then ask for it to be made.`;
+  }, [brand.name]);
   const [hostDone, setHostDone] = useState(false), [fontsOk, setFontsOk] = useState(false);
   const needMail = !studio && hostDone && !!host && !passLive(pass);
   const mailChat = useEmailChat(host, (p) => { ownPass(p); setA((o) => (o.email ? o : { ...o, email: p.email })); });

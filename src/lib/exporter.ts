@@ -12,7 +12,7 @@ import { TEMPLATES } from "../schema";
 import type { Repo } from "./repo";
 import { bytesB64 } from "./repo";
 import { blobToBytes, collectAssetPaths, getP, textToBytes } from "./util";
-import { adminFile } from "../schema/common";
+import { adminFile, adminForward } from "../schema/common";
 import { siteBase, bakeHead, pageLabel } from "./head";
 import { assetBase, cfAssetBase, cleanUrl, type CfSiteCfg, type SbCfg } from "./supa";
 
@@ -74,7 +74,7 @@ export function siteFiles(template: TemplateDef, c: any, base: string, admin: st
     if (template.id === "store") for (const p of (Array.isArray(c?.products) ? c.products : [])) { const slug = p && p.hidden !== true ? p.slug || slugify(p.name) || p.id : ""; if (slug) urls.push(base + "product.html?p=" + encodeURIComponent(slug)); }
   }
   const day = new Date().toISOString().slice(0, 10), list = [...new Set(urls)].slice(0, 5000);
-  const robots = ["User-agent: *", hidden ? "Disallow: /" : "Allow: /", ...(hidden ? [] : ["Disallow: /" + admin, "Disallow: /cms/"]), ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
+  const robots = ["User-agent: *", hidden ? "Disallow: /" : "Allow: /", ...(hidden ? [] : ["Disallow: /" + admin.replace(/\.html$/, ""), ...(admin !== "admin.html" ? ["Disallow: /admin"] : []), "Disallow: /cms/"]), ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
   const out = [{ path: "robots.txt", text: robots }];
   if (list.length) out.push({ path: "sitemap.xml", text: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${list.map((u) => `  <url><loc>${xml(u)}</loc><lastmod>${day}</lastmod></url>`).join("\n")}\n</urlset>\n` });
   return out;
@@ -125,6 +125,8 @@ export async function buildSite(opts: {
     if (f.endsWith(".md") && admin !== "admin.html") data = textToBytes(new TextDecoder().decode(data).replace(/\badmin\.html\b/g, admin));
     files.push({ path: f === "admin.html" ? admin : f, data });
   }
+  // The old address (yoursite/admin) keeps working: it forwards to the admin page, with any sign-in link's ?… and #….
+  if (admin !== "admin.html" && !files.some((x) => x.path === "admin.html")) files.push({ path: "admin.html", data: textToBytes(adminForward(admin)) });
   try {
     files.push({ path: "cms/admin.js", data: await fetchBytes("runtime/admin.js") });
     files.push({ path: "cms/admin.css", data: await fetchBytes("runtime/admin.css") });
@@ -223,7 +225,7 @@ export function downloadBlob(blob: Blob, filename: string) {
 export async function publishSite(target: Repo, files: SiteFile[], message: string, admin = "admin.html") {
   const prev = await target.getJSON<{ admin?: string }>("cms/site.json").catch(() => null);
   const old = prev ? prev.data?.admin || "admin.html" : "";
-  const remove = old && old !== admin && /^[a-z0-9-]+\.html$/.test(old) ? [old] : [];
+  const remove = old && old !== admin && /^[a-z0-9-]+\.html$/.test(old) && !files.some((f) => f.path === old) ? [old] : [];
   await target.pushFiles(files.map((f) => ({ path: f.path, base64: bytesB64(f.data) })), message, remove);
 }
 

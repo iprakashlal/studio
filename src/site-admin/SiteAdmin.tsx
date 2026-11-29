@@ -23,7 +23,7 @@ import { GitHubRepo, explain, ghRoute, jsonB64, bytesB64, type Repo } from "../l
 import { SupabaseRepo, assetBase, cfAssetBase, type CfSiteCfg, type SbCfg } from "../lib/supa";
 import { SbGate, SbAccount, sbSignOut } from "./SbGate";
 import { blobToBytes, clone, safeFileName, textToB64 } from "../lib/util";
-import { adminFile } from "../schema/common";
+import { adminFile, adminForward } from "../schema/common";
 import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel } from "../lib/head";
 import { Editor } from "../editor/Editor";
@@ -60,6 +60,8 @@ async function moveHostedAdmin(cf: CfSiteCfg, info: SiteInfo, oldAdmin: string, 
   }
   if (!files.some((f) => f.path === newAdmin)) throw new Error(`Couldn't find ${oldAdmin} on the live site. Publish the site from Site Studio to apply the new address.`);
   const list = info.files.map((p) => (p === oldAdmin ? newAdmin : p));
+  // The old standard address (yoursite/admin) keeps working: a small page there forwards to the new one.
+  if (oldAdmin === "admin.html") { files.push({ path: "admin.html", data: new TextEncoder().encode(adminForward(newAdmin)) }); list.push("admin.html"); }
   files.push({ path: "cms/site.json", data: new TextEncoder().encode(JSON.stringify({ ...info, admin: newAdmin, files: list }, null, 2)) });
   step("Moving the admin page: publishing");
   await pages.deploy(info.worker, files, `Move the admin page to ${newAdmin}`);
@@ -99,7 +101,7 @@ function useAdminTab(info: SiteInfo | null) {
 function currentAdmin(info: SiteInfo): string {
   if (info.admin) return info.admin;
   const here = decodeURIComponent(location.pathname.split("/").pop() || "");
-  return /^[a-z0-9-]+(\.html)?$/i.test(here) && here ? (here.endsWith(".html") ? here : here + ".html") : "admin.html";
+  return /^[a-z0-9-]+(\.html)?$/i.test(here) && here ? (here.endsWith(".html") ? here : here + ".html") : "studio.html";
 }
 
 import { markSiteAdmin } from "../lib/ai";
@@ -371,7 +373,8 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
           if (!page) throw new Error(`Couldn't find ${oldAdmin} in the repository to move it. Change the admin page name back, or publish again from Site Studio.`);
           files.push({ path: newAdmin, base64: textToB64(page.text) });
           files.push({ path: "cms/site.json", base64: jsonB64({ ...info, admin: newAdmin }) });
-          remove.push(oldAdmin);
+          // The old standard address keeps working as a page that forwards to the new one; a name of the owner's own is removed.
+          if (oldAdmin === "admin.html") files.push({ path: "admin.html", base64: textToB64(adminForward(newAdmin)) }); else remove.push(oldAdmin);
         }
         await repo.pushFiles(files, oldAdmin !== newAdmin ? `Update site content; move the CMS to ${newAdmin}` : bake ? "Update site content, titles and metadata" : "Update site content", remove);
         const f = await repo.getJSON("content.json").catch(() => null);

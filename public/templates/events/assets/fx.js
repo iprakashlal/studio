@@ -664,7 +664,7 @@
     var a = e.target.closest && e.target.closest("a[href]");
     if (!a || a.target && a.target !== "_self" || a.hasAttribute("download")) return;
     var u; try { u = new URL(a.href, location.href); } catch (x) { return; }
-    if (u.origin !== location.origin || !/^https?:$/.test(u.protocol) || /admin\.html$/.test(u.pathname)) return;
+    if (u.origin !== location.origin || !/^https?:$/.test(u.protocol) || /(^|\/)(admin|studio)(\.html)?$/.test(u.pathname)) return;
     if (u.pathname === location.pathname && u.search === location.search) return;
     e.preventDefault();
     var col = colors(), kind = c.loader === "split" ? "split" : "curtain", box = el("div", "fx-load fx-exit fx-load--" + kind, panels(kind, ""));

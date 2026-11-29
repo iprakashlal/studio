@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-// "Design yourself": the previews people have made, and the page's own settings (on/off, where requests go).
+// "DIY Studio": the previews people have made, and the page's own settings (on/off, where requests go).
 // Signed in, previews live in the Studio (studio.json → designs) and show in Projects → Design previews; without
 // signing in they stay on this device. Only the answers are kept: the preview is rebuilt from them.
 
@@ -65,7 +65,7 @@ export function cleanCopy(c: any): Copy {
 let setRaw: string | null = null, setVal: DesignSettings = {};
 export const readDesignSettings = (): DesignSettings => { try { const raw = localStorage.getItem(SET) || "{}"; if (raw !== setRaw) { setVal = cleanDesignSettings(JSON.parse(raw)); setRaw = raw; } return setVal; } catch { return {}; } };
 export const writeDesignSettings = (s: DesignSettings) => { try { localStorage.setItem(SET, JSON.stringify(s)); dispatchEvent(new Event("studio:design-page")); } catch { /* private mode */ } };
-/** Is the Design yourself page on? (On unless the Studio's owner turned it off.) */
+/** Is the DIY Studio page on? (On unless the Studio's owner turned it off.) */
 export const designPageOn = () => readDesignSettings().on !== false;
 
 export const readLocalDesigns = (): DesignRec[] => { try { return cleanDesigns(JSON.parse(localStorage.getItem(LS) || "[]")); } catch { return []; } };

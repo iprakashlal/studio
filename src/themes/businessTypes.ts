@@ -5,7 +5,7 @@
 // - TYPE_ROWS: new themes, one per type, each with its own hero layout, palette, type and motion (same row format as business.ts).
 export const BIZ_TYPES = ["Restaurant","Café","Bakery","Catering","Hotel","Retail","Boutique","Grocery","Pharmacy","Jewellery","Electronics","Furniture","Salon","Spa","Gym","Clinic","Hospital","Dental","School","Coaching","Tutoring","Consulting","Legal","Accounting","Marketing","Agency","Design","Photography","Studio","Events","Wedding","Travel","Logistics","Transport","RealEstate","Construction","Interiors","Manufacturing","Textile","Handicrafts","Agriculture","Dairy","Software","SaaS","IT","Insurance","Finance","Automobile","Repair","Cleaning","Laundry","Printing","Florist","Petcare","NGO","Freelancer","Blogger","Creator","Gaming","Music"];
 
-/** Words a person might use for their business, per type (matched against what they typed in Design yourself). */
+/** Words a person might use for their business, per type (matched against what they typed in DIY Studio). */
 export const BIZ_TYPE_WORDS: Record<string, string> = {
  "Restaurant": "restaurant|dining|eatery|diner|dhaba|biryani|kitchen|food",
  "Café": "caf[eé]|coffee|tea house|espresso",

@@ -1,5 +1,5 @@
-// "Design yourself": the looks a visitor can change (layout dropdowns and a colour palette) and how the Studio's owner
-// sets them up in Settings → Design yourself. Everything the owner chooses is stored as little as possible: only what
+// "DIY Studio": the looks a visitor can change (layout dropdowns and a colour palette) and how the Studio's owner
+// sets them up in Settings → DIY Studio. Everything the owner chooses is stored as little as possible: only what
 // differs from the theme's own look is kept.
 import { AXES, FX_AXES, HERO_FX_AXIS, KIT_AXIS, LOADER_ON_AXIS, MOTIF_AXIS, PORTFOLIO_AXES, STORE_AXES, type Axis } from "../themes/catalog";
 import { BIZ_AXES } from "../themes/business";
@@ -20,7 +20,7 @@ export type Gallery = {
   domain?: string;
   /** The text of the Studio's link to it (default "Themes"). */
   link?: string;
-  /** Reserved themes (their ids): kept for the Studio's own projects, hidden from the public gallery and from Design yourself. */
+  /** Reserved themes (their ids): kept for the Studio's own projects, hidden from the public gallery and from DIY Studio. */
   reserved?: string[];
   /** The count line: "found" = "12 of 48 themes" (default), "total" = "48 themes", "off" = none. */
   count?: "found" | "total" | "off";
@@ -40,7 +40,7 @@ export type DesignSettings = {
   pick?: boolean;
   /** Which AI reads a visitor's document or link and writes their text: "" = the engine chosen in Settings → AI. */
   ai?: "cloudflare" | "system" | "custom";
-  /** The page's own web address (a domain connected in Settings → Design yourself): it opens straight on Design yourself. */
+  /** The page's own web address (a domain connected in Settings → DIY Studio): it opens straight on DIY Studio. */
   domain?: string;
   /** The public theme gallery (Settings → Themes): its own address, the Studio's link to it, what it shows and says. */
   gallery?: Gallery;
@@ -50,9 +50,9 @@ export type DesignSettings = {
   carousel?: Partial<Record<Kind, "answers" | "custom">>;
   /** Visitors can describe a banner or logo and it is drawn or found for them (style is added to the words). */
   images?: { on?: boolean; style?: "photo" | "illustration" | "3d" | "flat"; /** Who makes the pictures: the Studio's own AI engine (the default), or ("unsplash") real photos found on Unsplash. */ source?: "engine" | "unsplash" };
-  /** How the Design yourself chat looks: bubble colours, page colour, and a background picture (dimmed by `dim` %). */
+  /** How the DIY Studio chat looks: bubble colours, page colour, and a background picture (dimmed by `dim` %). */
   chat?: { you?: string; bot?: string; page?: string; image?: string; dim?: number };
-  /** How the whole Design yourself page looks, beyond the chat colours above: light or dark, the accent (buttons, progress, links),
+  /** How the whole DIY Studio page looks, beyond the chat colours above: light or dark, the accent (buttons, progress, links),
    *  fonts, corners, how wide the chat is, and its own logo, name and tagline in the header. Anything left out keeps the Studio's own. */
   ui?: DiyUi;
   /** The page's own background and text (a colour, picture, slideshow, video, animated background or pattern, with blur, backdrop,
@@ -64,13 +64,13 @@ export type DesignSettings = {
   qorder?: Record<string, string[]>;
   /** false: the site editor has no "Draw with AI" button (on unless turned off). */
   adminAi?: boolean;
-  /** false: no help tour on the Design yourself page (no Help button, nothing shown by itself). On unless turned off. */
+  /** false: no help tour on the DIY Studio page (no Help button, nothing shown by itself). On unless turned off. */
   help?: boolean;
-  /** false: phones get the Design yourself page itself instead of the "use a larger screen" notice (the notice shows unless turned off). */
+  /** false: phones get the DIY Studio page itself instead of the "use a larger screen" notice (the notice shows unless turned off). */
   phoneNotice?: boolean;
-  /** The yellow notice bar at the top of "Design yourself": hidden when on === false, own words in text. */
+  /** The yellow notice bar at the top of "DIY Studio": hidden when on === false, own words in text. */
   notice?: { on?: boolean; text?: string };
-  /** The questions Design yourself asks: per group ("basics" or a type), per question: hidden (h), own wording (t), own help line (p). */
+  /** The questions DIY Studio asks: per group ("basics" or a type), per question: hidden (h), own wording (t), own help line (p). */
   questions?: Record<string, Record<string, { h?: boolean; t?: string; p?: string }>>;
   /** Per type: the owner's own details sheets (the file names kept; the files are in the Studio's data at refDocPath) and the help line shown with them. */
   refs?: Partial<Record<Kind, RefDocs>>;

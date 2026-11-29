@@ -1,4 +1,4 @@
-// A short help tour for a public page (Design yourself): a few pop-ups, each pointing at one thing on screen with a line
+// A short help tour for a public page (DIY Studio): a few pop-ups, each pointing at one thing on screen with a line
 // or two about it. Steps whose target isn't on screen are left out. Esc, Skip or a click outside closes it.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 

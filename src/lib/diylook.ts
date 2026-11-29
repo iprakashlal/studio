@@ -1,4 +1,4 @@
-// The Design yourself page's own look, wording, question order and background: what may be saved, in one place.
+// The DIY Studio page's own look, wording, question order and background: what may be saved, in one place.
 // The Studio cleans a setting with this before saving it, and the Studio's database cleans it again before handing it to a
 // signed-out visitor's page. Both use this one file, so a setting the Studio can save is one a visitor receives.
 // (No imports: the database Worker bundles this file too.)
@@ -33,7 +33,7 @@ export type DiyUi = {
   /** The chat sits in a framed panel; a strip of stages shows above it; soft glows of colour lie behind the page. */
   frame?: boolean; steps?: boolean; aura?: boolean;
   /** A moving, glowing border on the messages, the answer box and the main buttons; its second colour (the first is the accent) and its speed. */
-  glowBub?: boolean; glowField?: boolean; glowBtn?: boolean; glow2?: string; glowSpeed?: "slow" | "fast"; /** The top bar's colour and the buttons' colour (each its own; left out, they follow the page and the accent). */ header?: string; btn?: string; /** The colour of the boxes a visitor types in. */ field?: string; /** The colour of the choices a visitor taps (the pills). */ chip?: string; /** The shape of the chat's messages (see DIY_BUBBLES). */ bubble?: string; mode?: "light" | "dark"; accent?: string; font?: string; head?: string; radius?: "sharp" | "round"; width?: "narrow" | "wide"; logo?: string; name?: string; tag?: string };
+  glowBub?: boolean; glowField?: boolean; glowBtn?: boolean; glow2?: string; glowSpeed?: "slow" | "fast"; /** The top bar's colour and the buttons' colour (each its own; left out, they follow the page and the accent). */ header?: string; btn?: string; /** The colour of the boxes a visitor types in. */ field?: string; /** The colour of the choices a visitor taps (the pills). */ chip?: string; /** The shape of the chat's messages (see DIY_BUBBLES). */ bubble?: string; /** A whole look to start from (see diypresets.ts); everything set here is put on over it. */ preset?: string; mode?: "light" | "dark"; accent?: string; font?: string; head?: string; radius?: "sharp" | "round"; width?: "narrow" | "wide"; logo?: string; name?: string; tag?: string };
 /** The page's own background and text: the same choices a website's section has (drawn by the same script, fx.js). Pictures are
  *  small data: URLs or https addresses; a video is a link (YouTube, Vimeo or a video file's address). */
 export type DiyBg = {
@@ -61,6 +61,7 @@ export function cleanDiyLook(x: any): DiyLook {
     if (typeof s.glow2 === "string" && HEX.test(s.glow2)) u.glow2 = s.glow2.toLowerCase(); if (s.glowSpeed === "slow" || s.glowSpeed === "fast") u.glowSpeed = s.glowSpeed;
     if (DIY_FONTS.includes(s.font)) u.font = s.font; if (DIY_FONTS.includes(s.head)) u.head = s.head;
     if (s.radius === "sharp" || s.radius === "round") u.radius = s.radius;
+    if (typeof s.preset === "string" && /^[a-z]{2,20}$/.test(s.preset)) u.preset = s.preset;
     if (s.width === "narrow" || s.width === "wide") u.width = s.width;
     if (typeof s.logo === "string" && s.logo.length <= 140_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s.logo)) u.logo = s.logo;
     if (tx(s.name, 40)) u.name = tx(s.name, 40); if (tx(s.tag, 60)) u.tag = tx(s.tag, 60);

@@ -11,6 +11,7 @@ import { CFDB_VERSION } from "../lib/cfdbSchema";
 import { shrinkImage } from "../lib/brand";
 import { ANIM_BGS, ANIM_SPEEDS, BG_PATTERNS } from "../schema/animbg";
 import type { DiyBg } from "../lib/diylook";
+import { DIY_PRESETS, diyPreset } from "../lib/diypresets";
 import { QUESTION_GROUPS, QUESTION_LIST, allThemesOf } from "../lib/designer";
 import { AI_ENGINES } from "../lib/ai";
 import { useAiEngine } from "./AiEngine";
@@ -24,7 +25,7 @@ import type { HostCfg } from "../lib/supa";
 import type { Session } from "../lib/auth";
 import type { Studio, StudioIndex } from "../lib/studio";
 
-/** Settings → General: the "Design yourself" page (a link on the Themes page): on or off. */
+/** Settings → General: the "DIY Studio" page (a link on the Themes page): on or off. */
 export function DesignPageCard() { return <DesignOnCard />; }
 
 function DesignOnCard() {
@@ -32,10 +33,10 @@ function DesignOnCard() {
   const on = s.on !== false;
   const save = (n: DesignSettings) => { setS(n); writeDesignSettings(n); pushPref({ design: n }); };
   return (
-    <section className="card flex flex-col gap-3 p-5" aria-label="Design yourself">
-      <h3 className="text-[15px] font-extrabold">Design yourself</h3>
-      <p className="text-sm text-ink-300">A page on the Themes gallery where a visitor answers a few simple questions and sees a preview of their own website. Nothing is published. When they press Connect, the request is saved in your Studio's Cloudflare database and emailed to the Studio's owners. Open them with the “Design yourself queries” button next to New project on the Projects page (you read them with your own sign-in; visitors only send). Everything stays in your own Studio: the page, the AI text and the requests.</p>
-      <Toggle id="design-on" label="Show “Design yourself” on the Themes page" checked={on} onChange={(v) => save({ ...s, on: v })} />
+    <section className="card flex flex-col gap-3 p-5" aria-label="DIY Studio">
+      <h3 className="text-[15px] font-extrabold">DIY Studio</h3>
+      <p className="text-sm text-ink-300">A page on the Themes gallery where a visitor answers a few simple questions and sees a preview of their own website. Nothing is published. When they press Connect, the request is saved in your Studio's Cloudflare database and emailed to the Studio's owners. Open them with the “DIY Studio queries” button next to New project on the Projects page (you read them with your own sign-in; visitors only send). Everything stays in your own Studio: the page, the AI text and the requests.</p>
+      <Toggle id="design-on" label="Show “DIY Studio” on the Themes page" checked={on} onChange={(v) => save({ ...s, on: v })} />
       <div className="flex flex-wrap gap-2"><a className="btn btn-sm" href="#/design">Open the page</a><a className="btn btn-ghost btn-sm" href="#/design-queries">See the submissions</a></div>
     </section>
   );
@@ -67,9 +68,9 @@ function Block({ title, note, children, open = true }: { title: string; note?: s
   );
 }
 
-/** Settings → Design yourself: the AI that reads and writes for visitors, the themes offered, and the layout, style, interaction and intro-screen choices (what each starts with, what shows, what can be picked). Saved with the Save button. */
-/** Its own web address: the same one-click domain box as the Studio's own address; that address opens straight on Design yourself. */
-function DesignDomain({ session, studio, index, onIndex, onDomain, field = "designDomain", noun = "Design yourself" }: { session: Session; studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; onDomain: (d: string | undefined) => Promise<void>; field?: "designDomain" | "themesDomain"; noun?: string }) {
+/** Settings → DIY Studio: the AI that reads and writes for visitors, the themes offered, and the layout, style, interaction and intro-screen choices (what each starts with, what shows, what can be picked). Saved with the Save button. */
+/** Its own web address: the same one-click domain box as the Studio's own address; that address opens straight on DIY Studio. */
+function DesignDomain({ session, studio, index, onIndex, onDomain, field = "designDomain", noun = "DIY Studio" }: { session: Session; studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; onDomain: (d: string | undefined) => Promise<void>; field?: "designDomain" | "themesDomain"; noun?: string }) {
   const [nf, setNf] = useState<Netlify | null | undefined>(undefined);
   useEffect(() => { netlifyToken.load(session.token).then((t) => setNf(t ? new Netlify(t.token) : null)).catch(() => setNf(null)); }, [session.token]);
   const cfAcc = useCfAccount(session.token, nf, true, true);
@@ -133,15 +134,15 @@ export function ThemesSettingsTab({ session, studio, index, onIndex }: { session
         </div>
         <Toggle id="gal-tags" label="Show the tag filters (Dark, Warm, Bold…)" checked={g.tags !== false} onChange={(v) => set({ tags: v ? undefined : false })} />
       </Block>
-      <Block title="Reserved themes" note="Keep themes for your own projects: a reserved theme is hidden from the public gallery and from Design yourself. Projects that use it keep it, and you can still pick it in the Studio. Type theme IDs, or switch themes off in the list; the two stay in step.">
+      <Block title="Reserved themes" note="Keep themes for your own projects: a reserved theme is hidden from the public gallery and from DIY Studio. Projects that use it keep it, and you can still pick it in the Studio. Type theme IDs, or switch themes off in the list; the two stay in step.">
         <ReservedThemes studio={studio} index={index} saved={g.reserved || []} onSave={(ids) => set({ reserved: ids.length ? ids : undefined })} />
       </Block>
-      <p className="text-[13px] text-ink-400">Theme IDs (like T-07, B-12 or R-005) show on every theme card. They also appear on each Design yourself submission, so you know which look a visitor chose. <a className="underline" href="#/themes">Open the gallery</a></p>
+      <p className="text-[13px] text-ink-400">Theme IDs (like T-07, B-12 or R-005) show on every theme card. They also appear on each DIY Studio submission, so you know which look a visitor chose. <a className="underline" href="#/themes">Open the gallery</a></p>
     </div>
   );
 }
 
-/** The Design yourself settings. They are shown in two places that save the same record: Settings → Design yourself (everything but AI),
+/** The DIY Studio settings. They are shown in two places that save the same record: Settings → DIY Studio (everything but AI),
  *  and Settings → AI (`part="ai"`: only the AI choices, under `lead`, the Studio's own engine card). */
 export function DesignLookTab({ session, studio, index, onIndex, part, lead }: { session: Session; studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; part?: "ai"; lead?: React.ReactNode }) {
   const onlyAi = part === "ai";
@@ -215,14 +216,14 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
     } catch (e: any) { toast(e?.message || "Couldn't save that file.", "bad"); }
     setRefBusy("");
   };
-  /** What a visitor of the Design yourself page gets right now for this type, asked from the database as a visitor would
+  /** What a visitor of the DIY Studio page gets right now for this type, asked from the database as a visitor would
    *  (bypassing the minute-long cache). Each problem is said with its reason. */
   const [live, setLive] = useState<{ kind: Kind; ok: string[]; bad: string[] } | null>(null), [checking, setChecking] = useState(false);
   const checkLive = async (k: Kind = kind) => {
     setChecking(true); const ok: string[] = [], bad: string[] = [];
     try {
       const h = await designHost();
-      if (!h) bad.push("This Studio doesn't run on a Cloudflare database, so signed-out visitors get the standard help line and sheets. Your own show only on this device's Design yourself page.");
+      if (!h) bad.push("This Studio doesn't run on a Cloudflare database, so signed-out visitors get the standard help line and sheets. Your own show only on this device's DIY Studio page.");
       else {
         const info = await cfDeployInfo(h.api).catch(() => null);
         if (info?.v !== undefined && info.v < CFDB_VERSION) bad.push(`Your Studio's database is on an older build (${info.v}; this Studio needs ${CFDB_VERSION}). Visitors don't get your help line or sheets until you update it: Settings → Hostings → Update this database.`);
@@ -254,7 +255,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
     try {
       writeDesignSettings(clean);
       await savePrefNow({ design: clean });
-      setSaved(clean); setD(clean); toast("Saved. The Design yourself page now uses these settings.");
+      setSaved(clean); setD(clean); toast("Saved. The DIY Studio page now uses these settings.");
       if (clean.refs?.[kind] || saved.refs?.[kind]) setTimeout(() => void checkLive(), 300);
     } catch (e: any) { setErr((e?.message || "Couldn't save.") + " Your changes are still here: try Save again."); }
     setBusy(false);
@@ -264,20 +265,20 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
 
   return (
     <div className="set-cols flex flex-col gap-4">
-      {onlyAi ? <p className="text-sm text-ink-300">Everything about AI in one place: the engine the Studio uses, the one Design yourself uses, and who draws pictures. The engine is saved as soon as you choose it; for the rest press <b className="text-ink-100">Save changes</b>.</p>
-      : <p className="text-sm text-ink-300">What the Design yourself page offers a visitor, and what each type starts with. Press <b className="text-ink-100">Save changes</b> to store it in your Studio's database; signed-out visitors get it with the next page load.</p>}
+      {onlyAi ? <p className="text-sm text-ink-300">Everything about AI in one place: the engine the Studio uses, the one DIY Studio uses, and who draws pictures. The engine is saved as soon as you choose it; for the rest press <b className="text-ink-100">Save changes</b>.</p>
+      : <p className="text-sm text-ink-300">What the DIY Studio page offers a visitor, and what each type starts with. Press <b className="text-ink-100">Save changes</b> to store it in your Studio's database; signed-out visitors get it with the next page load.</p>}
       {lead}
 
       {!onlyAi && <>
-      <Block title="Its own web address" note="Give Design yourself its own address, like design.yourname.com. Visitors who open it land straight on the Design yourself page. Connect it in one click, the same way as the Studio's own address in Settings → Hosting accounts.">
+      <Block title="Its own web address" note="Give DIY Studio its own address, like design.yourname.com. Visitors who open it land straight on the DIY Studio page. Connect it in one click, the same way as the Studio's own address in Settings → Hosting accounts.">
         <DesignDomain session={session} studio={studio} index={index} onIndex={onIndex} onDomain={setDomain} />
         {d.domain && <p className="text-[13px] text-ink-300">Open <a className="underline" href={`https://${d.domain}/`} target="_blank" rel="noopener noreferrer">{d.domain}</a></p>}
       </Block>
       </>}
       {onlyAi && <>
-      <Block title="AI for Design yourself" note="Which AI reads a visitor's PDF or website link and writes their text on the Design yourself page. It follows the Studio's AI engine unless you choose another here. With the Picaffectz system nothing is sent to an AI service: the visitor's own device reads and writes by rules.">
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">Design yourself uses
-          <select className="input" aria-label="AI engine for Design yourself" value={ai} onChange={(e) => upd({ ai: (e.target.value || undefined) as DesignSettings["ai"] })}>
+      <Block title="AI for DIY Studio" note="Which AI reads a visitor's PDF or website link and writes their text on the DIY Studio page. It follows the Studio's AI engine unless you choose another here. With the Picaffectz system nothing is sent to an AI service: the visitor's own device reads and writes by rules.">
+        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">DIY Studio uses
+          <select className="input" aria-label="AI engine for DIY Studio" value={ai} onChange={(e) => upd({ ai: (e.target.value || undefined) as DesignSettings["ai"] })}>
             <option value="">The Studio's AI engine (now {generalName})</option>
             {AI_ENGINES.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
@@ -292,7 +293,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         {KINDS.map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`h-10 flex-1 rounded-lg px-3 text-[13px] font-semibold ${kind === k ? "bg-ink-700 text-ink-100 shadow" : "text-ink-400 hover:text-ink-100"}`}>{KIND_NAME[k]}</button>)}
       </div>
 
-      <Block title={`Reference documents · ${KIND_NAME[kind]}`} note={`The details sheets a visitor can download on the Design yourself page after choosing ${KIND_NAME[kind] === "Event" ? "an event" : KIND_NAME[kind] === "Shop" ? "a shop" : "a " + KIND_NAME[kind].toLowerCase()} website, fill in and upload, so the questions are answered in one go. Until you upload your own, the Studio's own sheet is offered (download it to start from). A file is saved as soon as you choose it.`}>
+      <Block title={`Reference documents · ${KIND_NAME[kind]}`} note={`The details sheets a visitor can download on the DIY Studio page after choosing ${KIND_NAME[kind] === "Event" ? "an event" : KIND_NAME[kind] === "Shop" ? "a shop" : "a " + KIND_NAME[kind].toLowerCase()} website, fill in and upload, so the questions are answered in one go. Until you upload your own, the Studio's own sheet is offered (download it to start from). A file is saved as soon as you choose it.`}>
         <div className="flex flex-col divide-y divide-ink-700 rounded-xl border border-ink-700">
           {REF_EXT.map((ext) => (
             <div key={ext} className="flex flex-wrap items-center gap-2 p-3">
@@ -346,7 +347,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         ))}
       </Block>
 
-      <Block title="Page look" note="How the Design yourself page looks to a visitor. Anything left unset follows your Studio's own look. Your Studio itself is not changed.">
+      <Block title="Page look" note="How the DIY Studio page looks to a visitor: start from a theme, then change anything. Anything left unset follows the theme, or your Studio's own look. Your Studio itself is not changed.">
         {(() => {
           const u = d.ui || {}, c = d.chat || {}, sel = "input w-full text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold";
           const setC = (p: Partial<NonNullable<typeof d.chat>>) => { const n: any = { ...c, ...p }; for (const k of Object.keys(n)) if (n[k] === undefined || n[k] === "" || n[k] === 0) delete n[k]; upd({ chat: Object.keys(n).length ? n : undefined }); };
@@ -360,9 +361,30 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
               </span></label>
           );
           const pick = async (f: File | undefined) => { if (!f) return; try { setUi({ logo: await shrinkImage(f, 128) }); } catch (e: any) { alert(e?.message || "Couldn't use that picture."); } };
+          const pre = diyPreset(u.preset);
+          // Choosing a theme: the colours, fonts and shapes set by hand here would sit over it, so the owner may clear them.
+          const own = (["mode", "accent", "btn", "header", "field", "chip", "radius", "bubble", "font", "head"] as const).filter((k) => u[k]).length + (["page", "bot", "you"] as const).filter((k) => c[k]).length;
+          const usePreset = (id: string) => {
+            if (id && own && confirm(`Use the ${diyPreset(id)?.label} theme fully?\n\nOK clears the ${own} colour, font and shape choice${own === 1 ? "" : "s"} set by hand below, so the theme shows as designed. Cancel keeps them, put on over the theme.`)) {
+              const n: any = { ...u, preset: id }; for (const k of ["mode", "accent", "btn", "header", "field", "chip", "radius", "bubble", "font", "head"]) delete n[k];
+              const ch: any = { ...c }; for (const k of ["page", "bot", "you"]) delete ch[k];
+              upd({ ui: n, chat: Object.keys(ch).length ? ch : undefined });
+            } else setUi({ preset: id || undefined });
+          };
           return <>
+            <div className="flex flex-col gap-3 rounded-xl border border-ink-700 bg-ink-900/40 p-3 sm:flex-row sm:items-center">
+              <label className={lab + " sm:w-72"}>Theme<select className={sel} value={u.preset || ""} onChange={(e) => usePreset(e.target.value)}><option value="">None (the settings below only)</option>{DIY_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+              {pre ? <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span aria-hidden className="flex h-[58px] w-[92px] flex-none flex-col justify-center gap-1 rounded-lg border border-ink-600 p-1.5" style={{ background: pre.swatch.bg }}>
+                  <span className="h-2.5 w-12 rounded-full" style={{ background: pre.swatch.bot, boxShadow: "0 1px 2px rgb(0 0 0/.15)" }} />
+                  <span className="ml-auto h-2.5 w-9 rounded-full" style={{ background: pre.swatch.you }} />
+                  <span className="h-3.5 w-full rounded-md" style={{ background: pre.swatch.field, border: `1px solid ${pre.swatch.ink}33` }} />
+                </span>
+                <span className="min-w-0 text-[12.5px] text-ink-300"><b className="block text-ink-100">{pre.label}</b>{pre.note} <span className="text-ink-500">Fonts: {pre.font}{pre.head ? " and " + pre.head : ""}.</span></span>
+              </div> : <span className="text-[12.5px] text-ink-400">A theme is a whole look to start from: the page, the top bar, the messages, the answer box, the choices and the buttons. Anything you set below is put on over it.</span>}
+            </div>
             <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className={lab}>Light or dark<select className={sel} value={u.mode || ""} onChange={(e) => setUi({ mode: (e.target.value || undefined) as any })}><option value="">The Studio's own</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+              <label className={lab}>Light or dark<select className={sel} value={u.mode || ""} onChange={(e) => setUi({ mode: (e.target.value || undefined) as any })}><option value="">{u.preset ? "The theme's own" : "The Studio's own"}</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
               <label className={lab}>Corners<select className={sel} value={u.radius || ""} onChange={(e) => setUi({ radius: (e.target.value || undefined) as any })}><option value="">Soft (standard)</option><option value="sharp">Square</option><option value="round">Very round</option></select></label>
               <label className={lab}>Chat width<select className={sel} value={u.width || ""} onChange={(e) => setUi({ width: (e.target.value || undefined) as any })}><option value="">Standard</option><option value="narrow">Narrow column</option><option value="wide">Full width</option></select></label>
               <label className={lab}>Message shape<select className={sel} value={u.bubble || ""} onChange={(e) => setUi({ bubble: e.target.value || undefined })}>{DIY_BUBBLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -461,11 +483,11 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         })()}
       </Block>
 
-      <Block title="Help tour" note="A short tour of the Design yourself page: shown by itself on a visitor's first visit, every time their finished preview opens, and from the Help button at the top.">
+      <Block title="Help tour" note="A short tour of the DIY Studio page: shown by itself on a visitor's first visit, every time their finished preview opens, and from the Help button at the top.">
         <Toggle id="ds-help" label="Show the help tour to visitors" checked={d.help !== false} onChange={(v) => upd({ help: v ? undefined : false })} />
       </Block>
 
-      <Block title="On phones" note="On a phone, Design yourself can show a notice asking the visitor to open it on a larger screen (a computer or tablet), or the page itself, laid out for the phone.">
+      <Block title="On phones" note="On a phone, DIY Studio can show a notice asking the visitor to open it on a larger screen (a computer or tablet), or the page itself, laid out for the phone.">
         <Toggle id="ds-phone" label="Show “not available on phones” screen" checked={d.phoneNotice !== false} onChange={(v) => upd({ phoneNotice: v ? undefined : false })} />
       </Block>
 
@@ -487,7 +509,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         </label>
         <label className="flex items-start gap-2 text-[13px]">
           <input type="checkbox" className="mt-1" checked={!!d.images?.on} onChange={(e) => upd({ images: e.target.checked ? { ...(d.images || {}), on: true } : d.images?.style ? { style: d.images.style } : undefined })} />
-          <span><b className="block">Let visitors describe a banner in "Design yourself"</b><span className="text-[11.5px] text-ink-500">The banner questions are then made from their words (banners can't be uploaded). Turn it off and the banner questions are not asked. Logos are always made by the logo maker, from the business name.</span></span>
+          <span><b className="block">Let visitors describe a banner in "DIY Studio"</b><span className="text-[11.5px] text-ink-500">The banner questions are then made from their words (banners can't be uploaded). Turn it off and the banner questions are not asked. Logos are always made by the logo maker, from the business name.</span></span>
         </label>
         {(d.adminAi !== false || d.images?.on) && <>
           <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Who draws the pictures">

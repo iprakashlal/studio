@@ -25,10 +25,10 @@ const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? M
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : a ? 100 : 0);
 const flag = (cc: string) => (/^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌐");
 const country = (() => { let d: Intl.DisplayNames | null = null; try { d = new Intl.DisplayNames(["en"], { type: "region" }); } catch { /* old browser */ } return (cc: string) => { try { return (d && d.of(cc)) || cc; } catch { return cc; } }; })();
-/** The Studio's own "Design yourself" page, shown in Analytics like a site (its id is "diy:<the Studio's id>"). */
+/** The Studio's own "DIY Studio" page, shown in Analytics like a site (its id is "diy:<the Studio's id>"). */
 const DIY_KEY = "studio-analytics-diy";
 const isDiy = (p: ProjectMeta) => p.id.startsWith("diy:");
-const diyMeta = (studioId: string) => ({ id: "diy:" + studioId, name: "Design yourself page", template: "diy", client: "" }) as unknown as ProjectMeta;
+const diyMeta = (studioId: string) => ({ id: "diy:" + studioId, name: "DIY Studio page", template: "diy", client: "" }) as unknown as ProjectMeta;
 const diyUrl = () => { const d = readDesignSettings().domain; return d ? `https://${d}/` : location.origin + location.pathname + "#/design"; };
 const liveUrl = (p: ProjectMeta) => isDiy(p) ? diyUrl() : (p.host ? siteAddress(p.host) : p.publish ? `https://${p.publish.owner}.github.io/${p.publish.repo}/` : "");
 
@@ -56,7 +56,7 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
   const [list, setList] = useState<Entry[] | null>(() => { const sn = demo ? null : readSnap("d30"); return sn ? fromSnap(index.projects, sn) : null; });
   const [at, setAt] = useState<number | null>(() => (demo ? null : readSnap("d30")?.at ?? null)), [busy, setBusy] = useState(false), [again, setAgain] = useState(0);
   useEffect(() => { try { sessionStorage.setItem("studio-analytics-site", pick); } catch { /* private mode */ } }, [pick]);
-  // The Design yourself page sits first, beside the sites (its Studio's id is remembered so it shows at once next time).
+  // The DIY Studio page sits first, beside the sites (its Studio's id is remembered so it shows at once next time).
   const [diyId, setDiyId] = useState<string>(() => { if (demo) return "demo"; try { return localStorage.getItem(DIY_KEY) || ""; } catch { return ""; } });
   useEffect(() => { if (demo) return; loadHostConfig().then((hc) => { const id = hc && hc.kind === "cloudflare" ? hc.studio : ""; setDiyId(id); try { if (id) localStorage.setItem(DIY_KEY, id); else localStorage.removeItem(DIY_KEY); } catch { /* private mode */ } }).catch(() => {}); }, [demo]);
   const projects = useMemo(() => (diyId ? [diyMeta(diyId), ...index.projects] : index.projects.slice()), [index.projects, diyId]);
@@ -577,7 +577,7 @@ const GOALS: Record<string, { title: string; note: string; tiles: (s: SiteStats)
   events: { title: "Event goals", note: "Registrations, and the visitors who asked about the event.", tiles: (s) => [
     ["Registrations", String(s.regs || 0), `${per100(s.regs, s.visitors)} per 100 visitors`], ["From registrations", money0(s.regRevenue), (s.regs ? `${money0((s.regRevenue || 0) / s.regs)} each` : "")],
     ["Change", (s.prevRegs ? pct(s.regs || 0, s.prevRegs) : 0) + "%", "registrations against the period before"], ["Messages", String(s.enquiries || 0), "sent through the site's forms"]] },
-  diy: { title: "Design yourself goals", note: "Visitors who designed a website and asked you to make it.", tiles: (s) => { const d = s.diy; return [
+  diy: { title: "DIY Studio goals", note: "Visitors who designed a website and asked you to make it.", tiles: (s) => { const d = s.diy; return [
     ["Requests sent", String(d?.requests || 0), `${per100(d?.requests, s.visitors)} per 100 visitors`], ["Change", (d?.prevRequests ? pct(d.requests, d.prevRequests) : 0) + "%", "requests against the period before"],
     ["Previews seen", String(d?.steps.preview || 0), `${per100(d?.steps.preview, s.visitors)} per 100 visitors`], ["Saved designs", String(d?.drafts || 0), "kept in Projects → Design previews"]]; } },
   portfolio: { title: "Portfolio goals", note: "Visitors who reached out or went to your profiles.", tiles: (s) => { const c = (s.actions?.email || 0) + (s.actions?.form || 0) + (s.actions?.call || 0) + (s.actions?.whatsapp || 0); return [
@@ -586,7 +586,7 @@ const GOALS: Record<string, { title: string; note: string; tiles: (s: SiteStats)
 };
 const per100 = (a?: number, b?: number) => (b ? (((a || 0) / b) * 100).toFixed(1) : "0");
 const money0 = (n?: number) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
-/** The Design yourself page: how far visitors got, step by step, and the types of website they chose and asked for. */
+/** The DIY Studio page: how far visitors got, step by step, and the types of website they chose and asked for. */
 const DIY_STEPS: [string, string][] = [["email", "Confirmed their email"], ["start", "Started answering"], ["preview", "Saw their website's preview"], ["connect", "Opened the request form"], ["sent", "Sent a request"]];
 const kindName = (k: string) => TEMPLATES[k]?.name || (k ? k[0].toUpperCase() + k.slice(1) : "Other");
 function DiyPanel({ s }: { s: SiteStats }) {

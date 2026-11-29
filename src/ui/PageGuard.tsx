@@ -34,7 +34,7 @@ function devtoolsOpen(): boolean {
 }
 
 /**
- * On the public Themes and Design yourself pages: the right-click menu and the shortcuts that open the developer tools are blocked,
+ * On the public Themes and DIY Studio pages: the right-click menu and the shortcuts that open the developer tools are blocked,
  * and while the tools are open the page is hidden behind a "Restricted" notice and what the visitor typed is cleared; closing the tools
  * reloads the page fresh. This discourages casual copying; it can't stop a determined person (nothing running in a browser can), so
  * nothing secret must ever be on these pages.

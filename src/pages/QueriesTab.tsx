@@ -24,7 +24,7 @@ export function useNewQueries(): number | null {
   return n;
 }
 
-/** Projects → DIY Submissions: the requests people sent from the Design yourself page, read from the Studio's database as it loads. */
+/** Projects → DIY Submissions: the requests people sent from the DIY Studio page, read from the Studio's database as it loads. */
 export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast(), confirm = useConfirm();
   const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
@@ -57,16 +57,16 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
   const mark = async (q: Query, status: string) => { await setQueryStatus(host!, q.id, status); setRows((r) => (r || []).map((x) => (x.id === q.id ? { ...x, status: status as Query["status"] } : x))); };
 
   if (host === undefined) return <SkelRows n={2} label="Loading requests" />;
-  if (!host) return <Empty title="Submissions need the Cloudflare database" body="Design yourself saves each request in your Studio's own Cloudflare database. This Studio isn't on one, so requests can't be received here." />;
+  if (!host) return <Empty title="Submissions need the Cloudflare database" body="DIY Studio saves each request in your Studio's own Cloudflare database. This Studio isn't on one, so requests can't be received here." />;
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-ink-400">Submissions sent from the Design yourself page (DIY). Each was saved in your Studio's database and emailed to the owners.</p>
+        <p className="min-w-0 flex-1 text-sm text-ink-400">Submissions sent from DIY Studio. Each was saved in your Studio's database and emailed to the owners.</p>
         <button type="button" className="btn btn-sm" disabled={loading} onClick={() => load(host)}>{loading ? "Loading…" : "Refresh"}</button>
       </div>
       {err && <p className="rounded-lg border border-red-400/40 bg-red-400/5 px-3 py-2 text-[13px] text-red-200" role="alert">{err}</p>}
       {rows === null ? (err ? null : <SkelRows n={3} label="Loading requests" />) : !rows.length ? (
-        <Empty title="No submissions yet" body="When someone finishes a design and presses Connect with Picaffectz, their request appears here." action={<a className="btn btn-pri" href="#/design">Open Design yourself</a>} />
+        <Empty title="No submissions yet" body="When someone finishes a design and presses Connect with Picaffectz, their request appears here." action={<a className="btn btn-pri" href="#/design">Open DIY Studio</a>} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {pageOf.slice.map((q) => {

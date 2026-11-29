@@ -197,7 +197,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     return <>{updBanner}<ProjectView key={project.id} studio={studio} index={index} project={project} session={session} onIndex={setIndex} /></>;
   }
 
-  // Design yourself: the chat that builds a preview (signed in, its previews are kept in the Studio).
+  // DIY Studio: the chat that builds a preview (signed in, its previews are kept in the Studio).
   if (/^design(\?|$)/.test(route) && !hid("design")) return <DesignPage studio={studio} index={index} onIndex={setIndex} />;
 
   // Analytics: visits to the live sites (built-in analytics, counted by each site's database).
@@ -217,7 +217,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     const tab = (want === "customize" && !showCustomize) || (want === "hostings" && !showHostings) || (want === "design" && !showDesign) || (want === "themes" && !showThemes) ? "general" : want;
     // "social" and "login" are parts of General: they are listed under it, set in a little
     const adminTab = (k: string) => !role.managed || role.admin || !["social", "login", "hostings", "update", "migration", "roles", "pdefs"].includes(k);
-    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(showDesign ? [["design", "Design yourself"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -239,7 +239,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         <div className="mt-4 flex min-w-0 flex-col gap-4 lg:mt-0" data-settings-body>{body}</div>
       </main></>;
     if (client === undefined && tab !== "general") return shell(<SkelRows n={3} label="Loading settings" />);
-    // AI: the Studio's engine and (when Design yourself is offered) the AI choices of Design yourself, kept in this one place.
+    // AI: the Studio's engine and (when DIY Studio is offered) the AI choices of DIY Studio, kept in this one place.
     if (tab === "ai") return shell(<><FoldAll /><FoldCards scope="ai">{showDesign
       ? <DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} part="ai" lead={<AiEngineCard studio={studio} index={index} onIndex={setIndex} />} />
       : <AiEngineCard studio={studio} index={index} onIndex={setIndex} />}</FoldCards></>);
@@ -366,14 +366,14 @@ function SetIcon({ k, on }: { k: string; on: boolean }) {
 const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = [
   ["pdefs", "Project defaults", "defaults every project email templates resend whatsapp sms privacy policy terms of use cookie consent wording india international payment upi razorpay gateway shipping returns refunds cancellation shop policies form consent spam footer credit powered by gst invoice tax checkout abandoned cart"],
   ["ai", "AI engine", "ai openai gemini groq openrouter cloudflare api key model translate write provider chatgpt"],
-  ["ai", "AI for Design yourself", "diy ai writes text reads pdf engine"],
+  ["ai", "AI for DIY Studio", "diy ai writes text reads pdf engine"],
   ["ai", "Pictures drawn by AI", "diy draw logo banner images picture style unsplash photos"],
   ["general", "WhatsApp", "meta messages otp business phone"],
   ["social", "Instagram photos", "instagram token social wall handle meta feed posts"],
   ["social", "Sign in with Google", "google login client id oauth", "Google"],
   ["general", "SMS", "text messages codes otp"],
   ["general", "Header links", "menu navigation top links"],
-  ["general", "Design yourself page", "diy show hide themes page submissions", "Design yourself"],
+  ["general", "DIY Studio page", "diy design yourself show hide themes page submissions", "DIY Studio"],
   ["general", "Dashboard numbers", "stats counts projects published"],
   ["general", "Account and sign-in", "login password username sign out session device token", "Sign"],
   ["customize", "Studio name & logo", "brand colours colors layout glass classic soft sharp neumorphism spatial dark light icon animation", "Studio name"],
@@ -386,14 +386,14 @@ const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = 
   ["customize", "Admin menus", "site admin menu sections rename order headings"],
   ["hostings", "Hosting accounts", "github netlify cloudflare token publishing pages"],
   ["hostings", "Sites and hosting accounts", "database domain worker sites d1 update"],
-  ["design", "Design yourself: its own web address", "diy domain address", "web address"],
-  ["design", "Design yourself: questions", "diy questions wording hide ask", "Questions"],
-  ["design", "Design yourself: page look", "diy chat colours colors bubbles shape header top bar buttons accent fonts logo name light dark", "Page look"],
-  ["design", "Design yourself: background and text", "diy background picture video slideshow animated pattern text colour", "Background and text"],
-  ["design", "Design yourself: notice bar", "diy notice strip message preview", "Notice bar"],
-  ["design", "Design yourself: themes", "diy themes shown preview tick", "Themes ·"],
-  ["design", "Design yourself: layout, style and interactions", "diy layout style interactions effects", "Layout, style"],
-  ["design", "Design yourself: colours", "diy colours colors palette brand", "Colours"],
+  ["design", "DIY Studio: its own web address", "diy domain address", "web address"],
+  ["design", "DIY Studio: questions", "diy questions wording hide ask", "Questions"],
+  ["design", "DIY Studio: page look", "diy chat colours colors bubbles shape header top bar buttons accent fonts logo name light dark theme preset claymorphism spatial glassmorphism neumorphism notebook stationery montessori tactile blocks", "Page look"],
+  ["design", "DIY Studio: background and text", "diy background picture video slideshow animated pattern text colour", "Background and text"],
+  ["design", "DIY Studio: notice bar", "diy notice strip message preview", "Notice bar"],
+  ["design", "DIY Studio: themes", "diy themes shown preview tick", "Themes ·"],
+  ["design", "DIY Studio: layout, style and interactions", "diy layout style interactions effects", "Layout, style"],
+  ["design", "DIY Studio: colours", "diy colours colors palette brand", "Colours"],
   ["themes", "Theme gallery: its own web address", "themes domain address gallery", "web address"],
   ["themes", "Theme gallery: what it says", "themes title heading text words", "What it says"],
   ["themes", "Theme gallery: what it shows", "themes types limit filter how many", "What it shows"],

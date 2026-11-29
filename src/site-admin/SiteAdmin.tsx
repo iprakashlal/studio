@@ -23,7 +23,7 @@ import { GitHubRepo, explain, ghRoute, jsonB64, bytesB64, type Repo } from "../l
 import { SupabaseRepo, assetBase, cfAssetBase, type CfSiteCfg, type SbCfg } from "../lib/supa";
 import { SbGate, SbAccount, sbSignOut } from "./SbGate";
 import { blobToBytes, clone, safeFileName, textToB64 } from "../lib/util";
-import { adminFile, adminForward } from "../schema/common";
+import { adminFile, adminForward, adminHeaders } from "../schema/common";
 import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel } from "../lib/head";
 import { Editor } from "../editor/Editor";
@@ -54,6 +54,7 @@ async function moveHostedAdmin(cf: CfSiteCfg, info: SiteInfo, oldAdmin: string, 
     if (p === "cms/site.json") continue;
     if (++n % 10 === 0) step(`Moving the admin page: reading the site (${n} of ${info.files.length})`);
     if (p === "content.json") { files.push({ path: p, data: new TextEncoder().encode(JSON.stringify(content, null, 2)) }); continue; }
+    if (p === "_headers") { files.push({ path: p, data: new TextEncoder().encode(adminHeaders(newAdmin)) }); continue; }   // not served, so made again
     const r = await fetch(new URL(p, base).href, { cache: "no-store" });
     if (!r.ok) throw new Error(`Couldn't read ${p} from the live site (${r.status}). The new address is saved; publish the site from Site Studio to apply it.`);
     files.push({ path: p === oldAdmin ? newAdmin : p, data: new Uint8Array(await r.arrayBuffer()) });

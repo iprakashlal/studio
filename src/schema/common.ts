@@ -20,6 +20,9 @@ export function adminSlug(raw: unknown): string {
 export const adminForward = (to: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moved</title>
 <script>location.replace(${JSON.stringify(to)} + location.search + location.hash);</script>
 <meta http-equiv="refresh" content="0;url=${to}"></head><body style="font:15px system-ui,sans-serif;padding:2rem">This page has moved to <a href="${to}">${to.replace(/\.html$/, "")}</a>.</body></html>`;
+/** A _headers file for hosts that read one (Cloudflare, Netlify): "noindex" with the admin page, its old address and the CMS files. */
+export const adminHeaders = (admin: string) => { const n = admin.replace(/\.html$/, ""), paths = [...new Set([n, ADMIN_OLD, ADMIN_DEFAULT])].flatMap((x) => ["/" + x, "/" + x + ".html", "/" + x + "/"]);
+  return [...paths, "/cms/*"].map((p) => `${p}\n  X-Robots-Tag: noindex, nofollow`).join("\n") + "\n"; };
 /** The admin page's file name for this content, e.g. "admin.html". */
 export const adminFile = (content: any) => adminSlug(content?.cms?.adminPage) + ".html";
 

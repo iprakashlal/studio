@@ -158,7 +158,7 @@ function NoticeBar() {
 const diyName = () => readDesignSettings().ui?.name || "Picaffectz";
 const word = (k: DiyWord, brandName?: string) => (readDesignSettings().words?.[k] || DIY_WORDS[k][1]).replace(/\{brand\}/g, readDesignSettings().ui?.name || brandName || "Picaffectz");
 /** Fonts that don't come in every weight (Google Fonts refuses the whole request when one is asked for that doesn't exist). */
-const FONT_WEIGHTS: Record<string, string> = { "Patrick Hand": "400", Caveat: "400;500;600;700", Fredoka: "400;500;600;700" };
+const FONT_WEIGHTS: Record<string, string> = { "Patrick Hand": "400", Caveat: "400;500;600;700", Fredoka: "400;500;600;700", "Short Stack": "400", "Gochi Hand": "400", Lora: "400;500;600;700" };
 /** The page's own logo (Settings → DIY Studio → Page look), or the Studio's. */
 function DiyMark({ size = 26 }: { size?: number }) { const l = readDesignSettings().ui?.logo; return l ? <img src={l} alt="" width={size} height={size} className="flex-none rounded-md object-contain" style={{ width: size, height: size }} /> : <BrandMark fallback={<Logo />} size={size} />; }
 /** Wears the page's own look while it is open: light or dark and the accent (the Studio's own colours come back on leaving),

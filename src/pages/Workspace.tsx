@@ -388,7 +388,7 @@ const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = 
   ["hostings", "Sites and hosting accounts", "database domain worker sites d1 update"],
   ["design", "DIY Studio: its own web address", "diy domain address", "web address"],
   ["design", "DIY Studio: questions", "diy questions wording hide ask", "Questions"],
-  ["design", "DIY Studio: page look", "diy chat colours colors bubbles shape header top bar buttons accent fonts logo name light dark theme preset claymorphism spatial glassmorphism neumorphism notebook stationery montessori tactile blocks", "Page look"],
+  ["design", "DIY Studio: page look", "diy chat colours colors bubbles shape header top bar buttons accent fonts logo name light dark theme preset claymorphism spatial glassmorphism neumorphism notebook stationery montessori tactile blocks flat crayon formal", "Page look"],
   ["design", "DIY Studio: background and text", "diy background picture video slideshow animated pattern text colour", "Background and text"],
   ["design", "DIY Studio: notice bar", "diy notice strip message preview", "Notice bar"],
   ["design", "DIY Studio: themes", "diy themes shown preview tick", "Themes ·"],

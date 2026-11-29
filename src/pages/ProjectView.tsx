@@ -423,7 +423,7 @@ function PublishDialog({ studio, project, tpl, draft, dirty, save, onIndex, getB
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<PublishTarget | null>(null);
-  const [admin, setAdmin] = useState("admin.html");
+  const [admin, setAdmin] = useState("studio.html");
   const [login, setLogin] = useState<string | null>(ghPublish.login() || null);
   const [step, setStep] = useState("");
   const [result, setResult] = useState<{ created: boolean; pages: { url: string | null; turnedOn: boolean; error?: string } } | null>(null);

@@ -6,7 +6,7 @@ Create, preview, export and re-edit websites from your browser. Everything is st
 - **Live preview** while you edit, at desktop, tablet and phone sizes.
 - **Projects dashboard** with categories, template and status filters, search, and full export history.
 - **Export as ZIP** or **publish straight to a GitHub repository** in one commit.
-- **Every exported site has its own CMS** at `admin.html`, with the same editor, so the site owner can keep it up to date.
+- **Every exported site has its own CMS** at `yoursite/studio` (`studio.html`; the old `yoursite/admin` forwards there), with the same editor, so the site owner can keep it up to date.
 - **Re-edit anything:** each export saves a snapshot, and you can import edits made on a live site back into the Studio.
 
 Built with React, TypeScript, Tailwind CSS and Vite.
@@ -96,7 +96,7 @@ Use **Try a demo** on the login screen to explore first; nothing is saved in dem
 1. **New project** → pick a template and starting content (for example *Prakash Lal* for your own portfolio).
 2. Edit by category on the left; the preview on the right updates as you type. **Save** commits to `studio-data`.
 3. **Export ZIP** downloads the full site. Or **Publish to GitHub**: create an empty public repository first, add it to your token, then publish. Turn on **Settings → Pages → Deploy from a branch → main / (root)** in that repository once.
-4. Hand over the site: the owner opens `admin.html` on the live site with a token for that repository only.
+4. Hand over the site: the owner opens `yoursite/studio` on the live site with a token for that repository only.
 5. Later: **Details → Import content from site** pulls the owner's edits back, so you can redesign without losing them. When publishing, switch off *Replace the site's content* to update only the design and CMS.
 
 ## Central control: Studio and live sites stay in step
@@ -118,12 +118,12 @@ A project can live off GitHub: **Netlify** serves the pages, and the owner's **S
 3. **Move the site and publish:** new photos go to storage, content to `site_content`, and the pages to Netlify (only files Netlify doesn't have are uploaded). Each page carries a small `site-host` tag, so it reads the live content and photos from Supabase; a `content.json` copy is deployed as a fallback.
 4. **Domain:** enter `yourname.com`. The Studio adds `www.yourname.com` on Netlify, shows the two DNS records (`A @ 75.2.60.5` and `CNAME www → name.netlify.app`), checks them with public DNS, and asks Netlify for HTTPS once they're right. Publish once more so canonical links use the domain.
 
-The site's CMS (`/admin.html` or its chosen address) signs in with an email code, edits go live at once, and drafts are kept in `site_drafts`. Edits come back into the Studio as with GitHub sites. Page titles/metadata in `<head>` and a changed admin address update on the next publish from the Studio. To add an editor, add a row to `site_admins` (or run the setup SQL with their email).
+The site's CMS (`/studio` or its chosen address) signs in with an email code, edits go live at once, and drafts are kept in `site_drafts`. Edits come back into the Studio as with GitHub sites. Page titles/metadata in `<head>` and a changed admin address update on the next publish from the Studio. To add an editor, add a row to `site_admins` (or run the setup SQL with their email).
 
 ## Site CMS: drafts, admin address and site-wide controls
 
 - **Save** keeps your edits as a draft (`cms/draft.json` in the site's repository) without changing the live site. Reopening the CMS loads the draft. **Save & publish** makes it live and removes the draft; **Delete draft** goes back to what's live. The draft sits in the same repository as the site, so anyone who can read that repository can read it.
-- **Admin page** (Settings) renames the CMS page, e.g. `yoursite/studio-desk` instead of `yoursite/admin`. Publishing moves the page in one commit and the old address stops working. Exports and Studio publishes use the same name, and order emails link to it.
+- **Admin page** (Settings) renames the CMS page, e.g. `yoursite/studio-desk` instead of `yoursite/studio`. Publishing moves the page in one commit and the old address stops working (except the old standard `yoursite/admin`, which keeps forwarding to the admin page). Exports and Studio publishes use the same name, and order emails link to it.
 - **Intro screen** (Theme & layout) sets the intro text and its background and text colours for every theme, including signature preloaders and the panel between pages.
 - **Smooth scrolling strength** (Light / Medium / Heavy). Trackpads and touch screens always scroll natively.
 - **Logo shape** from square (0) to circle (50). It also shapes the browser-tab icon, which shows the logo or your initials.

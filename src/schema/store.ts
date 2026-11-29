@@ -305,7 +305,7 @@ export function prepareStore(c: any) {
   if (!t.scrollEase) t.scrollEase = "light";
   if (!t.lineBreaks) t.lineBreaks = "typed";
   c.labels = { ...STORE_LABELS, ...(c.labels && typeof c.labels === "object" ? c.labels : {}) };
-  c.cms = { adminPage: "admin", ...(c.cms && typeof c.cms === "object" ? c.cms : {}) };
+  c.cms = { adminPage: "studio", ...(c.cms && typeof c.cms === "object" ? c.cms : {}) };
   c.seo = { titlePattern: "{page} · {site}", keywords: "", author: "", image: null, siteUrl: "", themeColor: "", noindex: false, googleVerification: "", meta: [], ...(c.seo && typeof c.seo === "object" ? c.seo : {}) };
 }
 

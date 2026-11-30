@@ -101,6 +101,14 @@ const checked = new Map<string, number>();
 /** A starter still carrying its sample business name. */
 const starterBrand = (c: any) => /^Picaffectz\b/.test(String(c?.brand?.name || ""));
 
+/** A summary that only repeats the project's name (or its client's), as older portfolio summaries did ("Hisham Sait" under
+ *  "Hisham"): not shown, since the card's title already says it. */
+function sameAsName(summary: string, ...names: string[]): boolean {
+  const n = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), s = n(summary);
+  if (!s || s.split(" ").length > 4) return false;
+  return names.some((x) => { const m = n(x || ""); return !!m && (s === m || s.startsWith(m + " ") || m.startsWith(s + " ")); });
+}
+
 export function Dashboard({ studio, index, onIndex, token, hid = () => false, max = {}, only, designsTab = "", under }: { /** Shown under the page's buttons, at the right (Role Management's "View as"). */ under?: React.ReactNode; designsTab?: "" | "previews" | "queries"; studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; token: string; /** Features a partner hid in this client Studio. */ hid?: (key: string) => boolean; /** The most sites of each template this client Studio may have. */ max?: Record<string, number>; /** One template's own page (#/type/<id>): every card of that type. */ only?: string }) {
   // A template is on offer when it isn't hidden and the Studio hasn't reached its limit for that type.
   const countOf = (t: string) => index.projects.filter((p) => p.template === t).length;
@@ -217,7 +225,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                       </p>
                     </div>
                   </div>
-                  {p.summary && <p className="-mt-1 line-clamp-2 text-[13px] text-ink-400">{p.summary}</p>}
+                  {p.summary && !sameAsName(p.summary, p.name, p.client) && <p className="-mt-1 line-clamp-2 text-[13px] text-ink-400">{p.summary}</p>}
                   <NextStep p={p} onPublish={(e) => setQuick({ id: p.id, kind: "setup", tab: "publish", from: e ? cardOf(e) : null })} />
                   {fb[p.id] && <Feedback s={fb[p.id]} id={p.id} />}
                   <div className="mt-auto flex flex-col gap-2.5">

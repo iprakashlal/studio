@@ -343,7 +343,13 @@ export const portfolioTemplate: TemplateDef = {
     c.cms = { adminPage: "studio", ...(c.cms && typeof c.cms === "object" ? c.cms : {}) };
     c.seo = { titlePattern: "{page} · {site}", keywords: "", author: "", image: null, siteUrl: "", themeColor: "", noindex: false, googleVerification: "", meta: [], ...(c.seo && typeof c.seo === "object" ? c.seo : {}) };
   },
-  summary: (c) => [c?.hero?.firstName, c?.hero?.lastName].filter(Boolean).join(" ") || c?.brand?.logoText || "",
+  // What the site holds (its name is already the card's title): the line under the name, and how many skills and pieces of work.
+  summary: (c) => {
+    const n = (k: string) => (Array.isArray(c?.[k]?.items) ? c[k].items.length : 0), plural = (x: number, w: string) => `${x} ${w}${x === 1 ? "" : "s"}`;
+    const eyebrow = String(c?.hero?.eyebrow || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const work = n("work") + n("projects");
+    return [eyebrow, n("skills") ? plural(n("skills"), "skill") : "", work ? plural(work, "project") : ""].filter(Boolean).join(" · ");
+  },
   checks: (c) => {
     const w: string[] = [];
     if (!c?.contact?.email) w.push("No contact email is set.");

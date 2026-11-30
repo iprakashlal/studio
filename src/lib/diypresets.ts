@@ -25,6 +25,17 @@ function light(): string {
 ${B}{background:#fff;border:1px solid #e6e8ef;color:#1d2433;box-shadow:0 1px 2px rgb(16 24 40/.06)}${Y}{background:#4f46e5;color:#fff;box-shadow:0 8px 20px -12px rgb(79 70 229/.8)}
 ${F}{background:#fff;border-color:#dfe3ec;box-shadow:0 12px 32px -18px rgb(16 24 40/.35)}${C}{background:#fff;border-color:#e3e6ee;box-shadow:0 1px 2px rgb(16 24 40/.05)}`;
 }
+function moonlit(): string {
+  const { P, H, B, Y, F, C } = parts("moonlit");
+  // Glass panels over a moonlit scene (pair it with Background → "Midnight valley"): cool silver text, moonlight edges, and
+  // the messages and answer box rising into place the first time they appear.
+  return `${P}{background:linear-gradient(180deg,#05081a,#0b1430 62%,#03050d) fixed,#05081a;--diy-bg:#05081a}${H}{background:rgb(5 8 22/.55);border-bottom:1px solid rgb(150 175 255/.14);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+${B}{background:rgb(14 20 44/.62);border:1px solid rgb(150 175 255/.18);color:#e6ebff;-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 24px 60px -30px rgb(0 0 0/.9),inset 0 1px 0 rgb(200 215 255/.12);animation:diy-moon-up .7s cubic-bezier(.2,.8,.2,1) both}
+${Y}{background:linear-gradient(135deg,#8ea2ff,#5b7cff 55%,#3b5bdb);color:#fff;box-shadow:0 12px 30px -14px rgb(91 124 255/.9);animation:diy-moon-up .6s cubic-bezier(.2,.8,.2,1) both}
+${F}{background:rgb(10 15 34/.7);border-color:rgb(150 175 255/.22);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 24px 60px -26px rgb(0 0 0/.9)}${C}{background:rgb(14 20 44/.55);border-color:rgb(150 175 255/.2);color:#e6ebff}
+@keyframes diy-moon-up{from{opacity:0;transform:translateY(14px) scale(.98);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@media (prefers-reduced-motion:reduce){${B},${Y}{animation:none}}`;
+}
 function dark(): string {
   const { P, H, B, Y, F, C } = parts("dark");
   return `${P}{background:radial-gradient(80% 55% at 50% -8%,#1d2448,#0a0c14 62%) fixed,#0a0c14;--diy-bg:#0a0c14}${H}{background:rgb(10 12 20/.72);border-bottom:1px solid #1f2538;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
@@ -120,6 +131,7 @@ ${BP}{border-radius:2px;border:0;letter-spacing:.04em;box-shadow:none}${BT}{bord
 
 export const DIY_PRESETS: DiyPreset[] = [
   { id: "light", label: "Light · clean", note: "Bright and plain: white messages on a soft grey page.", mode: "light", accent: "#4f46e5", font: "Inter", swatch: { bg: "#f7f8fb", bot: "#ffffff", you: "#4f46e5", field: "#ffffff", ink: "#1d2433" }, css: light() },
+  { id: "moonlit", label: "Moonlit · 3D glass", note: "Frosted glass panels over a moonlit night, with messages that rise into place. Pair it with Background → Midnight valley.", mode: "dark", accent: "#8ea2ff", font: "Plus Jakarta Sans", swatch: { bg: "#05081a", bot: "#0e142c", you: "#5b7cff", field: "#0a0f22", ink: "#e6ebff" }, css: moonlit() },
   { id: "dark", label: "Dark · midnight", note: "Deep navy with a soft glow at the top and violet-to-cyan messages.", mode: "dark", accent: "#8b7bff", font: "Plus Jakarta Sans", swatch: { bg: "#0d1020", bot: "#141927", you: "#7c5cff", field: "#111523", ink: "#e7eaf3" }, css: dark() },
   { id: "clay", label: "Claymorphism", note: "Puffy, rounded pastel shapes that look soft and squeezable.", mode: "light", accent: "#8b5cf6", font: "Nunito", head: "Baloo 2", swatch: { bg: "#f1ebff", bot: "#fff7fb", you: "#a98bfa", field: "#ffffff", ink: "#3b2a5a" }, css: clay() },
   { id: "spatial", label: "Spatial UI", note: "Floating frosted windows with depth over a soft landscape of colour, like a headset's screens.", mode: "dark", accent: "#0a84ff", font: "Inter", swatch: { bg: "#2a3550", bot: "#4a5064", you: "#0a84ff", field: "#3a4052", ink: "#f2f4f8" }, css: spatial() },

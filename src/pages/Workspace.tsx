@@ -261,7 +261,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     </FoldCards></>);
     // Role Management: people, their roles, and what each role can do (kept in the Studio's database).
     if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
-    if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} />);
+    if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} lead={<><DesignPageCard /><DiyPaymentsCard /></>} />);
     if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
     if (tab === "themes") return shell(<ThemesSettingsTab session={session} studio={studio} index={index} onIndex={setIndex} />);
     if (tab === "help") return shell(<div className="max-w-3xl"><StudioHelp /></div>);
@@ -289,8 +289,9 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
           <p className="text-sm text-ink-300">Your Studio keeps everything as files in <b className="text-ink-100">{isHosted(session) ? `${session.cfg.owner === "cloudflare" ? "Cloudflare" : "Supabase"} (Studio “${session.cfg.repo}”)` : `${session.cfg.owner}/${session.cfg.repo}`}</b>: <code className="font-mono text-xs">studio.json</code> for the project list and <code className="font-mono text-xs">projects/</code> for each site's content, images and export snapshots.</p>
           <StudioWhatsAppCard />
           <NavLinksCard studio={studio} index={index} onIndex={setIndex} />
-          {!hid("design") && <DesignPageCard />}
-          {!hid("design") && <DiyPaymentsCard />}
+          {/* DIY Studio's own settings live under Settings → DIY Studio; here only when that tab isn't offered. */}
+          {!hid("design") && !showDesign && <DesignPageCard />}
+          {!hid("design") && !showDesign && <DiyPaymentsCard />}
           <DashNumbersCard studio={studio} index={index} onIndex={setIndex} />
           {isHosted(session)
             ? <section className="card flex flex-col gap-3 p-5" aria-label="Account"><h3 className="text-[15px] font-extrabold">Account</h3><p className="text-sm text-ink-300">Signed in as <b className="text-ink-100">{session.username}</b> with an email code.</p><button type="button" className="btn self-start" onClick={onSignOut}>Sign out</button></section>
@@ -378,7 +379,7 @@ const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = 
   ["social", "Sign in with Google", "google login client id oauth", "Google"],
   ["general", "SMS", "text messages codes otp"],
   ["general", "Header links", "menu navigation top links"],
-  ["general", "DIY Studio page", "diy design yourself show hide themes page submissions", "DIY Studio"],
+  ["design", "DIY Studio page", "diy design yourself show hide themes page submissions", "DIY Studio"],
   ["general", "Dashboard numbers", "stats counts projects published"],
   ["general", "Account and sign-in", "login password username sign out session device token", "Sign"],
   ["customize", "Studio name & logo", "brand colours colors layout glass classic soft sharp neumorphism spatial dark light icon animation", "Studio name"],

@@ -8,6 +8,7 @@ import { bytesB64, jsonB64 } from "./repo";
 import type { ProjectMeta } from "./studio";
 import type { TemplateDef } from "../schema/types";
 import { buildSite } from "./exporter";
+import { publicMaint } from "./maintallow";
 import type { Pages } from "./pages";
 import { SupabaseRepo, type CfSiteCfg, type HostCfg, type SbCfg } from "./supa";
 import { CfRepo } from "./cfdb";
@@ -107,7 +108,7 @@ export async function publishHosted(o: {
   const { files, warnings: w, admin } = await buildSite({ diy: o.diy, template: tpl, content: draft, name: o.name, version: o.version, includeContent: false, getAsset: o.getBlob, admin: adminFile(content), headContent: content, base, host: hostDb(host) });
   warnings.push(...w);
   // A copy of the content goes with the pages, used only if Supabase can't be reached.
-  files.push({ path: "content.json", data: enc.encode(JSON.stringify(content, null, 2)) });
+  files.push({ path: "content.json", data: enc.encode(JSON.stringify(await publicMaint(content), null, 2)) });
   const info = files.find((f) => f.path === "cms/site.json");
   if (info) {
     // The Worker and the list of files, so the site's own admin page can redeploy them (to move itself to a new address).

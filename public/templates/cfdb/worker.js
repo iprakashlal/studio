@@ -1,5 +1,19 @@
 // Site Studio database for Cloudflare Workers (D1). Set up and updated from the Studio. Generated from worker/db-worker.ts.
 
+// src/lib/maintallow.ts
+var MAINT_SALT = "pz-maint:";
+var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+var maintHash = async (email) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(MAINT_SALT + email.trim().toLowerCase())));
+var maintEmails = (v) => [...new Set((Array.isArray(v) ? v.join("\n") : String(v ?? "")).split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))].slice(0, 50);
+async function publicMaint(content) {
+  const c = content;
+  const m = c?.maintenance;
+  if (!m || typeof m !== "object" || !("allow" in m)) return content;
+  const list = maintEmails(m.allow), allowH = await Promise.all(list.map(maintHash));
+  const { allow: _drop, ...rest } = m;
+  return { ...c, maintenance: { ...rest, ...allowH.length ? { allowH } : {} } };
+}
+
 // src/lib/cfdbSchema.ts
 var CFDB_TABLES = [
   // sign-in, files and what a site collects
@@ -85,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 138;
+var CFDB_VERSION = 139;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1163,7 +1177,7 @@ var json = (o, status2 = 200) => new Response(JSON.stringify(o), { status: statu
 var err = (status2, error) => json({ error }, status2);
 var b64u = (b) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 var unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-var hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+var hex3 = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 async function hmac(secret, data) {
   if (!secret) throw new Error("This database Worker has no SECRET, so it can't sign anyone in. Run Database update in the Studio (Settings \u2192 Updates) with this account's Cloudflare token connected: it adds one.");
   const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -1280,7 +1294,7 @@ async function readFile(env, scope, path) {
   return { ...f, bytes: out };
 }
 async function sha1(b) {
-  return hex(await crypto.subtle.digest("SHA-1", b));
+  return hex3(await crypto.subtle.digest("SHA-1", b));
 }
 async function writeFile(env, scope, path, bytes, sha) {
   const s = sha || "c" + await sha1(bytes);
@@ -3523,7 +3537,7 @@ var b64Of = (bytes) => {
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(s);
 };
-function dqDesignPub(d) {
+async function dqDesignPub(d) {
   const out = { on: d?.on !== false };
   if (!d || typeof d !== "object") return out;
   const HEX2 = /^#[0-9a-f]{6}$/i, KEY = /^[A-Za-z]{1,20}$/;
@@ -3561,7 +3575,7 @@ function dqDesignPub(d) {
   }
   if (d.help === false) out.help = false;
   if (d.phoneNotice === false) out.phoneNotice = false;
-  if (d.track && typeof d.track === "object" && d.track.off === true) out.track = { off: true, ...typeof d.track.text === "string" && d.track.text.trim() ? { text: d.track.text.replace(/[<>]/g, "").trim().slice(0, 400) } : {} };
+  if (d.track && typeof d.track === "object" && d.track.off === true) out.track = { off: true, ...typeof d.track.text === "string" && d.track.text.trim() ? { text: d.track.text.replace(/[<>]/g, "").trim().slice(0, 400) } : {}, ...maintEmails(d.track.allow).length ? { allowH: await Promise.all(maintEmails(d.track.allow).map(maintHash)) } : {} };
   if (d.refs && typeof d.refs === "object") {
     const o = {};
     for (const k of ["business", "restaurant", "portfolio", "store", "events"]) {
@@ -3583,8 +3597,8 @@ function dqDesignPub(d) {
     if (Object.keys(n).length) out.notice = n;
   }
   if (d.chat && typeof d.chat === "object") {
-    const c = {}, hex3 = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : "";
-    for (const k of ["you", "bot", "page"]) if (hex3(d.chat[k])) c[k] = hex3(d.chat[k]);
+    const c = {}, hex4 = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : "";
+    for (const k of ["you", "bot", "page"]) if (hex4(d.chat[k])) c[k] = hex4(d.chat[k]);
     const im = d.chat.image;
     if (typeof im === "string" && im.length <= 1e5 && /^(data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+|https:\/\/[^\s<>"']{3,400})$/.test(im)) c.image = im;
     if (Number.isFinite(+d.chat.dim) && +d.chat.dim > 0) c.dim = Math.min(80, Math.round(+d.chat.dim));
@@ -3650,14 +3664,14 @@ function dqDesignPub(d) {
 }
 async function dqBrand(env, id) {
   const idx = await studioIndex(env, id);
-  const b = idx?.brand;
-  if (!b || typeof b.name !== "string") return null;
+  if (!idx) return null;
+  const b = idx.brand && typeof idx.brand.name === "string" ? idx.brand : { name: "Picaffectz Studio" };
   let logo = "";
   if (typeof b.logo === "string" && pathOk(b.logo)) {
     const f = await readFile(env, "studio:" + id, b.logo);
     if (f && f.bytes.length <= 15e4) logo = `data:${f.type || "image/png"};base64,${b64Of(f.bytes)}`;
   }
-  return { name: clip(b.name, 80), logo, v: +b.v || 0, tint: /^#[0-9a-f]{6}$/i.test(b.tint || "") ? b.tint : "", mode: b.mode === "light" ? "light" : "dark", anim: clip(b.anim, 20), layout: clip(b.layout, 20), design: dqDesignPub(idx?.prefs?.design) };
+  return { name: clip(b.name, 80), logo, v: +b.v || 0, tint: /^#[0-9a-f]{6}$/i.test(b.tint || "") ? b.tint : "", mode: b.mode === "light" ? "light" : "dark", anim: clip(b.anim, 20), layout: clip(b.layout, 20), design: await dqDesignPub(idx?.prefs?.design) };
 }
 async function dqOtp(env, id, req, send) {
   await ensure(env);
@@ -3892,7 +3906,7 @@ async function diyPayDone(env, id, req) {
   if (!z) return err(400, "The payment couldn't be confirmed just now.");
   let pid = "";
   if (g === "rz") {
-    const want = z.secret ? hex((await hmac(z.secret, ref + "|" + String(q.rz_payment || ""))).buffer) : "";
+    const want = z.secret ? hex3((await hmac(z.secret, ref + "|" + String(q.rz_payment || ""))).buffer) : "";
     if (!want || want !== String(q.rz_sig || "")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
     pid = String(q.rz_payment || "").slice(0, 60);
   } else {
@@ -4941,6 +4955,13 @@ var db_worker_default = {
           if (from >= size || from > to) return new Response(null, { status: 416, headers: { ...cors, "Content-Range": `bytes */${size}` } });
           return new Response(f.bytes.slice(from, to + 1), { status: 206, headers: { ...head, "Content-Range": `bytes ${from}-${to}/${size}` } });
         }
+        if (path2 === "content.json") {
+          try {
+            const c = JSON.parse(new TextDecoder().decode(f.bytes));
+            if (c?.maintenance && "allow" in c.maintenance) return new Response(JSON.stringify(await publicMaint(c)), { headers: { ...head, "x-sha": "" } });
+          } catch {
+          }
+        }
         return new Response(f.bytes, { headers: head });
       }
       if (p.startsWith("/sp/") && req.method === "GET") {
@@ -5346,7 +5367,7 @@ var db_worker_default = {
           if (P && P.rz_order) {
             const z = await getSetting(env, "site:" + site, "rz").catch(() => null);
             const row = z?.secret ? await env.DB.prepare("select order_no, amount from payments where rz_order = ? and site = ?").bind(String(P.rz_order), site).first() : null;
-            const want = row ? hex((await hmac(z.secret, P.rz_order + "|" + P.rz_payment)).buffer) : "";
+            const want = row ? hex3((await hmac(z.secret, P.rz_order + "|" + P.rz_payment)).buffer) : "";
             if (!row || row.order_no !== no || row.amount !== amount || !want || want !== String(P.rz_sig || "")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your registration number " + no + ".");
             await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(String(P.rz_order)).run();
             data._paid = "yes";
@@ -5688,7 +5709,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           if (data.rz_order || data.rz_payment || data.rz_sig) {
             const z = await getSetting(env, "site:" + site, "rz").catch(() => null);
             const row = z?.secret ? await env.DB.prepare("select order_no, amount from payments where rz_order = ? and site = ?").bind(String(data.rz_order || ""), site).first() : null;
-            const want = row ? hex((await hmac(z.secret, data.rz_order + "|" + data.rz_payment)).buffer) : "";
+            const want = row ? hex3((await hmac(z.secret, data.rz_order + "|" + data.rz_payment)).buffer) : "";
             if (!row || row.order_no !== data.order_no || !want || want !== String(data.rz_sig || "")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your order number.");
             await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(data.rz_order).run();
             data._paid = "yes";
@@ -6227,7 +6248,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           let dbId = String(b.db || "");
           const rq = remoteQ(cfa, site), q = (sql, params = []) => rq(dbId, sql, params);
           const bytesOf = (v) => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
-          const hex3 = (u2) => {
+          const hex4 = (u2) => {
             let s = "";
             for (let i = 0; i < u2.length; i++) s += (u2[i] < 16 ? "0" : "") + u2[i].toString(16);
             return s;
@@ -6273,8 +6294,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
               let size = 7e5, n = Math.max(1, Math.ceil(bytes.length / size)), lit = false;
               const putChunk = async (i) => {
                 const part = bytes.slice(i * size, (i + 1) * size);
-                if (lit) await q(`insert into chunks (scope, path, n, data) values (?, ?, ?, X'${hex3(part)}') on conflict (scope, path, n) do update set data = excluded.data`, [S2, path2, i]);
-                else await q("insert into chunks (scope, path, n, data) values (?, ?, ?, unhex(?)) on conflict (scope, path, n) do update set data = excluded.data", [S2, path2, i, hex3(part)]);
+                if (lit) await q(`insert into chunks (scope, path, n, data) values (?, ?, ?, X'${hex4(part)}') on conflict (scope, path, n) do update set data = excluded.data`, [S2, path2, i]);
+                else await q("insert into chunks (scope, path, n, data) values (?, ?, ?, unhex(?)) on conflict (scope, path, n) do update set data = excluded.data", [S2, path2, i, hex4(part)]);
               };
               try {
                 for (let i = 0; i < n; i++) await putChunk(i);

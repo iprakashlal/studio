@@ -2,6 +2,7 @@
 //   template files  +  content.json  +  images  +  cms/ (admin.js, admin.css, site.json)
 // and packs it as a ZIP or pushes it to a GitHub repository in one commit.
 
+import { publicMaint } from "./maintallow";
 import { pdVersion } from "./projdefaults";
 import { feedFiles, feedSettings, feedsFor } from "./feeds";
 import { badgeScript, badgeVersion, type BadgeCfg } from "./badge";
@@ -167,7 +168,7 @@ export async function buildSite(opts: {
     if (feedsFor(template.id) && feedSettings(content).on && !b) warnings.push("Product feeds are on, but the site's address isn't known: set it under SEO → Site address to make the feed files.");
     for (const f of feedFiles(template.id, content, b, opts.host ? ("api" in opts.host ? cfAssetBase(opts.host) : assetBase(opts.host)) : b)) files.push({ path: f.path, data: textToBytes(f.text) }); }
   if (opts.includeContent) {
-    files.push({ path: "content.json", data: textToBytes(JSON.stringify(content, null, 2)) });
+    files.push({ path: "content.json", data: textToBytes(JSON.stringify(await publicMaint(content), null, 2)) });
     for (const p of collectAssetPaths(content)) {
       if (opts.keep?.has(p)) continue;
       const b = await opts.getAsset(p);

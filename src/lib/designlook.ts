@@ -75,7 +75,7 @@ export type DesignSettings = {
   /** The yellow notice bar at the top of "DIY Studio": hidden when on === false, own words in text. */
   notice?: { on?: boolean; text?: string };
   /** Track my site under maintenance: the tracking page shows this card instead (its message, or the standard one). */
-  track?: { off?: boolean; text?: string };
+  track?: { off?: boolean; text?: string; /** Emails let through (Studio side only). */ allow?: string; /** Their hashes, as the public page gets them. */ allowH?: string[] };
   /** The questions DIY Studio asks: per group ("basics" or a type), per question: hidden (h), own wording (t), own help line (p). */
   questions?: Record<string, Record<string, { h?: boolean; t?: string; p?: string }>>;
   /** Per type: the owner's own details sheets (the file names kept; the files are in the Studio's data at refDocPath) and the help line shown with them. */

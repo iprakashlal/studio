@@ -228,7 +228,14 @@ export function Empty({ title, body, action }: { title: string; body: string; ac
   );
 }
 
-/** "DIY": a project made from a DIY Studio submission (royal blue, beside the project's name). `code`: its DIY_0001 number, shown on hover. */
+/** "DIY": a project made from a DIY Studio submission (royal blue, beside the project's name), followed by its number
+ *  (DIY_0001) as a second, outlined pill in the same blue. */
 export function DiyPill({ code, className = "" }: { code?: string; className?: string }) {
-  return <span title={code ? `Made from DIY submission ${code}` : "Made from a DIY submission"} className={`inline-flex flex-none items-center rounded-full px-2 py-0.5 align-middle text-[10.5px] font-extrabold uppercase leading-none tracking-wider text-white ${className}`} style={{ background: "#4169E1" }}>DIY</span>;
+  const pill = "inline-flex flex-none items-center rounded-full px-2 py-0.5 align-middle text-[10.5px] font-extrabold leading-none tracking-wider";
+  return (
+    <span className={`inline-flex flex-none items-center gap-1 ${className}`} title={code ? `Made from DIY submission ${code}` : "Made from a DIY submission"}>
+      <span className={`${pill} uppercase text-white`} style={{ background: "#4169E1", border: "1px solid #4169E1" }}>DIY</span>
+      {code && <span className={`${pill} font-mono`} style={{ color: "#6585f0", border: "1px solid #4169E1", background: "rgba(65,105,225,.12)" }}>{code}</span>}
+    </span>
+  );
 }

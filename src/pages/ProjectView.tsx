@@ -289,11 +289,15 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     <div className="flex h-[100dvh] flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <a href="#/" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
-        <div className="flex min-w-0 flex-col">
-          <span className="flex min-w-0 items-center gap-2"><button type="button" className="truncate text-left font-extrabold hover:underline" onClick={() => setModal("details")} title="Edit project details">{project.name}</button>{project.diy && <DiyPill code={diyCode(project.diy.num)} />}</span>
-          <span className="truncate text-xs text-ink-400">{tpl.name} · {tpl.kind}{cat ? ` · ${cat.name}` : ""}{project.client ? ` · ${project.client}` : ""} · v{project.version}</span>
+        <div className="flex min-w-0 flex-col gap-0.5 pl-1">
+          <span className="flex min-w-0 items-center gap-2"><button type="button" className="truncate text-left font-extrabold hover:underline" onClick={() => setModal("details")} title="Edit project details">{project.name}</button>{project.diy && <DiyPill code={diyCode(project.diy.num)} />}<span className={`flex flex-none items-center gap-1.5 rounded-full border border-ink-700 px-2 text-[11.5px] font-semibold leading-5 ${dirty ? "text-amber-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span></span>
+          {/* The project at a glance, evenly spaced: type, kind, category, client, version. */}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-5 text-ink-400">
+            {[tpl.name, tpl.kind, ...(project.client ? [project.client] : [])].map((x, i) => <span key={i} className="flex items-center gap-1.5">{i > 0 && <span aria-hidden className="h-1 w-1 rounded-full bg-ink-500" />}<span className="truncate">{x}</span></span>)}
+            {cat && <span className="flex items-center gap-1.5"><span aria-hidden className="h-1 w-1 rounded-full bg-ink-500" /><span className="inline-flex items-center gap-1 rounded-full border border-ink-700 px-1.5 leading-4"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: cat.color }} />{cat.name}</span></span>}
+            <span className="flex items-center gap-1.5"><span aria-hidden className="h-1 w-1 rounded-full bg-ink-500" /><span className="rounded-full bg-ink-800 px-1.5 font-mono font-bold leading-4 text-ink-300">v{project.version}</span></span>
+          </span>
         </div>
-        <span className={`ml-1 flex items-center gap-1.5 text-xs ${dirty ? "text-amber-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span>
         <div className="ml-auto flex flex-wrap gap-1.5">
           <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>

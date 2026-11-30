@@ -1602,7 +1602,11 @@
       }
       var dim = Math.max(0, Math.min(95, Number(k.dim) || 0));
       var ov = null, veil = function (white, a) { if (a <= 0) { if (ov) { ov.remove(); ov = null; } return; } if (!ov) { ov = document.createElement("i"); box.appendChild(ov); } ov.style.background = (white ? "rgba(255,255,255," : "rgba(0,0,0,") + Math.round(a * 100) / 100 + ")"; };
-      veil(k.shade ? k.shade === "light" : k.text === "dark", dim / 100);
+      // The night scenes are dark pictures of their own: a white backdrop would only wash them out, so (unless a light backdrop
+      // was chosen on purpose) any backdrop is a dark one, lighter than asked, and the text over them is light.
+      var scene = kind === "anim" && (k.anim === "midnight" || k.anim === "blueprint" || k.anim === "midnightdraft") && k.shade !== "light";
+      if (scene) { veil(false, Math.min(dim / 100, 0.35)); if (k.text !== "custom") el.setAttribute("data-sbg-text", "light"); }
+      else veil(k.shade ? k.shade === "light" : k.text === "dark", dim / 100);
       // Text left on automatic over a picture, slideshow or video: the picture decides. A dark or mid-toned one gets light text, a bright
       // one dark text, and (with the backdrop on automatic too) just enough backdrop is laid over it for the text to read well. Until the
       // picture has been looked at, or when it can't be (a video, a picture from another site), it is treated as mid-toned.

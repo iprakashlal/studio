@@ -173,6 +173,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   // The live-sites update is mounted once here, so it carries on (minimised) on every Studio screen.
   const updBanner = <><Dock>{updNote}</Dock><PushUpdatesHost studio={studio} index={index} token={session.token} />{!repo.demo && <Explorer studio={studio} index={index} route={route} hosted={isHosted(session)} />}</>;
   const gal = useDesignSettings().gallery || {};
+  // A custom link (Settings → General → links) named like a built-in one (Analytics, Themes, Partners) takes its place.
+  const customLabel = (label: string) => (index?.prefs?.links || []).some((l) => l.label.trim().toLowerCase() === label.trim().toLowerCase());
   const header = (<>{updBanner}{!repo.demo && <UpdateDots />}
     <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/90 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className={`mx-auto flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6 ${route.startsWith("settings") ? "max-w-[1680px]" : "max-w-[1400px]"}`}>
@@ -181,10 +183,10 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         {!repo.demo && !isHosted(session) && olderData() && <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a>}
         <nav className="ml-auto flex items-center gap-1" aria-label="Studio">
           <a href="#/" className={`btn btn-ghost btn-sm ${!route || route === "/" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
-          {!hid("analytics") && <a href="#/analytics" className={`btn btn-ghost btn-sm ${route.startsWith("analytics") ? "text-ink-100" : "text-ink-400"}`}>Analytics</a>}
-          {!hid("themes") && <a href={gal.domain ? `https://${gal.domain}/` : "#/themes"} className="btn btn-ghost btn-sm text-ink-400">{gal.link || "Themes"}</a>}
-          {(index?.prefs?.links || []).filter((l, i, all) => { const k = l.label.trim().toLowerCase(), builtIn = ["projects", "analytics", "partners", "settings", ...(!hid("themes") ? [(gal.link || "Themes").trim().toLowerCase()] : [])]; return !builtIn.includes(k) && all.findIndex((x) => x.label.trim().toLowerCase() === k) === i; }).map((l) => <a key={l.label + l.url} href={l.url} {...(l.url.startsWith("https://") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="btn btn-ghost btn-sm text-ink-400">{l.label}</a>)}
-          {!repo.demo && client === false && <a href="#/partners" className={`btn btn-ghost btn-sm ${route.startsWith("partners") ? "text-ink-100" : "text-ink-400"}`}>Partners</a>}
+          {!hid("analytics") && !customLabel("analytics") && <a href="#/analytics" className={`btn btn-ghost btn-sm ${route.startsWith("analytics") ? "text-ink-100" : "text-ink-400"}`}>Analytics</a>}
+          {!hid("themes") && !customLabel((gal.link || "Themes")) && <a href={gal.domain ? `https://${gal.domain}/` : "#/themes"} className="btn btn-ghost btn-sm text-ink-400">{gal.link || "Themes"}</a>}
+          {(index?.prefs?.links || []).filter((l, i, all) => { const k = l.label.trim().toLowerCase(); return !["projects", "settings"].includes(k) && all.findIndex((x) => x.label.trim().toLowerCase() === k) === i; }).map((l) => <a key={l.label + l.url} href={l.url} {...(l.url.startsWith("https://") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="btn btn-ghost btn-sm text-ink-400">{l.label}</a>)}
+          {!repo.demo && client === false && !customLabel("partners") && <a href="#/partners" className={`btn btn-ghost btn-sm ${route.startsWith("partners") ? "text-ink-100" : "text-ink-400"}`}>Partners</a>}
           {!repo.demo && <a href="#/settings" className={`btn btn-ghost btn-sm ${route.startsWith("settings") ? "text-ink-100" : "text-ink-400"}`}>Settings</a>}
           <span className="hidden px-2 text-sm text-ink-400 sm:inline">{session.username}</span>
           <button type="button" className="btn btn-sm" onClick={onSignOut}>{repo.demo ? "Exit demo" : "Sign out"}</button>

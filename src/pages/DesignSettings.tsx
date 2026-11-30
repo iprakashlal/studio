@@ -5,7 +5,7 @@ import { ReservedThemes } from "./ReservedThemes";
 import { useEffect, useMemo, useState } from "react";
 import { pushPref, savePrefNow } from "../lib/prefs";
 import { cleanDesignSettings, readDesignSettings, writeDesignSettings, type DesignSettings } from "../lib/designs";
-import { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, NOTICE_TEXT, GROUPS, KINDS, LOOK_AXES, REF_EXT, REF_NAME, REF_NOTE, cleanRefs, type DiyWord, type Gallery, type Kind, type LookRule, type RefExt } from "../lib/designlook";
+import { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, NOTICE_TEXT, TRACK_OFF_TEXT, GROUPS, KINDS, LOOK_AXES, REF_EXT, REF_NAME, REF_NOTE, cleanRefs, type DiyWord, type Gallery, type Kind, type LookRule, type RefExt } from "../lib/designlook";
 import { sheetDocx, sheetTxt, sheetXlsx } from "../lib/detailsheet";
 import { designHost } from "../lib/designapi";
 import { cfCall, cfDeployInfo } from "../lib/cfdb";
@@ -559,6 +559,10 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         <Toggle id="ds-phone" label="Show “not available on phones” screen" checked={d.phoneNotice !== false} onChange={(v) => upd({ phoneNotice: v ? undefined : false })} />
       </Block>
 
+      <Block title="Track my site" note="The page where customers follow their website with their DIY number. Put it under maintenance while you work on it: customers see a short card instead, and nothing else changes.">
+        <Toggle id="ds-track-off" label="Under maintenance" checked={!!d.track?.off} onChange={(v) => upd({ track: { ...(d.track || {}), off: v || undefined } })} />
+        {d.track?.off && <div className="flex flex-col gap-1"><label htmlFor="ds-track-text" className="text-[13px] font-semibold">Message on the card</label><textarea id="ds-track-text" className="input min-h-[4.5rem]" maxLength={400} placeholder={TRACK_OFF_TEXT} value={d.track?.text || ""} onChange={(e) => upd({ track: { ...(d.track || {}), text: e.target.value || undefined } })} /></div>}
+      </Block>
       <Block title="Notice bar" note='A bar across the top of the final website preview. Turn it off, or write your own words.'>
         <label className="flex items-start gap-2 text-[13px]">
           <input type="checkbox" className="mt-1" checked={d.notice?.on !== false} onChange={(e) => upd({ notice: e.target.checked ? (d.notice?.text ? { text: d.notice.text } : undefined) : { ...(d.notice || {}), on: false } })} />

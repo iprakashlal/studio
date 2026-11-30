@@ -31,6 +31,8 @@ export type Gallery = {
   /** The page's heading and the line under it (default text when empty). */
   title?: string; intro?: string;
 };
+/** Track my site, under maintenance: the standard message. */
+export const TRACK_OFF_TEXT = "Track my site is getting a few improvements. Please check back shortly; your website and your request are safe, and we'll email you as it moves along.";
 export const NOTICE_TEXT = "Please note that this is just a preview to help you select a theme. Both the theme and the actual development can be customized to fit your specific requirements.";
 export { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, type DiyBg, type DiyUi, type DiyWord } from "./diylook";
 import type { DiyBg, DiyUi, DiyWord } from "./diylook";
@@ -72,6 +74,8 @@ export type DesignSettings = {
   phoneNotice?: boolean;
   /** The yellow notice bar at the top of "DIY Studio": hidden when on === false, own words in text. */
   notice?: { on?: boolean; text?: string };
+  /** Track my site under maintenance: the tracking page shows this card instead (its message, or the standard one). */
+  track?: { off?: boolean; text?: string };
   /** The questions DIY Studio asks: per group ("basics" or a type), per question: hidden (h), own wording (t), own help line (p). */
   questions?: Record<string, Record<string, { h?: boolean; t?: string; p?: string }>>;
   /** Per type: the owner's own details sheets (the file names kept; the files are in the Studio's data at refDocPath) and the help line shown with them. */

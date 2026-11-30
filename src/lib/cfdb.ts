@@ -184,7 +184,7 @@ export class CfRepo implements Repo {
     const l = await studioLink(this.api); if (!l) return null;
     const account = this.opts.account, site = this.scope.slice(5);
     return async (b: any) => {
-      const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site, db: dbIds.get(account), ...b }) });
+      const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: this.api, site, db: dbIds.get(account), ...b }) });
       if (r?.db) dbIds.set(account, r.db);
       return r;
     };
@@ -452,7 +452,7 @@ export async function cfxImportSite(api: string, studio: string, account: string
 export async function siteMembers(cf: { api: string; site: string }, account?: string) {
   const scope = "scope=" + encodeURIComponent("site:" + cf.site);
   const l = !cf.site.startsWith("diy:") && !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
-  const br = l ? (b: any) => cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account!), op: "mem", ...b }) }).then((r) => { if (r?.db) dbIds.set(account!, r.db); return r; }) : null;
+  const br = l ? (b: any) => cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account!), op: "mem", ...b }) }).then((r) => { if (r?.db) dbIds.set(account!, r.db); return r; }) : null;
   return {
     list: async (): Promise<{ email: string; role: string }[]> => (br ? (await br({ sub: "list" })).rows || [] : await cfCall<any[]>(cf.api, "/m?" + scope)),
     add: async (email: string) => { br ? await br({ sub: "add", email }) : await cfCall(cf.api, "/m/add?" + scope, { method: "POST", body: JSON.stringify({ email, role: "owner" }) }); },
@@ -463,13 +463,13 @@ export async function siteMembers(cf: { api: string; site: string }, account?: s
  *  sign-in to the site's database. Null when the Studio's database isn't signed in here or is that same database. */
 export async function siteBridge(cf: { api: string; site: string }, account: string): Promise<((b: any) => Promise<any>) | null> {
   const l = account ? await studioLink(cf.api) : null; if (!l) return null;
-  return async (b: any) => { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account), ...b }) }); if (r?.db) dbIds.set(account, r.db); return r; };
+  return async (b: any) => { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account), ...b }) }); if (r?.db) dbIds.set(account, r.db); return r; };
 }
 /** Saves a project's own Resend key and sender straight into its database through the Studio (no sign-in to the site's
  *  database needed, which matters when the sign-in code itself can't be sent yet). Null when this site isn't reachable that way. */
 export async function siteMailBridge(cf: { api: string; site: string }, account?: string): Promise<{ set: (key: string, from: string) => Promise<void> } | null> {
   const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null; if (!l) return null;
-  return { set: async (key, from) => { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account!), op: "mail", key, from }) }); if (r?.db) dbIds.set(account!, r.db); } };
+  return { set: async (key, from) => { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account!), op: "mail", key, from }) }); if (r?.db) dbIds.set(account!, r.db); } };
 }
 /** A site's enquiries: from its own database when signed in to it here, else through the Studio's database. */
 /** Built-in analytics: a site's numbers for a period (the last `days` days, or from..to), from its own database (signed in on
@@ -492,7 +492,7 @@ export type StatsAsk = { days?: number; from?: string; to?: string; top?: number
 export async function siteStats(cf: { api: string; site: string }, ask: StatsAsk | number, account?: string): Promise<SiteStats> {
   const o: StatsAsk = typeof ask === "number" ? { days: ask } : ask, tz = -new Date().getTimezoneOffset();
   const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
-  if (l) { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account!), op: "stats", ...o, tz }) }); if (r?.db) dbIds.set(account!, r.db); return r.stats; }
+  if (l) { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account!), op: "stats", ...o, tz }) }); if (r?.db) dbIds.set(account!, r.db); return r.stats; }
   // The Studio's own "DIY Studio" page is counted in the Studio's database, under the Studio itself.
   const diy = cf.site.startsWith("diy:");
   const q = new URLSearchParams({ scope: diy ? "studio:" + cf.site.slice(4) : "site:" + cf.site, ...(diy ? { page: "diy" } : {}), tz: String(tz), ...(o.from && o.to ? { from: o.from, to: o.to } : { days: String(o.days || 30) }), ...(o.top ? { top: String(o.top) } : {}) });
@@ -501,7 +501,7 @@ export async function siteStats(cf: { api: string; site: string }, ask: StatsAsk
 export async function siteEnquiries(cf: { api: string; site: string }, account?: string) {
   const scope = "scope=" + encodeURIComponent("site:" + cf.site);
   const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
-  const br = l ? (b: any) => cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account!), op: "enq", ...b }) }).then((r) => { if (r?.db) dbIds.set(account!, r.db); return r; }) : null;
+  const br = l ? (b: any) => cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account!), op: "enq", ...b }) }).then((r) => { if (r?.db) dbIds.set(account!, r.db); return r; }) : null;
   return {
     bridged: !!br,
     list: async (): Promise<any[]> => (br ? (await br({ sub: "list" })).rows : await cfCall<any[]>(cf.api, "/e/list?" + scope)),

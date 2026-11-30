@@ -245,12 +245,17 @@ export const membersSql = (scope: string, list: { email: string; role: "owner" |
   list.map((m) => `insert into members (scope, email, role) values (${q(scope)}, lower(${q(m.email.trim())}), ${q(m.role)}) on conflict (scope, email) do update set role = excluded.role;`).join("\n");
 
 /** Finds or creates the database, its tables and the Worker, and checks the Worker answers. Safe to run again. */
+/** A new random SECRET for a database Worker (signs sessions and codes). */
+export const newWorkerSecret = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
 export async function setupCfDb(relay: Relay, token: string, o: { account: CfAccount; resendKey: string; mailFrom: string; name: string; existing?: CfDbSetup | null; deployToken?: string; requireMail?: boolean; /** Send with the Studio's Project defaults email instead of a key of its own. Unset: as the database has it now. */ mailPd?: boolean }, step: (s: string) => void): Promise<CfDbSetup> {
   const cf = new Cloudflare(relay, token), acc = o.account.id;
   // A Cloudflare sign-in's token runs out within hours: it is never kept on the Worker as its publishing token.
   const dep = o.deployToken && !cfShortTokens.has(o.deployToken) && !isCfDbToken(o.deployToken) ? o.deployToken : "";
   // A database Worker set up from another device or Studio keeps its secret (sessions and codes) and settings.
-  const keep = !!o.existing || !!(await cf.script(acc, CFDB_WORKER).catch(() => null));
+  // Only a Worker that is really on this account keeps its own; one without its SECRET (made by an earlier build that
+  // assumed it had one) gets one now, or every sign-in fails with an empty HMAC key.
+  const there = !!(await cf.script(acc, CFDB_WORKER).catch(() => null));
+  const keep = there, needSecret = !there || !(await cf.secretNames(acc, CFDB_WORKER).catch(() => ["SECRET"])).includes("SECRET");
   step("Finding the Studio's database");
   let db = (await cf.d1List(acc)).find((d) => d.name === CFDB_DATABASE);
   if (!db) { step("Creating the database (Cloudflare D1, free plan)"); db = await cf.d1Create(acc, CFDB_DATABASE); }
@@ -267,7 +272,7 @@ export async function setupCfDb(relay: Relay, token: string, o: { account: CfAcc
   const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   await cf.upload(acc, CFDB_WORKER, await r.text(), {
     vars: { MAIL_FROM: o.mailFrom, NAME: o.name, MAIL_PD: mailPd ? "1" : "0", ...(dep ? { CF_ACCOUNT: acc } : {}) },
-    secrets: { ...(keep ? {} : { SECRET: secret }), ...(o.resendKey ? { RESEND_API_KEY: o.resendKey } : {}), ...(dep ? { CF_TOKEN: dep } : {}) },
+    secrets: { ...(needSecret ? { SECRET: secret } : {}), ...(o.resendKey ? { RESEND_API_KEY: o.resendKey } : {}), ...(dep ? { CF_TOKEN: dep } : {}) },
     d1: [{ name: "DB", id: db.uuid }, ...siteDbs], keep, ai: true,
   });
   step("Turning on its workers.dev address");

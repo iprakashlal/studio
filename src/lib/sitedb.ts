@@ -2,7 +2,7 @@
 // customers and visits, bound to the Studio's database Worker (SITE_<site>), which uses it for that site's rows from then
 // on (worker routedDb). Sign-in, people, connections and the Studio's own records stay in the main database.
 import { Cloudflare } from "./cloudflare";
-import { CFDB_DATABASE, CFDB_WORKER, cfCall } from "./cfdb";
+import { CFDB_DATABASE, CFDB_WORKER, cfCall, newWorkerSecret } from "./cfdb";
 import { CFDB_VERSION, SITE_DB_PREFIX, SITE_TABLES, siteDbBinding, siteDbName } from "./cfdbSchema";
 import { STUDIO_BUILD } from "../build-info";
 
@@ -27,7 +27,9 @@ export async function bindSiteDb(cf: Cloudflare, account: string, api: string, s
   const r = await fetch(`templates/cfdb/worker.js?v=${STUDIO_BUILD.id}`, { cache: "no-store" });
   if (!r.ok) throw new Error("Couldn't load the database Worker from the Studio.");
   const sites = list.filter((d) => d.name.startsWith(SITE_DB_PREFIX)).map((d) => ({ name: siteDbBinding(d.name.slice(SITE_DB_PREFIX.length)), id: d.uuid }));
-  await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], keep: true, ai: true });
+  // A Worker without its SECRET (or not on this account yet) gets one, so sign-in works there.
+  const hasSecret = (await cf.secretNames(account, CFDB_WORKER).catch(() => ["SECRET"])).includes("SECRET");
+  await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], keep: true, ai: true, ...(hasSecret ? {} : { secrets: { SECRET: newWorkerSecret() } }) });
   step("Waiting for Cloudflare to switch to it");
   // Cloudflare answers with the previous build for a few seconds after an upload.
   for (let i = 0; i < 25; i++) {

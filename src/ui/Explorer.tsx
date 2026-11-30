@@ -58,7 +58,7 @@ export function Explorer({ studio, index, route, hosted }: { studio: Studio; ind
 
   if (!open) return (
     <button type="button" aria-label="Open Picaffectz Explorer" title={`Picaffectz Explorer${prefs.keys ? " (Ctrl or ⌘ + K)" : ""}`} onClick={() => setOpen(true)}
-      className={`fixed bottom-4 ${side} z-40 grid h-12 w-12 place-items-center rounded-full border border-brand-500/50 bg-ink-900 text-brand-300 shadow-xl transition hover:scale-105 hover:bg-ink-800 print:hidden`}><Glass size={20} /></button>
+      className={`studio-fab fixed bottom-4 ${side} z-40 grid h-12 w-12 place-items-center rounded-full border border-brand-500/50 bg-ink-900 text-brand-300 shadow-xl transition hover:scale-105 hover:bg-ink-800 print:hidden`}><Glass size={20} /></button>
   );
   return (
     <section aria-label="Picaffectz Explorer" className={`fixed bottom-4 ${side} z-40 flex max-h-[min(34rem,calc(100vh-2rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-ink-600 bg-ink-900 shadow-2xl print:hidden`}>

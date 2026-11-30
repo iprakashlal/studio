@@ -166,7 +166,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
           </button>
           <button type="button" className="btn btn-sm flex-none px-3 text-base" aria-label="Next section" disabled={at < 0 || at >= flat.length - 1} onClick={() => step(1)}>›</button>
         </div>
-        <nav ref={navRef} aria-label="Content categories" className={`scroll-thin ${sheet ? "fixed inset-0 z-[80] flex" : "hidden"} flex-none flex-col gap-1 overflow-y-auto bg-ink-900 p-3 md:static md:z-auto md:flex md:border-r md:border-ink-700 ${drawer && !wide ? "md:w-[64px] md:p-2" : "md:w-52"}`}>
+        <nav ref={navRef} aria-label="Content categories" className={`scroll-thin ${sheet ? "fixed inset-0 z-[80] flex" : "hidden"} flex-none flex-col gap-1 overflow-y-auto bg-ink-900 p-3 md:static md:z-auto md:flex md:border-r md:border-ink-700 ${drawer && !wide ? "md:w-[64px] md:p-2" : "md:w-60"}`}>
           <div className="sticky -top-3 z-10 -mx-3 -mt-3 flex-none bg-ink-900 px-3 pb-1 pt-3">
             <div className="mb-2 flex items-center md:hidden"><b className="flex-1 text-base font-extrabold">All sections</b><button type="button" className="btn btn-sm" onClick={() => setSheet(false)}>Close</button></div>
             <label className="sr-only" htmlFor="menu-search">Search the settings</label>

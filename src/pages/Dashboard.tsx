@@ -295,11 +295,11 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
           <button className="btn btn-ghost btn-sm" onClick={() => setManaging(true)}>Manage categories</button>
         </div>
         <div className="flex flex-wrap gap-2">
-          <input className="input max-w-xs py-2" type="search" placeholder="Search by project or client name" aria-label="Search projects" value={q} onChange={(e) => setQ(e.target.value)} />
-          {clients.length > 0 && <select className="input w-auto max-w-[220px] py-2" aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}><option value="">All clients</option>{clients.map((c) => <option key={c} value={c}>{c}</option>)}</select>}
-          {!only && <select className="input w-auto py-2" aria-label="Template" value={tpl} onChange={(e) => setTpl(e.target.value)}><option value="">All templates</option>{TEMPLATE_LIST.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
-          <select className="input w-auto py-2" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option><option value="draft">Draft</option><option value="exported">Exported</option><option value="published">Published</option></select>
-          <select className="input w-auto py-2" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="updated">Recently edited</option><option value="created">Newest</option><option value="name">Name</option></select>
+          <input className="input w-full py-2 sm:max-w-xs" type="search" placeholder="Search by project or client name" aria-label="Search projects" value={q} onChange={(e) => setQ(e.target.value)} />
+          {clients.length > 0 && <select className="input min-w-[9.5rem] flex-1 sm:min-w-0 sm:w-auto sm:flex-none max-w-[220px] py-2" aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}><option value="">All clients</option>{clients.map((c) => <option key={c} value={c}>{c}</option>)}</select>}
+          {!only && <select className="input min-w-[9.5rem] flex-1 sm:min-w-0 sm:w-auto sm:flex-none py-2" aria-label="Template" value={tpl} onChange={(e) => setTpl(e.target.value)}><option value="">All templates</option>{TEMPLATE_LIST.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+          <select className="input min-w-[9.5rem] flex-1 sm:min-w-0 sm:w-auto sm:flex-none py-2" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option><option value="draft">Draft</option><option value="exported">Exported</option><option value="published">Published</option></select>
+          <select className="input min-w-[9.5rem] flex-1 sm:min-w-0 sm:w-auto sm:flex-none py-2" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="updated">Recently edited</option><option value="created">Newest</option><option value="name">Name</option></select>
         </div>
       </div>
 

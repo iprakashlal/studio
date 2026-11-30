@@ -121,6 +121,8 @@ export async function buildSite(opts: {
   const optional = Object.entries(m.when || {}).filter(([, paths]) => paths.every((p) => !!getP(content, p))).map(([f]) => f);
   for (const f of [...m.files, ...optional]) {
     let data = await fetchBytes(`templates/${template.id}/${f}`);
+    // The preview-link helper (templates/pv.js) only runs in the Studio: never in a published site.
+    if (f.endsWith(".html")) data = textToBytes(new TextDecoder().decode(data).replace(/[ \t]*<script src="\.\.\/pv\.js(?:\?v=[\w.-]+)?" data-studio-only><\/script>\r?\n?/g, ""));
     if (f.endsWith(".html") && f !== "admin.html" && f !== "404.html")
       data = textToBytes(bakeHead(new TextDecoder().decode(data), hc, { file: f, label: pageLabel(template.id, f, hc), base: opts.base, bg: hc?.theme?.bg, assets: opts.host ? ("api" in opts.host ? cfAssetBase(opts.host) : assetBase(opts.host)) : undefined }));
     // Google Fonts held back until consent (Legal & privacy): the pages must not ask for them from their own <head>.

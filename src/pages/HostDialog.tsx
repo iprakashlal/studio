@@ -426,7 +426,10 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
         ));
   return (
     <Modal title={host ? `Hosted on ${PAGES_LABEL[host.kind]}` : "Host to External Services"} desk onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Close</button><button className="btn btn-pri" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Close</button><button className="btn btn-pri xl:hidden" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button></>}>
+      {/* Wide screens: the setup on the left (hosting and database side by side), and a publish rail on the right that stays in view. */}
+      <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex min-w-0 flex-col gap-4">
       {/* What publishing is doing, at the top where it is seen without scrolling. */}
       {step && (
         <ol ref={(el) => { if (el && !el.dataset.seen) { el.dataset.seen = "1"; el.scrollIntoView({ block: "start", behavior: "smooth" }); } }} aria-label="Publishing progress" className="flex flex-col gap-1 rounded-lg border border-brand-500/40 bg-ink-950 p-3 text-[13px]" aria-live="polite">
@@ -602,6 +605,11 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       </div>
       </div>
 
+      </div>
+      <aside aria-label="Publish" className="flex flex-col gap-3 rounded-2xl border border-ink-700 bg-ink-950 p-4 shadow-lg xl:sticky xl:top-0">
+      <div className="flex items-center gap-2"><span className={`grid h-7 w-7 place-items-center rounded-full text-[13px] font-extrabold ${pagesOk && dbOk ? "bg-emerald-500 text-white" : "bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/40"}`} aria-hidden>{pagesOk && dbOk ? "✓" : "!"}</span><b className="text-[15px]">Publish</b><span className="ml-auto text-[12px] text-ink-400">v{project.version + 1}</span></div>
+      {host && <a className="truncate rounded-lg border border-ink-700 px-3 py-2 text-[13px] font-semibold text-brand-300 hover:border-brand-400" href={siteAddress(host)} target="_blank" rel="noopener" title="Open the live site">↗ {siteAddress(host).replace(/^https?:\/\//, "")}</a>}
+      {pagesOk && dbOk && <p className="flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-3 py-2 text-[13px] text-emerald-200" role="status"><span className="h-2 w-2 rounded-full bg-emerald-400" />Everything is ready to publish.</p>}
       {host && !dbMoving && <Toggle id="hd-content" label="Replace the site's content with this version" checked={withContent} onChange={setWithContent} />}
       {host && !dbMoving && <p className="hint">{withContent ? "Overwrites the live content in the database, including edits made in the site's own CMS. Photos it already has aren't uploaded again." : "Updates pages, design code and the CMS only. Content edited in the site's own CMS is kept."}</p>}
       {!pagesOk || !dbOk ? (
@@ -624,6 +632,9 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       ) : null}
 
       <Field label="Version note (optional)" htmlFor="hd-note"><input id="hd-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      <button type="button" className="btn btn-pri hidden w-full justify-center xl:flex" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button>
+      </aside>
+      </div>
     </Modal>
   );
 }
@@ -634,14 +645,14 @@ function Sect({ id, label, title, children }: { id: string; label: string; title
   // Open unless folded on this device before: the two parts sit side by side on a desktop, with room for both.
   const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(KEY); if (v === "all") return true; const j = JSON.parse(v || "{}"); return id in j ? !!j[id] : true; } catch { return true; } });
   return (
-    <section className="rounded-xl border border-ink-700 bg-ink-950 p-4" aria-label={label}>
+    <section className="rounded-2xl border border-ink-700 bg-ink-950 p-5 shadow-sm transition-shadow hover:shadow-md" aria-label={label}>
       <details className="group" open={open} onToggle={(e) => {
         if (e.target !== e.currentTarget) return;
         const o = e.currentTarget.open; if (o === open) return; setOpen(o);
         try { const v = localStorage.getItem(KEY), j = v && v !== "all" ? JSON.parse(v) : {}; j[id] = o; localStorage.setItem(KEY, JSON.stringify(j)); } catch { /* private mode */ }
       }}>
-        <summary className="flex cursor-pointer select-none items-center gap-2"><b className="text-sm">{title}</b><span className="ml-auto text-[12.5px] text-brand-300 underline group-open:hidden">Show</span><span className="ml-auto hidden text-[12.5px] text-brand-300 underline group-open:inline">Hide</span></summary>
-        <div className="mt-3 flex flex-col gap-3">{children}</div>
+        <summary className="flex cursor-pointer select-none items-center gap-3">{(() => { const m = typeof title === "string" ? /^(\d+) · ([^(]+?)\s*(?:\((.+)\))?$/.exec(title) : null; return m ? <><span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-brand-500/15 text-[13px] font-extrabold text-brand-300 ring-1 ring-brand-400/30" aria-hidden>{m[1]}</span><span className="flex min-w-0 flex-col"><b className="text-[15px] leading-tight">{m[2]}</b>{m[3] && <span className="text-[12.5px] text-ink-400">{m[3]}</span>}</span><span className="sr-only">{title}</span></> : <b className="text-sm">{title}</b>; })()}<span className="ml-auto text-[12.5px] text-brand-300 underline group-open:hidden">Show</span><span className="ml-auto hidden text-[12.5px] text-brand-300 underline group-open:inline">Hide</span></summary>
+        <div className="mt-4 flex flex-col gap-3">{children}</div>
       </details>
     </section>
   );

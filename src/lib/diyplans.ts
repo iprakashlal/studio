@@ -10,4 +10,15 @@ export const DIY_PRICES: Record<DiyPlan, Record<string, number>> = {
 export const DIY_PLAN_NAME: Record<DiyPlan, string> = { self: "I'll edit it myself", studio: "Picaffectz edits it for me" };
 /** How many change requests a customer on the "Picaffectz edits it" plan can send. */
 export const DIY_NOTES_MAX = 3;
-export const diyPrice = (plan: DiyPlan, kind: string): number => DIY_PRICES[plan]?.[kind] || 0;
+/** Your own prices (Settings → DIY payments), by plan and website type; a type left out keeps the standard price. */
+export type DiyPrices = Partial<Record<DiyPlan, Record<string, number>>>;
+export const DIY_KINDS = ["portfolio", "store", "restaurant", "business", "events"];
+/** Whole rupees, ₹1 to ₹10,00,000; anything else is left out (the standard price applies). */
+export function cleanDiyPrices(x: any): DiyPrices | undefined {
+  if (!x || typeof x !== "object") return undefined;
+  const o: DiyPrices = {};
+  for (const plan of ["self", "studio"] as DiyPlan[]) for (const k of DIY_KINDS) { const v = Math.round(+x?.[plan]?.[k]); if (Number.isFinite(v) && v >= 1 && v <= 1_000_000) (o[plan] ||= {})[k] = v; }
+  return Object.keys(o).length ? o : undefined;
+}
+/** What a plan costs for a website type: your price when you set one, else the standard one. */
+export const diyPrice = (plan: DiyPlan, kind: string, own?: DiyPrices | null): number => own?.[plan]?.[kind] || DIY_PRICES[plan]?.[kind] || 0;

@@ -1278,6 +1278,9 @@ function ChatYou({ children, onEdit, label, locked }: { children: React.ReactNod
 const fmtDay = (iso: string | null | undefined) => { if (!iso) return ""; try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
 const GW_LABEL: Record<string, string> = { rz: "Razorpay (UPI, cards, netbanking)", cf: "Cashfree (UPI, cards, netbanking)", pe: "PhonePe (UPI, cards, netbanking)", st: "Card (Stripe)", pp: "PayPal" };
 const loadScript = (src: string) => new Promise<void>((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const x = document.createElement("script"); x.src = src; x.onload = () => ok(); x.onerror = () => no(new Error("Couldn't open the payment page. Check your connection and try again.")); document.head.appendChild(x); });
+/** The DIY page's own message colour and page background (Settings → DIY Studio → Page look), for the tracking page's cards and page. */
+const bubSt = (): React.CSSProperties | undefined => { const bot = readDesignSettings().chat?.bot; return bot ? ({ ...bubVars(bot), background: bot, color: onColour(bot), borderColor: "transparent", "--bub": bot } as React.CSSProperties) : undefined; };
+const pageBg = (): React.CSSProperties | undefined => { const ch = readDesignSettings().chat; return ch && (ch.page || ch.image) ? { ...(ch.page ? { backgroundColor: ch.page } : {}), ...(ch.image ? { backgroundImage: `${ch.dim ? `linear-gradient(rgba(0,0,0,${ch.dim / 100}),rgba(0,0,0,${ch.dim / 100})),` : ""}url(${JSON.stringify(ch.image)})`, backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed" } : {}) } : undefined; };
 function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: string }; studio: boolean }) {
   useDiyLook(useDiyBg(true));
   const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
@@ -1345,16 +1348,16 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const cur = steps.findIndex((x) => !x.at);
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
   return (
-    <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100">
+    <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : pageBg()}>
       <header className="sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6">
         <a href={studio ? "#/" : "#/design"} className="flex min-w-0 items-center gap-2 font-extrabold"><DiyMark /><span className="truncate max-sm:hidden">{diyName()}</span></a>
         <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my site</span>
         <a className="btn btn-ghost btn-sm ml-auto" href="#/design">Design a website</a>
       </header>
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-8 sm:px-6">
-        {host === null && <div className="card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
+        {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
         {!t && host !== null && (
-          <form onSubmit={go} className="card mx-auto flex w-full max-w-md flex-col gap-4 p-6" aria-label="Find my website">
+          <form onSubmit={go} style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6" aria-label="Find my website">
             <div><h1 className="font-display text-2xl font-extrabold">Track your website</h1><p className="mt-1 text-sm text-ink-300">Enter the number from the email we sent when you sent your design, and the same email address.</p></div>
             <label className="flex flex-col gap-1.5"><span className="label">Your number</span>
               <span className="input flex items-center gap-0 p-0 focus-within:ring-2 focus-within:ring-brand-400/60">
@@ -1368,7 +1371,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           </form>
         )}
         {t && (<>
-          <section className="card flex flex-col gap-4 p-6" aria-label="Your website">
+          <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Your website">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <span className="font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>
@@ -1378,15 +1381,15 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
             </div>
           </section>
-          <section className="card p-6" aria-label="Progress">
+          <section style={bubSt()} className="diy-bub diy-bot card p-6" aria-label="Progress">
             <h2 className="mb-4 text-[15px] font-extrabold">Where it has got to</h2>
             <ol className="relative flex flex-col gap-0">
               {steps.map((x, i) => {
                 const done = !!x.at, now = i === cur;
                 return (
                   <li key={x.id} className="relative flex gap-3 pb-6 last:pb-0" aria-current={now ? "step" : undefined}>
-                    {i < steps.length - 1 && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${done ? "bg-emerald-400/70" : "bg-ink-700"}`} />}
-                    <span aria-hidden className={`relative z-10 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-[12px] font-extrabold ${done ? "border-emerald-400 bg-emerald-500 text-white" : now ? "border-brand-400 bg-brand-500/15 text-brand-200" : "border-ink-600 text-ink-500"}`}>{done ? "✓" : i + 1}</span>
+                    {i < steps.length - 1 && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${done ? "bg-brand-500/70" : "bg-ink-700"}`} />}
+                    <span aria-hidden className={`relative z-10 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-[12px] font-extrabold ${done ? "border-brand-500 bg-brand-500 text-white" : now ? "border-brand-400 bg-brand-500/15 text-brand-200" : "border-ink-600 text-ink-500"}`}>{done ? "✓" : i + 1}</span>
                     <div className="min-w-0 pt-0.5">
                       <p className={`font-bold ${done || now ? "text-ink-100" : "text-ink-400"}`}>{x.title}{now && <span className="ml-2 rounded-full bg-brand-500/15 px-2 py-0.5 align-middle text-[11px] font-bold text-brand-200">Now</span>}</p>
                       <p className="text-[13px] text-ink-400">{done ? fmtDay(x.at) : x.todo}</p>
@@ -1397,11 +1400,11 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             </ol>
           </section>
           {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
-          {t.approved && !t.plan && <section className="card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
+          {t.approved && !t.plan && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
             <div><h2 className="text-[17px] font-extrabold">Your website is ready. Who edits it from now on?</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}Choose one, then pay once to finish.</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
               {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", `${t.studio || diyName()} edits it for me`, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
-                <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
+                <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`diy-chip flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
                   <span className="flex items-baseline gap-2"><b className="flex-1 text-[15px] text-ink-100">{title}</b><span className="font-display text-xl font-extrabold text-ink-100">₹{price.toLocaleString("en-IN")}</span></span>
                   <ul className="flex flex-col gap-1 text-[13px] text-ink-300">{pts.map((x) => <li key={x} className="flex gap-1.5"><span aria-hidden className="text-emerald-400">✓</span>{x}</li>)}</ul>
                 </button>
@@ -1412,7 +1415,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
             </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
           </section>}
-          {t.plan === "self" && <section className="card flex flex-col gap-3 p-6" aria-label="Your admin page">
+          {t.plan === "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your admin page">
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
             <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
@@ -1441,7 +1444,7 @@ function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: 
   };
   const when = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
   return (
-    <section className="card flex flex-col gap-4 p-6" aria-label="Changes">
+    <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Changes">
       <div><h2 className="text-[17px] font-extrabold">We edit it for you</h2><p className="mt-1 text-sm text-ink-300">{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of 3</b> change requests left.</p></div>
       <div className="flex flex-wrap gap-2">
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}

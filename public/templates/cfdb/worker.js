@@ -91,7 +91,17 @@ var DIY_PRICES = {
   studio: { portfolio: 1e3, store: 1500, restaurant: 1500, business: 1500, events: 1e3 }
 };
 var DIY_NOTES_MAX = 3;
-var diyPrice = (plan, kind) => DIY_PRICES[plan]?.[kind] || 0;
+var DIY_KINDS = ["portfolio", "store", "restaurant", "business", "events"];
+function cleanDiyPrices(x) {
+  if (!x || typeof x !== "object") return void 0;
+  const o = {};
+  for (const plan of ["self", "studio"]) for (const k of DIY_KINDS) {
+    const v = Math.round(+x?.[plan]?.[k]);
+    if (Number.isFinite(v) && v >= 1 && v <= 1e6) (o[plan] ||= {})[k] = v;
+  }
+  return Object.keys(o).length ? o : void 0;
+}
+var diyPrice = (plan, kind, own) => own?.[plan]?.[kind] || DIY_PRICES[plan]?.[kind] || 0;
 
 // src/lib/diylook.ts
 var DIY_WORDS = {
@@ -3571,6 +3581,7 @@ async function diyTrack(env, id, req) {
   const pics = {};
   if (sub) for (const x of (await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) (pics[x.slot] ||= []).push(x.data);
   const E2 = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
+  const own = await diyPrices(env, id);
   const gws = [];
   if (d.approvedAt && !d.paidAt) {
     for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
@@ -3587,7 +3598,7 @@ async function diyTrack(env, id, req) {
     deployed: d.deployedAt || null,
     approved: d.approvedAt || null,
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
-    prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) },
+    prices: { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) },
     gws,
     plan: d.paidAt ? d.plan : null,
     paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
@@ -3602,6 +3613,10 @@ async function diyByKey(env, id, q) {
   if (!num3) return null;
   const t = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num3).first();
   return t && String(q?.k || "") === await diyKey(env, id, num3, String(t.email)) ? t : null;
+}
+async function diyPrices(env, id) {
+  const idx = await studioIndex(env, id).catch(() => null);
+  return cleanDiyPrices(idx?.prefs?.design?.prices);
 }
 var inr = (rupees) => "\u20B9" + rupees.toLocaleString("en-IN");
 async function diyMail(env, id, toOwners, toCustomer) {
@@ -3628,7 +3643,7 @@ async function diyPayStart(env, id, req) {
   if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
   if (!pgReady(g, z)) return err(404, "That way to pay isn't set up.");
-  const rupees = diyPrice(plan, t.kind);
+  const rupees = diyPrice(plan, t.kind, await diyPrices(env, id));
   if (!rupees) return err(400, "There's no price for this website type.");
   if (!PG[g].inr && !PG_CUR.includes("INR")) return err(400, `${PG[g].name} can't take rupees here.`);
   const n = await env.DB.prepare("select count(*) n from payments where site = ? and created_at > ?").bind("diy:" + id, new Date(Date.now() - 36e5).toISOString()).first();
@@ -6360,7 +6375,10 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             }
           }
           const notes = (await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || [];
-          return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) } });
+          return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: await (async () => {
+            const own = await diyPrices(env, sid);
+            return { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) };
+          })() });
         }
         if (p === "/dq/note") {
           if (!await can("edit")) return err(403, "Your role can't reply. Ask an Administrator (Role Management).");

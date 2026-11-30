@@ -227,3 +227,8 @@ export function Empty({ title, body, action }: { title: string; body: string; ac
     </div>
   );
 }
+
+/** "DIY": a project made from a DIY Studio submission (royal blue, beside the project's name). `code`: its DIY_0001 number, shown on hover. */
+export function DiyPill({ code, className = "" }: { code?: string; className?: string }) {
+  return <span title={code ? `Made from DIY submission ${code}` : "Made from a DIY submission"} className={`inline-flex flex-none items-center rounded-full px-2 py-0.5 align-middle text-[10.5px] font-extrabold uppercase leading-none tracking-wider text-white ${className}`} style={{ background: "#4169E1" }}>DIY</span>;
+}

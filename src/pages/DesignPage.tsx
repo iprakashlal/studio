@@ -18,7 +18,7 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass } from "../lib/designapi";
+import { designHost, diyCode, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -26,6 +26,7 @@ import { SHEET_KIND, readSheet, sheetDocx, sheetTxt, sheetXlsx } from "../lib/de
 import { oneLine, readDoc, rowsOf, textOf, type DocRead } from "../lib/docread";
 import { watchDevtools } from "../lib/devtools";
 import type { Studio, StudioIndex } from "../lib/studio";
+import { setIndexable } from "../lib/robots";
 
 // #/design: a chat that asks plain questions and builds a preview website from the answers.
 // It never publishes: the person is asked to connect with the Studio's owners, which saves the request in the
@@ -330,8 +331,18 @@ export function DesignPage(props: { studio?: Studio; index?: StudioIndex | null;
   // The setting can arrive after the page opens (a visitor's settings come from the database): follow it when it changes.
   const narrow = useNarrow(), [atOpen] = useState(narrow), [, again] = useState(0);
   useEffect(() => { const f = () => again((n) => n + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
+  // #/design?track[=0001&k=…]: the customer's tracking page (it works on phones too).
+  const tq = trackQuery();
+  if (tq) return <TrackPage start={tq} studio={!!props.studio} />;
   return atOpen && readDesignSettings().phoneNotice !== false && !props.studio ? <PhoneNotice /> : <DesignPageInner {...props} />;
 }
+/** The tracking page's address parts, when the page is opened on it. */
+function trackQuery(): { num: string; k: string } | null {
+  const m = /^#\/design\?(.*)$/.exec(location.hash); if (!m) return null;
+  const q = new URLSearchParams(m[1]); if (!q.has("track")) return null;
+  return { num: (q.get("track") || "").replace(/\D/g, "").slice(0, 6), k: (q.get("k") || "").replace(/[^\w-]/g, "").slice(0, 40) };
+}
+export const TRACK_HASH = "#/design?track";
 function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: StudioIndex | null; onIndex?: (i: StudioIndex) => void }) {
   const toast = useToast();
   const brand = useBrand();
@@ -751,6 +762,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           {cur && chatStarted && !needMail && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
           {design && a.name && <button type="button" className="btn btn-sm" onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
           {chatStarted && <button type="button" className="btn btn-ghost btn-sm" onClick={restart}>{word("restartBtn")}</button>}
+          {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my site</a>}
           {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon />Help</button>}
         </span>
         <div className="absolute inset-x-0 bottom-0 h-0.5 bg-ink-900" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered.length}><div className="h-full bg-brand-500 transition-all duration-500" style={{ width: `${chatStarted && !needMail ? Math.round((answered.length / total) * 100) : 0}%` }} /></div>
@@ -1111,6 +1123,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     catch (e: any) { toast(e?.message || "That code isn't right.", "bad"); }
     setBusy(false);
   };
+  const [num, setNum] = useState<{ n: number; k: string } | null>(null);
   const send = async () => {
     if (!host) return;
     if (!f.person.trim()) return toast("Please tell us your name.", "bad");
@@ -1118,7 +1131,8 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     if (!verified || !pass) return toast("Please confirm your email with the code we send you.", "bad");
     setBusy(true);
     try {
-      await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass.otp ? { otp: pass.otp } : { skip: pass.skip }), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) });
+      const sent = await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass.otp ? { otp: pass.otp } : { skip: pass.skip }), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) });
+      if (sent?.num) setNum({ n: sent.num, k: sent.k || "" });
       setDone(true); onSent();
     } catch (e: any) { toast(e?.message || "Couldn't send. Please try again.", "bad"); }
     setBusy(false);
@@ -1130,7 +1144,15 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
         {done ? <>
           <h2 className="font-display text-2xl font-extrabold">Thank you! Your request is sent.</h2>
           <p className="text-sm text-ink-300">We have your design and your details. We'll get in touch to finish your website together: photos, your address on the web, payment and any extras.</p>
-          <button type="button" className="btn btn-pri self-start" onClick={onClose}>Close</button>
+          {num && <div className="rounded-xl border border-ink-700 bg-ink-950/40 p-4" aria-label="Your request number">
+            <span className="label">Your request number</span>
+            <p className="mt-1 font-mono text-2xl font-extrabold tracking-wide text-ink-100">{diyCode(num.n)}</p>
+            <p className="mt-1 text-[13px] text-ink-400">It's in the email we just sent you too. Use it with your email address to follow your website, any time.</p>
+          </div>}
+          <div className="flex flex-wrap gap-2">
+            {num && <a className="btn btn-pri" href={`${TRACK_HASH}=${String(num.n).padStart(4, "0")}${num.k ? "&k=" + num.k : ""}`} onClick={onClose}>Track my site</a>}
+            <button type="button" className={`btn ${num ? "" : "btn-pri"} self-start`} onClick={onClose}>Close</button>
+          </div>
         </> : <>
           <h2 className="font-display text-2xl font-extrabold">Let's finish your website</h2>
           <p className="text-sm text-ink-300">This preview isn't published. Send us your design and we'll get back to you about the final website, the price and anything extra you'd like.</p>
@@ -1242,6 +1264,107 @@ function ChatYou({ children, onEdit, label, locked }: { children: React.ReactNod
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg><span className="sr-only">{locked}</span></span>}
         <div style={st} className="diy-bub diy-you break-words rounded-2xl rounded-br-md bg-brand-500 px-5 py-3 text-[14.5px] font-semibold leading-snug text-white shadow-sm">{children}</div>
       </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   DIY tracking: the customer opens their submission with its number (DIY_0001) and the email they sent it with (or
+   straight from the emailed link), and sees their design and where it has got to.
+   ============================================================ */
+const fmtDay = (iso: string | null | undefined) => { if (!iso) return ""; try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
+function TrackPage({ start, studio }: { start: { num: string; k: string }; studio: boolean }) {
+  useDiyLook(useDiyBg(true));
+  const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
+  const [num, setNum] = useState(start.num), [mail, setMail] = useState("");
+  const [t, setT] = useState<Track | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [pv, setPv] = useState<{ design: Design; a: Answers } | null>(null), [opening, setOpening] = useState(false);
+  const look = async (h: DesignHost, q: { num: string; email?: string; k?: string }, quiet = false) => {
+    if (!quiet) { setBusy(true); setErr(""); }
+    try {
+      const r = await openTrack(h, q); setT(r);
+      // The address keeps the key, so a reload (or a bookmark) opens it again without typing.
+      history.replaceState(history.state, "", `#/design?track=${String(r.num).padStart(4, "0")}&k=${r.k}`);
+    } catch (e: any) { if (!quiet) { setErr(e?.message || "Couldn't open it. Please try again."); setT(null); } }
+    if (!quiet) setBusy(false);
+  };
+  useEffect(() => {
+    setIndexable(false);
+    designHost().then((h) => { setHost(h); if (h && start.num && start.k) look(h, { num: start.num, k: start.k }); });
+  }, []);
+  // While it is open, it keeps itself up to date.
+  useEffect(() => { if (!host || !t) return; const i = setInterval(() => look(host, { num: String(t.num), k: t.k }, true), 60_000); return () => clearInterval(i); }, [host, t?.num, t?.k]);
+  const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
+  const openDesign = async () => {
+    if (!t?.design) return; setOpening(true);
+    try { const a = t.design.answers as Answers, d = await buildDesign(a, t.design.copy, { ...(t.design.logo ? { logo: t.design.logo } : {}), ...(t.design.pics ? { pics: t.design.pics } : {}) }); if (d) setPv({ design: d, a }); } catch { /* shown as unavailable */ }
+    setOpening(false);
+  };
+  const steps = t ? [
+    { id: "sent", title: "Design sent", at: t.at, todo: "" },
+    { id: "confirmed", title: `Confirmed by ${t.studio || diyName()}`, at: t.confirmed, todo: "We're looking at your design and will confirm it soon." },
+    { id: "built", title: "Website built and online", at: t.deployed, todo: "We build your website from your design and put it online." },
+    { id: "approved", title: "Approved", at: t.approved, todo: "We check everything works, then approve it." },
+    { id: "plan", title: "Choose how it's edited", at: null as string | null, todo: "Edit it yourself, or let us make the changes for you." },
+  ] : [];
+  const cur = steps.findIndex((x) => !x.at);
+  const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
+  return (
+    <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100">
+      <header className="sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6">
+        <a href={studio ? "#/" : "#/design"} className="flex min-w-0 items-center gap-2 font-extrabold"><DiyMark /><span className="truncate max-sm:hidden">{diyName()}</span></a>
+        <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my site</span>
+        <a className="btn btn-ghost btn-sm ml-auto" href="#/design">Design a website</a>
+      </header>
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-8 sm:px-6">
+        {host === null && <div className="card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
+        {!t && host !== null && (
+          <form onSubmit={go} className="card mx-auto flex w-full max-w-md flex-col gap-4 p-6" aria-label="Find my website">
+            <div><h1 className="font-display text-2xl font-extrabold">Track your website</h1><p className="mt-1 text-sm text-ink-300">Enter the number from the email we sent when you sent your design, and the same email address.</p></div>
+            <label className="flex flex-col gap-1.5"><span className="label">Your number</span>
+              <span className="input flex items-center gap-0 p-0 focus-within:ring-2 focus-within:ring-brand-400/60">
+                <span className="select-none border-r border-ink-600 px-3 py-2.5 font-mono font-bold text-ink-300" aria-hidden>DIY_</span>
+                <input aria-label="Your number (the digits after DIY_)" className="min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-[15px] tracking-wider outline-none" inputMode="numeric" autoComplete="off" placeholder="0001" maxLength={6} value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, ""))} autoFocus={!num} />
+              </span>
+            </label>
+            <label className="flex flex-col gap-1.5"><span className="label">Your email</span><input className="input" type="email" autoComplete="email" value={mail} onChange={(e) => setMail(e.target.value)} placeholder="you@example.com" autoFocus={!!num} /></label>
+            {err && <p className="text-[13px] text-red-300" role="alert">{err}</p>}
+            <button type="submit" className="btn btn-pri" disabled={busy || !host || !num || !mail.trim()}>{busy ? "Finding it…" : "Track"}</button>
+          </form>
+        )}
+        {t && (<>
+          <section className="card flex flex-col gap-4 p-6" aria-label="Your website">
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <span className="font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>
+                <h1 className="font-display text-2xl font-extrabold leading-tight">{t.name}</h1>
+                <p className="mt-0.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>
+              </div>
+              {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
+            </div>
+          </section>
+          <section className="card p-6" aria-label="Progress">
+            <h2 className="mb-4 text-[15px] font-extrabold">Where it has got to</h2>
+            <ol className="relative flex flex-col gap-0">
+              {steps.map((x, i) => {
+                const done = !!x.at, now = i === cur;
+                return (
+                  <li key={x.id} className="relative flex gap-3 pb-6 last:pb-0" aria-current={now ? "step" : undefined}>
+                    {i < steps.length - 1 && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${done ? "bg-emerald-400/70" : "bg-ink-700"}`} />}
+                    <span aria-hidden className={`relative z-10 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-[12px] font-extrabold ${done ? "border-emerald-400 bg-emerald-500 text-white" : now ? "border-brand-400 bg-brand-500/15 text-brand-200" : "border-ink-600 text-ink-500"}`}>{done ? "✓" : i + 1}</span>
+                    <div className="min-w-0 pt-0.5">
+                      <p className={`font-bold ${done || now ? "text-ink-100" : "text-ink-400"}`}>{x.title}{now && <span className="ml-2 rounded-full bg-brand-500/15 px-2 py-0.5 align-middle text-[11px] font-bold text-brand-200">Now</span>}</p>
+                      <p className="text-[13px] text-ink-400">{done ? fmtDay(x.at) : x.todo}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+          <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>
+        </>)}
+      </main>
+      {pv && <PreviewPopup design={pv.design} ver={1} a={pv.a} done onClose={() => setPv(null)} />}
     </div>
   );
 }

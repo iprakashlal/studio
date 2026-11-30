@@ -2,7 +2,7 @@ import { themeCode } from "../themes/codes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TEMPLATES } from "../schema";
 import { buildDesign, type Design } from "../lib/designer";
-import { deleteQuery, designHost, listQueries, queryFiles, setQueryStatus, type DesignHost, type Query } from "../lib/designapi";
+import { deleteQuery, designHost, diyCode, linkQuery, listQueries, queryFiles, setQueryStatus, type DesignHost, type Query } from "../lib/designapi";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
 import { Empty, SkelRows, useConfirm, useToast } from "../ui/kit";
@@ -75,7 +75,7 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
               <article key={q.id} style={{ "--acc": acc } as React.CSSProperties} className="card group relative flex flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-ink-500 hover:shadow-[0_22px_44px_-22px_var(--acc)]">
                 <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${acc}, ${acc}55)` }} />
                 <div className="flex flex-1 flex-col gap-3 p-5">
-                  <div className="flex items-center gap-2 text-xs"><span className={`chip ${st.cls}`}>{st.label}</span><span className="ml-auto text-ink-400">{ago(q.created_at)}</span></div>
+                  <div className="flex items-center gap-2 text-xs"><span className={`chip ${st.cls}`}>{st.label}</span>{q.num ? <span className="chip font-mono" title="The customer's tracking number">{diyCode(q.num)}</span> : null}<span className="ml-auto text-ink-400">{ago(q.created_at)}</span></div>
                   <h2 className="truncate font-display text-xl font-extrabold leading-tight">{q.name}</h2>
                   <p className="text-[13px] text-ink-400">{t?.name || q.kind}{q.answers.city ? ` · ${q.answers.city}` : ""}</p>
                   {(q.answers.themeid || q.answers.theme) && <p className="text-xs text-ink-300">Theme ID: <b className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-brand-200">{themeCode({ id: q.answers.themeid || q.answers.theme })}</b></p>}
@@ -94,8 +94,11 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
                   <div className="mt-auto flex flex-wrap gap-2 border-t border-ink-700/70 pt-4">
                     <button type="button" className="btn btn-pri btn-sm" disabled={!!busy} onClick={() => act("pv" + q.id, async () => { const d = await design(q); setOpen({ q, design: d, ver: 1 }); if (q.status === "new") mark(q, "read").catch(() => {}); })}>{busy === "pv" + q.id ? "Opening…" : "Preview"}</button>
                     <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => act("mk" + q.id, async () => {
-                      const d = await design(q); const { index: i, id } = await studio.createProject({ name: q.name, template: d.kind, category: index.categories[0]?.id || "", client: q.person, content: d.content, summary: d.summary });
-                      onIndex(i); await mark(q, "done").catch(() => {}); toast("Project created"); location.hash = `#/p/${id}`;
+                      const d = await design(q); const { index: i, id } = await studio.createProject({ name: q.name, template: d.kind, category: index.categories[0]?.id || "", client: q.person, content: d.content, summary: d.summary, ...(q.num ? { diy: { num: q.num } } : {}) });
+                      onIndex(i);
+                      // Confirmed on the customer's tracking page, and off this list: the project has it now.
+                      try { await linkQuery(host, q.id, id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); } catch { await mark(q, "done").catch(() => {}); toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
+                      toast(q.num ? `Project created. ${diyCode(q.num)} shows as confirmed on the customer's tracking page.` : "Project created"); location.hash = `#/p/${id}`;
                     })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>
                     {q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>}
                     <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>

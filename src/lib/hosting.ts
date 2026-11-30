@@ -64,6 +64,8 @@ export type HostStep = { label: string; done?: boolean; detail?: string };
  * CMS stays. Returns the content's new sha for the Studio's sync records.
  */
 export async function publishHosted(o: {
+  /** Made from a DIY submission: its number (DIY_0001), for the admin page's pill. */
+  diy?: string;
   pages: Pages; host: HostCfg; tpl: TemplateDef; draft: any; name: string; version: number; withContent: boolean;
   getBlob: (p: string) => Promise<Blob | null>; note: string; step: (i: number, detail?: string) => void;
 }): Promise<{ warnings: string[]; siteSha?: string; admin: string; url: string }> {
@@ -102,7 +104,7 @@ export async function publishHosted(o: {
   // 3. Pages
   o.step(2);
   const base = siteAddress(host);
-  const { files, warnings: w, admin } = await buildSite({ template: tpl, content: draft, name: o.name, version: o.version, includeContent: false, getAsset: o.getBlob, admin: adminFile(content), headContent: content, base, host: hostDb(host) });
+  const { files, warnings: w, admin } = await buildSite({ diy: o.diy, template: tpl, content: draft, name: o.name, version: o.version, includeContent: false, getAsset: o.getBlob, admin: adminFile(content), headContent: content, base, host: hostDb(host) });
   warnings.push(...w);
   // A copy of the content goes with the pages, used only if Supabase can't be reached.
   files.push({ path: "content.json", data: enc.encode(JSON.stringify(content, null, 2)) });

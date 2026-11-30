@@ -108,6 +108,8 @@ export async function buildSite(opts: {
   host?: SbCfg | CfSiteCfg;
   /** The badge's look; defaults to the Studio's current setting. */
   badge?: BadgeCfg;
+  /** Made from a DIY Studio submission: its number (DIY_0001), shown as a "DIY" pill in the site's admin page. */
+  diy?: string;
 }): Promise<{ files: SiteFile[]; warnings: string[]; admin: string }> {
   const { template, content } = opts;
   const m = await loadManifest(template.id);
@@ -154,7 +156,7 @@ export async function buildSite(opts: {
   files.push({ path: "_headers", data: textToBytes(adminHeaders(admin)) });
   files.push({
     path: "cms/site.json",
-    data: textToBytes(JSON.stringify({ template: template.id, name: opts.name, version: opts.version, admin, exportedAt: new Date().toISOString(), generator: "Site Studio", studioBuild: STUDIO_BUILD, badge: badgeVersion(opts.badge), ...(currentMenus()[template.id] ? { menu: currentMenus()[template.id] } : {}), menuV: menuVersion(currentMenus()[template.id]), ...(pdVersion(template.id) ? { pdV: pdVersion(template.id) } : {}), ...(opts.signin && !opts.host ? { signin: opts.signin } : {}), ...(opts.host ? { host: "api" in opts.host ? { kind: "cloudflare", api: opts.host.api, site: opts.host.site } : { kind: "supabase", url: cleanUrl(opts.host.url), key: opts.host.key, site: opts.host.site } } : {}) }, null, 2)),
+    data: textToBytes(JSON.stringify({ template: template.id, name: opts.name, version: opts.version, admin, exportedAt: new Date().toISOString(), generator: "Site Studio", studioBuild: STUDIO_BUILD, ...(opts.diy ? { diy: opts.diy } : {}), badge: badgeVersion(opts.badge), ...(currentMenus()[template.id] ? { menu: currentMenus()[template.id] } : {}), menuV: menuVersion(currentMenus()[template.id]), ...(pdVersion(template.id) ? { pdV: pdVersion(template.id) } : {}), ...(opts.signin && !opts.host ? { signin: opts.signin } : {}), ...(opts.host ? { host: "api" in opts.host ? { kind: "cloudflare", api: opts.host.api, site: opts.host.site } : { kind: "supabase", url: cleanUrl(opts.host.url), key: opts.host.key, site: opts.host.site } } : {}) }, null, 2)),
   });
   // robots.txt and sitemap.xml, for search engines. The sitemap needs the site's address (SEO → Site address, or the
   // address it is being published to); without one only robots.txt is written.

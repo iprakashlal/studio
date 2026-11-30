@@ -31,13 +31,13 @@ import { Editor } from "../editor/Editor";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
 import { AccountPanel, Gate } from "../ui/gate";
-import { Logo, SkelEditor, useConfirm, useToast } from "../ui/kit";
+import { DiyPill, Logo, SkelEditor, useConfirm, useToast } from "../ui/kit";
 
 /** Where this admin page keeps its sign-in on this device: one per site, as several sites can share an address
  *  (github.io/<site-a>/ and github.io/<site-b>/), and one site's saved GitHub token must not open another's. */
 const NS = (() => { try { const dir = location.pathname.replace(/[^/]*$/, ""); return dir === "/" ? "site-cms" : "site-cms:" + dir; } catch { return "site-cms"; } })();
 /** host: set when the site is hosted outside GitHub, with its content in Supabase. */
-type SiteInfo = { menu?: unknown; template: string; name: string; version?: number; admin?: string; worker?: string; files?: string[]; exportedAt?: string; generator?: string; host?: { kind: "supabase"; url: string; key: string; site: string } | { kind: "cloudflare"; api: string; site: string }; /** A GitHub Pages site whose admin page signs in by email through the Studio's database, which saves to the repository. */ signin?: { api: string; site: string; owner: string; repo: string; branch: string } };
+type SiteInfo = { menu?: unknown; template: string; name: string; /** Made from a DIY Studio submission (DIY_0001): shows the "DIY" pill. */ diy?: string; version?: number; admin?: string; worker?: string; files?: string[]; exportedAt?: string; generator?: string; host?: { kind: "supabase"; url: string; key: string; site: string } | { kind: "cloudflare"; api: string; site: string }; /** A GitHub Pages site whose admin page signs in by email through the Studio's database, which saves to the repository. */ signin?: { api: string; site: string; owner: string; repo: string; branch: string } };
 /** Saved-but-not-published edits live here. The live site never reads this file. */
 const DRAFT = "cms/draft.json";
 /** This CMS page's own file name: from cms/site.json, else the address it was opened at. */
@@ -461,7 +461,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
   return (
     <div className="flex h-[100dvh] flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
-        <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}</span>
+        <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}{info.diy && <DiyPill code={info.diy} />}</span>
         <span className="text-xs text-ink-400">{tpl.name} · CMS</span>
         <span className={`ml-1 flex items-center gap-1.5 text-xs ${dirty ? "text-amber-300" : draftSha ? "text-sky-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : draftSha ? "bg-sky-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : draftSha ? "Draft saved, not published" : "Published, all saved"}</span>
         <div className="ml-auto flex flex-wrap gap-1.5">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { diyCode } from "../lib/designapi";
 import { Leftovers } from "../ui/Leftovers";
 import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
@@ -251,7 +252,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       catch (e: any) { setStep(null); throw new Error("Couldn't move the site from Supabase: " + (e?.message || explain(e)) + " Nothing was changed in Supabase; press the button again to retry."); }
     }
     try {
-      const r = await publishHosted({ pages, host: h, tpl, draft, name: project.name, version: next, withContent: dbMoving ? false : !host || withContent, getBlob, note: note.trim(), step: (i, detail) => setStep({ i, detail }) });
+      const r = await publishHosted({ ...(project.diy ? { diy: diyCode(project.diy.num) } : {}), pages, host: h, tpl, draft, name: project.name, version: next, withContent: dbMoving ? false : !host || withContent, getBlob, note: note.trim(), step: (i, detail) => setStep({ i, detail }) });
       const { index } = await studio.recordExport(project.id, { kind: pagesKind, note: note.trim(), target: h.siteName }, draft, "published", undefined, r.siteSha, h);
       // With the token here: let this site be published from any device by its owners (when the database keeps a token).
       await keepForAllDevices(h);

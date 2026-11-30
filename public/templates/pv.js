@@ -31,6 +31,9 @@
       .then(function (r) { if (!r.ok) throw new Error(r.status === 410 ? "off" : "none"); return r.json(); })
       .then(function (j) {
         var c = fix(j.content || {}, api + "/pv/" + t + "/f/");
+        // The Studio's "Powered by" badge look, as a published site gets it in assets/badge.js.
+        if (c.__studioBadge && typeof c.__studioBadge === "object") window.SITE_BADGE = c.__studioBadge;
+        delete c.__studioBadge;
         // The preview shows the site itself, never its maintenance page.
         if (c.maintenance && typeof c.maintenance === "object") c.maintenance = Object.assign({}, c.maintenance, { on: false });
         if (j.name) document.title = j.name + " · Preview";

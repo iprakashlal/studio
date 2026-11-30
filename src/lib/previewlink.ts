@@ -3,6 +3,7 @@
 // Search engines never list it: the address ends in #/preview/<key> (never sent to a server or a crawler), the Studio's
 // pages say noindex, and the database answers it with X-Robots-Tag: noindex. Lives in the Studio's Cloudflare database
 // (worker/db-worker.ts, /pv/*).
+import { currentBadge } from "./badge";
 import { cfCall } from "./cfdb";
 
 export type PreviewState = { token: string; on: boolean; updated_at: string } | null;
@@ -10,7 +11,10 @@ const sc = (studio: string) => "scope=" + encodeURIComponent("studio:" + studio)
 export const previewLink = (token: string) => location.origin + location.pathname.replace(/[^/]*$/, "") + "#/preview/" + token;
 
 export const pvGet = (api: string, studio: string, project: string) => cfCall<PreviewState>(api, `/pv/get?${sc(studio)}&project=${encodeURIComponent(project)}`);
-export const pvSave = (api: string, studio: string, o: { project: string; name: string; template: string; content: any; on?: boolean }) => cfCall<PreviewState>(api, `/pv/save?${sc(studio)}`, { method: "POST", body: JSON.stringify(o) });
+/** Saves the draft to the preview, with the Studio's "Powered by" badge look (Settings → badge), as a published site gets it
+ *  in assets/badge.js: templates/pv.js hands it to the page, so the preview's badge shows and links like the real one. */
+export const pvSave = (api: string, studio: string, o: { project: string; name: string; template: string; content: any; on?: boolean }) =>
+  cfCall<PreviewState>(api, `/pv/save?${sc(studio)}`, { method: "POST", body: JSON.stringify({ ...o, content: { ...(o.content || {}), __studioBadge: currentBadge() } }) });
 export const pvToggle = (api: string, studio: string, project: string, on: boolean) => cfCall<PreviewState>(api, `/pv/toggle?${sc(studio)}`, { method: "POST", body: JSON.stringify({ project, on }) });
 export const pvRenew = (api: string, studio: string, project: string) => cfCall<PreviewState>(api, `/pv/renew?${sc(studio)}`, { method: "POST", body: JSON.stringify({ project }) });
 

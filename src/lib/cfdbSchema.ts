@@ -46,6 +46,9 @@ export const CFDB_TABLES: string[] = [
   // The customer's change requests on a site Picaffectz edits for them (at most 3), and the Studio's replies.
   "create table if not exists diy_notes (id integer primary key autoincrement, studio text not null, num integer not null, who text not null default 'customer', body text not null, at text not null)",
   "create index if not exists diy_notes_num on diy_notes (studio, num, id)",
+  // Sites with a database of their own (a D1 database "pcz-site-<site>" bound to this Worker as SITE_<site>): its content,
+  // photos, orders, customers and visits live there. "copying" while being moved in, "ready" once the site uses it.
+  "create table if not exists site_dbs (site text primary key, state text not null, at text not null)",
   "create table if not exists design_pics (studio text not null, ref integer not null, slot text not null, idx integer not null, data text not null, primary key (studio, ref, slot, idx))",
   "create table if not exists dq_rate (k text primary key, n integer not null, exp integer not null)",
   "create table if not exists payments (rz_order text primary key, site text not null, order_no text not null, amount integer not null, status text not null default 'created', created_at text not null)",
@@ -85,6 +88,14 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 125;
+export const CFDB_VERSION = 126;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
+
+/** A site's own database: its D1 name on Cloudflare and its binding on the database Worker. */
+export const SITE_DB_PREFIX = "pcz-site-";
+export const siteDbName = (site: string) => SITE_DB_PREFIX + site;
+export const siteDbBinding = (site: string) => "SITE_" + site.replace(/-/g, "_");
+/** The tables whose rows belong to one site, kept in its own database when it has one. (Sign-in, people, connections and
+ *  the Studio's own records always stay in the main database.) Each with the column naming the site. */
+export const SITE_TABLES: Record<string, "site" | "scope"> = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site" };

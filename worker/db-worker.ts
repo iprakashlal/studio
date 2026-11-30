@@ -9,7 +9,7 @@
 // CF_TOKEN + CF_ACCOUNT (optional: lets any signed-in owner publish their sites from any device, see /cf),
 // GH_TOKEN (optional: the same for GitHub Pages sites, see /gh), AI (Workers AI: writes site text, see /ai/write).
 
-type Env = { DB: any; SECRET: string; RESEND_API_KEY?: string; MAIL_FROM?: string; /** "1": the database sends with the Studio's Project defaults email (Resend), not a key of its own. */ MAIL_PD?: string; NAME?: string; CF_TOKEN?: string; CF_ACCOUNT?: string; GH_TOKEN?: string; AI?: any };
+type Env = { DB: any; /** The main database itself (env.DB picks a site's own database when it has one). */ RAW?: any; SECRET: string; RESEND_API_KEY?: string; MAIL_FROM?: string; /** "1": the database sends with the Studio's Project defaults email (Resend), not a key of its own. */ MAIL_PD?: string; NAME?: string; CF_TOKEN?: string; CF_ACCOUNT?: string; GH_TOKEN?: string; AI?: any };
 const V = CFDB_VERSION;
 const CHUNK = 900_000;
 const enc = new TextEncoder();
@@ -25,7 +25,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
   return out;
 }
 
-import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME } from "../src/lib/cfdbSchema";
+import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME, SITE_TABLES, siteDbBinding, siteDbName } from "../src/lib/cfdbSchema";
 import { DIY_NOTES_MAX, cleanDiyPrices, diyPrice as stdPrice, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
 import { cleanDiyLook } from "../src/lib/diylook";
 import { feedItems, feedSettings, feedsFor, googleFeed, metaFeed } from "../src/lib/feeds";
@@ -525,13 +525,132 @@ const upgraded: Record<string, boolean> = {}, upgradeTried: Record<string, boole
 async function upgradedTo(env: Env, name: string): Promise<boolean> {
   if (upgraded[name]) return true; if (upgradeTried[name]) return false; upgradeTried[name] = true;
   const u = CFDB_UPGRADES.find((x) => x.name === name); if (!u) return false;
-  const there = async () => { try { await env.DB.prepare(u.probe).first(); return true; } catch { return false; } };
-  if (!(await there())) { try { await env.DB.batch(u.steps.map((s) => env.DB.prepare(s))); } catch { /* left as it was */ } if (!(await there())) return false; }
+  // (on the main database: a site's own database has every change from the start, see siteDbOf)
+  const D = (env as any).RAW || env.DB;
+  const there = async () => { try { await D.prepare(u.probe).first(); return true; } catch { return false; } };
+  if (!(await there())) { try { await D.batch(u.steps.map((s) => D.prepare(s))); } catch { /* left as it was */ } if (!(await there())) return false; }
   return (upgraded[name] = true);
 }
 /** The condition and value that find an enquiry by its order or registration number: by the indexed number once the database
  *  has it (see CFDB_UPGRADES), and until then by looking for it in the saved text, as before. */
 async function byRef(env: Env, no: string, old: [string, string]): Promise<[string, string]> { return (await upgradedTo(env, "enquiries.ref")) ? ["ref = ?", no] : old; }
+/* ============================================================
+   A site's own database. A site can have a D1 database of its own, bound to this Worker as SITE_<site> (the Studio makes it
+   and binds it: lib/sitedb.ts). Every query on a site's own tables (SITE_TABLES: its files and photos, enquiries and orders,
+   stock, carts, reviews, customers, points, visits, payments) goes there once the site is "ready" in site_dbs; everything
+   else (sign-in, people, connections, the Studio's records) stays in this main database. Nothing else in this file changes:
+   env.DB is a stand-in that picks the database for each statement when it runs:
+     - an argument "site:<x>" or "<x>" naming a site with its own database → that one; "studio:…"/"diy:…" → the main one;
+     - otherwise the site the request is for (its scope=site:<x>, or a site named in its address) → its own database;
+     - tables, upgrades and anything not about a site's own tables → the main one.
+   ============================================================ */
+const ROUTED_RE = new RegExp("\\b(?:from|into|update|join)\\s+(" + Object.keys(SITE_TABLES).join("|") + ")\\b", "i");
+let siteReady: { at: number; set: Set<string> } = { at: 0, set: new Set() };
+/** Sites using their own database (and bound here), from site_dbs; read again every 15 seconds. */
+async function readySites(env: any, fresh = false): Promise<Set<string>> {
+  if (!fresh && Date.now() - siteReady.at < 15_000) return siteReady.set;
+  const set = new Set<string>();
+  try { for (const r of ((await env.RAW.prepare("select site from site_dbs where state = 'ready'").all()).results || []) as any[]) if (env[siteDbBinding(String(r.site))]) set.add(String(r.site)); } catch { /* table not there yet */ }
+  siteReady = { at: Date.now(), set }; return set;
+}
+const siteInit = new Set<string>();
+/** A site's own database, with its tables (and every table change) in place the first time it is used here. */
+async function siteDbOf(env: any, site: string): Promise<any | null> {
+  const d = env[siteDbBinding(site)]; if (!d) return null;
+  if (!siteInit.has(site)) {
+    await d.batch(CFDB_TABLES.map((q) => d.prepare(q)));
+    for (const u of CFDB_UPGRADES) { let ok = true; try { await d.prepare(u.probe).first(); } catch { ok = false; } if (!ok) await d.batch(u.steps.map((q) => d.prepare(q))).catch(() => {}); }
+    siteInit.add(site);
+  }
+  return d;
+}
+/** The database a statement runs on (see above). */
+async function pickDb(env: any, sql: string, args: unknown[], ctx: string[]): Promise<any> {
+  if (/^\s*(create|drop|alter|pragma)\b/i.test(sql) || !ROUTED_RE.test(sql)) return env.RAW;
+  const ready = await readySites(env);
+  if (!ready.size) return env.RAW;
+  let site = "";
+  for (const a of args) if (typeof a === "string") { if (a.startsWith("site:")) { site = a.slice(5); break; } if (a.startsWith("studio:") || a.startsWith("diy:")) return env.RAW; }
+  if (!site) for (const a of args) if (typeof a === "string" && ready.has(a)) { site = a; break; }
+  if (!site) site = ctx.find((x) => ready.has(x)) || "";
+  return site && ready.has(site) ? (await siteDbOf(env, site)) || env.RAW : env.RAW;
+}
+/** env.DB for one request: `ctx` are the sites the request may be for (its scope, the parts of its address). */
+function routedDb(env: any, ctx: string[]) {
+  const stmt = (sql: string, args: unknown[] = []): any => ({
+    sql, args, bind: (...a: unknown[]) => stmt(sql, a),
+    first: async () => { const d = await pickDb(env, sql, args, ctx); return d.prepare(sql).bind(...args).first(); },
+    all: async () => { const d = await pickDb(env, sql, args, ctx); return d.prepare(sql).bind(...args).all(); },
+    run: async () => { const d = await pickDb(env, sql, args, ctx); return d.prepare(sql).bind(...args).run(); },
+  });
+  return {
+    prepare: (sql: string) => stmt(sql),
+    // A batch runs together on each database it touches (almost always one).
+    batch: async (list: any[]) => {
+      const dbs = await Promise.all(list.map((x) => pickDb(env, x.sql, x.args, ctx)));
+      const out: any[] = new Array(list.length), groups = new Map<any, number[]>();
+      dbs.forEach((d, i) => { const g = groups.get(d) || []; g.push(i); groups.set(d, g); });
+      for (const [d, idx] of groups) { const r = (await d.batch(idx.map((i) => d.prepare(list[i].sql).bind(...list[i].args)))) || []; idx.forEach((i, j) => (out[i] = r[j])); }
+      return out;
+    },
+  };
+}
+/** Cloudflare's D1 API on a database Worker's account (another account's, reached with its kept token): a site's own tables
+ *  in its own database there when it has moved to one (site_dbs says "ready"), everything else in that account's main one. */
+function remoteQ(cfa: (path: string, init?: any) => Promise<any>, site: string) {
+  let own: string | null | undefined;
+  const raw = async (id: string, sql: string, params: unknown[] = []) => ((await cfa(`/d1/database/${id}/query`, { method: "POST", body: JSON.stringify({ sql, params }) }))?.[0]?.results || []) as any[];
+  return async (mainId: string, sql: string, params: unknown[] = []) => {
+    if (!/^\s*(create|drop|alter)\b/i.test(sql) && ROUTED_RE.test(sql)) {
+      if (own === undefined) {
+        own = null;
+        try { if ((await raw(mainId, "select state from site_dbs where site = ?", [site]))[0]?.state === "ready") own = String(((await cfa(`/d1/database?name=${encodeURIComponent(siteDbName(site))}`)) || []).find((d: any) => d.name === siteDbName(site))?.uuid || "") || null; } catch { /* an older database: no site_dbs */ }
+      }
+      if (own) return raw(own, sql, params);
+    }
+    return raw(mainId, sql, params);
+  };
+}
+/** Every database in use: the main one, then each site's own (for sweeps that run over all sites). */
+async function allDbs(env: any): Promise<any[]> { const out = [env.RAW || env.DB]; for (const s of await readySites(env)) { const d = await siteDbOf(env, s).catch(() => null); if (d) out.push(d); } return out; }
+/** The Studio's side: give a site its own database (already bound), move its rows in, and clean them out of the main one. */
+async function siteDbAdmin(env: any, site: string, p: string, req: Request): Promise<Response> {
+  await ensure(env);
+  const now = new Date().toISOString(), bound = !!env[siteDbBinding(site)];
+  const state = async () => ((await env.RAW.prepare("select state, at from site_dbs where site = ?").bind(site).first()) as any) || null;
+  if (p === "/sdb" && req.method === "GET") return json({ site, bound, ...((await state()) || { state: "" }) });
+  const b: any = await req.json().catch(() => ({}));
+  if (!bound) return err(409, "This site's own database isn't connected to the database Worker yet.");
+  if (p === "/sdb/state") {
+    const st = b.state === "ready" || b.state === "copying" ? b.state : ""; if (!st) return err(400, "Which state?");
+    await siteDbOf(env, site);
+    await env.RAW.prepare("insert into site_dbs (site, state, at) values (?, ?, ?) on conflict (site) do update set state = excluded.state, at = excluded.at").bind(site, st, now).run();
+    await readySites(env, true); return json({ ok: true, site, state: st });
+  }
+  // One page of one table, copied from the main database into the site's own (rows already there are left as they are).
+  if (p === "/sdb/copy") {
+    const t = String(b.table || ""), col = SITE_TABLES[t]; if (!col) return err(400, "Which table?");
+    const key = col === "scope" ? "site:" + site : site, after = Math.max(0, Math.floor(+b.after || 0)), n = t === "chunks" ? 8 : t === "files" ? 100 : 200;
+    const rows = ((await env.RAW.prepare(`select rowid as _rid, * from ${t} where ${col} = ? and rowid > ? order by rowid limit ?`).bind(key, after, n).all()).results || []) as any[];
+    const d = await siteDbOf(env, site);
+    if (rows.length) {
+      const cols = Object.keys(rows[0]).filter((c) => c !== "_rid" && !(t === "enquiries" && c === "ref"));
+      await d.batch(rows.map((r) => d.prepare(`insert or ignore into ${t} (${cols.join(", ")}) values (${cols.map(() => "?").join(", ")})`).bind(...cols.map((c) => r[c]))));
+    }
+    return json({ copied: rows.length, next: rows.length === n ? rows[rows.length - 1]._rid : null });
+  }
+  // Once the site reads its own database: its rows go from the main one, a page at a time.
+  if (p === "/sdb/clean") {
+    if (((await state()) as any)?.state !== "ready") return err(409, "Switch the site to its own database first.");
+    const t = String(b.table || ""), col = SITE_TABLES[t]; if (!col) return err(400, "Which table?");
+    const key = col === "scope" ? "site:" + site : site;
+    const r: any = await env.RAW.prepare(`delete from ${t} where rowid in (select rowid from ${t} where ${col} = ? limit 500)`).bind(key).run();
+    const left: any = await env.RAW.prepare(`select count(*) n from ${t} where ${col} = ?`).bind(key).first();
+    return json({ left: +left?.n || 0, removed: r?.meta?.changes ?? null });
+  }
+  return err(404, "Not found.");
+}
+
 let ensured = false;
 async function ensure(env: Env) {
   if (ensured) return;
@@ -734,7 +853,7 @@ async function recordHit(env: Env, req: Request): Promise<Response> {
   if (await upgradedTo(env, "hits.engaged")) await env.DB.prepare("insert into hits (site, day, ts, path, ref, src, dev, cc, vh, pv) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(site, day, now, path, ref, src, dev, cc, vh, pv).run();
   else await env.DB.prepare("insert into hits (site, day, ts, path, ref, src, dev, cc, vh) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(site, day, now, path, ref, src, dev, cc, vh).run();
   // Now and then, rows older than about 13 months go.
-  if (Math.random() < 0.002) { const old = dayOf(now - 400 * 864e5); await env.DB.prepare("delete from hits where day < ?").bind(old).run().catch(() => {}); await env.DB.prepare("delete from events where day < ?").bind(old).run().catch(() => {}); }
+  if (Math.random() < 0.002) { const old = dayOf(now - 400 * 864e5), D = (env as any).RAW ? routedDb(env as any, [site]) : env.DB; await D.prepare("delete from hits where day < ?").bind(old).run().catch(() => {}); await D.prepare("delete from events where day < ?").bind(old).run().catch(() => {}); }
   return none();
 }
 /** The end of a page view: how long it was looked at (seconds, only while on screen) and how far down it was read. */
@@ -1193,6 +1312,11 @@ async function recSend(env: Env, site: string, c: any, row: any, origin: string)
 let recLast = 0;
 /** Sends the reminders that are due. Runs at most every 4 minutes per instance, whenever the site is used. */
 async function recSweep(env: Env, origin: string, force = false): Promise<number> {
+  // Each database in use (the main one and every site's own), one after another.
+  if ((env as any).RAW && !(env as any).__one) {
+    if (!force && Date.now() - recLast < ((env as any).REC_GAP ?? 240_000)) return 0; recLast = Date.now();
+    let n = 0; for (const d of await allDbs(env)) n += await recSweep({ ...env, DB: d, __one: true } as any, origin, true).catch(() => 0); return n;
+  }
   const now = Date.now(); if (!force && now - recLast < ((env as any).REC_GAP ?? 240_000)) return 0; recLast = now; if (!env.RESEND_API_KEY || !env.MAIL_FROM) return 0;
   const rows = (((await env.DB.prepare("select * from carts where status = 'open' and sent < 2 and email != '' and updated_at < ? and updated_at > ? order by updated_at limit 60").bind(new Date(now - 1800_000).toISOString(), new Date(now - 7 * 86400_000).toISOString()).all()).results) || []) as any[];
   const cache = new Map<string, any>(), day = new Map<string, number>(); let sent = 0;
@@ -2382,8 +2506,10 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const u = new URL(req.url), p = u.pathname.replace(/\/+$/, "") || "/";
     try {
+      // env.DB picks each statement's database (a site's own, or the main one): see routedDb.
+      if (!(env as any).RAW) { const sc = u.searchParams.get("scope") || "", ctxSites = [...(sc.startsWith("site:") ? [sc.slice(5)] : []), ...p.split("/").slice(2).filter((x) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(x))]; env = { ...env, RAW: env.DB, DB: routedDb({ ...env, RAW: env.DB }, ctxSites) } as any; }
       env = await withStudioMail(env);
-      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...(env.MAIL_PD === "1" ? { mailPd: true } : {}), ...(env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}), ...(env.GH_TOKEN ? { gh: true } : {}), ...(env.AI ? { ai: true, pamphlet: 2 } : {}), reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...(otherAccounts(env).length ? { more: otherAccounts(env).length } : {}) });
+      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...(env.MAIL_PD === "1" ? { mailPd: true } : {}), ...(env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}), ...(env.GH_TOKEN ? { gh: true } : {}), ...(env.AI ? { ai: true, pamphlet: 2 } : {}), reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...(otherAccounts(env).length ? { more: otherAccounts(env).length } : {}) });
 
       // ---- a site's social photo wall, filled by itself (public): GET /wall/<site>?src=instagram|pinterest&pin=<profile or board>&n=12
       // Answers are kept for half an hour, so a busy site asks Instagram or Pinterest twice an hour at most.
@@ -3487,7 +3613,7 @@ export default {
             return j.result;
           };
           let dbId = String(b.db || "");
-          const q = async (sql: string, params: unknown[] = []) => ((await cfa(`/d1/database/${dbId}/query`, { method: "POST", body: JSON.stringify({ sql, params }) }))?.[0]?.results || []) as any[];
+          const rq = remoteQ(cfa, site), q = (sql: string, params: unknown[] = []) => rq(dbId, sql, params);
           const bytesOf = (v: any): Uint8Array => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
           const hex = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i++) s += (u[i] < 16 ? "0" : "") + u[i].toString(16); return s; };
           const b64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -3578,7 +3704,7 @@ export default {
             if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
             return j.result;
           };
-          const q = async (dbId: string, sql: string, params: unknown[]) => ((await cfa(`/d1/database/${dbId}/query`, { method: "POST", body: JSON.stringify({ sql, params }) }))?.[0]?.results || []) as any[];
+          const q = remoteQ(cfa, site);
           const bytesOf = (v: any): Uint8Array => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
           const S2 = "site:" + site;
           try {
@@ -3760,6 +3886,12 @@ export default {
       }
       // ---- client approval, the Studio's side (members of the Studio): share, list, reply, close
       // ---- Preview links (the Studio's side): read, keep up to date on save, turn on or off, replace.
+      // ---- A site's own database (the Studio, as the site's Administrator): its state, switching to it, moving its rows in.
+      if (p === "/sdb" || p.startsWith("/sdb/")) {
+        if (!scope.startsWith("site:")) return err(400, "A site's own database is set per site.");
+        if (role !== "owner") return err(403, "Only the site's Administrators can change where its data is kept.");
+        return siteDbAdmin(env, scope.slice(5), p, req);
+      }
       // ---- A DIY "Self edit" site's own domain, from its admin page (its Administrators).
       if (p === "/dqd" || p.startsWith("/dqd/")) {
         if (!scope.startsWith("site:")) return err(400, "Domains are a site's.");

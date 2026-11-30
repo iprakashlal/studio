@@ -509,6 +509,11 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
                   {pick("Speed", b.animSpeed || "", (v) => setBg({ animSpeed: (v || undefined) as any }), ANIM_SPEEDS.map((o) => [o.value, o.label] as [string, string]))}
                   {rng("Strength", b.animStrength || 60, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
                 </>}
+                {/* Over an animated background or a pattern: a soft frosted backdrop (dark by default), as strong as the slider says. */}
+                {(b.kind === "anim" || b.kind === "pattern") && <>
+                  {pick("Backdrop over it", b.shade === "light" ? "light" : "", (v) => setBg({ shade: (v || undefined) as any }), [["", "Soft dark blur"], ["light", "Soft light blur"]])}
+                  {rng("Strength of the backdrop", b.dim || 0, 0, 90, 5, "%", (v) => setBg({ dim: v }))}
+                </>}
                 {b.kind === "pattern" && pick("Pattern", b.pattern || "", (v) => setBg({ pattern: v }), [["", "Choose one"], ...BG_PATTERNS.map(([v, l]) => [v, l] as [string, string])])}
                 {b.kind === "slides" && <>
                   {rng("Seconds per picture", b.slideSecs || 5, 2, 12, 1, "s", (v) => setBg({ slideSecs: v }))}

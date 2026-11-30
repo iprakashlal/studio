@@ -293,3 +293,12 @@ fieldset[disabled] .rte [role="toolbar"] { display: none; }
 /* Date and time boxes keep to the width they are given (iPhone and iPad Safari draw them at their own width, and centred). */
 input[type="date"].input, input[type="time"].input, input[type="datetime-local"].input { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
 input[type="date"].input::-webkit-date-and-time-value, input[type="time"].input::-webkit-date-and-time-value, input[type="datetime-local"].input::-webkit-date-and-time-value { text-align: left; }
+
+/* The round buttons in the corner (Studio/database status, Explorer) rise above a screen's sticky Save bar, so they never cover it. */
+.studio-fab { transition: bottom .2s; }
+body:has(.studio-savebar:not([hidden])) .studio-fab { bottom: 5.5rem; }
+/* Spatial UI: the settings menu keeps its full width inside its column (its labels don't wrap). */
+:root[data-layout="spatial"] main > aside, :root[data-layout="spatial"] main aside.lg\:sticky { margin: 0; }
+/* Segmented choices (a row of borderless buttons in one frame): the chosen one is filled with the accent, so it reads as chosen
+   in every layout and in light and dark (a slightly darker grey didn't show in light or Neumorphism). */
+.btn.border-0[aria-checked="true"], .btn.border-0[aria-pressed="true"] { background-color: rgb(var(--brand-500, 91 124 255)) !important; color: #fff !important; box-shadow: 0 1px 2px rgb(0 0 0 / .15) !important; }

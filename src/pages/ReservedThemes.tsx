@@ -121,7 +121,7 @@ export function ReservedThemes({ studio, index, saved, onSave }: { studio: Studi
         {!list.length && <p className="py-4 text-center text-[13px] text-ink-400">No themes match.</p>}
       </div>
 
-      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-ink-700 bg-ink-900/95 px-3 py-2 shadow-xl backdrop-blur" hidden={!dirty}>
+      <div className="studio-savebar sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-ink-700 bg-ink-900/95 px-3 py-2 shadow-xl backdrop-blur" hidden={!dirty}>
         <span className="text-[13px] text-ink-200">Unsaved: {draft.size} reserved</span><span className="flex-1" />
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setDraft(new Set(saved)); setText(codesOf(saved)); }}>Discard</button>
         <button type="button" className="btn btn-pri btn-sm" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>

@@ -39,7 +39,7 @@ export function UpdateDots() {
   );
   const dWait = !s.dbBusy && sBusy && s.db !== "current";
   return (
-    <nav aria-label="Update status" className={`fixed bottom-4 ${side} z-40 flex gap-2`}>
+    <nav aria-label="Update status" className={`studio-fab fixed bottom-4 ${side} z-40 flex gap-2`}>
       {s.studio !== "na" && <span className="group relative">
         <a href="#/settings/update" aria-label={sBusy ? `Studio Update: updating, ${sPct} percent. Open Updates` : `Studio Update: ${SAY[s.studio]}. Open Updates`} className={`relative ${base} ${sBusy ? BUSY : `text-[15px] ${TONE[s.studio]}`}`}>{sBusy ? <><Ring pct={sPct} />{sPct}%</> : "S"}</a>
         {sBusy ? <Tip head="Updating the Studio" tone="busy" pct={sPct} line={stStep + "…"} note="The database is updated right after. It carries on if you move to another screen or browser tab. Your projects aren't touched." />

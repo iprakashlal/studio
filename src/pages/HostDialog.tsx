@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Leftovers } from "../ui/Leftovers";
 import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
 import { CfError, registrarHelp, type Cloudflare } from "../lib/cloudflare";
@@ -267,6 +268,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   if (demo) return (
     <Modal title="Host to External Services" onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
       <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Hosting needs a real Studio login. Exit the demo and connect your repository to use it.</p>
+      <Leftovers templateId={tpl.id} content={draft} onFix={onClose} />
     </Modal>
   );
 
@@ -310,6 +312,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       {!host && <p className="text-sm text-ink-300">Moves this site off GitHub: <b>Cloudflare</b> or <b>Netlify</b> serves the pages, and <b>Cloudflare</b> or <b>Supabase</b> holds the content, photos and who can edit. The site keeps its own CMS (with email sign-in), and stays in step with this project.{project.publish ? " The GitHub copy isn't deleted; it simply stops being updated." : ""}</p>}
       {host && <p className="text-sm text-ink-300">Live at <a className="font-semibold text-brand-300 underline" href={siteAddress(host)} target="_blank" rel="noopener">{siteAddress(host)}</a> · {PAGES_LABEL[host.kind]} site <b>{host.siteName}</b> · content in {host.cf ? "Cloudflare" : "Supabase"}.</p>}
 
+      <Leftovers templateId={tpl.id} content={draft} onFix={onClose} />
       {(() => { const list = (tpl.checks?.(draft) || []).filter((w: string) => /^Required:|^Accessibility:|legal name|Consent on forms/.test(w)); return list.length ? <div className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100" aria-label="Before you publish"><b>Before you publish:</b><ul className="mt-1 list-disc pl-5">{list.map((w: string) => <li key={w}>{w}</li>)}</ul>{mustFix && <label className="mt-2 flex items-start gap-2 text-ink-100"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} /><span>Publish anyway: I will add what is marked “Required” later.</span></label>}</div> : null; })()}
 
       {/* On a desktop the two parts sit side by side: where the pages are served on the left, where the content lives on the right. */}

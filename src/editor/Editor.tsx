@@ -61,7 +61,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
       const d = (e as CustomEvent).detail || {};
       if (d.path) {
         const loc = locateField(tpl.schema, d.path, draft);
-        if (!loc) return;
+        // A place that isn't one field (a line inside a list): its section, when one was given.
+        if (!loc) { if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); } return; }
         loc.open.forEach(openListItem);
         setFocus({ id: loc.domId || "", n: Date.now() });
         const to = entryOf(loc.cat)?.id || loc.cat;

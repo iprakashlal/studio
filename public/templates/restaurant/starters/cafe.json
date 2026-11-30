@@ -1,0 +1,893 @@
+{
+  "theme": {
+    "bg": "#F5F8FB",
+    "surface": "#FCFDFE",
+    "deep": "#15283F",
+    "text": "#16263A",
+    "soft": "#616D7B",
+    "line": "#D4D8DE",
+    "c1": "#2B5C8A",
+    "c2": "#C4703F",
+    "c3": "#E9C16A",
+    "fontDisplay": "Lora",
+    "fontBody": "Mulish",
+    "radius": 10,
+    "preset": "rest-blue-door",
+    "layout": "split",
+    "nav": "bar",
+    "cards": "flat",
+    "buttons": "underline",
+    "heading": "serif",
+    "shead": "line",
+    "pattern": "leaves",
+    "width": "normal",
+    "motionStyle": "rise",
+    "bands": "soft",
+    "heroArt": "offset",
+    "menuStyle": "tabs",
+    "divider": "torn",
+    "ornament": "leaf",
+    "gallery": "masonry",
+    "cursor": "none",
+    "loader": "none",
+    "textfx": "none",
+    "hoverfx": "none",
+    "scrollfx": "none",
+    "overlay": "none",
+    "introBg": "#15283F",
+    "introFg": "#FFFFFF",
+    "introTitle": "",
+    "introFont": "display",
+    "introCase": "upper",
+    "logoRadius": 50,
+    "scrollEase": "light",
+    "lineBreaks": "typed",
+    "look": "classic"
+  },
+  "cms": {
+    "adminPage": "admin"
+  },
+  "poweredBy": {
+    "show": true
+  },
+  "brand": {
+    "name": "Picaffectz Café",
+    "tagline": "Good coffee, slow mornings",
+    "logo": null,
+    "showName": true
+  },
+  "site": {
+    "crumbs": true,
+    "multiPage": false,
+    "mobileBar": true,
+    "pageLabels": {
+      "home": "Home",
+      "menu": "Menu",
+      "about": "Our story",
+      "gallery": "Gallery",
+      "contact": "Visit & book"
+    }
+  },
+  "nav": {
+    "cta": "Book a table",
+    "ctaTarget": "reserve"
+  },
+  "notice": {
+    "on": false,
+    "text": "",
+    "label": "",
+    "target": "offers"
+  },
+  "sections": [
+    {
+      "id": "hero",
+      "label": "Home",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "highlights",
+      "label": "Highlights",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "about",
+      "label": "Our story",
+      "show": true,
+      "inNav": true
+    },
+    {
+      "id": "specials",
+      "label": "Favourites",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "food",
+      "label": "Menu",
+      "show": true,
+      "inNav": true
+    },
+    {
+      "id": "offers",
+      "label": "Offers",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "gallery",
+      "label": "Gallery",
+      "show": true,
+      "inNav": true
+    },
+    {
+      "id": "chef",
+      "label": "Our team",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "events",
+      "label": "Book the café",
+      "show": true,
+      "inNav": true
+    },
+    {
+      "id": "press",
+      "label": "Featured in",
+      "show": false,
+      "inNav": false
+    },
+    {
+      "id": "testimonials",
+      "label": "Reviews",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "order",
+      "label": "Order online",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "reserve",
+      "label": "Book a table",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "contact",
+      "label": "Visit us",
+      "show": true,
+      "inNav": true
+    },
+    {
+      "id": "faq",
+      "label": "FAQ",
+      "show": true,
+      "inNav": false
+    },
+    {
+      "id": "cta",
+      "label": "Call to action",
+      "show": true,
+      "inNav": false
+    }
+  ],
+  "hero": {
+    "eyebrow": "Café & bakery · Pune",
+    "title": "Good coffee,\n*slow* mornings.",
+    "lede": "Freshly roasted coffee, bakes out of the oven from 7 am and breakfast all day. Stay for a while, or take it to go.",
+    "ctaPrimary": "Order now",
+    "ctaPrimaryTarget": "ordering",
+    "ctaSecondary": "See the menu",
+    "ctaSecondaryTarget": "food",
+    "image": null,
+    "images": [],
+    "stamp": "Fresh coffee · Baked every morning",
+    "showStatus": true,
+    "badges": [
+      "Open from 7 am",
+      "Vegan milk at no extra cost",
+      "Free Wi-Fi"
+    ],
+    "slides": {
+      "enabled": false,
+      "items": [],
+      "effect": "fade",
+      "interval": 6,
+      "speed": 1.2,
+      "overlay": 45,
+      "overlayColor": "#2A1710",
+      "overlayStyle": "left",
+      "textColor": "light",
+      "height": "tall",
+      "dots": true,
+      "arrows": false,
+      "pause": true,
+      "hideArt": true,
+      "artOpacity": 100
+    }
+  },
+  "highlights": {
+    "items": [
+      {
+        "icon": "cup",
+        "title": "Roasted weekly",
+        "body": "Beans from Indian estates, roasted in small batches every week."
+      },
+      {
+        "icon": "leaf",
+        "title": "Baked every morning",
+        "body": "Croissants, loaves and cakes out of the oven before we open."
+      },
+      {
+        "icon": "bowl",
+        "title": "Breakfast all day",
+        "body": "Eggs, toasts and bowls from opening to closing."
+      },
+      {
+        "icon": "wifi",
+        "title": "Stay a while",
+        "body": "Free Wi-Fi, plug points and a quiet corner to work."
+      }
+    ]
+  },
+  "about": {
+    "eyebrow": "Our story",
+    "title": "A neighbourhood café",
+    "body": "We opened with one espresso machine, a small oven and a love of slow mornings. Today the coffee is roasted every week and the bakes are made in house, but the idea is the same: good coffee, honest food and a place to sit for a while.",
+    "image": null,
+    "signature": "The Picaffectz Café team",
+    "facts": [
+      {
+        "value": "7 am",
+        "label": "Open from"
+      },
+      {
+        "value": "30",
+        "label": "Seats"
+      },
+      {
+        "value": "4.8★",
+        "label": "Guest rating"
+      }
+    ]
+  },
+  "specials": {
+    "eyebrow": "Our favourites",
+    "title": "What regulars order",
+    "lede": "The cups and plates people come back for.",
+    "items": [
+      {
+        "name": "Flat white",
+        "desc": "Double ristretto, silky milk. Our house blend.",
+        "price": "220",
+        "tag": "Most ordered",
+        "diet": "veg",
+        "image": null
+      },
+      {
+        "name": "Almond croissant",
+        "desc": "Baked every morning, filled with almond cream.",
+        "price": "190",
+        "tag": "Baked today",
+        "diet": "veg",
+        "image": null
+      },
+      {
+        "name": "Avocado toast",
+        "desc": "Sourdough, smashed avocado, chilli, lime and seeds.",
+        "price": "360",
+        "tag": "All day",
+        "diet": "vegan",
+        "image": null
+      }
+    ]
+  },
+  "food": {
+    "eyebrow": "The menu",
+    "title": "On the menu",
+    "lede": "Coffee, tea, breakfast and bakes, all day. Plant milks are free: just ask.",
+    "currency": "₹",
+    "dietMarks": true,
+    "filters": true,
+    "search": true,
+    "photos": true,
+    "homeCount": 3,
+    "all": "See the full menu",
+    "pdfUrl": "",
+    "pdfLabel": "Download the menu (PDF)",
+    "note": "Prices are in rupees and include taxes.",
+    "categories": [
+      {
+        "name": "Coffee",
+        "note": "Double shot as standard. Oat, almond or soy milk at no extra cost.",
+        "image": null,
+        "items": [
+          {
+            "name": "Espresso",
+            "desc": "Our house blend, chocolatey and smooth.",
+            "price": "140",
+            "diet": "vegan",
+            "spice": "",
+            "tag": "",
+            "allergens": "",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Cappuccino",
+            "desc": "Espresso with steamed milk and a thick foam.",
+            "price": "200",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy",
+            "image": null,
+            "variants": [
+              {
+                "label": "Regular",
+                "price": "200"
+              },
+              {
+                "label": "Large",
+                "price": "240"
+              }
+            ],
+            "soldOut": false
+          },
+          {
+            "name": "Flat white",
+            "desc": "Double ristretto, silky milk.",
+            "price": "220",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Cold brew",
+            "desc": "Steeped for 18 hours, served over ice.",
+            "price": "240",
+            "diet": "vegan",
+            "spice": "",
+            "tag": "",
+            "allergens": "",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Pour-over",
+            "desc": "A single-origin coffee of the week, brewed by hand.",
+            "price": "280",
+            "diet": "vegan",
+            "spice": "",
+            "tag": "",
+            "allergens": "",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          }
+        ]
+      },
+      {
+        "name": "Tea & more",
+        "note": "",
+        "image": null,
+        "items": [
+          {
+            "name": "Masala chai",
+            "desc": "Brewed with ginger, cardamom and milk.",
+            "price": "120",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Matcha latte",
+            "desc": "Ceremonial-grade matcha with your choice of milk.",
+            "price": "260",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Hot chocolate",
+            "desc": "Dark chocolate melted into steamed milk.",
+            "price": "230",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          }
+        ]
+      },
+      {
+        "name": "Breakfast",
+        "note": "Served all day.",
+        "image": null,
+        "items": [
+          {
+            "name": "Avocado toast",
+            "desc": "Sourdough, smashed avocado, chilli, lime and seeds.",
+            "price": "360",
+            "diet": "vegan",
+            "spice": "",
+            "tag": "",
+            "allergens": "gluten",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Eggs your way",
+            "desc": "Two eggs scrambled, fried or poached, on toast.",
+            "price": "320",
+            "diet": "egg",
+            "spice": "",
+            "tag": "",
+            "allergens": "egg, gluten, dairy",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Granola bowl",
+            "desc": "House granola, yoghurt, fruit and honey.",
+            "price": "300",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy, nuts",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          }
+        ]
+      },
+      {
+        "name": "Sandwiches",
+        "note": "",
+        "image": null,
+        "items": [
+          {
+            "name": "Grilled paneer sandwich",
+            "desc": "Spiced paneer, peppers and mint mayo on sourdough.",
+            "price": "340",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy, gluten",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Chicken pesto sandwich",
+            "desc": "Roast chicken, basil pesto and tomato on ciabatta.",
+            "price": "380",
+            "diet": "nonveg",
+            "spice": "",
+            "tag": "",
+            "allergens": "gluten, nuts, dairy",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          }
+        ]
+      },
+      {
+        "name": "Bakes & desserts",
+        "note": "Baked every morning: when they're gone, they're gone.",
+        "image": null,
+        "items": [
+          {
+            "name": "Butter croissant",
+            "desc": "Flaky, golden and buttery.",
+            "price": "160",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy, gluten",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Almond croissant",
+            "desc": "Filled with almond cream.",
+            "price": "190",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy, gluten, nuts",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Banana bread",
+            "desc": "A thick slice, warmed with butter.",
+            "price": "170",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy, gluten, egg",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          },
+          {
+            "name": "Chocolate brownie",
+            "desc": "Dark, fudgy, a little sea salt.",
+            "price": "180",
+            "diet": "veg",
+            "spice": "",
+            "tag": "",
+            "allergens": "dairy, gluten, egg",
+            "image": null,
+            "variants": [],
+            "soldOut": false
+          }
+        ]
+      }
+    ]
+  },
+  "offers": {
+    "eyebrow": "This month",
+    "title": "Offers",
+    "items": [
+      {
+        "title": "Breakfast combo",
+        "body": "Any breakfast plate with a regular coffee or chai.",
+        "when": "Every day, until 11 am",
+        "price": "₹399",
+        "code": "",
+        "image": null
+      },
+      {
+        "title": "Loyalty card",
+        "body": "Your tenth coffee is on us. Ask for a card at the counter.",
+        "when": "Every day",
+        "price": "Free coffee",
+        "code": "",
+        "image": null
+      }
+    ]
+  },
+  "gallery": {
+    "eyebrow": "Gallery",
+    "title": "A look inside",
+    "lede": "",
+    "homeCount": 6,
+    "all": "See all photos",
+    "items": []
+  },
+  "chef": {
+    "eyebrow": "The people",
+    "title": "Behind the counter",
+    "lede": "",
+    "members": [
+      {
+        "name": "Meera Kulkarni",
+        "role": "Owner & head barista",
+        "bio": "Tastes every new roast before it goes into the grinder.",
+        "photo": null
+      },
+      {
+        "name": "Arjun Kulkarni",
+        "role": "Baker",
+        "bio": "Starts the ovens at 5 am so the croissants are warm when you arrive.",
+        "photo": null
+      }
+    ]
+  },
+  "events": {
+    "eyebrow": "Events & catering",
+    "title": "Book the café",
+    "lede": "Small birthdays, workshops and office breakfasts, at the café or delivered.",
+    "items": [
+      {
+        "icon": "people",
+        "title": "Private mornings",
+        "body": "Have the café to yourselves before we open, for up to 25 guests."
+      },
+      {
+        "icon": "cake",
+        "title": "Cakes to order",
+        "body": "Celebration cakes and dessert boxes, with two days' notice."
+      },
+      {
+        "icon": "truck",
+        "title": "Office breakfasts",
+        "body": "Coffee, bakes and breakfast boxes for 10 to 100 people."
+      }
+    ],
+    "button": "Plan an event",
+    "type": "Event"
+  },
+  "press": {
+    "title": "As featured in",
+    "logos": [
+      {
+        "name": "The City Table",
+        "logo": null
+      },
+      {
+        "name": "Good Food Guide",
+        "logo": null
+      },
+      {
+        "name": "Pune Eats",
+        "logo": null
+      }
+    ]
+  },
+  "testimonials": {
+    "eyebrow": "Reviews",
+    "title": "What guests say",
+    "items": [
+      {
+        "quote": "The best flat white in town, and the almond croissant is worth getting up early for.",
+        "name": "Rhea Menon",
+        "role": "",
+        "company": "",
+        "rating": "5"
+      },
+      {
+        "quote": "My favourite place to work in the mornings. Good Wi-Fi, kind people, great coffee.",
+        "name": "Vikram Joshi",
+        "role": "",
+        "company": "",
+        "rating": "5"
+      },
+      {
+        "quote": "Ordered breakfast boxes for our team of 30. Everything arrived warm and on time.",
+        "name": "Sana Sheikh",
+        "role": "",
+        "company": "",
+        "rating": "5"
+      }
+    ]
+  },
+  "order": {
+    "eyebrow": "At home",
+    "title": "Order online",
+    "lede": "Pick up from the restaurant or get it delivered.",
+    "links": [
+      {
+        "label": "Order for pickup",
+        "url": "",
+        "note": "Ready in 25 minutes"
+      },
+      {
+        "label": "Order for delivery",
+        "url": "",
+        "note": "Within 6 km"
+      }
+    ],
+    "call": true,
+    "whatsapp": true,
+    "whatsappText": "Hello, I'd like to place an order."
+  },
+  "reserve": {
+    "eyebrow": "Reservations",
+    "title": "Reserve a table",
+    "lede": "For groups and busy weekend mornings. We'll confirm by phone or message.",
+    "note": "For more than 8 guests, please call us."
+  },
+  "hours": {
+    "title": "Opening hours",
+    "format": "12",
+    "utcOffset": "+05:30",
+    "showStatus": true,
+    "note": "The kitchen stops taking food orders 30 minutes before closing.",
+    "openLabel": "Open now",
+    "closedLabel": "Closed now",
+    "days": [
+      {
+        "day": "Monday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      },
+      {
+        "day": "Tuesday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      },
+      {
+        "day": "Wednesday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      },
+      {
+        "day": "Thursday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      },
+      {
+        "day": "Friday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      },
+      {
+        "day": "Saturday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      },
+      {
+        "day": "Sunday",
+        "closed": false,
+        "open": "07:00",
+        "close": "22:00",
+        "open2": "",
+        "close2": ""
+      }
+    ]
+  },
+  "contact": {
+    "eyebrow": "Visit us",
+    "title": "Find us",
+    "lede": "",
+    "email": "hello@picaffectz.example",
+    "phone": "+91 20 4000 1234",
+    "whatsapp": "",
+    "address": "14 Lane 6, Koregaon Park\nPune 411001",
+    "mapUrl": "",
+    "mapEmbed": true,
+    "parking": "Street parking nearby",
+    "form": {
+      "enabled": true,
+      "title": "Request a table",
+      "askEmail": true,
+      "askGuests": true,
+      "maxGuests": 10,
+      "askDate": true,
+      "askTime": true,
+      "slots": [
+        "12:00",
+        "12:30",
+        "13:00",
+        "13:30",
+        "14:00",
+        "19:00",
+        "19:30",
+        "20:00",
+        "20:30",
+        "21:00",
+        "21:30"
+      ],
+      "askOccasion": true,
+      "occasions": [
+        "Birthday",
+        "Anniversary",
+        "Business meal",
+        "Date night"
+      ],
+      "askType": true,
+      "types": [
+        "Table booking",
+        "Private event",
+        "Catering",
+        "Something else"
+      ],
+      "messageLabel": "Anything we should know?",
+      "submit": "Request booking",
+      "success": "Thank you. We have your request and will confirm it shortly.",
+      "consent": "I agree to be contacted about this booking.",
+      "saveTo": "auto",
+      "fileUrl": "",
+      "sbUrl": "",
+      "sbKey": "",
+      "site": "",
+      "notify": false,
+      "notifyTo": "",
+      "notifySubject": "New booking request from {name}"
+    }
+  },
+  "faq": {
+    "eyebrow": "Good to know",
+    "title": "Questions guests ask",
+    "items": [
+      {
+        "q": "Do you have plant-based milk?",
+        "a": "Yes: oat, almond and soy, at no extra cost."
+      },
+      {
+        "q": "Can I work from the café?",
+        "a": "Of course. There's free Wi-Fi and plug points; on weekend mornings we may ask laptops to share tables."
+      },
+      {
+        "q": "Are your bakes made in house?",
+        "a": "Yes, every morning. Vegan and gluten-free options change daily: ask at the counter."
+      },
+      {
+        "q": "Do you deliver?",
+        "a": "Yes, within 5 km: order on this site for delivery or pickup."
+      }
+    ]
+  },
+  "cta": {
+    "title": "Coffee's on.",
+    "body": "Order ahead for pickup, or come in and stay a while.",
+    "button": "Order now",
+    "target": "ordering"
+  },
+  "footer": {
+    "text": "Good coffee, slow mornings. Open every day from 7 am.",
+    "legal": "© {year} Picaffectz. All rights reserved.",
+    "links": [
+      {
+        "label": "Privacy",
+        "url": ""
+      },
+      {
+        "label": "Terms",
+        "url": ""
+      }
+    ]
+  },
+  "seo": {
+    "title": "Picaffectz Café · Coffee, bakes & all-day breakfast",
+    "description": "Freshly roasted coffee, bakes from 7 am and breakfast all day. Order online for pickup or delivery.",
+    "titlePattern": "{page} · {site}",
+    "keywords": "",
+    "author": "",
+    "image": null,
+    "siteUrl": "",
+    "themeColor": "",
+    "noindex": false,
+    "googleVerification": "",
+    "meta": [],
+    "cuisine": "Indian",
+    "priceRange": "₹₹"
+  },
+  "ordering": {
+    "on": true,
+    "inNav": true,
+    "onMenu": true,
+    "label": "Order now",
+    "modes": {
+      "delivery": true,
+      "pickup": true,
+      "dinein": true
+    }
+  }
+}

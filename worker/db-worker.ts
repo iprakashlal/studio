@@ -19,6 +19,8 @@ function otherToken(env: any, account: string): string {
   if (!/^[\w-]{1,64}$/.test(account)) return "";
   try { return String(JSON.parse(env["CFX_" + account.replace(/-/g, "_")] || "null")?.t || ""); } catch { return ""; }
 }
+/** Each kept Cloudflare account's workers.dev name, looked up once per Worker instance. */
+const cfxSubs = new Map<string, string>();
 function otherAccounts(env: any): { id: string; name: string }[] {
   const out: { id: string; name: string }[] = [];
   for (const k of Object.keys(env)) if (k.startsWith("CFX_")) { try { const j = JSON.parse(env[k]); if (j?.t) out.push({ id: k.slice(4), name: String(j.n || "").slice(0, 80) }); } catch { /* not ours */ } }
@@ -3629,7 +3631,20 @@ export default {
           // A site's own database on another Cloudflare account, reached through this one: its files read and written
           // with Cloudflare's D1 API and that account's kept token. The site's data stays in its own database; the
           // Studio's owners reach it from any device without signing in to it separately.
-          const b = (await req.json()) as any, a = String(b.account || ""), site = String(b.site || ""), op = String(b.op || "");
+          const b = (await req.json()) as any, site = String(b.site || ""), op = String(b.op || "");
+          let a = String(b.account || "");
+          // The database the site really uses is the one at its address (b.api): when the project names another account
+          // (it was moved but not published again), the kept account whose workers.dev name matches the address is used.
+          const wantSub = /^https:\/\/picaffectz-db\.([a-z0-9-]+)\.workers\.dev/i.exec(String(b.api || ""))?.[1]?.toLowerCase();
+          if (wantSub) {
+            const kept = [...new Set([a, ...otherAccounts(env).map((x) => x.id), ...(env.CF_TOKEN && env.CF_ACCOUNT ? [env.CF_ACCOUNT] : [])].filter((x) => /^[\w-]{1,64}$/.test(x)))];
+            for (const acc of kept) {
+              const tk = otherToken(env, acc) || (acc === env.CF_ACCOUNT ? env.CF_TOKEN || "" : ""); if (!tk) continue;
+              let sub = cfxSubs.get(acc);
+              if (sub === undefined) { try { const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + acc + "/workers/subdomain", { headers: { Authorization: "Bearer " + tk } }); sub = String(((await r.json().catch(() => null)) as any)?.result?.subdomain || "").toLowerCase(); } catch { sub = ""; } cfxSubs.set(acc, sub); }
+              if (sub === wantSub) { a = acc; break; }
+            }
+          }
           if (!/^[\w-]{1,64}$/.test(a) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(site)) return err(400, "Which site?");
           const tok = otherToken(env, a) || (a === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
           if (!tok) return err(409, "That Cloudflare account isn't kept here yet: add it in Settings → Sites and hosting accounts.");

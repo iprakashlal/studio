@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 131;
+var CFDB_VERSION = 132;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1145,6 +1145,7 @@ function otherToken(env, account) {
     return "";
   }
 }
+var cfxSubs = /* @__PURE__ */ new Map();
 function otherAccounts(env) {
   const out = [];
   for (const k of Object.keys(env)) if (k.startsWith("CFX_")) {
@@ -6039,7 +6040,30 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           return json({ ok: true });
         }
         if (p === "/cfx/db" && req.method === "POST") {
-          const b = await req.json(), a = String(b.account || ""), site = String(b.site || ""), op = String(b.op || "");
+          const b = await req.json(), site = String(b.site || ""), op = String(b.op || "");
+          let a = String(b.account || "");
+          const wantSub = /^https:\/\/picaffectz-db\.([a-z0-9-]+)\.workers\.dev/i.exec(String(b.api || ""))?.[1]?.toLowerCase();
+          if (wantSub) {
+            const kept = [...new Set([a, ...otherAccounts(env).map((x) => x.id), ...env.CF_TOKEN && env.CF_ACCOUNT ? [env.CF_ACCOUNT] : []].filter((x) => /^[\w-]{1,64}$/.test(x)))];
+            for (const acc of kept) {
+              const tk = otherToken(env, acc) || (acc === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+              if (!tk) continue;
+              let sub = cfxSubs.get(acc);
+              if (sub === void 0) {
+                try {
+                  const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + acc + "/workers/subdomain", { headers: { Authorization: "Bearer " + tk } });
+                  sub = String((await r.json().catch(() => null))?.result?.subdomain || "").toLowerCase();
+                } catch {
+                  sub = "";
+                }
+                cfxSubs.set(acc, sub);
+              }
+              if (sub === wantSub) {
+                a = acc;
+                break;
+              }
+            }
+          }
           if (!/^[\w-]{1,64}$/.test(a) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(site)) return err(400, "Which site?");
           const tok = otherToken(env, a) || (a === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
           if (!tok) return err(409, "That Cloudflare account isn't kept here yet: add it in Settings \u2192 Sites and hosting accounts.");

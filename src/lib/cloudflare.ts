@@ -114,7 +114,12 @@ export class Cloudflare {
   }
   /** Uploads (or replaces) a Worker module. With `keep`, settings and secrets already on the Worker stay. */
   // ---- D1 (the Studio's database on Cloudflare)
-  d1List(account: string) { return this.api<{ uuid: string; name: string }[]>("GET", `/accounts/${account}/d1/database?per_page=100`); }
+  /** Every D1 database on the account (a page of 100 at a time). */
+  async d1List(account: string) {
+    const out: { uuid: string; name: string }[] = [];
+    for (let page = 1; page <= 100; page++) { const l = (await this.api<{ uuid: string; name: string }[]>("GET", `/accounts/${account}/d1/database?per_page=100&page=${page}`)) || []; out.push(...l); if (l.length < 100) break; }
+    return out;
+  }
   d1Create(account: string, name: string) { return this.api<{ uuid: string; name: string }>("POST", `/accounts/${account}/d1/database`, { json: { name } }); }
   d1Query(account: string, id: string, sql: string, params: unknown[] = []) { return this.api<any[]>("POST", `/accounts/${account}/d1/database/${id}/query`, { json: { sql, ...(params.length ? { params } : {}) } }); }
 

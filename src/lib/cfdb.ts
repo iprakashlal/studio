@@ -6,7 +6,7 @@ import type { RepoCfg } from "./crypto";
 import type { Relay } from "./relay";
 import { Cloudflare, cfDbToken, isCfDbToken, type CfAccount } from "./cloudflare";
 import { loadHostConfig } from "./studiohost";
-import { CFDB_SCHEMA, CFDB_VERSION, CFDB_WORKER_NAME } from "./cfdbSchema";
+import { CFDB_SCHEMA, CFDB_VERSION, CFDB_WORKER_NAME, SITE_DB_PREFIX, siteDbBinding } from "./cfdbSchema";
 import { STUDIO_BUILD } from "../build-info";
 import { vault } from "./vault";
 import { cfOauthFreshen, type CfOauthKeep } from "./cfoauth";
@@ -255,6 +255,8 @@ export async function setupCfDb(relay: Relay, token: string, o: { account: CfAcc
   let db = (await cf.d1List(acc)).find((d) => d.name === CFDB_DATABASE);
   if (!db) { step("Creating the database (Cloudflare D1, free plan)"); db = await cf.d1Create(acc, CFDB_DATABASE); }
   step("Creating its tables"); await cf.d1Query(acc, db.uuid, CFDB_SCHEMA);
+  // Sites with a database of their own stay connected to it (each is bound to the Worker as SITE_<site>).
+  const siteDbs = (await cf.d1List(acc)).filter((d) => d.name.startsWith(SITE_DB_PREFIX)).map((d) => ({ name: siteDbBinding(d.name.slice(SITE_DB_PREFIX.length)), id: d.uuid }));
   step("Getting the database's code");
   const r = await fetch(`templates/cfdb/worker.js?v=${STUDIO_BUILD.id}`, { cache: "no-store" });
   if (!r.ok) throw new Error("Couldn't load the database Worker from the Studio.");
@@ -266,7 +268,7 @@ export async function setupCfDb(relay: Relay, token: string, o: { account: CfAcc
   await cf.upload(acc, CFDB_WORKER, await r.text(), {
     vars: { MAIL_FROM: o.mailFrom, NAME: o.name, MAIL_PD: mailPd ? "1" : "0", ...(dep ? { CF_ACCOUNT: acc } : {}) },
     secrets: { ...(keep ? {} : { SECRET: secret }), ...(o.resendKey ? { RESEND_API_KEY: o.resendKey } : {}), ...(dep ? { CF_TOKEN: dep } : {}) },
-    d1: [{ name: "DB", id: db.uuid }], keep, ai: true,
+    d1: [{ name: "DB", id: db.uuid }, ...siteDbs], keep, ai: true,
   });
   step("Turning on its workers.dev address");
   const sub = await cf.subdomain(acc, o.account.name || "studio");

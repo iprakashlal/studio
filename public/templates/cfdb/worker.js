@@ -47,6 +47,9 @@ var CFDB_TABLES = [
   // The customer's change requests on a site Picaffectz edits for them (at most 3), and the Studio's replies.
   "create table if not exists diy_notes (id integer primary key autoincrement, studio text not null, num integer not null, who text not null default 'customer', body text not null, at text not null)",
   "create index if not exists diy_notes_num on diy_notes (studio, num, id)",
+  // Sites with a database of their own (a D1 database "pcz-site-<site>" bound to this Worker as SITE_<site>): its content,
+  // photos, orders, customers and visits live there. "copying" while being moved in, "ready" once the site uses it.
+  "create table if not exists site_dbs (site text primary key, state text not null, at text not null)",
   "create table if not exists design_pics (studio text not null, ref integer not null, slot text not null, idx integer not null, data text not null, primary key (studio, ref, slot, idx))",
   "create table if not exists dq_rate (k text primary key, n integer not null, exp integer not null)",
   "create table if not exists payments (rz_order text primary key, site text not null, order_no text not null, amount integer not null, status text not null default 'created', created_at text not null)",
@@ -82,8 +85,12 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 125;
+var CFDB_VERSION = 126;
 var CFDB_WORKER_NAME = "picaffectz-db";
+var SITE_DB_PREFIX = "pcz-site-";
+var siteDbName = (site) => SITE_DB_PREFIX + site;
+var siteDbBinding = (site) => "SITE_" + site.replace(/-/g, "_");
+var SITE_TABLES = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site" };
 
 // src/lib/diyplans.ts
 var DIY_PRICES = {
@@ -1711,9 +1718,10 @@ async function upgradedTo(env, name) {
   upgradeTried[name] = true;
   const u = CFDB_UPGRADES.find((x) => x.name === name);
   if (!u) return false;
+  const D = env.RAW || env.DB;
   const there = async () => {
     try {
-      await env.DB.prepare(u.probe).first();
+      await D.prepare(u.probe).first();
       return true;
     } catch {
       return false;
@@ -1721,7 +1729,7 @@ async function upgradedTo(env, name) {
   };
   if (!await there()) {
     try {
-      await env.DB.batch(u.steps.map((s) => env.DB.prepare(s)));
+      await D.batch(u.steps.map((s) => D.prepare(s)));
     } catch {
     }
     if (!await there()) return false;
@@ -1730,6 +1738,159 @@ async function upgradedTo(env, name) {
 }
 async function byRef(env, no, old) {
   return await upgradedTo(env, "enquiries.ref") ? ["ref = ?", no] : old;
+}
+var ROUTED_RE = new RegExp("\\b(?:from|into|update|join)\\s+(" + Object.keys(SITE_TABLES).join("|") + ")\\b", "i");
+var siteReady = { at: 0, set: /* @__PURE__ */ new Set() };
+async function readySites(env, fresh = false) {
+  if (!fresh && Date.now() - siteReady.at < 15e3) return siteReady.set;
+  const set = /* @__PURE__ */ new Set();
+  try {
+    for (const r of (await env.RAW.prepare("select site from site_dbs where state = 'ready'").all()).results || []) if (env[siteDbBinding(String(r.site))]) set.add(String(r.site));
+  } catch {
+  }
+  siteReady = { at: Date.now(), set };
+  return set;
+}
+var siteInit = /* @__PURE__ */ new Set();
+async function siteDbOf(env, site) {
+  const d = env[siteDbBinding(site)];
+  if (!d) return null;
+  if (!siteInit.has(site)) {
+    await d.batch(CFDB_TABLES.map((q) => d.prepare(q)));
+    for (const u of CFDB_UPGRADES) {
+      let ok = true;
+      try {
+        await d.prepare(u.probe).first();
+      } catch {
+        ok = false;
+      }
+      if (!ok) await d.batch(u.steps.map((q) => d.prepare(q))).catch(() => {
+      });
+    }
+    siteInit.add(site);
+  }
+  return d;
+}
+async function pickDb(env, sql, args, ctx) {
+  if (/^\s*(create|drop|alter|pragma)\b/i.test(sql) || !ROUTED_RE.test(sql)) return env.RAW;
+  const ready = await readySites(env);
+  if (!ready.size) return env.RAW;
+  let site = "";
+  for (const a of args) if (typeof a === "string") {
+    if (a.startsWith("site:")) {
+      site = a.slice(5);
+      break;
+    }
+    if (a.startsWith("studio:") || a.startsWith("diy:")) return env.RAW;
+  }
+  if (!site) {
+    for (const a of args) if (typeof a === "string" && ready.has(a)) {
+      site = a;
+      break;
+    }
+  }
+  if (!site) site = ctx.find((x) => ready.has(x)) || "";
+  return site && ready.has(site) ? await siteDbOf(env, site) || env.RAW : env.RAW;
+}
+function routedDb(env, ctx) {
+  const stmt = (sql, args = []) => ({
+    sql,
+    args,
+    bind: (...a) => stmt(sql, a),
+    first: async () => {
+      const d = await pickDb(env, sql, args, ctx);
+      return d.prepare(sql).bind(...args).first();
+    },
+    all: async () => {
+      const d = await pickDb(env, sql, args, ctx);
+      return d.prepare(sql).bind(...args).all();
+    },
+    run: async () => {
+      const d = await pickDb(env, sql, args, ctx);
+      return d.prepare(sql).bind(...args).run();
+    }
+  });
+  return {
+    prepare: (sql) => stmt(sql),
+    // A batch runs together on each database it touches (almost always one).
+    batch: async (list) => {
+      const dbs = await Promise.all(list.map((x) => pickDb(env, x.sql, x.args, ctx)));
+      const out = new Array(list.length), groups = /* @__PURE__ */ new Map();
+      dbs.forEach((d, i) => {
+        const g = groups.get(d) || [];
+        g.push(i);
+        groups.set(d, g);
+      });
+      for (const [d, idx] of groups) {
+        const r = await d.batch(idx.map((i) => d.prepare(list[i].sql).bind(...list[i].args))) || [];
+        idx.forEach((i, j) => out[i] = r[j]);
+      }
+      return out;
+    }
+  };
+}
+function remoteQ(cfa, site) {
+  let own;
+  const raw = async (id, sql, params = []) => (await cfa(`/d1/database/${id}/query`, { method: "POST", body: JSON.stringify({ sql, params }) }))?.[0]?.results || [];
+  return async (mainId, sql, params = []) => {
+    if (!/^\s*(create|drop|alter)\b/i.test(sql) && ROUTED_RE.test(sql)) {
+      if (own === void 0) {
+        own = null;
+        try {
+          if ((await raw(mainId, "select state from site_dbs where site = ?", [site]))[0]?.state === "ready") own = String((await cfa(`/d1/database?name=${encodeURIComponent(siteDbName(site))}`) || []).find((d) => d.name === siteDbName(site))?.uuid || "") || null;
+        } catch {
+        }
+      }
+      if (own) return raw(own, sql, params);
+    }
+    return raw(mainId, sql, params);
+  };
+}
+async function allDbs(env) {
+  const out = [env.RAW || env.DB];
+  for (const s of await readySites(env)) {
+    const d = await siteDbOf(env, s).catch(() => null);
+    if (d) out.push(d);
+  }
+  return out;
+}
+async function siteDbAdmin(env, site, p, req) {
+  await ensure(env);
+  const now = (/* @__PURE__ */ new Date()).toISOString(), bound = !!env[siteDbBinding(site)];
+  const state = async () => await env.RAW.prepare("select state, at from site_dbs where site = ?").bind(site).first() || null;
+  if (p === "/sdb" && req.method === "GET") return json({ site, bound, ...await state() || { state: "" } });
+  const b = await req.json().catch(() => ({}));
+  if (!bound) return err(409, "This site's own database isn't connected to the database Worker yet.");
+  if (p === "/sdb/state") {
+    const st = b.state === "ready" || b.state === "copying" ? b.state : "";
+    if (!st) return err(400, "Which state?");
+    await siteDbOf(env, site);
+    await env.RAW.prepare("insert into site_dbs (site, state, at) values (?, ?, ?) on conflict (site) do update set state = excluded.state, at = excluded.at").bind(site, st, now).run();
+    await readySites(env, true);
+    return json({ ok: true, site, state: st });
+  }
+  if (p === "/sdb/copy") {
+    const t = String(b.table || ""), col = SITE_TABLES[t];
+    if (!col) return err(400, "Which table?");
+    const key = col === "scope" ? "site:" + site : site, after = Math.max(0, Math.floor(+b.after || 0)), n = t === "chunks" ? 8 : t === "files" ? 100 : 200;
+    const rows = (await env.RAW.prepare(`select rowid as _rid, * from ${t} where ${col} = ? and rowid > ? order by rowid limit ?`).bind(key, after, n).all()).results || [];
+    const d = await siteDbOf(env, site);
+    if (rows.length) {
+      const cols = Object.keys(rows[0]).filter((c) => c !== "_rid" && !(t === "enquiries" && c === "ref"));
+      await d.batch(rows.map((r) => d.prepare(`insert or ignore into ${t} (${cols.join(", ")}) values (${cols.map(() => "?").join(", ")})`).bind(...cols.map((c) => r[c]))));
+    }
+    return json({ copied: rows.length, next: rows.length === n ? rows[rows.length - 1]._rid : null });
+  }
+  if (p === "/sdb/clean") {
+    if ((await state())?.state !== "ready") return err(409, "Switch the site to its own database first.");
+    const t = String(b.table || ""), col = SITE_TABLES[t];
+    if (!col) return err(400, "Which table?");
+    const key = col === "scope" ? "site:" + site : site;
+    const r = await env.RAW.prepare(`delete from ${t} where rowid in (select rowid from ${t} where ${col} = ? limit 500)`).bind(key).run();
+    const left = await env.RAW.prepare(`select count(*) n from ${t} where ${col} = ?`).bind(key).first();
+    return json({ left: +left?.n || 0, removed: r?.meta?.changes ?? null });
+  }
+  return err(404, "Not found.");
 }
 var ensured = false;
 async function ensure(env) {
@@ -1977,10 +2138,10 @@ async function recordHit(env, req) {
   if (await upgradedTo(env, "hits.engaged")) await env.DB.prepare("insert into hits (site, day, ts, path, ref, src, dev, cc, vh, pv) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(site, day2, now, path, ref, src, dev, cc, vh, pv).run();
   else await env.DB.prepare("insert into hits (site, day, ts, path, ref, src, dev, cc, vh) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(site, day2, now, path, ref, src, dev, cc, vh).run();
   if (Math.random() < 2e-3) {
-    const old = dayOf(now - 400 * 864e5);
-    await env.DB.prepare("delete from hits where day < ?").bind(old).run().catch(() => {
+    const old = dayOf(now - 400 * 864e5), D = env.RAW ? routedDb(env, [site]) : env.DB;
+    await D.prepare("delete from hits where day < ?").bind(old).run().catch(() => {
     });
-    await env.DB.prepare("delete from events where day < ?").bind(old).run().catch(() => {
+    await D.prepare("delete from events where day < ?").bind(old).run().catch(() => {
     });
   }
   return none();
@@ -2714,6 +2875,13 @@ async function recSend(env, site, c, row, origin) {
 }
 var recLast = 0;
 async function recSweep(env, origin, force = false) {
+  if (env.RAW && !env.__one) {
+    if (!force && Date.now() - recLast < (env.REC_GAP ?? 24e4)) return 0;
+    recLast = Date.now();
+    let n = 0;
+    for (const d of await allDbs(env)) n += await recSweep({ ...env, DB: d, __one: true }, origin, true).catch(() => 0);
+    return n;
+  }
   const now = Date.now();
   if (!force && now - recLast < (env.REC_GAP ?? 24e4)) return 0;
   recLast = now;
@@ -4335,8 +4503,12 @@ var db_worker_default = {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const u = new URL(req.url), p = u.pathname.replace(/\/+$/, "") || "/";
     try {
+      if (!env.RAW) {
+        const sc = u.searchParams.get("scope") || "", ctxSites = [...sc.startsWith("site:") ? [sc.slice(5)] : [], ...p.split("/").slice(2).filter((x) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(x))];
+        env = { ...env, RAW: env.DB, DB: routedDb({ ...env, RAW: env.DB }, ctxSites) };
+      }
       env = await withStudioMail(env);
-      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...env.MAIL_PD === "1" ? { mailPd: true } : {}, ...env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}, ...env.GH_TOKEN ? { gh: true } : {}, ...env.AI ? { ai: true, pamphlet: 2 } : {}, reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...otherAccounts(env).length ? { more: otherAccounts(env).length } : {} });
+      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...env.MAIL_PD === "1" ? { mailPd: true } : {}, ...env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}, ...env.GH_TOKEN ? { gh: true } : {}, ...env.AI ? { ai: true, pamphlet: 2 } : {}, reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...otherAccounts(env).length ? { more: otherAccounts(env).length } : {} });
       if (/^\/wall\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "GET") {
         const src = u.searchParams.get("src") === "pinterest" ? "pinterest" : "instagram", pin = String(u.searchParams.get("pin") || "").slice(0, 200), n = Math.max(3, Math.min(24, +(u.searchParams.get("n") || 12) || 12)), handle = src === "instagram" ? igHandle(u.searchParams.get("h")) : "";
         const key = new Request(u.origin + p + "?src=" + src + "&pin=" + encodeURIComponent(pin) + "&n=" + n + "&h=" + handle.toLowerCase()), store = globalThis.caches?.default;
@@ -5852,7 +6024,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             return j.result;
           };
           let dbId = String(b.db || "");
-          const q = async (sql, params = []) => (await cfa(`/d1/database/${dbId}/query`, { method: "POST", body: JSON.stringify({ sql, params }) }))?.[0]?.results || [];
+          const rq = remoteQ(cfa, site), q = (sql, params = []) => rq(dbId, sql, params);
           const bytesOf = (v) => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
           const hex3 = (u2) => {
             let s = "";
@@ -5998,7 +6170,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
             return j.result;
           };
-          const q = async (dbId, sql, params) => (await cfa(`/d1/database/${dbId}/query`, { method: "POST", body: JSON.stringify({ sql, params }) }))?.[0]?.results || [];
+          const q = remoteQ(cfa, site);
           const bytesOf = (v) => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
           const S2 = "site:" + site;
           try {
@@ -6171,6 +6343,11 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const b = await req.json();
         await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
         return json({ ok: true });
+      }
+      if (p === "/sdb" || p.startsWith("/sdb/")) {
+        if (!scope.startsWith("site:")) return err(400, "A site's own database is set per site.");
+        if (role !== "owner") return err(403, "Only the site's Administrators can change where its data is kept.");
+        return siteDbAdmin(env, scope.slice(5), p, req);
       }
       if (p === "/dqd" || p.startsWith("/dqd/")) {
         if (!scope.startsWith("site:")) return err(400, "Domains are a site's.");

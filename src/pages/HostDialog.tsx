@@ -4,7 +4,8 @@ import { diySite } from "./DiySettingsDialog";
 import { Leftovers } from "../ui/Leftovers";
 import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
-import { CfError, registrarHelp, type Cloudflare } from "../lib/cloudflare";
+import { CfError, Cloudflare, registrarHelp } from "../lib/cloudflare";
+import { bindSiteDb, moveSiteData, siteDbState, useSiteDb, type SiteDbState } from "../lib/sitedb";
 import { cfShortTokens, CFDB_WORKER, CF_DB_TOKEN_PAGE, CfRepo, registerWorkers, cfAccountVault, cfAddMembers, resendTestOnly, cfRole, cfSendCode, cfSignedIn, cfVerifyCode, cfSetupFor } from "../lib/cfdb";
 import { SupabaseAuto } from "./SupabaseAuto";
 import type { Session } from "../lib/auth";
@@ -205,12 +206,34 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   const verify = () => run("verify", async () => { await verifyCode(cfg(), email, sbCode); setSigned(await signedInEmail(cfg())); setSbCode(""); setSbCodeSent(false); await check(); });
   const check = async () => { const ok = await isAdmin(cfg()); setAccess(ok ? "ok" : "no"); if (!ok) toast("Signed in, but this email isn't listed for this site yet. Run the setup SQL with this email.", "bad"); };
 
+  // A database of its own for a new site (a D1 database just for it), on by default; an existing site can move to one.
+  const [siteOwn, setSiteOwn] = useState(true), [ownBound, setOwnBound] = useState(false);
+  const [sdb, setSdb] = useState<SiteDbState | null>(null);
+  useEffect(() => { if (cfSite && cfAccess === "ok" && host?.cf) siteDbState(cfSite.api, cfSite.site).then(setSdb).catch(() => setSdb(null)); }, [cfSite?.api, cfSite?.site, cfAccess]);
+  /** A Cloudflare client for the account the site's database is on (its token on this device). */
+  const dbClient = async (api: string) => {
+    const v = await cfAccountVault.load(session.token).catch(() => null), st = cfSetupFor(v, api);
+    if (!st) throw new Error("This needs the Studio database's Cloudflare token on this device: connect Cloudflare (section 1, or Settings → Hosting accounts) and try again.");
+    const { cf } = await cfAcc.clientFor(st.account, (x) => setStep({ i: -1, detail: x }));
+    return { cf, account: st.account };
+  };
+  const moveToOwn = () => run("sdb", async () => {
+    if (!cfSite) return;
+    if (!(await confirm("Move this site to its own database?", "Its content, photos, orders, customers and visits are copied into a new Cloudflare D1 database just for this site, the site switches to it, then they're removed from the shared one. People, sign-in and connections stay where they are. The site keeps working throughout; it takes a minute or two.", "Move it"))) return;
+    const { cf, account } = await dbClient(cfSite.api);
+    await bindSiteDb(cf, account, cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }));
+    await moveSiteData(cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }), () => new Promise((ok) => setTimeout(ok, 16_000)));
+    setSdb(await siteDbState(cfSite.api, cfSite.site)); setStep(null);
+    toast("Done: this site now has its own database.");
+  });
   const setupCf = () => run("cfsetup", async () => {
     if (!siteIdOk(sb.site)) throw new Error("Pick a Site ID first: lowercase letters, numbers and dashes.");
     if (!email.includes("@")) throw new Error("Type your email first: it becomes the site's editor.");
     // The site's database goes on the site's own Cloudflare account (the Studio's database when that is the same account).
     const { setup, relay, token: t } = await cfp.ensure((x) => setStep({ i: -1, detail: x }), undefined, siteAcc);
     await cfAddMembers(relay, t, setup, "site:" + sb.site.trim(), [{ email: email.trim().toLowerCase(), role: "owner" }]);
+    // Its own database: made and connected now; the site switches to it when it is first published.
+    if (siteOwn) { await bindSiteDb(new Cloudflare(relay, t), setup.account, setup.api, sb.site.trim(), (x) => setStep({ i: -1, detail: x })); setOwnBound(true); }
     const c = { api: setup.api, site: sb.site.trim() }; setCfSite(c); setStep(null); await cfCheck(c);
     toast("The site's database is ready on Cloudflare");
   });
@@ -238,6 +261,11 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     const next = project.version + 1;
     let h: HostCfg;
     const db = dbKind === "cloudflare" ? { cf: cfSite!, sb: undefined } : { sb: cfg(), cf: undefined };
+    // A new site with its own database: it uses it from its first publish (a short wait lets every copy of the database Worker see it).
+    if (dbKind === "cloudflare" && !host && ownBound && cfSite) {
+      const cur = await siteDbState(cfSite.api, cfSite.site).catch(() => null);
+      if (cur?.bound && cur.state !== "ready") { setStep({ i: -1, detail: "Switching the site to its own database" }); await useSiteDb(cfSite.api, cfSite.site); await new Promise((ok) => setTimeout(ok, 16_000)); }
+    }
     if (host && !moving) h = { ...host, ...db };
     else {
       setStep({ i: -1, detail: `Creating the ${pages.label} site…` });
@@ -376,8 +404,18 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
             </div>}
             {!cfSite ? <>
               <section aria-label="Cloudflare">{pagesKind !== "cloudflare" && cfAcc.ui}{pagesKind === "cloudflare" && !cfAcc.ready && <p className="mb-2 text-[13px] text-amber-200">Connect Cloudflare in section 1 first: the same account holds the database.</p>}{cfp.ui}</section>
+              <div className="flex flex-col gap-1 rounded-lg border border-ink-700 p-3"><Toggle id="site-own-db" checked={siteOwn} onChange={setSiteOwn} label="Give this site its own database" />
+                <span className="hint">{siteOwn ? <>A Cloudflare D1 database just for this site (<code className="font-mono">pcz-site-{sb.site.trim() || "…"}</code>): its content, photos, orders, customers and visits are kept apart from your other sites. Cloudflare's free plan allows 10 databases per account; Workers Paid allows 50,000.</> : "Kept in the Studio's shared database with your other sites."}</span></div>
               <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || !cfp.ready || !siteIdOk(sb.site) || !email.includes("@")} onClick={setupCf}>{busy === "cfsetup" ? (step?.detail || "Setting up") + "…" : "Set up on Cloudflare"}</button>
-            </> : <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Site <b className="text-ink-100">{cfSite.site}</b> in the database at <code className="font-mono text-xs">{cfSite.api}</code>.</p>}
+            </> : <>
+              <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Site <b className="text-ink-100">{cfSite.site}</b> in the database at <code className="font-mono text-xs">{cfSite.api}</code>{ownBound && !host ? <> · <b className="text-ink-100">its own database</b> (pcz-site-{cfSite.site}), used from the first publish</> : null}.</p>
+              {host?.cf && sdb && (sdb.state === "ready"
+                ? <p className="flex items-center gap-2 text-[13px] text-emerald-300" aria-label="Own database"><span className="h-2 w-2 rounded-full bg-emerald-400" />This site has its own database (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>).</p>
+                : <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">
+                    <span className="min-w-0 flex-1 text-ink-300">{sdb.state === "copying" ? "Moving to its own database stopped part way. Run it again to finish." : "This site shares the Studio's database with your other sites."}</span>
+                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={moveToOwn}>{busy === "sdb" ? (step?.detail || "Moving") + "…" : sdb.state === "copying" ? "Finish moving" : "Move to its own database"}</button>
+                  </div>)}
+            </>}
             {cfSite && testOnly && (
               <div className="flex flex-col gap-2 rounded-lg border border-amber-400/40 bg-amber-400/5 p-3 text-[13px] text-amber-100" aria-label="Sign-in email">
                 {testOnly && <>

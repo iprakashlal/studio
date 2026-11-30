@@ -3,7 +3,7 @@
 // Each form shows what is saved (a key only as "saved"), and a key box left empty keeps the saved key.
 import { GoogleSignInCard } from "../ui/GoogleSignIn";
 import { useEffect, useRef, useState } from "react";
-import { cfCall, cfRole, cfSendCode, cfSession, cfSignedIn, cfVerifyCode, resendDomainBlocked, resendTestOnly, siteMailBridge, signedInApi } from "../lib/cfdb";
+import { cfCall, cfRole, cfSendCode, cfSession, cfSignedIn, cfVerifyCode, resendDomainBlocked, resendTestOnly, siteBridge, siteMailBridge, signedInApi } from "../lib/cfdb";
 import { Field, Toggle, useToast } from "../ui/kit";
 import { COURIERS, TRACKERS } from "../lib/tracking";
 import { DefaultsLock } from "../editor/DefaultsLock";
@@ -469,7 +469,7 @@ export function MailForm({ where, studio, bare, bridge }: { bare?: boolean; /** 
 export function SiteMailSetting({ cf, account }: { cf: { api: string; site: string }; account?: string }) {
   const signed = useSiteDbSigned(cf), where = signed ? { api: cf.api, scope: "site:" + cf.site } : null, bridge = useMailBridge(cf, account, signed);
   return <details className="min-w-0"><summary className="cursor-pointer select-none text-ink-300">Studio's Resend or this project's own (Custom)</summary>
-    <div className="mt-2">{!signed ? <>{bridge && <MailForm where={null} studio bridge={bridge} />}<SiteDbSignIn cf={cf} small what="show this project's email sender" /></> : <MailForm where={where} studio />}</div></details>;
+    <div className="mt-2">{!signed ? <>{bridge && <MailForm where={null} studio bridge={bridge} />}<SiteDbSignIn cf={cf} small what="show this project's email sender" account={account} /></> : <MailForm where={where} studio />}</div></details>;
 }
 /** Kept for the places that ask for Razorpay by name. */
 export function RazorpayForm({ where }: { where: Where | null | undefined; plain?: boolean }) { return <GatewayForm where={where} gw="rz" />; }
@@ -482,12 +482,27 @@ export function useSiteDbSigned(cf?: { api: string; site: string } | null): bool
 }
 /** Signing in to a site's database right where its keys or records are asked for: a 6-digit code by email (or on
  *  WhatsApp where the site sends codes there). Only the site's own people get in. `small` starts as one button. */
-export function SiteDbSignIn({ cf, small, what = "see and change what is kept there" }: { cf: { api: string; site: string }; small?: boolean; what?: string }) {
+export function SiteDbSignIn({ cf, small, what = "see and change what is kept there", account }: { cf: { api: string; site: string }; small?: boolean; what?: string; /** The site's Cloudflare account: lets the Studio's database give it email or add you, when the code can't be sent. */ account?: string }) {
   const [open, setOpen] = useState(!small), [email, setEmail] = useState(""), [code, setCode] = useState(""), [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [own, setOwn] = useState<string | null>(null);
   const send = async (e?: React.FormEvent, to = email.trim()) => {
     e?.preventDefault(); setErr(""); setOwn(null); setBusy(true);
     try { await cfSendCode(cf.api, to, cf.site); setEmail(to); setSent(true); }
-    catch (x: any) { const o = resendTestOnly(x?.message || ""); const dom = resendDomainBlocked(x?.message || ""); if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}.`); } else if (dom) setErr(`Resend won't send from ${dom}: the Resend key isn't verified for that domain. In Settings → Hostings → Sign-in emails (Resend), save a key and a sender on a domain verified in Resend, then use "Update the database" on this site.`); else setErr(x?.message || "Couldn't send the code. Check your connection."); }
+    catch (x0: any) {
+      let x = x0;
+      // No email on the site's database, or not one of its people yet: the Studio's database (which keeps that account's
+      // token) gives it the Studio's email and adds you as its owner, then the code is sent again.
+      const msg = String(x0?.message || "");
+      if (account && /Email isn't set up on this database|isn't a member here/i.test(msg)) {
+        try {
+          const br = await siteBridge(cf, account);
+          if (br) {
+            if (/Email isn't set up/i.test(msg)) await br({ op: "pdmail" });
+            await br({ op: "mem", sub: "add", email: to.toLowerCase() });
+            await cfSendCode(cf.api, to, cf.site); setEmail(to); setSent(true); setBusy(false); return;
+          }
+        } catch (y: any) { x = y?.status === 409 && /Project defaults/.test(String(y?.message)) ? y : x0; }
+        if (/Email isn't set up/i.test(String(x?.message))) x = new Error("This site's database has no email yet. Turn on “Use the Studio's default · Email (Resend)” below and fill Settings → Project defaults → Email, or set this project's own Resend key below; then send the code again. (With the site's Cloudflare account kept on your Studio's database, the Studio does this by itself.)");
+      } const o = resendTestOnly(x?.message || ""); const dom = resendDomainBlocked(x?.message || ""); if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}.`); } else if (dom) setErr(`Resend won't send from ${dom}: the Resend key isn't verified for that domain. In Settings → Hostings → Sign-in emails (Resend), save a key and a sender on a domain verified in Resend, then use "Update the database" on this site.`); else setErr(x?.message || "Couldn't send the code. Check your connection."); }
     setBusy(false);
   };
   const verify = async (e: React.FormEvent) => {
@@ -587,9 +602,9 @@ export function SiteConnections({ cf, template, cms, site, only, account, root, 
   const aw = msgAllow(cms, "wa"), as = msgAllow(cms, "sms");
   const signed = useSiteDbSigned(cf), where = cf && signed ? { api: cf.api, scope: "site:" + cf.site } : null, mailBridge = useMailBridge(cf, account, signed);
   const lock = (sec: "mail" | "msg", el: React.ReactNode) => root && onChange ? <DefaultsLock root={root} secs={[sec]} onChange={onChange} site={site}>{el}</DefaultsLock> : el;
-  if (only === "mail") return <div className="flex max-w-3xl flex-col gap-4">{cf && !signed && <SiteDbSignIn cf={cf} what="show this project's email settings" />}{lock("mail", <MailForm bare where={where} studio={!site} bridge={mailBridge} />)}</div>;
+  if (only === "mail") return <div className="flex max-w-3xl flex-col gap-4">{cf && !signed && <SiteDbSignIn cf={cf} what="show this project's email settings" account={account} />}{lock("mail", <MailForm bare where={where} studio={!site} bridge={mailBridge} />)}</div>;
   return <div className="flex max-w-3xl flex-col gap-4">
-    {cf && !signed && <SiteDbSignIn cf={cf} what={template === "restaurant" ? "show the boxes for Petpooja's and WhatsApp's keys" : "show the boxes for WhatsApp's keys"} />}
+    {cf && !signed && <SiteDbSignIn cf={cf} account={account} what={template === "restaurant" ? "show the boxes for Petpooja's and WhatsApp's keys" : "show the boxes for WhatsApp's keys"} />}
     {template === "restaurant" && <section className="card flex flex-col gap-2 p-5"><h3 className="text-[15px] font-extrabold">Restaurant backend</h3><p className="text-sm text-ink-300">Orders, payments and messages run on the site's own Cloudflare database: it saves each order under Purchased orders, works out what an order costs from your menu, confirms online payments with your payment gateway, passes orders to Petpooja, and sends WhatsApp messages. Keys you enter here stay on that database, encrypted. The payment gateways (Razorpay, Cashfree, PhonePe, Stripe, PayPal) and their keys are under Payments.</p></section>}
     {lock("mail", <MailForm where={where} studio={!site} bridge={mailBridge} />)}{template === "restaurant" && <PetpoojaForm where={where} />}{template === "store" && <CourierTrackingForm where={where} />}{lock("msg", <><WhatsAppForm where={where} kind="site" allow={aw} />{!(site && !as.login && !as.checkout) && <SmsForm where={where} kind="site" allow={as} />}</>)}{/* Instagram is set once for every site, in the Studio's own settings (Settings → General → Social setup): no site screen shows it. */}
     {/* In the site's own admin page SMS shows only when the Studio lets the site use it for something (inside the WhatsApp & SMS part above). */}

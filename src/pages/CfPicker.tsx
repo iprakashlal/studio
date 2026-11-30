@@ -286,6 +286,9 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
         <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2"><span className={`h-2 w-2 rounded-full ${acc ? "bg-emerald-400" : "bg-ink-500"}`} /><b className="text-ink-100">Cloudflare connection</b><span className="text-ink-400">{acc ? (viaDb ? "connected through your Studio's database" : cfMemTokens.has(tok.trim()) ? "connected · this tab only" : "connected") : "not connected"}</span><span className="ml-auto text-[12.5px] text-brand-300 underline group-open:hidden">Change</span><span className="ml-auto hidden text-[12.5px] text-brand-300 underline group-open:inline">Hide</span></summary>
         <div className="flex flex-col gap-2.5 px-3 pb-3">
           {viaDb && <p className="text-ink-300">This device has no Cloudflare token of its own and needs none: you are signed in to your Studio's database, which keeps the token (as a secret on your own Cloudflare) and makes the Studio's Cloudflare calls for you. Connect here only to add another Cloudflare account.</p>}
+          {/* Connecting with a token of its own still needs the Cloudflare helper on this device; it is hidden above while the
+              database answers, so it is shown here, or the buttons below would stay greyed out with no reason given. */}
+          {viaDb && !helper.ready && <div className="flex flex-col gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/5 p-2.5"><p className="text-amber-100">To connect with a token on this device, set up the Cloudflare helper first (it passes the Studio's calls to Cloudflare from your browser). Until then <b>Set it up</b> and <b>Connect</b> stay greyed out.</p>{helper.ui}</div>}
           {ocUi}
           <details aria-label="Paste a token" open={!oc.client}>
             <summary className="cursor-pointer select-none text-ink-400">{oc.client ? "Paste a token instead" : "Paste a Cloudflare token"}</summary>

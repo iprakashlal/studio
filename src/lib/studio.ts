@@ -51,6 +51,8 @@ export type ProjectMeta = {
   syncedAt?: string;
   /** A private payment marker and note, shown on the project's card. Never part of the site or of a share. */
   pay?: PayInfo;
+  /** Made from a DIY Studio submission: its number (DIY_0001 is num 1). Shown as a "DIY" pill; the customer tracks it by it. */
+  diy?: { num: number };
 };
 /** Paid, part paid or due, with a note. */
 export type PayInfo = { state?: "paid" | "part" | "due"; note?: string };
@@ -125,11 +127,12 @@ export class Studio {
   }
   private sharedOf(idx: StudioIndex) { const o: any = { ...idx }; for (const k of Studio.OWN) delete o[k]; return o; }
 
-  async createProject(p: { name: string; template: string; category: string; client: string; content: any; summary?: string }): Promise<{ index: StudioIndex; id: string }> {
+  async createProject(p: { name: string; template: string; category: string; client: string; content: any; summary?: string; diy?: { num: number } }): Promise<{ index: StudioIndex; id: string }> {
     const id = uid();
     const meta: ProjectMeta = {
       id, name: p.name, template: p.template, category: p.category, client: p.client, notes: "",
       status: "draft", createdAt: now(), updatedAt: now(), contentAt: now(), version: 0, summary: p.summary, exports: [],
+      ...(p.diy && p.diy.num > 0 ? { diy: { num: Math.floor(p.diy.num) } } : {}),
     };
     const index = await this.updateIndex((i) => i.projects.unshift(meta), `Create project ${p.name}`, [{ path: `projects/${id}/content.json`, base64: jsonB64(p.content) }]);
     return { index, id };

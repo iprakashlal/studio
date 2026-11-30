@@ -14,7 +14,8 @@ import { explain } from "../lib/repo";
 import { siteAddress, siteRepoFor } from "../lib/hosting";
 import { loadManifest, loadStarter, type Manifest } from "../lib/exporter";
 import { slugify, timeAgo } from "../lib/util";
-import { Empty, Field, Logo, Modal, useConfirm, useToast } from "../ui/kit";
+import { DiyPill, Empty, Field, Logo, Modal, useConfirm, useToast } from "../ui/kit";
+import { diyCode } from "../lib/designapi";
 import { BrandMark } from "../lib/brand";
 import { SandIntro } from "../ui/SandIntro";
 import { PayNote } from "./PayNote";
@@ -207,7 +208,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                     <ProjectMark studio={studio} p={p} acc={acc} />
                     <div className="min-w-0 flex-1">
                       <a href={`#/p/${p.id}`} className="after:absolute after:inset-0">
-                        <h2 className="truncate font-display text-xl font-extrabold leading-tight tracking-tight">{p.name}</h2>
+                        <h2 className="flex min-w-0 items-center gap-2 font-display text-xl font-extrabold leading-tight tracking-tight"><span className="truncate">{p.name}</span>{p.diy && <DiyPill code={diyCode(p.diy.num)} />}</h2>
                       </a>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-ink-400">
                         <span>{t?.name || p.template} · {t?.kind}</span>

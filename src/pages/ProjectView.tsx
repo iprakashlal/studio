@@ -40,7 +40,8 @@ import { BackupPanel } from "../editor/BackupPanel";
 import { useAssetMap } from "../editor/useAssets";
 import { BrandKitDialog } from "./BrandKitDialog";
 import { ApprovalDialog } from "./ApprovalDialog";
-import { Field, Modal, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
+import { DiyPill, Field, Modal, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
+import { diyCode } from "../lib/designapi";
 
 type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve" | "preview";
 
@@ -286,7 +287,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <a href="#/" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
         <div className="flex min-w-0 flex-col">
-          <button type="button" className="truncate text-left font-extrabold hover:underline" onClick={() => setModal("details")} title="Edit project details">{project.name}</button>
+          <span className="flex min-w-0 items-center gap-2"><button type="button" className="truncate text-left font-extrabold hover:underline" onClick={() => setModal("details")} title="Edit project details">{project.name}</button>{project.diy && <DiyPill code={diyCode(project.diy.num)} />}</span>
           <span className="truncate text-xs text-ink-400">{tpl.name} · {tpl.kind}{cat ? ` · ${cat.name}` : ""}{project.client ? ` · ${project.client}` : ""} · v{project.version}</span>
         </div>
         <span className={`ml-1 flex items-center gap-1.5 text-xs ${dirty ? "text-amber-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span>
@@ -384,7 +385,7 @@ function ExportDialog({ studio, project, tpl, draft, dirty, save, onIndex, getBl
     try {
       if (dirty && !(await save(true))) { setBusy(false); return; }
       const next = project.version + 1;
-      const { files, warnings } = await buildSite({ template: tpl, content: draft, name: project.name, version: next, includeContent: true, getAsset: getBlob });
+      const { files, warnings } = await buildSite({ ...(project.diy ? { diy: diyCode(project.diy.num) } : {}), template: tpl, content: draft, name: project.name, version: next, includeContent: true, getAsset: getBlob });
       const blob = await zipSite(files);
       downloadBlob(blob, zipName(project.name, next));
       const { index } = await studio.recordExport(project.id, { kind: "zip", note: note.trim() }, draft, "exported");
@@ -475,7 +476,7 @@ function PublishDialog({ studio, project, tpl, draft, dirty, save, onIndex, getB
         } catch (e: any) { toast(`Email sign-in wasn't set up (${e?.message || e}). The admin page will ask for a GitHub token on each device.`, "bad"); }
         setStep("Uploading the site…");
       }
-      const { files, warnings, admin } = await buildSite({ signin, template: tpl, content: draft, name: project.name, version: next, includeContent: withContent, getAsset: getBlob, admin: live ? adminFile(live.data) : undefined, headContent: live?.data, base: `https://${target.owner}.github.io/${target.repo === `${target.owner}.github.io` ? "" : target.repo + "/"}`, keep });
+      const { files, warnings, admin } = await buildSite({ ...(project.diy ? { diy: diyCode(project.diy.num) } : {}), signin, template: tpl, content: draft, name: project.name, version: next, includeContent: withContent, getAsset: getBlob, admin: live ? adminFile(live.data) : undefined, headContent: live?.data, base: `https://${target.owner}.github.io/${target.repo === `${target.owner}.github.io` ? "" : target.repo + "/"}`, keep });
       await publishSite(repo, files, `Publish v${next} from Site Studio${note.trim() ? `: ${note.trim()}` : ""}`, admin);
       setAdmin(admin);
       // The repository joins the list the database may publish to with its kept GitHub token (Hostings → Publish from any
@@ -576,7 +577,7 @@ function HistoryDialog({ studio, project, tpl, getBlob, onLoad, onClose }: Omit<
       if (!c) throw new Error("That version's snapshot is missing.");
       if (kind === "load") onLoad(c);
       else {
-        const { files } = await buildSite({ template: tpl, content: c, name: project.name, version: e.version, includeContent: true, getAsset: getBlob });
+        const { files } = await buildSite({ ...(project.diy ? { diy: diyCode(project.diy.num) } : {}), template: tpl, content: c, name: project.name, version: e.version, includeContent: true, getAsset: getBlob });
         downloadBlob(await zipSite(files), zipName(project.name, e.version));
       }
     } catch (x) {

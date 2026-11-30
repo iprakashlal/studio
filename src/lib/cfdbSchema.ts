@@ -39,6 +39,13 @@ export const CFDB_TABLES: string[] = [
   "create index if not exists design_queries_studio on design_queries (studio, id)",
   "create table if not exists design_drafts (studio text not null, id text not null, email text not null, name text not null default '', kind text not null default '', theme_id text not null default '', theme_name text not null default '', summary text not null default '', answers text not null default '{}', copy text not null default '{}', logo text not null default '', created_at text not null, updated_at text not null, primary key (studio, id))",
   "create index if not exists design_drafts_studio on design_drafts (studio, updated_at)",
+  // DIY tracking: each submission's number (DIY_0001, counted per Studio), whose it is, and where it has got to (data: project,
+  // approved, plan, payment, domain…). Kept after the submission becomes a project, so the customer can still follow it.
+  "create table if not exists diy_track (studio text not null, num integer not null, qid integer not null default 0, email text not null, name text not null default '', kind text not null default '', data text not null default '{}', created_at text not null, updated_at text not null, primary key (studio, num))",
+  "create index if not exists diy_track_q on diy_track (studio, qid)",
+  // The customer's change requests on a site Picaffectz edits for them (at most 3), and the Studio's replies.
+  "create table if not exists diy_notes (id integer primary key autoincrement, studio text not null, num integer not null, who text not null default 'customer', body text not null, at text not null)",
+  "create index if not exists diy_notes_num on diy_notes (studio, num, id)",
   "create table if not exists design_pics (studio text not null, ref integer not null, slot text not null, idx integer not null, data text not null, primary key (studio, ref, slot, idx))",
   "create table if not exists dq_rate (k text primary key, n integer not null, exp integer not null)",
   "create table if not exists payments (rz_order text primary key, site text not null, order_no text not null, amount integer not null, status text not null default 'created', created_at text not null)",
@@ -78,6 +85,6 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 124;
+export const CFDB_VERSION = 125;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";

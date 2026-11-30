@@ -86,7 +86,7 @@ export async function pushTarget(t: LiveTarget, o: { studio: Studio; pages: (h: 
   o.step("Building pages");
   // A site whose admin page signs in by email keeps doing so.
   const was = await repo.getJSON<any>("cms/site.json").catch(() => null);
-  const { files, admin } = await buildSite({ signin: was?.data?.signin && typeof was.data.signin.api === "string" ? was.data.signin : undefined, template: tpl, content: draft, name: p.name, version: p.version, includeContent: false, getAsset: getBlob, admin: adminFile(live.data), headContent: live.data, base: t.url });
+  const { files, admin } = await buildSite({ ...(p.diy ? { diy: "DIY_" + String(p.diy.num).padStart(4, "0") } : {}), signin: was?.data?.signin && typeof was.data.signin.api === "string" ? was.data.signin : undefined, template: tpl, content: draft, name: p.name, version: p.version, includeContent: false, getAsset: getBlob, admin: adminFile(live.data), headContent: live.data, base: t.url });
   o.step(`Uploading ${files.length} files`);
   await publishSite(repo, files, note, admin);
 }

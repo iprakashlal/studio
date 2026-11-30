@@ -12,13 +12,27 @@ export async function designHost(): Promise<DesignHost | null> {
 }
 
 export type SubmitBody = { /** The saved progress this request comes from (it then moves out of Design previews). */ draft?: string; /** The pass earned by confirming the email with its code (or given instead when the database can't send mail). */ otp?: string; skip?: string; kind: string; name: string; person: string; phone: string; email: string; note: string; answers: Record<string, string>; copy?: Copy | null; logo?: string; pdf?: { name: string; b64: string }; /** Pictures chosen for the picture questions, by question. */ pics?: Record<string, string[]> };
-export const submitQuery = (h: DesignHost, b: SubmitBody) => cfCall(h.api, "/dq/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+/** Sends the request. Gives back its DIY number (DIY_0001) and the key that opens its tracking page. */
+export const submitQuery = (h: DesignHost, b: SubmitBody) => cfCall<{ ok: true; num?: number; code?: string; k?: string }>(h.api, "/dq/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 
-export type Query = { id: number; name: string; kind: string; person: string; phone: string; email: string; note: string; answers: Record<string, string>; copy: Copy; status: "new" | "read" | "done"; mail: string; pdf_name: string; has_logo: boolean; has_pics?: boolean; created_at: string };
+/** DIY tracking: "DIY_0001" from a number. */
+export const diyCode = (n: number | string) => "DIY_" + String(n).replace(/\D/g, "").padStart(4, "0");
+/** What the customer's tracking page shows (worker diyTrack). */
+export type Track = {
+  code: string; num: number; name: string; kind: string; at: string; k: string; studio: string;
+  confirmed: string | null; deployed: string | null; approved: string | null;
+  design?: { answers: Record<string, string>; copy: Copy; logo?: string; pics?: Record<string, string[]> };
+};
+/** Opens a submission's tracking: its number with the email it was sent with, or with the key from the emailed link. */
+export const openTrack = (h: DesignHost, q: { num: number | string; email?: string; k?: string }) => cfCall<Track>(h.api, "/dqt/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(q) });
+
+export type Query = { id: number; name: string; kind: string; person: string; phone: string; email: string; note: string; answers: Record<string, string>; copy: Copy; status: "new" | "read" | "done"; mail: string; /** Its DIY number (DIY_0001). */ num?: number; pdf_name: string; has_logo: boolean; has_pics?: boolean; created_at: string };
 const sc = (h: DesignHost) => "scope=" + encodeURIComponent("studio:" + h.studio);
 export const listQueries = (h: DesignHost) => cfCall<Query[]>(h.api, `/dq/list?${sc(h)}`);
 export const queryFiles = (h: DesignHost, id: number) => cfCall<{ logo: string; pdf_name: string; pdf: string; pics?: Record<string, string[]> }>(h.api, `/dq/get?${sc(h)}&id=${id}`);
 export const setQueryStatus = (h: DesignHost, id: number, status: string) => cfCall(h.api, `/dq/status?${sc(h)}`, { method: "POST", body: JSON.stringify({ id, status }) });
+/** "Make it a project": the submission is confirmed on the customer's tracking page and leaves the list. */
+export const linkQuery = (h: DesignHost, id: number, project: string) => cfCall<{ ok: true; num: number; code: string }>(h.api, `/dq/link?${sc(h)}`, { method: "POST", body: JSON.stringify({ id, project }) });
 export const deleteQuery = (h: DesignHost, id: number) => cfCall(h.api, `/dq/delete?${sc(h)}`, { method: "POST", body: JSON.stringify({ id }) });
 
 /** The Studio's name, logo and colours, as kept in its database (for people who aren't signed in). */

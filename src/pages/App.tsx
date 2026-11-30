@@ -81,7 +81,7 @@ export function App() {
   ghPublish.setLoginIsGitHub(!(session && isHosted(session)));
   const repo = useMemo<Repo | null>(() => (demo ? new MemoryRepo() : session ? (isHosted(session) && host ? backendOf(host).repo() : new GitHubRepo(session.cfg, session.token)) : null), [demo, session, host]);
   // Search engines may list the DIY Studio page (as a visitor sees it); the Studio, its theme gallery and the rest stay out.
-  useEffect(() => { setIndexable(/^#\/design(\?|$)/.test(hash) && !repo); }, [hash, !!repo]);
+  useEffect(() => { setIndexable(/^#\/design(\?|$)/.test(hash) && !/[?&]track/.test(hash) && !repo); /* (a customer's tracking page never is) */ }, [hash, !!repo]);
 
   const signOut = () => {
     if (host) backendOf(host).signOut().catch(() => {});

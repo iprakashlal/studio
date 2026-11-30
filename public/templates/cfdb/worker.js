@@ -40,6 +40,13 @@ var CFDB_TABLES = [
   "create index if not exists design_queries_studio on design_queries (studio, id)",
   "create table if not exists design_drafts (studio text not null, id text not null, email text not null, name text not null default '', kind text not null default '', theme_id text not null default '', theme_name text not null default '', summary text not null default '', answers text not null default '{}', copy text not null default '{}', logo text not null default '', created_at text not null, updated_at text not null, primary key (studio, id))",
   "create index if not exists design_drafts_studio on design_drafts (studio, updated_at)",
+  // DIY tracking: each submission's number (DIY_0001, counted per Studio), whose it is, and where it has got to (data: project,
+  // approved, plan, payment, domain…). Kept after the submission becomes a project, so the customer can still follow it.
+  "create table if not exists diy_track (studio text not null, num integer not null, qid integer not null default 0, email text not null, name text not null default '', kind text not null default '', data text not null default '{}', created_at text not null, updated_at text not null, primary key (studio, num))",
+  "create index if not exists diy_track_q on diy_track (studio, qid)",
+  // The customer's change requests on a site Picaffectz edits for them (at most 3), and the Studio's replies.
+  "create table if not exists diy_notes (id integer primary key autoincrement, studio text not null, num integer not null, who text not null default 'customer', body text not null, at text not null)",
+  "create index if not exists diy_notes_num on diy_notes (studio, num, id)",
   "create table if not exists design_pics (studio text not null, ref integer not null, slot text not null, idx integer not null, data text not null, primary key (studio, ref, slot, idx))",
   "create table if not exists dq_rate (k text primary key, n integer not null, exp integer not null)",
   "create table if not exists payments (rz_order text primary key, site text not null, order_no text not null, amount integer not null, status text not null default 'created', created_at text not null)",
@@ -75,7 +82,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 124;
+var CFDB_VERSION = 125;
 var CFDB_WORKER_NAME = "picaffectz-db";
 
 // src/lib/diylook.ts
@@ -3511,6 +3518,65 @@ async function dqDraft(env, id, req) {
   });
   return json({ ok: true });
 }
+var diyCode = (n) => "DIY_" + String(n).padStart(4, "0");
+var diyKey = async (env, id, num3, email) => b64u(await hmac(env.SECRET, "dqtr:" + id + ":" + num3 + ":" + email.toLowerCase())).slice(0, 24);
+async function diyNumber(env, id, qid, email, name, kind, at) {
+  const r = await env.DB.prepare("insert into diy_track (studio, num, qid, email, name, kind, created_at, updated_at) select ?, coalesce(max(num), 0) + 1, ?, ?, ?, ?, ?, ? from diy_track where studio = ? returning num").bind(id, qid, email.toLowerCase(), name, kind, at, at, id).first();
+  return +r?.num || 0;
+}
+async function diyBackfill(env, id) {
+  const rows = (await env.DB.prepare("select id, email, name, kind, created_at from design_queries q where studio = ? and not exists (select 1 from diy_track t where t.studio = q.studio and t.qid = q.id) order by id limit 500").bind(id).all()).results || [];
+  for (const r of rows) await diyNumber(env, id, r.id, String(r.email || ""), String(r.name || ""), String(r.kind || ""), String(r.created_at || (/* @__PURE__ */ new Date()).toISOString()));
+}
+var diyData = (r) => {
+  try {
+    const d = JSON.parse(r?.data || "{}");
+    return d && typeof d === "object" ? d : {};
+  } catch {
+    return {};
+  }
+};
+async function diySet(env, id, num3, patch) {
+  const r = await env.DB.prepare("select data from diy_track where studio = ? and num = ?").bind(id, num3).first();
+  if (!r) return null;
+  const d = { ...diyData(r), ...patch };
+  for (const k of Object.keys(d)) if (d[k] === null) delete d[k];
+  await env.DB.prepare("update diy_track set data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify(d), (/* @__PURE__ */ new Date()).toISOString(), id, num3).run();
+  return d;
+}
+var diyLink = (origin, num3, k) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num3).padStart(4, "0")}&k=${k}`;
+var httpsOrigin = (req) => {
+  const o = req.headers.get("origin") || "";
+  return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) ? o : "";
+};
+async function diyTrack(env, id, req) {
+  await ensure(env);
+  const ip = req.headers.get("cf-connecting-ip") || "x";
+  if (!await dqRate(env, "dqt:" + ip, 40, 3600)) return err(429, "Too many tries just now. Please wait a little and try again.");
+  const q = await req.json().catch(() => ({})), num3 = Math.floor(+String(q.num ?? "").replace(/^DIY_?/i, "")) || 0;
+  if (!num3) return err(400, "Enter your DIY number.");
+  const t = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num3).first();
+  const email = emailKey(q.email), k = String(q.k || "");
+  const ok = !!t && (email ? email === String(t.email).toLowerCase() : !!k && k === await diyKey(env, id, num3, String(t.email)));
+  if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
+  const d = diyData(t), sub = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
+  const pics = {};
+  if (sub) for (const x of (await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) (pics[x.slot] ||= []).push(x.data);
+  const E2 = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
+  return json({
+    code: diyCode(num3),
+    num: num3,
+    name: t.name,
+    kind: t.kind,
+    at: t.created_at,
+    k: await diyKey(env, id, num3, String(t.email)),
+    studio: oneLine(String(E2?.name || idx?.brand?.name || "")),
+    confirmed: d.confirmedAt || null,
+    deployed: d.deployedAt || null,
+    approved: d.approvedAt || null,
+    ...sub ? { design: { answers: JSON.parse(sub.answers || "{}"), copy: JSON.parse(sub.copy || "{}"), ...sub.logo ? { logo: sub.logo } : {}, ...Object.keys(pics).length ? { pics } : {} } } : {}
+  });
+}
 async function dqSubmit(env, id, req, ctx) {
   await ensure(env);
   const raw = await req.text();
@@ -3568,6 +3634,10 @@ async function dqSubmit(env, id, req, ctx) {
   }
   if (draftId) await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(id, draftId).run().catch(() => {
   });
+  if (made?.id) await diyBackfill(env, id).catch(() => {
+  });
+  const num3 = made?.id ? +((await env.DB.prepare("select num from diy_track where studio = ? and qid = ?").bind(id, made.id).first().catch(() => null))?.num || 0) : 0;
+  const tk = num3 ? await diyKey(env, id, num3, email) : "", origin = httpsOrigin(req);
   const mail = (async () => {
     let said = "";
     try {
@@ -3585,10 +3655,19 @@ async function dqSubmit(env, id, req, ctx) {
     }
     if (said && made?.id) await env.DB.prepare("update design_queries set mail = ? where id = ?").bind(said, made.id).run().catch(() => {
     });
+    if (num3 && env.RESEND_API_KEY && env.MAIL_FROM) try {
+      const E2 = await studioMails(env, id), sn = oneLine(String(E2?.name || "")) || "our studio", code = diyCode(num3), link = origin ? diyLink(origin, num3, tk) : "";
+      const M = studioMail(E2, "diyReceipt", { person, name, code, link, studio: sn, type: DQ_LABEL[kind] || kind }, {}, {
+        subject: `Your website request ${code}: ${name}`.slice(0, 150),
+        html: WRAP(`<p style="margin:0 0 12px">Hi ${hesc(person)},</p><p style="margin:0 0 12px">Thank you for designing <b>${hesc(name)}</b> with ${hesc(sn)}. We have your request.</p><p style="margin:0 0 6px;color:#555">Your request number</p><p style="margin:0 0 16px;font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.04em">${code}</p>` + (link ? `<p style="margin:0 0 16px"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Track my website</a></p>` : "") + `<p style="margin:0 0 12px;color:#555">You can also open the DIY page, press <b>Track my site</b> and enter ${num3} with this email address. You'll see your design and where it has got to.</p>`)
+      });
+      await sendMail(env, email, M.subject, M.html);
+    } catch {
+    }
   })();
   if (ctx?.waitUntil) ctx.waitUntil(mail);
   else await mail;
-  return json({ ok: true });
+  return json({ ok: true, ...num3 ? { num: num3, code: diyCode(num3), k: tk } : {} });
 }
 async function dqRead(env, id, req) {
   const ip = req.headers.get("cf-connecting-ip") || "x";
@@ -4959,6 +5038,11 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqOtp(env, id, req, p.startsWith("/dq/otp/send/"));
       }
+      if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") {
+        const id = studioId(p.split("/")[2] || "");
+        if (!id) return err(404, "Not found.");
+        return diyTrack(env, id, req);
+      }
       if (p.startsWith("/dq/draft/") && req.method === "POST") {
         const id = studioId(p.split("/")[3] || "");
         if (!id) return err(404, "Not found.");
@@ -4969,7 +5053,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqWrite(env, id, req);
       }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete"].includes(p) && req.method === "POST") {
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link"].includes(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2]);
         if (!id) return err(404, "Not found.");
         return dqSubmit(env, id, req, ctx);
@@ -6002,12 +6086,14 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run();
         return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env);
         const sid = scope.slice(7);
         if (p === "/dq/list") {
-          const rows = (await env.DB.prepare("select id, name, kind, person, phone, email, note, answers, copy, status, mail, pdf_name, (logo != '') as has_logo, exists (select 1 from design_pics p where p.studio = design_queries.studio and p.ref = design_queries.id) as has_pics, created_at from design_queries where studio = ? order by id desc limit 300").bind(sid).all()).results || [];
+          await diyBackfill(env, sid).catch(() => {
+          });
+          const rows = (await env.DB.prepare("select id, name, kind, person, phone, email, note, answers, copy, status, mail, pdf_name, (logo != '') as has_logo, exists (select 1 from design_pics p where p.studio = design_queries.studio and p.ref = design_queries.id) as has_pics, (select num from diy_track t where t.studio = design_queries.studio and t.qid = design_queries.id) as num, created_at from design_queries where studio = ? and status != 'project' order by id desc limit 300").bind(sid).all()).results || [];
           return json(rows.map((r) => ({ ...r, answers: JSON.parse(r.answers || "{}"), copy: JSON.parse(r.copy || "{}"), has_logo: !!r.has_logo, has_pics: !!r.has_pics })));
         }
         const b = req.method === "POST" ? await req.json().catch(() => ({})) : {}, qid = Math.floor(+(b.id ?? u.searchParams.get("id")) || 0);
@@ -6019,6 +6105,16 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           for (const x of (await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(sid, qid).all().catch(() => ({ results: [] }))).results || []) (pics[x.slot] ||= []).push(x.data);
           return json({ ...r, pics });
         }
+        if (p === "/dq/link") {
+          const project = String(b.project || "");
+          if (!/^[\w-]{1,80}$/.test(project)) return err(400, "Which project?");
+          const t = await env.DB.prepare("select num, email, name from diy_track where studio = ? and qid = ?").bind(sid, qid).first();
+          if (!t) return err(404, "Not found.");
+          const at = (/* @__PURE__ */ new Date()).toISOString();
+          await diySet(env, sid, t.num, { project, confirmedAt: at, confirmedBy: email });
+          await env.DB.prepare("update design_queries set status = 'project' where studio = ? and id = ?").bind(sid, qid).run();
+          return json({ ok: true, num: t.num, code: diyCode(t.num) });
+        }
         if (p === "/dq/status") {
           if (!["new", "read", "done"].includes(b.status)) return err(400, "Unknown status.");
           await env.DB.prepare("update design_queries set status = ? where studio = ? and id = ?").bind(b.status, sid, qid).run();
@@ -6027,6 +6123,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from design_pics where studio = ? and ref = ?").bind(sid, qid).run().catch(() => {
         });
         await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, qid).run();
+        await env.DB.prepare("delete from diy_track where studio = ? and qid = ?").bind(sid, qid).run().catch(() => {
+        });
         return json({ ok: true });
       }
       if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {

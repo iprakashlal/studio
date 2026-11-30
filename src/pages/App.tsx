@@ -35,6 +35,9 @@ function githubData() {
   } catch { return false; }
 }
 
+// Back from a payment gateway's page to a DIY tracking page (?diytrack=…): open the DIY page, which reads it.
+if (typeof location !== "undefined" && /[?&]diytrack=/.test(location.search) && !/^#\/design/.test(location.hash)) location.hash = "#/design";
+
 export function App() {
   const toast = useToast();
   const brandName = useBrand().name;

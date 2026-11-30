@@ -1,4 +1,6 @@
 import { themeCode } from "../themes/codes";
+import { GATEWAYS, GatewayForm, studioWhere, type Gateway, type Where } from "./Connections";
+import { diyPrice } from "../lib/diyplans";
 import { ReservedThemes } from "./ReservedThemes";
 import { useEffect, useMemo, useState } from "react";
 import { pushPref, savePrefNow } from "../lib/prefs";
@@ -38,6 +40,24 @@ function DesignOnCard() {
       <p className="text-sm text-ink-300">A page on the Themes gallery where a visitor answers a few simple questions and sees a preview of their own website. Nothing is published. When they press Connect, the request is saved in your Studio's Cloudflare database and emailed to the Studio's owners. Open them with the “DIY Studio queries” button next to New project on the Projects page (you read them with your own sign-in; visitors only send). Everything stays in your own Studio: the page, the AI text and the requests.</p>
       <Toggle id="design-on" label="Show “DIY Studio” on the Themes page" checked={on} onChange={(v) => save({ ...s, on: v })} />
       <div className="flex flex-wrap gap-2"><a className="btn btn-sm" href="#/design">Open the page</a><a className="btn btn-ghost btn-sm" href="#/design-queries">See the submissions</a></div>
+    </section>
+  );
+}
+
+/** Settings → DIY Studio → Payments: the ways a DIY customer can pay for their plan once their website is approved (DIY_PRICES),
+ *  with the Studio's own gateway keys, kept in the Studio's database (encrypted, never shown again, never in synced settings). */
+export function DiyPaymentsCard() {
+  const [w, setW] = useState<Where | null | undefined>(undefined), [open, setOpen] = useState<Gateway | "">("");
+  useEffect(() => { studioWhere().then(setW); }, []);
+  const KINDS: [string, string][] = [["portfolio", "Portfolio"], ["store", "Shop"], ["restaurant", "Restaurant & café"], ["business", "Business"], ["events", "Events"]];
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-label="DIY payments">
+      <h3 className="text-[15px] font-extrabold">DIY payments</h3>
+      <p className="text-sm text-ink-300">When you approve a DIY website (its project → Publish & tools → DIY settings), the customer chooses who edits it and pays once, on their tracking page. Set up at least one way to pay: the keys go to your Studio's own database, stored encrypted.</p>
+      <div className="overflow-x-auto"><table className="w-full min-w-[22rem] text-left text-[13px]" aria-label="DIY prices"><thead><tr className="text-ink-400"><th className="py-1 pr-3 font-semibold">Website</th><th className="py-1 pr-3 font-semibold">They edit it</th><th className="py-1 font-semibold">You edit it</th></tr></thead>
+        <tbody>{KINDS.map(([k, l]) => <tr key={k} className="border-t border-ink-700"><td className="py-1.5 pr-3 text-ink-200">{l}</td><td className="py-1.5 pr-3 tabular-nums">₹{diyPrice("self", k).toLocaleString("en-IN")}</td><td className="py-1.5 tabular-nums">₹{diyPrice("studio", k).toLocaleString("en-IN")}</td></tr>)}</tbody></table></div>
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Ways to pay">{(Object.keys(GATEWAYS) as Gateway[]).map((g) => <button key={g} type="button" role="tab" aria-selected={open === g} className={`btn btn-sm ${open === g ? "btn-pri" : ""}`} onClick={() => setOpen(open === g ? "" : g)}>{GATEWAYS[g].name}</button>)}</div>
+      {open && <GatewayForm where={w} gw={open} />}
     </section>
   );
 }

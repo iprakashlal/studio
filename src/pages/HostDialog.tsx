@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { diyCode } from "../lib/designapi";
+import { designHost, diyCode, diySync } from "../lib/designapi";
+import { diySite } from "./DiySettingsDialog";
 import { Leftovers } from "../ui/Leftovers";
 import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
@@ -258,6 +259,8 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       await keepForAllDevices(h);
       if (pagesKind === "cloudflare" && cfAcc.ready && h.cf) { try { const v = await cfAccountVault.load(session.token); if (v?.setup && h.account && h.account !== v.setup.account) await registerWorkers((await cfAcc.client()).cf, v.setup, [...(isHosted(session) ? [{ worker: `${h.account}/${h.siteId}@studio:${session.cfg.repo}`, scope: "studio:" + session.cfg.repo }] : []), ...(v.setup.api === h.cf.api ? [{ worker: `${h.account}/${h.siteId}@site:${h.cf.site}`, scope: "site:" + h.cf.site }] : [])]); if (v?.setup && v.setup.api === h.cf.api && h.account === v.setup.account) await registerWorkers((await cfAcc.client()).cf, v.setup, [{ worker: h.siteId, scope: "site:" + h.cf.site }]); } catch { /* older database: registered when publishing from any device is turned on */ } }
       onIndex(index);
+      // Made from a DIY submission: its customer's tracking page shows the website as online (and where it is).
+      if (project.diy && pagesKind === "cloudflare") designHost().then((dh) => dh && diySync(dh, project.diy!.num, diySite(h, draft))).catch(() => {});
       setDone({ url: siteAddress(h), admin: r.admin, warnings: [...r.warnings, ...(moved?.missing || []).map((x) => `Photo not found in Supabase: ${x}`)], moved });
     } catch (e) {
       // Remember a newly created site even if the first deploy failed, so trying again uses it.

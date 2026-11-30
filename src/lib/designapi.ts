@@ -21,6 +21,11 @@ export const diyCode = (n: number | string) => "DIY_" + String(n).replace(/\D/g,
 export type Track = {
   code: string; num: number; name: string; kind: string; at: string; k: string; studio: string;
   confirmed: string | null; deployed: string | null; approved: string | null;
+  /** The website's address, once it's online. */ url: string | null;
+  /** What each plan costs for this website (rupees), and the ways to pay that are set up (while there's a plan to pay for). */
+  prices: { self: number; studio: number }; gws: string[];
+  /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
+  /** Editing it themselves: their admin page. */ admin?: string;
   design?: { answers: Record<string, string>; copy: Copy; logo?: string; pics?: Record<string, string[]> };
 };
 /** Opens a submission's tracking: its number with the email it was sent with, or with the key from the emailed link. */
@@ -86,3 +91,20 @@ export async function stockPhotos(h: DesignHost, words: string, n: number): Prom
 }
 /** Tells Unsplash (through the Studio's database) that one of its photos was used. Never stops anything. */
 export const stockPhotoUsed = (h: DesignHost, dl: string) => { if (dl) cfCall(h.api, "/dq/photo-used/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify({ dl }) }).catch(() => {}); };
+
+/** The customer pays for the plan they chose: starts the payment (what it costs is worked out by the database). */
+export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio"; gw: string; back: string }) =>
+  cfCall<{ ref: string; amount: number; currency: string; name: string; key?: string; order_id?: string; session?: string; mode?: string; go?: string }>(h.api, "/dqp/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+/** Back from paying: the database asks the gateway (or checks Razorpay's signature) and turns the plan on. */
+export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: string; rz_payment?: string; rz_sig?: string }) =>
+  cfCall<{ ok: true; plan?: string; again?: boolean }>(h.api, "/dqp/" + encodeURIComponent(h.studio) + "/done", { method: "POST", auth: false, body: JSON.stringify(b) });
+
+/** DIY settings (the Studio's side of a project made from a submission). */
+export type DiyState = { code: string; num: number; email: string; name: string; kind: string; at: string; prices: { self: number; studio: number };
+  data: { project?: string; confirmedAt?: string; deployedAt?: string; approvedAt?: string; url?: string; admin?: string; site?: string; plan?: "self" | "studio"; paidAt?: string; paid?: { amount: number; gw: string; ref: string; pid?: string }; origin?: string; domain?: any };
+  notes: { id: number; who: string; body: string; at: string }[] };
+/** Where the website is (sent with Approved, and after each publish to Cloudflare). */
+export type DiySite = { site?: string; service?: string; account?: string; url?: string; admin?: string };
+export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);
+export const diySync = (h: DesignHost, num: number, where: DiySite) => cfCall<DiyState>(h.api, `/dq/sync?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, ...where }) });
+export const diyApprove = (h: DesignHost, num: number, on: boolean, where: DiySite) => cfCall<DiyState>(h.api, `/dq/approve?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on, origin: location.origin, ...where }) });

@@ -42,8 +42,9 @@ import { BrandKitDialog } from "./BrandKitDialog";
 import { ApprovalDialog } from "./ApprovalDialog";
 import { DiyPill, Field, Modal, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
 import { diyCode } from "../lib/designapi";
+import { DiySettingsDialog } from "./DiySettingsDialog";
 
-type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve" | "preview";
+type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve" | "preview" | "diy";
 
 /** A project's name for the Studio's database when it counts a wall's lookups: lower-case letters, digits and dashes. */
 const wallSid = (id: string) => (String(id || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 60) || "site");
@@ -193,6 +194,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       : [{ id: "host" as Modal, label: "Host to External Services", hint: "Move the site to Cloudflare or Netlify hosting, with content and photos in your own database, and your own domain." }]),
     { id: "publish", label: "Publish to GitHub", hint: "Publish (or update) a copy of the site on GitHub Pages." },
     ...(demo ? [] : [{ id: "preview" as Modal, label: "Preview link", hint: "A private link to the site as last saved, for clients and teammates: updated each time you save, never listed by search engines. Turn it on or off here." }]),
+    // Made from a DIY submission and online on Cloudflare: Approved, and what the customer chose and paid.
+    ...(!demo && project.diy && project.host?.kind === "cloudflare" ? [{ id: "diy" as Modal, label: "DIY settings", hint: "For this DIY submission: switch Approved when the website is ready. The customer is then asked to choose who edits it and pay; see what they chose here." }] : []),
     ...(demo ? [] : [{ id: "approve" as Modal, label: "Share for approval", hint: "Send your client a private preview link. They comment, ask for changes or approve before you publish." }]),
     { id: "kit", label: "Brand kit", hint: "A visiting card, QR standee, pamphlet and festival posts drawn from this site's theme and logo, ready to print or post." },
     ...((project.publish || project.host) && !demo ? [{ id: "live" as Modal, label: "Live sites", hint: "When each live site last changed, and pull its content." }] : []),
@@ -325,6 +328,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         if (await save(true)) { setV((n) => n + 1); setSavedV((n) => n + 1); } else bump();
       }} />}
       {modal === "publish" && mayTool("publish") && <PublishDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob, session }} onClose={() => setModal("")} />}
+      {modal === "diy" && <DiySettingsDialog project={project} draft={draft} onClose={() => setModal("")} />}
       {modal === "preview" && <PreviewLinkDialog project={project} draft={draft} dirty={dirty} onState={setPv} onClose={() => setModal("")} />}
       {modal === "host" && mayTool("host") && <HostDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob, session }} onClose={() => setModal("")} />}
       {modal === "live" && <LiveSitesDialog {...{ studio, project, session, dirty, onIndex }} current={draft} defaults={defaults.current} onImported={(c) => { replaceDraft(c); setSavedV(v + 1); setConflict(null); }} onClose={() => setModal("")} />}

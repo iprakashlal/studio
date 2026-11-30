@@ -46,7 +46,7 @@ import { Dashboard } from "./Dashboard";
 import { DesignPage } from "./DesignPage";
 import { UpdateDots } from "../ui/UpdateDots";
 import { allOn, allSet, chainSet, refreshStatus, syncDatabases, updateStatusNow } from "../lib/autodb";
-import { DesignLookTab, DesignPageCard, ThemesSettingsTab } from "./DesignSettings";
+import { DesignLookTab, DesignPageCard, DiyPaymentsCard, ThemesSettingsTab } from "./DesignSettings";
 import { NavLinksCard } from "./NavLinksCard";
 import { useDesignSettings } from "../lib/designs";
 import { ProjectView } from "./ProjectView";
@@ -286,6 +286,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
           <StudioWhatsAppCard />
           <NavLinksCard studio={studio} index={index} onIndex={setIndex} />
           {!hid("design") && <DesignPageCard />}
+          {!hid("design") && <DiyPaymentsCard />}
           <DashNumbersCard studio={studio} index={index} onIndex={setIndex} />
           {isHosted(session)
             ? <section className="card flex flex-col gap-3 p-5" aria-label="Account"><h3 className="text-[15px] font-extrabold">Account</h3><p className="text-sm text-ink-300">Signed in as <b className="text-ink-100">{session.username}</b> with an email code.</p><button type="button" className="btn self-start" onClick={onSignOut}>Sign out</button></section>

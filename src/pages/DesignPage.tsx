@@ -1348,7 +1348,10 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const cur = steps.findIndex((x) => !x.at);
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
   return (
-    <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : pageBg()}>
+    <div data-sec="diy" className="diy-page diy-track flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : pageBg()}>
+      {/* A theme's raised, light-edged shadows (Neumorphism's white glow, for one) are drawn for the page's own surface. On a card in your
+          own message colour they look out of place, so the buttons and choices on such a card get a plain soft shadow instead. */}
+      <style>{`.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri,.diy-chip){box-shadow:0 6px 16px -8px rgb(0 0 0/.45)!important}.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri):active{box-shadow:inset 0 2px 6px rgb(0 0 0/.3)!important}.diy-track .diy-bub[style*="--bub"] .diy-chip:not([aria-checked=true]){background:color-mix(in srgb,currentColor 7%,transparent)!important;border-color:color-mix(in srgb,currentColor 28%,transparent)!important;color:inherit!important}.diy-track .diy-bub[style*="--bub"] .diy-chip[aria-checked=true]{background:color-mix(in srgb,currentColor 14%,transparent)!important}`}</style>
       <header className="sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6">
         <a href={studio ? "#/" : "#/design"} className="flex min-w-0 items-center gap-2 font-extrabold"><DiyMark /><span className="truncate max-sm:hidden">{diyName()}</span></a>
         <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my site</span>

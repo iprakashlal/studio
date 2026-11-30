@@ -1351,11 +1351,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     <div data-sec="diy" className="diy-page diy-track flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : pageBg()}>
       {/* A theme's raised, light-edged shadows (Neumorphism's white glow, for one) are drawn for the page's own surface. On a card in your
           own message colour they look out of place, so the buttons and choices on such a card get a plain soft shadow instead. */}
-      <style>{`.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri,.diy-chip){box-shadow:0 6px 16px -8px rgb(0 0 0/.45)!important}.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri):active{box-shadow:inset 0 2px 6px rgb(0 0 0/.3)!important}.diy-track .diy-bub[style*="--bub"] .diy-chip:not([aria-checked=true]){background:color-mix(in srgb,currentColor 7%,transparent)!important;border-color:color-mix(in srgb,currentColor 28%,transparent)!important;color:inherit!important}.diy-track .diy-bub[style*="--bub"] .diy-chip[aria-checked=true]{background:color-mix(in srgb,currentColor 14%,transparent)!important}`}</style>
+      <style>{`.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri,.diy-chip){box-shadow:0 6px 16px -8px rgb(0 0 0/.45)!important}.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri):active{box-shadow:inset 0 2px 6px rgb(0 0 0/.3)!important}.diy-track .diy-bub[style*="--bub"] .diy-chip:not([aria-checked=true]){background:color-mix(in srgb,currentColor 7%,transparent)!important;border-color:color-mix(in srgb,currentColor 28%,transparent)!important;color:inherit!important}.diy-track .diy-bub[style*="--bub"] .diy-chip[aria-checked=true]{background:color-mix(in srgb,currentColor 14%,transparent)!important}.diy-track .diy-bub .diy-out.diy-out.diy-out{background:color-mix(in srgb,currentColor 8%,transparent)!important;color:inherit!important;opacity:1!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,currentColor 60%,transparent)!important}.diy-track .diy-bub .diy-out.diy-out.diy-out:hover{background:color-mix(in srgb,currentColor 16%,transparent)!important}`}</style>
       <header className="sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6">
         <a href={studio ? "#/" : "#/design"} className="flex min-w-0 items-center gap-2 font-extrabold"><DiyMark /><span className="truncate max-sm:hidden">{diyName()}</span></a>
         <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my site</span>
-        <a className="btn btn-ghost btn-sm ml-auto" href="#/design">Design a website</a>
+        {t && <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>}
+        <a className={`btn btn-ghost btn-sm ${t ? "" : "ml-auto"}`} href="#/design">Design a website</a>
       </header>
       <main className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"}`}>
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
@@ -1389,9 +1390,10 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               <div className="h-2 overflow-hidden rounded-full bg-ink-800/70"><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${Math.round((steps.filter((x) => x.at).length / Math.max(1, steps.length)) * 100)}%` }} /></div>
             </div>
           </section>
+          {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
           {/* Wide screens: what to do now on the left, the timeline beside it. */}
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
-          <div className="flex min-w-0 flex-col gap-5">
+          <div className="flex min-w-0 flex-col gap-5 [&>*]:!my-0">
           {!t.plan && !(t.approved && !t.plan) && steps[cur] && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="What happens now">
             <span className="text-[12px] font-bold uppercase tracking-wider text-brand-300">Now · step {cur + 1} of {steps.length}</span>
             <h2 className="font-display text-xl font-extrabold leading-snug">{steps[cur].title}</h2>
@@ -1399,7 +1401,6 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {steps[cur + 1] && <p className="text-[13px] text-ink-400">Next: <b className="text-ink-200">{steps[cur + 1].title}</b></p>}
             <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
           </section>}
-          {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
           {t.approved && !t.plan && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
             <div><h2 className="text-[17px] font-extrabold">Your website is ready. Who edits it from now on?</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}Choose one, then pay once to finish.</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
@@ -1419,13 +1420,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
             <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
-            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn !bg-transparent !text-[inherit] hover:!bg-white/10" style={{ boxShadow: "inset 0 0 0 1.5px currentColor" }} href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
+            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
           </section>}
           {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} />}
-          <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>
           </div>
-          <div>
-          <section style={bubSt()} className="diy-bub diy-bot card p-6 lg:sticky lg:top-6" aria-label="Progress">
+          <div className="lg:sticky lg:top-6 [&>*]:!my-0">
+          <section style={bubSt()} className="diy-bub diy-bot card p-6" aria-label="Progress">
             <h2 className="mb-4 text-[15px] font-extrabold">Where it has got to</h2>
             <ol className="relative flex flex-col gap-0">
               {steps.map((x, i) => {

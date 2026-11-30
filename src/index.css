@@ -327,7 +327,7 @@ body:has(.studio-savebar:not([hidden])) .studio-fab { bottom: 5.5rem; }
 :root[data-layout="obsidian"] header { border-width: 0 0 1px 0; }
 /* no solid dividers: hairlines fade out at the ends */
 :root[data-layout="obsidian"] :is(.border-ink-700, .border-ink-800, .border-ink-600) { border-color: rgba(255, 255, 255, .08); }
-:root[data-layout="obsidian"] hr, :root[data-layout="obsidian"] .divide-ink-700 > * + * { border-color: transparent; background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, .12), transparent); }
+:root[data-layout="obsidian"] hr, :root[data-layout="obsidian"] :is(.divide-ink-700, .divide-ink-800, .divide-ink-600) > * + * { border-top-color: transparent; background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, .12), transparent); background-size: 100% 1px; background-repeat: no-repeat; background-position: top center; }
 :root[data-layout="obsidian"] :is(.text-ink-100, .text-ink-200, h1, h2, h3, b, strong) { color: #F8FAFC; }
 :root[data-layout="obsidian"] .text-ink-300 { color: #CBD5E1; }
 :root[data-layout="obsidian"] :is(.text-ink-400, .text-ink-500, .label, .hint) { color: #94A3B8; }

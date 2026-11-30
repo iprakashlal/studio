@@ -15,7 +15,9 @@ import { siteAddress, siteRepoFor } from "../lib/hosting";
 import { loadManifest, loadStarter, type Manifest } from "../lib/exporter";
 import { slugify, timeAgo } from "../lib/util";
 import { DiyPill, Empty, Field, Logo, Modal, useConfirm, useToast } from "../ui/kit";
-import { diyCode } from "../lib/designapi";
+import { designHost, diyCode } from "../lib/designapi";
+import { projectPlan, teardownProject } from "../lib/teardown";
+import { TeardownDialog } from "./TeardownDialog";
 import { BrandMark } from "../lib/brand";
 import { SandIntro } from "../ui/SandIntro";
 import { PayNote } from "./PayNote";
@@ -168,6 +170,8 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   const [managing, setManaging] = useState(false);
   const newQ = useNewQueries(), draftsN = useDrafts().list.filter((d) => d.kind).length;
   const [busy, setBusy] = useState("");
+  /** Deleting a project that has a live site: what it runs on is removed first (see lib/teardown). */
+  const [tearDel, setTearDel] = useState<ProjectMeta | null>(null);
 
   const cats = index.categories;
   const catById = (id: string) => cats.find((c) => c.id === id);
@@ -199,7 +203,10 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                   {p.host ? <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={siteAddress(p.host)} target="_blank" rel="noopener">Live site ↗</a> : p.publish && <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={`https://${p.publish.owner}.github.io/${p.publish.repo === `${p.publish.owner}.github.io` ? "" : p.publish.repo + "/"}`} target="_blank" rel="noopener">Live site ↗</a>}
                   {!hid("duplicate") && !hid("new") && !hid("tpl-" + p.template) && room(p.template) && <button className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25" disabled={!!busy} onClick={() => run("dup" + p.id, () => studio.duplicate(p.id, `${p.name} (copy)`), "Project duplicated")}>{busy === "dup" + p.id ? "Copying…" : "Duplicate"}</button>}
                   {!hid("delete") && <button className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25" disabled={!!busy} onClick={async () => {
-                    if (await confirm(`Delete “${p.name}”?`, "This removes the project, its images and export snapshots from the Studio. Sites you already exported or published are not affected.", "Delete", true)) run("del" + p.id, () => studio.remove(p.id), "Project deleted");
+                    // A project with a live site: deleting it takes that site off everything it runs on (its Worker, its data and its
+                    // own database on Cloudflare, helper Workers, its GitHub repository), then removes the project.
+                    if (p.host || p.worker || p.inbox || p.publish) { setTearDel(p); return; }
+                    if (await confirm(`Delete “${p.name}”?`, "This removes the project, its images and export snapshots from the Studio.", "Delete", true)) run("del" + p.id, () => studio.remove(p.id), "Project deleted");
                   }}>Delete</button>}
                 </div>
                 <div className="flex flex-1 flex-col gap-4 p-5">
@@ -335,6 +342,13 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
 
       {creating && <NewProject templates={offered} studio={studio} index={index} onClose={() => setCreating(false)} onCreated={(i, id) => { onIndex(i); setCreating(false); location.hash = `#/p/${id}`; }} />}
       {managing && <Categories studio={studio} index={index} onClose={() => setManaging(false)} onIndex={onIndex} />}
+      {tearDel && <TeardownDialog title={`Delete “${tearDel.name}” and its live site`} name={tearDel.name} plan={[...projectPlan(tearDel), "Then the project itself, with its images and export snapshots, from the Studio"]}
+        keeps="Other sites, and the database service they share with the Studio, are not touched. If something can't be removed, the project stays so you can try again."
+        run={async (step) => { const h = await designHost().catch(() => null); return teardownProject(tearDel, { studioToken: token, db: h ? { api: h.api, studio: h.studio } : null, step }); }}
+        onDone={async (r) => {
+          if (r.failed.length) { toast("Some parts couldn't be removed, so the project was kept. Press Delete again to retry.", "bad"); return; }
+          onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
+        }} onClose={() => setTearDel(null)} />}
       {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
     </main>
   );

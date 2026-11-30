@@ -124,7 +124,18 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   const siteAcc = siteAccount || cfAcc.account?.id || "";
   const siteAccKnown = cfAcc.allAccounts.some((a) => a.id === siteAcc);
   // A live Cloudflare site given another account: publishing puts it there (a new Worker on that account).
-  const acctMove = !!host && host.kind === "cloudflare" && pagesKind === "cloudflare" && !!host.account && !!siteAccount && siteAccount !== host.account && siteAccKnown;
+  // The account the live site is on. Older sites didn't save it: it is found from the site's workers.dev address (each
+  // Cloudflare account has its own workers.dev name), and the account box starts on it.
+  const [foundAcc, setFoundAcc] = useState("");
+  const hostAcc = host?.kind === "cloudflare" ? host.account || foundAcc : "";
+  useEffect(() => {
+    if (!host || host.kind !== "cloudflare" || host.account || foundAcc || !cfAcc.allAccounts.length) return;
+    const want = (/\.([a-z0-9-]+)\.workers\.dev/i.exec(host.url || "") || /^https:\/\/picaffectz-db\.([a-z0-9-]+)\.workers\.dev/i.exec(host.cf?.api || "") || [])[1]?.toLowerCase(); if (!want) return;
+    let live = true;
+    (async () => { for (const a of cfAcc.allAccounts) { const c = await cfAcc.clientFor(a.id).catch(() => null); const sub = c ? await c.cf.subdomainOf(a.id).catch(() => null) : null; if (!live) return; if (sub && sub.toLowerCase() === want) { setFoundAcc(a.id); setSiteAccount((cur) => cur || a.id); return; } } })();
+    return () => { live = false; };
+  }, [host?.url, cfAcc.allAccounts.length]);
+  const acctMove = !!host && host.kind === "cloudflare" && pagesKind === "cloudflare" && !!hostAcc && !!siteAccount && siteAccount !== hostAcc && siteAccKnown;
   const moving = kindMoving || acctMove;
   const accName = (id?: string) => cfAcc.allAccounts.find((a) => a.id === id)?.name || "the other account";
   const siteClient = (step?: (s: string) => void) => cfAcc.clientFor(siteAcc, step);
@@ -237,12 +248,12 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   /** Moving to another account: the site's data is copied into the Studio's database there (or a database of its own there). */
   const [dataMoved, setDataMoved] = useState(false);
   const moveData = () => run("acct", async () => {
-    if (!host?.cf || !host.account) return;
-    if (!(await confirm(`Copy this site's data to ${accName(siteAcc)}?`, `Its content, photos, orders, customers, visits and people are copied into ${siteOwn ? "a database of its own" : "the Studio's database"} on ${accName(siteAcc)}. Nothing is removed from ${accName(host.account)}. Its saved connections (payment keys, email, WhatsApp…) can't be copied: they're locked to the old database, so set them again afterwards.`, "Copy the data"))) return;
+    if (!host?.cf || !hostAcc) return;
+    if (!(await confirm(`Copy this site's data to ${accName(siteAcc)}?`, `Its content, photos, orders, customers, visits and people are copied into ${siteOwn ? "a database of its own" : "the Studio's database"} on ${accName(siteAcc)}. Nothing is removed from ${accName(hostAcc)}. Its saved connections (payment keys, email, WhatsApp…) can't be copied: they're locked to the old database, so set them again afterwards.`, "Copy the data"))) return;
     const st = (x: string) => setStep({ i: -1, detail: x });
     const { setup } = await cfp.ensure(st, undefined, siteAcc);
-    const from = await cfAcc.clientFor(host.account, st), to = await cfAcc.clientFor(siteAcc, st);
-    await copySiteAcross({ from: { cf: from.cf, account: host.account }, to: { cf: to.cf, account: siteAcc, api: setup.api }, site: host.cf.site, own: siteOwn, step: st });
+    const from = await cfAcc.clientFor(hostAcc, st), to = await cfAcc.clientFor(siteAcc, st);
+    await copySiteAcross({ from: { cf: from.cf, account: hostAcc }, to: { cf: to.cf, account: siteAcc, api: setup.api }, site: host.cf.site, own: siteOwn, step: st });
     const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setStep(null); await cfCheck(c);
     toast(`Data copied to ${accName(siteAcc)}. Sign in to it below if asked, then publish.`);
   });
@@ -286,7 +297,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       const cur = await siteDbState(cfSite.api, cfSite.site).catch(() => null);
       if (cur?.bound && cur.state !== "ready") { setStep({ i: -1, detail: "Switching the site to its own database" }); await useSiteDb(cfSite.api, cfSite.site); await new Promise((ok) => setTimeout(ok, 16_000)); }
     }
-    if (host && !moving) h = { ...host, ...db };
+    if (host && !moving) h = { ...host, ...db, ...(host.kind === "cloudflare" && !host.account && hostAcc ? { account: hostAcc } : {}) };
     else {
       setStep({ i: -1, detail: `Creating the ${pages.label} site…` });
       let s = await pages.find(siteName);
@@ -383,10 +394,10 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
           {viaDb && (!cfAcc.ready || !siteAccKnown) ? <p className="flex items-center gap-2 text-[13px] text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Publishing through your Cloudflare database: no Cloudflare token needed on this device. (Connecting a domain or a new site still needs the token, below.)</p> : null}
           {cfAcc.ui}
           {acctMove && <div className="flex flex-col gap-1.5 rounded-lg border border-sky-400/30 bg-sky-400/5 px-3 py-2.5 text-[13px] text-sky-100" aria-label="Moving to another account">
-            <b>Moving this site from {accName(host!.account)} to {accName(siteAcc)}</b>
-            <span>Publishing makes the site on {accName(siteAcc)} (a new Worker named below). The site on {accName(host!.account)} isn't deleted and keeps working until you move the domain.</span>
-            <span>Its data: {dataMoved ? <>copied to {accName(siteAcc)} ✓</> : <>still on {accName(host!.account)}. Copy it across in <b>2 · Database</b>, or leave it there (the new site reads it from the old account).</>}</span>
-            {host!.domain && <span>Its domain {host!.domain}: still on {accName(host!.account)}. After publishing, connect it in 3 · Your domain on the new site; Cloudflare gives new nameservers to switch at your domain company, and it moves when you do.</span>}
+            <b>Moving this site from {accName(hostAcc)} to {accName(siteAcc)}</b>
+            <span>Publishing makes the site on {accName(siteAcc)} (a new Worker named below). The site on {accName(hostAcc)} isn't deleted and keeps working until you move the domain.</span>
+            <span>Its data: {dataMoved ? <>copied to {accName(siteAcc)} ✓</> : <>still on {accName(hostAcc)}. Copy it across in <b>2 · Database</b>, or leave it there (the new site reads it from the old account).</>}</span>
+            {host!.domain && <span>Its domain {host!.domain}: still on {accName(hostAcc)}. After publishing, connect it in 3 · Your domain on the new site; Cloudflare gives new nameservers to switch at your domain company, and it moves when you do.</span>}
           </div>}
           <p className="text-[13px] text-ink-400">Cloudflare serves the pages from its network for free, with no traffic limit (a Worker with the site's files on your account). Edits made in the site's own CMS go to the database and don't need a publish.</p>
         </>}
@@ -440,7 +451,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                 {dataMoved ? <span className="text-emerald-300">Copied ✓ The site now uses the database on {accName(siteAcc)}{siteOwn ? " (its own)" : ""}.</span> : <>
                   <Toggle id="acct-own-db" checked={siteOwn} onChange={setSiteOwn} label="Into a database of its own there" />
                   <button type="button" className="btn btn-sm self-start" disabled={!!busy} onClick={moveData}>{busy === "acct" ? (step?.detail || "Copying") + "…" : `Copy the data to ${accName(siteAcc)}`}</button>
-                  <span className="hint">Or leave it on {accName(host.account)}: the site on the new account reads it from there.</span>
+                  <span className="hint">Or leave it on {accName(hostAcc)}: the site on the new account reads it from there.</span>
                 </>}
               </div>}
               {host?.cf && !acctMove && !sdb && bridged && !cfSigned && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">

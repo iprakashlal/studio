@@ -25,6 +25,8 @@ import { clone, fmtDate, merge, slugify, timeAgo } from "../lib/util";
 import { siteAddress, siteRepoFor } from "../lib/hosting";
 import { HostDialog } from "./HostDialog";
 import { Leftovers } from "../ui/Leftovers";
+import { PreviewLinkDialog } from "./PreviewLinkDialog";
+import { pvGet, pvSave, type PreviewState } from "../lib/previewlink";
 import { WriteFromSiteDialog } from "./WriteFromSite";
 import { PamphletDialog } from "./PamphletDialog";
 import { GOOGLE_EVENT, PAMPHLET_EVENT } from "../editor/fields";
@@ -40,7 +42,7 @@ import { BrandKitDialog } from "./BrandKitDialog";
 import { ApprovalDialog } from "./ApprovalDialog";
 import { Field, Modal, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
 
-type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve";
+type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve" | "preview";
 
 /** A project's name for the Studio's database when it counts a wall's lookups: lower-case letters, digits and dashes. */
 const wallSid = (id: string) => (String(id || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 60) || "site");
@@ -153,6 +155,9 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   }, [studio, project.id, assets.add]);
   const img = useCallback((val: any) => (val?.path ? assets.map[val.path] || "" : ""), [assets.map]);
 
+  // This project's preview link (Settings → Publish & tools → Preview link), when the Studio is kept in Cloudflare.
+  const [pv, setPv] = useState<PreviewState>(null), pvDb = useRef<{ api: string; studio: string } | null>(null);
+  useEffect(() => { if (studio.repo.demo) return; loadStudioHost().then(async (h) => { if (!h || h.kind !== "cloudflare") return; pvDb.current = { api: h.api, studio: h.studio }; setPv(await pvGet(h.api, h.studio, project.id).catch(() => null)); }).catch(() => {}); }, [project.id]);
   const save = async (quiet = false): Promise<boolean> => {
     if (!draft) return false;
     // A wall that fills itself asks the Studio's database (it holds the Instagram token): the published site is told where that is.
@@ -162,6 +167,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     try {
       onIndex(await studio.saveContent(project.id, draft, tpl.summary(draft)));
       setSavedV(at);
+      // The preview link (when this project has one) shows what was just saved; it stays on or off as it was.
+      if (pv && pvDb.current) pvSave(pvDb.current.api, pvDb.current.studio, { project: project.id, name: project.name, template: project.template, content: draft }).then(setPv).catch(() => toast("Saved, but the preview link wasn't updated. It will be with the next save.", "bad"));
       if (!quiet) toast("Saved to the Studio repository");
       setSaving(false);
       return true;
@@ -184,6 +191,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       ? [{ id: "host" as Modal, label: `Publish to ${project.host.kind === "cloudflare" ? "Cloudflare" : "Netlify"}`, hint: "Publish this site to its hosting, with content and photos in your own database." }]
       : [{ id: "host" as Modal, label: "Host to External Services", hint: "Move the site to Cloudflare or Netlify hosting, with content and photos in your own database, and your own domain." }]),
     { id: "publish", label: "Publish to GitHub", hint: "Publish (or update) a copy of the site on GitHub Pages." },
+    ...(demo ? [] : [{ id: "preview" as Modal, label: "Preview link", hint: "A private link to the site as last saved, for clients and teammates: updated each time you save, never listed by search engines. Turn it on or off here." }]),
     ...(demo ? [] : [{ id: "approve" as Modal, label: "Share for approval", hint: "Send your client a private preview link. They comment, ask for changes or approve before you publish." }]),
     { id: "kit", label: "Brand kit", hint: "A visiting card, QR standee, pamphlet and festival posts drawn from this site's theme and logo, ready to print or post." },
     ...((project.publish || project.host) && !demo ? [{ id: "live" as Modal, label: "Live sites", hint: "When each live site last changed, and pull its content." }] : []),
@@ -316,6 +324,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         if (await save(true)) { setV((n) => n + 1); setSavedV((n) => n + 1); } else bump();
       }} />}
       {modal === "publish" && mayTool("publish") && <PublishDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob, session }} onClose={() => setModal("")} />}
+      {modal === "preview" && <PreviewLinkDialog project={project} draft={draft} dirty={dirty} onState={setPv} onClose={() => setModal("")} />}
       {modal === "host" && mayTool("host") && <HostDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob, session }} onClose={() => setModal("")} />}
       {modal === "live" && <LiveSitesDialog {...{ studio, project, session, dirty, onIndex }} current={draft} defaults={defaults.current} onImported={(c) => { replaceDraft(c); setSavedV(v + 1); setConflict(null); }} onClose={() => setModal("")} />}
       {modal === "reviews" && <GoogleReviewsDialog {...{ session, project, draft }} onApply={(c, n) => { replaceDraft(c); toast(`${n} Google review${n === 1 ? "" : "s"} added. Check them, then Save.`); }} onClose={() => setModal("")} />}

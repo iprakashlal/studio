@@ -1,4 +1,5 @@
 import { GuideTourHost } from "../ui/GuideTour";
+import { PreviewLinkPage } from "./PreviewLinkPage";
 import { setIndexable } from "../lib/robots";
 import { useEffect, useMemo, useState } from "react";
 import { session as sess, device, watchIdle, type Session } from "../lib/auth";
@@ -114,6 +115,10 @@ export function App() {
   // The Studio's own pages (privacy, terms…) are public too: #/pages/<name>.
   const pg = /^#\/pages\/([^?]+)/.exec(hash);
   if (pg && host !== undefined) return <StudioPageView slug={decodeURIComponent(pg[1])} host={host} repo={repo} />;
+
+  // A project's preview link (#/preview/<key>) is public too: the link is the key; never listed by search engines.
+  const pvm = /^#\/preview\/([a-f0-9]{32})/.exec(hash);
+  if (pvm && host !== undefined) return <PreviewLinkPage token={pvm[1]} host={host} />;
 
   // A client's review link (#/review/<token>) is public too: the link is the key.
   const rvw = /^#\/review\/([a-f0-9]{32})/.exec(hash);

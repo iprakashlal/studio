@@ -24,6 +24,9 @@ var CFDB_TABLES = [
   "create table if not exists repos (repo text primary key, scope text not null)",
   "create table if not exists approvals (token text primary key, scope text not null, project text not null, name text not null, template text not null, content text not null, note text not null default '', status text not null default 'open', decided_by text not null default '', decided_at text, created_by text not null default '', created_at text not null)",
   "create index if not exists approvals_project on approvals (scope, project, created_at)",
+  // A project's preview link: the draft as last saved, at a private address that can be turned off or replaced.
+  "create table if not exists previews (token text primary key, scope text not null, project text not null, name text not null, template text not null, content text not null, live integer not null default 1, created_by text not null default '', updated_at text not null)",
+  "create unique index if not exists previews_project on previews (scope, project)",
   "create table if not exists approval_notes (id integer primary key autoincrement, token text not null, who text not null, body text not null, page text not null default '', kind text not null default 'comment', created_at text not null)",
   "create index if not exists approval_notes_token on approval_notes (token, id)",
   "create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))",
@@ -72,7 +75,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 123;
+var CFDB_VERSION = 124;
 var CFDB_WORKER_NAME = "picaffectz-db";
 
 // src/lib/diylook.ts
@@ -4297,6 +4300,29 @@ var db_worker_default = {
         if (!f) return err(404, "Not found.");
         return new Response(f.bytes, { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
       }
+      if (p.startsWith("/pv/") && !u.searchParams.has("scope") && req.method === "GET") {
+        const [, , token, sub, ...rest] = p.split("/");
+        if (!/^[a-f0-9]{32}$/.test(token || "")) return err(404, "Not found.");
+        await ensure(env);
+        const a = await env.DB.prepare("select scope, project, name, template, live, updated_at" + (sub ? "" : ", content") + " from previews where token = ?").bind(token).first();
+        const nx = { "X-Robots-Tag": "noindex, nofollow" };
+        if (!a) return new Response(JSON.stringify({ error: "This preview link isn't valid any more. Ask for the new one." }), { status: 404, headers: { ...cors, ...nx, "Content-Type": "application/json" } });
+        if (!a.live) return new Response(JSON.stringify({ error: "This preview link is turned off." }), { status: 410, headers: { ...cors, ...nx, "Content-Type": "application/json" } });
+        if (sub === "f") {
+          const path2 = decodeURIComponent(rest.join("/"));
+          if (!pathOk(path2) || !path2.startsWith("assets/")) return err(404, "Not found.");
+          const f = await readFile(env, a.scope, `projects/${a.project}/${path2}`);
+          if (!f) return err(404, "Not found.");
+          return new Response(f.bytes, { headers: { ...cors, ...nx, "Content-Type": f.type || "application/octet-stream", "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" } });
+        }
+        if (sub) return err(404, "Not found.");
+        let content = {};
+        try {
+          content = JSON.parse(a.content);
+        } catch {
+        }
+        return new Response(JSON.stringify({ name: a.name, template: a.template, updated_at: a.updated_at, content }), { headers: { ...cors, ...nx, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+      }
       if (p.startsWith("/rv/") && !u.searchParams.has("scope")) {
         const [, , token, sub, ...rest] = p.split("/");
         if (!/^[a-f0-9]{32}$/.test(token || "")) return err(404, "Not found.");
@@ -5815,6 +5841,43 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const b = await req.json();
         await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
         return json({ ok: true });
+      }
+      if (p.startsWith("/pv/")) {
+        if (!scope.startsWith("studio:")) return err(400, "Preview links belong to a Studio.");
+        await ensure(env);
+        const b = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+        const project = String(b.project || u.searchParams.get("project") || "");
+        if (!/^[\w-]{1,80}$/.test(project)) return err(400, "Which project?");
+        const cur = await env.DB.prepare("select token, live, updated_at from previews where scope = ? and project = ?").bind(scope, project).first();
+        const show = (r) => json(r ? { token: r.token, on: !!r.live, updated_at: r.updated_at } : null);
+        if (p === "/pv/get") return show(cur);
+        if (req.method !== "POST") return err(405, "Use POST.");
+        if (role === "viewer") return err(403, "Viewers can't change preview links.");
+        const newTok = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        if (p === "/pv/save") {
+          const content = JSON.stringify(b.content || {});
+          if (content.length > 18e5) return err(413, "This project's content is too large for a preview link.");
+          const name = oneLine(String(b.name || "Project")).slice(0, 120), template = String(b.template || "").slice(0, 40);
+          if (cur) await env.DB.prepare("update previews set content = ?, name = ?, template = ?, updated_at = ? where token = ?").bind(content, name, template, now, cur.token).run();
+          else await env.DB.prepare("insert into previews (token, scope, project, name, template, content, live, created_by, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(newTok(), scope, project, name, template, content, b.on === false ? 0 : 1, email, now).run();
+          return show(await env.DB.prepare("select token, live, updated_at from previews where scope = ? and project = ?").bind(scope, project).first());
+        }
+        if (!cur) return err(404, "This project has no preview link yet.");
+        if (p === "/pv/toggle") {
+          await env.DB.prepare("update previews set live = ? where token = ?").bind(b.on ? 1 : 0, cur.token).run();
+          return show({ ...cur, live: b.on ? 1 : 0 });
+        }
+        if (p === "/pv/renew") {
+          const t = newTok();
+          await env.DB.prepare("update previews set token = ? where token = ?").bind(t, cur.token).run();
+          return show({ ...cur, token: t });
+        }
+        if (p === "/pv/delete") {
+          await env.DB.prepare("delete from previews where token = ?").bind(cur.token).run();
+          return json(null);
+        }
+        return err(404, "Not found.");
       }
       if (p.startsWith("/rv/")) {
         if (!scope.startsWith("studio:")) return err(400, "Sharing for approval belongs to a Studio.");

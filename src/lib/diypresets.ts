@@ -63,12 +63,13 @@ ${F}{background:#fff;border:0;border-radius:34px;${puff("rgb(122 92 190/.3)")}}$
 ${BP}{border:0;border-radius:999px;box-shadow:0 12px 22px -8px rgb(139 92 246/.6),inset 0 -5px 10px rgb(76 29 149/.25),inset 0 5px 10px rgb(255 255 255/.45)}${BT}{border:0;border-radius:999px;background:#fff;${puff("rgb(122 92 190/.22)")}}${CARD}{border:0;border-radius:28px;${puff("rgb(122 92 190/.2)")}}`;
 }
 function spatial(): string {
+  // The chat's own window only when "Chat in a framed panel" is ticked (Page look), like every other theme.
   const { P, H, L, B, Y, F, C, BP, BT } = parts("spatial");
   const pane = "background:rgb(52 56 70/.4);-webkit-backdrop-filter:blur(40px) saturate(1.6);backdrop-filter:blur(40px) saturate(1.6);border:1px solid rgb(255 255 255/.13)";
   return `${P}{background:radial-gradient(55% 45% at 18% 18%,#45689c,transparent 70%) fixed,radial-gradient(45% 45% at 86% 26%,#7a5288,transparent 70%) fixed,radial-gradient(65% 55% at 58% 100%,#2f7470,transparent 70%) fixed,#1a1f2b;--diy-bg:transparent}
 ${H}{${pane};border-radius:26px;margin:12px 12px 0;width:auto;box-shadow:0 22px 50px -22px rgb(0 0 0/.7),inset 0 1px 0 rgb(255 255 255/.14)}
 ${H}>[role=progressbar]{left:26px;right:26px;background:transparent}
-${L}{${pane};border-radius:36px;margin-top:22px;padding:28px clamp(14px,2.6vw,32px);box-shadow:0 44px 90px -34px rgb(0 0 0/.75),inset 0 1px 0 rgb(255 255 255/.12)}
+${L.replace(T("spatial"), ":where(:root[data-diy-t=spatial][data-diy-frame])")}{${pane};border-radius:36px;margin-top:22px;padding:28px clamp(14px,2.6vw,32px);box-shadow:0 44px 90px -34px rgb(0 0 0/.75),inset 0 1px 0 rgb(255 255 255/.12)}
 ${B}{background:rgb(255 255 255/.08);border:1px solid rgb(255 255 255/.1);border-radius:24px;color:#f2f4f8}${Y}{background:rgb(10 132 255/.88);border:0;border-radius:24px;color:#fff;box-shadow:0 12px 30px -12px rgb(10 132 255/.75)}
 ${F}{${pane};border-radius:30px;box-shadow:0 30px 64px -26px rgb(0 0 0/.75),inset 0 1px 0 rgb(255 255 255/.14)}
 ${C}{background:rgb(255 255 255/.08);border:1px solid rgb(255 255 255/.12);border-radius:22px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);transition:transform .25s,background .25s}${C}:hover{background:rgb(255 255 255/.15);transform:translateY(-3px) scale(1.015)}

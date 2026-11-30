@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import type { HostCfg } from "../lib/supa";
 import type { ProjectMeta } from "../lib/studio";
-import { designHost, diyApprove, diyCode, diyGet, diySync, type DesignHost, type DiySite, type DiyState } from "../lib/designapi";
+import { designHost, diyApprove, diyCode, diyGet, diyReply, diySync, type DesignHost, type DiySite, type DiyState } from "../lib/designapi";
 import { siteAddress } from "../lib/hosting";
 import { adminFile } from "../schema/common";
 import { DiyPill, Modal, SkelLines, Toggle, useToast } from "../ui/kit";
@@ -62,8 +62,28 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
           {paid ? <p className="mt-1 text-[13px] text-ink-300"><b className="text-ink-100">{d.plan === "self" ? "Self edit" : "We edit"}</b> · ₹{(d.paid?.amount || 0).toLocaleString("en-IN")} through {GW_NAME[d.paid?.gw || ""] || d.paid?.gw} · {day(d.paidAt)}{d.paid?.pid ? <> · <span className="font-mono text-[12px]">{d.paid.pid}</span></> : null}<br />{d.plan === "self" ? <>The customer is an Administrator of the site's admin page{d.admin ? <> (<a className="text-brand-300 underline" href={d.admin} target="_blank" rel="noopener">{d.admin}</a>)</> : null}, signed in with {st.email}.</> : <>You make the changes. The customer can send up to 3 change requests from their tracking page.</>}</p>
             : <p className="mt-1 text-[13px] text-ink-400">{approved ? "Waiting for the customer to choose and pay." : "Not yet: the customer chooses after you approve."} Self edit ₹{st.prices.self.toLocaleString("en-IN")} · We edit ₹{st.prices.studio.toLocaleString("en-IN")}. The ways to pay are set in Settings → DIY Studio → Payments.</p>}
         </section>
+        {paid && d.plan === "self" && <section className="rounded-lg border border-ink-700 p-3.5 text-[13px]" aria-label="Customer's domain"><b className="text-ink-100">Customer's domain</b>
+          <p className="mt-1 text-ink-300">{d.domain?.status === "connected" ? <>Connected: <a className="text-brand-300 underline" href={`https://www.${d.domain.name}/`} target="_blank" rel="noopener">{d.domain.name}</a> (and www). To keep the Studio in step, set the same domain in Publish to Cloudflare → Domain.</> : d.domain?.status === "pending" ? <>{d.domain.name}: waiting for the customer to switch its nameservers.</> : "None yet. The customer connects it from their admin page (Settings → Your domain)."}</p></section>}
+        {paid && d.plan === "studio" && <Notes st={st} h={h!} onNotes={(notes) => setSt({ ...st, notes })} />}
         {!where.site && <p className="hint">This website's content isn't in the Cloudflare database, so a Self edit customer can't be given its admin page from here.</p>}
       </>}
     </Modal>
+  );
+}
+
+/** "We edit it": the customer's change requests (at most 3) and your replies, which are emailed to them. */
+function Notes({ st, h, onNotes }: { st: DiyState; h: DesignHost; onNotes: (n: DiyState["notes"]) => void }) {
+  const toast = useToast();
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false);
+  const used = st.notes.filter((n) => n.who === "customer").length;
+  const send = async () => { setBusy(true); try { const r = await diyReply(h, st.num, text.trim()); onNotes(r.notes); setText(""); toast(`Reply sent to ${st.email}.`); } catch (e: any) { toast(e?.message || "Couldn't send it.", "bad"); } setBusy(false); };
+  return (
+    <section className="flex flex-col gap-2.5 rounded-lg border border-ink-700 p-3.5" aria-label="Change requests">
+      <b className="text-ink-100">Change requests <span className="font-normal text-ink-400">({used} of 3 used)</span></b>
+      {!st.notes.length ? <p className="text-[13px] text-ink-400">None yet. The customer sees your preview link on their tracking page and can ask for changes three times.</p>
+        : <ol className="flex flex-col gap-2">{st.notes.map((n) => <li key={n.id} className={`rounded-lg px-3 py-2 text-[13px] ${n.who === "customer" ? "bg-brand-500/10" : "border border-ink-700"}`}><span className="block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "Customer" : "You"} · {day(n.at)}</span><span className="whitespace-pre-line text-ink-200">{n.body}</span></li>)}</ol>}
+      <div className="flex items-end gap-2"><textarea aria-label="Reply to the customer" className="input min-h-[3rem] flex-1 text-[13px]" placeholder="Reply (emailed to the customer)" value={text} onChange={(e) => setText(e.target.value)} /><button type="button" className="btn btn-sm btn-pri" disabled={busy || !text.trim()} onClick={send}>{busy ? "Sending…" : "Reply"}</button></div>
+      <p className="hint">Keep Preview link on (Publish & tools) so they can see your changes.</p>
+    </section>
   );
 }

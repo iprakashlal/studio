@@ -135,9 +135,13 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     (async () => { for (const a of cfAcc.allAccounts) { const c = await cfAcc.clientFor(a.id).catch(() => null); const sub = c ? await c.cf.subdomainOf(a.id).catch(() => null) : null; if (!live) return; if (sub && sub.toLowerCase() === want) { setFoundAcc(a.id); setSiteAccount((cur) => cur || a.id); return; } } })();
     return () => { live = false; };
   }, [host?.url, cfAcc.allAccounts.length]);
-  const acctMove = !!host && host.kind === "cloudflare" && pagesKind === "cloudflare" && !!hostAcc && !!siteAccount && siteAccount !== hostAcc && siteAccKnown;
+  // The chosen account's workers.dev name, to tell a different account even when the site's own isn't connected here.
+  const [selSub, setSelSub] = useState("");
+  useEffect(() => { setSelSub(""); if (!siteAcc || !siteAccKnown) return; let live = true; cfAcc.clientFor(siteAcc).then((c) => c.cf.subdomainOf(siteAcc)).then((x) => { if (live) setSelSub((x || "").toLowerCase()); }).catch(() => {}); return () => { live = false; }; }, [siteAcc, siteAccKnown]);
+  const hostSub = ((/\.([a-z0-9-]+)\.workers\.dev/i.exec(host?.url || "") || [])[1] || "").toLowerCase();
+  const acctMove = !!host && host.kind === "cloudflare" && pagesKind === "cloudflare" && siteAccKnown && (hostAcc ? !!siteAccount && siteAccount !== hostAcc : !!selSub && !!hostSub && selSub !== hostSub);
   const moving = kindMoving || acctMove;
-  const accName = (id?: string) => cfAcc.allAccounts.find((a) => a.id === id)?.name || "the other account";
+  const accName = (id?: string) => cfAcc.allAccounts.find((a) => a.id === id)?.name || (id ? "the other account" : `its current account${hostSub ? ` (${hostSub})` : ""}`);
   const siteClient = (step?: (s: string) => void) => cfAcc.clientFor(siteAcc, step);
   // A new site on another account than the Studio's database gets its own database there.
   const [mainDbAcc, setMainDbAcc] = useState("");
@@ -257,6 +261,19 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setStep(null); await cfCheck(c);
     toast(`Data copied to ${accName(siteAcc)}. Sign in to it below if asked, then publish.`);
   });
+  /** A new database for this site on the chosen account, empty: publishing (with "Replace the site's content") puts this
+   *  project's content and photos in it. You become its first editor. */
+  const newDbHere = () => run("acct", async () => {
+    if (!host?.cf) return;
+    const me = email.trim().toLowerCase(); if (!me.includes("@")) throw new Error("Type your email first (Your email, above): it becomes the site's first editor there.");
+    if (!(await confirm(`Make a new database for this site on ${accName(siteAcc)}?`, `It starts empty. When you publish, this project's content and photos go into it (keep "Replace the site's content with this version" on). Enquiries, orders, customers, visits, other editors and saved connections stay in the old database on ${accName(hostAcc)}; nothing there is removed.`, "Make it"))) return;
+    const st = (x: string) => setStep({ i: -1, detail: x });
+    const { setup, relay, token: t } = await cfp.ensure(st, undefined, siteAcc);
+    await cfAddMembers(relay, t, setup, "site:" + host.cf.site, [{ email: me, role: "owner" }]);
+    if (siteOwn) { await bindSiteDb(new Cloudflare(relay, t), setup.account, setup.api, host.cf.site, st); setOwnBound(true); }
+    const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setWithContent(true); setStep(null); await cfCheck(c);
+    toast(`New database ready on ${accName(siteAcc)}. Sign in to it below with the emailed code, then publish.`);
+  });
   const setupCf = () => run("cfsetup", async () => {
     if (!siteIdOk(sb.site)) throw new Error("Pick a Site ID first: lowercase letters, numbers and dashes.");
     if (!email.includes("@")) throw new Error("Type your email first: it becomes the site's editor.");
@@ -293,7 +310,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     let h: HostCfg;
     const db = dbKind === "cloudflare" ? { cf: cfSite!, sb: undefined } : { sb: cfg(), cf: undefined };
     // A new site with its own database: it uses it from its first publish (a short wait lets every copy of the database Worker see it).
-    if (dbKind === "cloudflare" && !host && ownBound && cfSite) {
+    if (dbKind === "cloudflare" && ownBound && cfSite) {
       const cur = await siteDbState(cfSite.api, cfSite.site).catch(() => null);
       if (cur?.bound && cur.state !== "ready") { setStep({ i: -1, detail: "Switching the site to its own database" }); await useSiteDb(cfSite.api, cfSite.site); await new Promise((ok) => setTimeout(ok, 16_000)); }
     }
@@ -447,11 +464,15 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
             </> : <>
               <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Site <b className="text-ink-100">{cfSite.site}</b> in the database at <code className="font-mono text-xs">{cfSite.api}</code>{ownBound && !host ? <> · <b className="text-ink-100">its own database</b> (pcz-site-{cfSite.site}), used from the first publish</> : null}.</p>
               {acctMove && host?.cf && <div className="flex flex-col gap-2 rounded-lg border border-sky-400/30 bg-sky-400/5 p-3 text-[13px]" aria-label="Move the data">
-                <b className="text-ink-100">Move the data to {accName(siteAcc)} too</b>
-                {dataMoved ? <span className="text-emerald-300">Copied ✓ The site now uses the database on {accName(siteAcc)}{siteOwn ? " (its own)" : ""}.</span> : <>
+                <b className="text-ink-100">A database on {accName(siteAcc)}</b>
+                {dataMoved ? <span className="text-emerald-300">Ready ✓ The site now uses the database on {accName(siteAcc)}{ownBound || siteOwn ? " (its own)" : ""}. Sign in to it below if asked, then publish.</span> : <>
                   <Toggle id="acct-own-db" checked={siteOwn} onChange={setSiteOwn} label="Into a database of its own there" />
-                  <button type="button" className="btn btn-sm self-start" disabled={!!busy} onClick={moveData}>{busy === "acct" ? (step?.detail || "Copying") + "…" : `Copy the data to ${accName(siteAcc)}`}</button>
-                  <span className="hint">Or leave it on {accName(hostAcc)}: the site on the new account reads it from there.</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-pri btn-sm" disabled={!!busy || !hostAcc} title={hostAcc ? "" : "The account the site is on now isn't connected on this device"} onClick={moveData}>{busy === "acct" ? (step?.detail || "Working") + "…" : `Copy the data to ${accName(siteAcc)}`}</button>
+                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={newDbHere}>New empty database on {accName(siteAcc)}</button>
+                  </div>
+                  {!hostAcc && <span className="hint text-amber-200">Copying needs the account the site is on now ({hostSub || "unknown"}): add it under Cloudflare accounts. Or make a new database here: publishing fills it with this project's content and photos.</span>}
+                  <span className="hint">Or leave the data where it is: the site on the new account reads it from there.</span>
                 </>}
               </div>}
               {host?.cf && !acctMove && !sdb && bridged && !cfSigned && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">

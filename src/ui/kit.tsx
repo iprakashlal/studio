@@ -45,7 +45,7 @@ export function Modal({ title, onClose, children, wide, footer, xl, desk }: { ti
   // Drawn on the page itself, not inside the card that opened it: a card with a glass blur would otherwise trap the dialog inside its own box.
   return createPortal(
     <div className="fixed inset-0 z-[200] grid place-items-center bg-black/60 px-4 py-6 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`card flex max-h-[calc(100vh-48px)] w-full flex-col overflow-hidden rounded-2xl shadow-2xl ${xl ? "h-[calc(100vh-48px)] max-w-[min(1480px,96vw)]" : desk ? "max-w-[min(1320px,95vw)]" : wide ? "max-w-2xl" : "max-w-md"}`}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`card flex max-h-[calc(100vh-48px)] w-full flex-col overflow-hidden rounded-2xl shadow-2xl ${xl ? "h-[calc(100vh-48px)] max-w-[min(1480px,96vw)]" : desk ? "max-w-[min(1600px,96vw)]" : wide ? "max-w-2xl" : "max-w-md"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-ink-700 px-5 py-3.5">
           <h2 className="text-[15px] font-extrabold">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>

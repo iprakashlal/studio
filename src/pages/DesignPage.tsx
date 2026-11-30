@@ -18,7 +18,7 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, diyCode, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { designHost, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -1414,18 +1414,46 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           </section>}
           {t.plan === "self" && <section className="card flex flex-col gap-3 p-6" aria-label="Your admin page">
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
-            <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more, and connect your own domain.</p>
-            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{t.url && <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}</div>
+            <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
+            {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
+            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
           </section>}
-          {t.plan === "studio" && <section className="card flex flex-col gap-3 p-6" aria-label="Changes">
-            <h2 className="text-[17px] font-extrabold">We edit it for you</h2>
-            <p className="text-sm text-ink-300">{t.studio || diyName()} makes the changes to your website.</p>
-            {t.url && <a className="btn self-start" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
-          </section>}
+          {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} />}
           <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>
         </>)}
       </main>
       {pv && <PreviewPopup design={pv.design} ver={1} a={pv.a} done onClose={() => setPv(null)} />}
     </div>
+  );
+}
+
+/** "We edit it for you": the preview link of their website (changes show there before they're published) and up to
+ *  DIY_NOTES_MAX change requests, with the Studio's replies: like Share for approval, kept short. */
+function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: () => void }) {
+  const toast = useToast();
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const left = t.left ?? 0, notes = t.notes || [], link = t.preview ? `${location.origin}${location.pathname}#/preview/${t.preview}` : "";
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!text.trim()) return; setBusy(true); setErr("");
+    try { const r = await diyNoteSend(host, { num: t.num, k: t.k, body: text.trim() }); setText(""); toast(r.left ? `Sent. ${r.left} request${r.left === 1 ? "" : "s"} left.` : "Sent. That was your last request."); onSent(); }
+    catch (x: any) { setErr(x?.message || "Couldn't send it. Try again."); }
+    setBusy(false);
+  };
+  const when = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
+  return (
+    <section className="card flex flex-col gap-4 p-6" aria-label="Changes">
+      <div><h2 className="text-[17px] font-extrabold">We edit it for you</h2><p className="mt-1 text-sm text-ink-300">{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of 3</b> change requests left.</p></div>
+      <div className="flex flex-wrap gap-2">
+        {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
+        {(t.url) && <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
+      </div>
+      {notes.length > 0 && <ol className="flex flex-col gap-2" aria-label="Requests and replies">{notes.map((n, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] ${n.who === "customer" ? "self-end bg-brand-500/15 text-ink-100" : "self-start border border-ink-700 bg-ink-900 text-ink-200"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "You" : t.studio || diyName()} · {when(n.at)}</span><span className="whitespace-pre-line">{n.body}</span></li>)}</ol>}
+      {left > 0 ? <form onSubmit={send} className="flex flex-col gap-2" aria-label="Ask for a change">
+        <label className="label" htmlFor="diy-note">Ask for a change</label>
+        <textarea id="diy-note" className="input min-h-[5.5rem]" maxLength={2000} placeholder="Say what you'd like changed, and where. Put everything for this round in one request." value={text} onChange={(e) => setText(e.target.value)} />
+        {err && <p role="alert" className="text-[13px] text-red-300">{err}</p>}
+        <button type="submit" className="btn btn-pri self-start" disabled={busy || text.trim().length < 3}>{busy ? "Sending…" : `Send request (${left} left)`}</button>
+      </form> : <p className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-300">You've used your 3 change requests. Reply to our email if you need anything else.</p>}
+    </section>
   );
 }

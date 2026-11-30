@@ -64,7 +64,7 @@ export function App() {
       writeDesignSettings(b.design);
       // The DIY Studio page's own address opens straight on that page.
       const dom = b.design?.domain, here = location.hostname.toLowerCase().replace(/^www\./, "");
-      if (dom && here === dom && !/^#\/design/.test(location.hash)) location.hash = "#/design";
+      if (dom && here === dom && !/^#\/(design|preview\/)/.test(location.hash)) location.hash = "#/design"; /* (a DIY customer's preview link opens here too) */
       if (b.design?.gallery?.domain && here === b.design.gallery.domain && !/^#\/themes/.test(location.hash)) location.hash = "#/themes";
       setHash(location.hash);
     }).catch(() => {}).finally(() => { clearTimeout(cap); if (live) setBrandDone(true); });

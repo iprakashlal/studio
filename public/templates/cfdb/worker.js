@@ -90,6 +90,7 @@ var DIY_PRICES = {
   self: { portfolio: 500, store: 1e3, restaurant: 1e3, business: 1e3, events: 500 },
   studio: { portfolio: 1e3, store: 1500, restaurant: 1500, business: 1500, events: 1e3 }
 };
+var DIY_NOTES_MAX = 3;
 var diyPrice = (plan, kind) => DIY_PRICES[plan]?.[kind] || 0;
 
 // src/lib/diylook.ts
@@ -3591,6 +3592,8 @@ async function diyTrack(env, id, req) {
     plan: d.paidAt ? d.plan : null,
     paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
     ...d.paidAt && d.plan === "self" && /^https:\/\//.test(String(d.admin || "")) ? { admin: d.admin } : {},
+    ...d.paidAt && d.plan === "self" && d.domain?.status === "connected" ? { domain: String(d.domain.name) } : {},
+    ...d.paidAt && d.plan === "studio" ? await diyExtras(env, id, t, d) : {},
     ...sub ? { design: { answers: JSON.parse(sub.answers || "{}"), copy: JSON.parse(sub.copy || "{}"), ...sub.logo ? { logo: sub.logo } : {}, ...Object.keys(pics).length ? { pics } : {} } } : {}
   });
 }
@@ -3680,6 +3683,8 @@ async function diyPayDone(env, id, req) {
   }
   await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(ref).run();
   const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
+  if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
+  });
   if (plan === "self" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {
   });
   const code = diyCode(t.num), E2 = await studioMails(env, id).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio", amt = inr(row.amount / 100);
@@ -3691,6 +3696,101 @@ async function diyPayDone(env, id, req) {
     { to: String(t.email), subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }
   );
   return json({ ok: true, plan });
+}
+async function diyNote(env, id, req) {
+  await ensure(env);
+  const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  const d = diyData(t);
+  if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
+  const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2e3);
+  if (body.length < 3) return err(400, "Write what you'd like changed.");
+  const n = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first();
+  if ((n?.n || 0) >= DIY_NOTES_MAX) return err(409, `You've used all ${DIY_NOTES_MAX} change requests. Reply to our email if you need more.`);
+  await env.DB.prepare("insert into diy_notes (studio, num, who, body, at) values (?, ?, 'customer', ?, ?)").bind(id, t.num, body, (/* @__PURE__ */ new Date()).toISOString()).run();
+  const left = DIY_NOTES_MAX - (n?.n || 0) - 1;
+  await diyMail(env, id, { subject: `${diyCode(t.num)}: change request ${(n?.n || 0) + 1} of ${DIY_NOTES_MAX} (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${diyCode(t.num)}, ${hesc(String(t.email))}) asks:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote><p style="margin:0;color:#555">${left} request${left === 1 ? "" : "s"} left. Reply from the project: Publish & tools \u2192 DIY settings.</p>`) }, null);
+  return json({ ok: true, left });
+}
+async function diyExtras(env, id, t, d) {
+  const notes = (await env.DB.prepare("select who, body, at from diy_notes where studio = ? and num = ? order by id").bind(id, t.num).all()).results || [];
+  const pv = d.project ? await env.DB.prepare("select token, live from previews where scope = ? and project = ?").bind("studio:" + id, String(d.project)).first().catch(() => null) : null;
+  return { notes, left: Math.max(0, DIY_NOTES_MAX - notes.filter((x) => x.who === "customer").length), preview: pv && pv.live ? String(pv.token) : null };
+}
+async function diyEnsurePreview(env, id, t, d) {
+  if (!d.project) return;
+  const scope = "studio:" + id;
+  if (await env.DB.prepare("select 1 from previews where scope = ? and project = ?").bind(scope, String(d.project)).first()) return;
+  const f = await readFile(env, scope, `projects/${d.project}/content.json`).catch(() => null);
+  if (!f) return;
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("insert into previews (token, scope, project, name, template, content, live, created_by, updated_at) values (?, ?, ?, ?, ?, ?, 1, 'diy', ?)").bind(token, scope, String(d.project), String(t.name || "Website"), String(t.kind || ""), new TextDecoder().decode(f.bytes), (/* @__PURE__ */ new Date()).toISOString()).run().catch(() => {
+  });
+}
+var DOMAIN_RE = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+var CC_SLD = /\.(co|com|net|org|gov|edu|ac|ind|gen|firm|res|ltd|plc|me|biz)\.[a-z]{2}$/;
+var wholeDomain = (d) => {
+  const parts = d.split(".");
+  return parts.length === 2 || parts.length === 3 && CC_SLD.test(d);
+};
+async function cfApi(token, method, path, body) {
+  const r = await fetch("https://api.cloudflare.com/client/v4" + path, { method, headers: { Authorization: "Bearer " + token, ...body ? { "Content-Type": "application/json" } : {} }, body: body ? JSON.stringify(body) : void 0 });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j?.success) {
+    const e = new Error(String(j?.errors?.[0]?.message || `Cloudflare answered ${r.status}`));
+    e.status = r.status;
+    e.code = j?.errors?.[0]?.code || 0;
+    throw e;
+  }
+  return j.result;
+}
+async function diyDomain(env, site, p, req) {
+  await ensure(env);
+  const t = await env.DB.prepare("select * from diy_track where json_extract(data, '$.site') = ? and json_extract(data, '$.plan') = 'self' and json_extract(data, '$.paidAt') is not null order by num desc limit 1").bind(site).first().catch(() => null);
+  if (!t) return json({ eligible: false });
+  const d = diyData(t), acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  const dom = d.domain && typeof d.domain === "object" ? d.domain : null;
+  const say = (x = dom) => json({ eligible: true, ready: !!token && !!d.service, domain: x || null, url: d.url || "" });
+  if (p === "/dqd" && req.method === "GET") return say();
+  if (!token || !d.service) return err(409, "Connecting a domain isn't available for this website yet. Ask us to switch it on.");
+  const set = async (v) => {
+    await diySet(env, t.studio, t.num, { domain: v });
+    return say(v);
+  };
+  const attach = async (name, zoneId) => {
+    for (const hn of [name, "www." + name]) await cfApi(token, "PUT", `/accounts/${acct}/workers/domains`, { environment: "production", hostname: hn, service: d.service, zone_id: zoneId });
+    return set({ name, zoneId, status: "connected", at: (/* @__PURE__ */ new Date()).toISOString() });
+  };
+  try {
+    if (p === "/dqd/add" && req.method === "POST") {
+      if (dom?.status === "connected") return err(409, "Remove the domain you have first.");
+      const b = await req.json().catch(() => ({})), name = String(b.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "").replace(/\.$/, "");
+      if (!DOMAIN_RE.test(name)) return err(400, "That doesn't look like a domain. Type it like example.com.");
+      if (!wholeDomain(name)) return err(400, "Use your main domain, like example.com (www is added by itself).");
+      const have = await cfApi(token, "GET", `/zones?name=${encodeURIComponent(name)}`);
+      if (have?.length && have[0].id !== dom?.zoneId) return err(409, "That domain is already set up with us for another website. Contact us if it's yours.");
+      if (dom?.status === "pending" && dom.zoneId && dom.name !== name) await cfApi(token, "DELETE", `/zones/${dom.zoneId}`).catch(() => null);
+      const z = have?.[0] || await cfApi(token, "POST", "/zones", { name, account: { id: acct }, type: "full", jump_start: true });
+      if (z.status === "active") return attach(name, z.id);
+      return set({ name, zoneId: z.id, ns: z.name_servers || [], registrar: String(z.original_registrar || "").slice(0, 80), was: (z.original_name_servers || []).slice(0, 4), status: "pending", at: (/* @__PURE__ */ new Date()).toISOString() });
+    }
+    if (p === "/dqd/check" && req.method === "POST") {
+      if (!dom?.zoneId || dom.status !== "pending") return say();
+      await cfApi(token, "PUT", `/zones/${dom.zoneId}/activation_check`).catch(() => null);
+      const z = await cfApi(token, "GET", `/zones/${dom.zoneId}`);
+      return z.status === "active" ? attach(dom.name, dom.zoneId) : say({ ...dom, checked: (/* @__PURE__ */ new Date()).toISOString() });
+    }
+    if (p === "/dqd/remove" && req.method === "POST") {
+      if (dom?.status === "pending" && dom.zoneId) await cfApi(token, "DELETE", `/zones/${dom.zoneId}`).catch(() => null);
+      if (dom?.status === "connected") {
+        for (const x of await cfApi(token, "GET", `/accounts/${acct}/workers/domains?service=${encodeURIComponent(d.service)}`) || []) if (x.hostname === dom.name || x.hostname === "www." + dom.name) await cfApi(token, "DELETE", `/accounts/${acct}/workers/domains/${x.id}`);
+      }
+      return set(null);
+    }
+  } catch (e) {
+    return err(502, e?.status === 403 || e?.code === 1e4 ? "Our Cloudflare account doesn't allow adding domains right now. Contact us." : "Cloudflare said: " + String(e?.message || e).slice(0, 200));
+  }
+  return err(404, "Not found.");
 }
 async function dqSubmit(env, id, req, ctx) {
   await ensure(env);
@@ -5155,6 +5255,13 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqOtp(env, id, req, p.startsWith("/dq/otp/send/"));
       }
+      if (/^\/dqn\/[a-z0-9-]+$/.test(p) && req.method === "POST") {
+        const id = studioId(p.split("/")[2] || "");
+        if (!id) return err(404, "Not found.");
+        const ip = req.headers.get("cf-connecting-ip") || "x";
+        if (!await dqRate(env, "dqn:" + ip, 20, 3600)) return err(429, "Too many tries just now.");
+        return diyNote(env, id, req);
+      }
       if (/^\/dqp\/[a-z0-9-]+(\/done)?$/.test(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2] || "");
         if (!id) return err(404, "Not found.");
@@ -5177,7 +5284,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqWrite(env, id, req);
       }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve"].includes(p) && req.method === "POST") {
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note"].includes(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2]);
         if (!id) return err(404, "Not found.");
         return dqSubmit(env, id, req, ctx);
@@ -6050,6 +6157,11 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
         return json({ ok: true });
       }
+      if (p === "/dqd" || p.startsWith("/dqd/")) {
+        if (!scope.startsWith("site:")) return err(400, "Domains are a site's.");
+        if (role !== "owner") return err(403, "Only the site's Administrator can connect a domain.");
+        return diyDomain(env, scope.slice(5), p, req);
+      }
       if (p.startsWith("/pv/")) {
         if (!scope.startsWith("studio:")) return err(400, "Preview links belong to a Studio.");
         await ensure(env);
@@ -6210,7 +6322,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run();
         return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env);
         const sid = scope.slice(7);
@@ -6221,7 +6333,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           return json(rows.map((r) => ({ ...r, answers: JSON.parse(r.answers || "{}"), copy: JSON.parse(r.copy || "{}"), has_logo: !!r.has_logo, has_pics: !!r.has_pics })));
         }
         const b = req.method === "POST" ? await req.json().catch(() => ({})) : {}, qid = Math.floor(+(b.id ?? u.searchParams.get("id")) || 0);
-        if (!qid && p !== "/dq/track" && p !== "/dq/sync" && p !== "/dq/approve") return err(400, "Which request?");
+        if (!qid && p !== "/dq/track" && p !== "/dq/sync" && p !== "/dq/approve" && p !== "/dq/note") return err(400, "Which request?");
         if (p === "/dq/get") {
           const r = await env.DB.prepare("select logo, pdf_name, pdf from design_queries where studio = ? and id = ?").bind(sid, qid).first();
           if (!r) return err(404, "Not found.");
@@ -6249,6 +6361,18 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           }
           const notes = (await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || [];
           return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) } });
+        }
+        if (p === "/dq/note") {
+          if (!await can("edit")) return err(403, "Your role can't reply. Ask an Administrator (Role Management).");
+          const num3 = Math.floor(+b.num || 0), t = num3 ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
+          if (!t) return err(404, "Not found.");
+          const body = String(b.body || "").trim().slice(0, 2e3);
+          if (!body) return err(400, "Write a reply.");
+          await env.DB.prepare("insert into diy_notes (studio, num, who, body, at) values (?, ?, 'studio', ?, ?)").bind(sid, num3, body, (/* @__PURE__ */ new Date()).toISOString()).run();
+          const d = diyData(t), link = d.origin ? diyLink(d.origin, num3, await diyKey(env, sid, num3, String(t.email))) : "";
+          await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num3)}: a reply about your website`, html: WRAP(`<p style="margin:0 0 10px">About <b>${hesc(t.name)}</b>:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote>${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) });
+          const notes = (await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || [];
+          return json({ ok: true, notes });
         }
         if (p === "/dq/link") {
           if (!await can("edit")) return err(403, "Your role can't make projects. Ask an Administrator (Role Management).");

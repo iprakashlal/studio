@@ -25,7 +25,9 @@ export type Track = {
   /** What each plan costs for this website (rupees), and the ways to pay that are set up (while there's a plan to pay for). */
   prices: { self: number; studio: number }; gws: string[];
   /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
-  /** Editing it themselves: their admin page. */ admin?: string;
+  /** Editing it themselves: their admin page, and their own domain once it's connected. */ admin?: string; domain?: string;
+  /** "We edit it": the project's preview link (its key, while it's on), the change requests and replies, and how many requests are left. */
+  preview?: string | null; notes?: { who: "customer" | "studio"; body: string; at: string }[]; left?: number;
   design?: { answers: Record<string, string>; copy: Copy; logo?: string; pics?: Record<string, string[]> };
 };
 /** Opens a submission's tracking: its number with the email it was sent with, or with the key from the emailed link. */
@@ -108,3 +110,7 @@ export type DiySite = { site?: string; service?: string; account?: string; url?:
 export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);
 export const diySync = (h: DesignHost, num: number, where: DiySite) => cfCall<DiyState>(h.api, `/dq/sync?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, ...where }) });
 export const diyApprove = (h: DesignHost, num: number, on: boolean, where: DiySite) => cfCall<DiyState>(h.api, `/dq/approve?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on, origin: location.origin, ...where }) });
+/** The customer asks for a change (at most DIY_NOTES_MAX). */
+export const diyNoteSend = (h: DesignHost, b: { num: number; k: string; body: string }) => cfCall<{ ok: true; left: number }>(h.api, "/dqn/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+/** The Studio replies to the customer's change requests. */
+export const diyReply = (h: DesignHost, num: number, body: string) => cfCall<{ ok: true; notes: DiyState["notes"] }>(h.api, `/dq/note?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, body }) });

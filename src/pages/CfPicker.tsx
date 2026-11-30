@@ -345,7 +345,7 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
   const [prev, setPrev] = useState<CfDbSetup | null>(null);
   // Send with Settings → Project defaults → Email (Resend) instead of a key typed here. On unless this device already
   // keeps a key of its own; a database already set up says which it uses.
-  const [usePd, setUsePd] = useState(true), pdId = useId();
+  const [usePdState, setUsePd] = useState(true), pdId = useId(), usePd = usePdState;
   useEffect(() => {
     if (!persist) { setResendKey(""); setPrev(null); return; }
     cfAccountVault.load(studioToken).then(async (v) => {
@@ -359,7 +359,8 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
   /** Creates or updates the database; returns it with what's needed to add members. */
   /** `forAccount`: a site's own account. When it isn't the account this device uses for the Studio's database, the
    *  database is made there (that site's own database) and kept beside the Studio's, which stays as it is. */
-  const ensure = async (step: (s: string) => void, over?: { mailFrom?: string; resendKey?: string }, forAccount?: string) => {
+  const ensure = async (step: (s: string) => void, over?: { mailFrom?: string; resendKey?: string; /** false: this key and sender, not Project defaults. */ mailPd?: boolean }, forAccount?: string) => {
+    const usePd = over?.mailPd ?? usePdState;
     const v0 = persist ? await cfAccountVault.load(studioToken) : null;
     const mainAcc = v0?.setup?.account || acc.account?.id || "";
     if (forAccount && forAccount !== mainAcc) {

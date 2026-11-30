@@ -16,7 +16,8 @@ for (const t of readdirSync(root)) {
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".html"))) {
     const p = join(dir, f), s = readFileSync(p, "utf8");
     const out = s.replace(/(<(?:script|link)\b[^>]*\b(?:src|href)=")((?:assets|cms)\/[\w.-]+\.(?:js|css))(")/g, (_, a, url, b) => { n++; return `${a}${url}?v=${v}${b}`; });
-    if (out !== s) writeFileSync(p, out);
+    const out2 = out.replace(/(<script src="\.\.\/pv\.js)(")/g, (_, a, b) => { n++; return `${a}?v=${v}${b}`; });
+    if (out2 !== s) writeFileSync(p, out2);
   }
 }
 const added = stampTree("dist") + (stamp("dist/index.html") ? 1 : 0);

@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 129;
+var CFDB_VERSION = 130;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1292,8 +1292,9 @@ async function writeFile(env, scope, path, bytes, sha) {
 }
 async function sendMail(env, to, subject, html, replyTo) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw new Error("Email isn't set up on this database (Resend).");
+  const src = env.MAIL_SRC || "this database's own email (Settings \u2192 Hostings, the Studio's email)";
   const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: env.MAIL_FROM, to: Array.isArray(to) ? to : [to], subject, html, ...replyTo ? { reply_to: replyTo } : {} }) });
-  if (!r.ok) throw new Error("Resend didn't accept the email (" + r.status + "): " + (await r.text()).slice(0, 200));
+  if (!r.ok) throw new Error("Resend didn't accept the email (" + r.status + "): " + (await r.text()).slice(0, 200) + ` \xB7 The sender \u201C${env.MAIL_FROM}\u201D comes from ${src}. Change it there, or verify its domain in Resend.`);
 }
 var EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 var hesc = (x) => String(x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
@@ -1956,7 +1957,7 @@ async function adoptMail(env, scope) {
   } catch {
   }
   await env.DB.prepare("delete from settings where scope = ? and name = 'mail!pending'").bind(scope).run();
-  if (v && /^re_\S{8,}$/.test(String(v.key || "")) && /^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$|<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/.test(String(v.from || "").trim())) await putSetting(env, scope, "mail", { on: true, key: String(v.key), from: String(v.from).trim() });
+  if (v && /^re_\S{8,}$/.test(String(v.key || "")) && /^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$|<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/.test(String(v.from || "").trim())) await putSetting(env, scope, "mail", { on: true, key: String(v.key), from: String(v.from).trim(), ...v.copied ? { copied: true } : {} });
 }
 var PD_SEC = { mail: "mail", wa: "msg", sms: "msg", rz: "pay", cf: "pay", pe: "pay", st: "pay", pp: "pay" };
 var PD_KIND = /^(portfolio|business|store|restaurant|events)$/;
@@ -2112,7 +2113,7 @@ async function shippedMail(env, site, d) {
 async function siteMail(env, site) {
   if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return env;
   const m = await getSetting(env, "site:" + site, "mail").catch(() => null);
-  return m?.on && m.key && m.from ? { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from) } : env;
+  return m?.on && m.key && m.from ? { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: m.copied ? "the Studio's email, copied into this site's database (it follows the Studio's again at the next Database update)" : "this project's own email (its Email (Resend) settings \u2192 Custom, or Project defaults \u2192 its website type \u2192 Email)" } : env;
 }
 var dayOf = (t) => new Date(t).toISOString().slice(0, 10);
 var BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|monitor|curl|wget|python|httpclient|facebookexternalhit|whatsapp/i;
@@ -2374,7 +2375,7 @@ async function withStudioMail(env) {
     } catch {
     }
   }
-  return pdMail.v ? { ...env, RESEND_API_KEY: pdMail.v.key, MAIL_FROM: pdMail.v.from } : env;
+  return pdMail.v ? { ...env, RESEND_API_KEY: pdMail.v.key, MAIL_FROM: pdMail.v.from, MAIL_SRC: "the Studio's Project defaults \u2192 Email (Resend)" } : env;
 }
 function maskSetting(name, v) {
   const S2 = SETTINGS[name], o = {};
@@ -5912,6 +5913,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (name === "ai" && v.base && !publicUrl(v.base)) return err(400, "The API address must be a public https:// address.");
         if (name.startsWith("tk_") && v.url && !publicUrl(v.url.replace(/\{(awb|courier)\}/g, "x"))) return err(400, "The tracking address must be a public https:// address.");
         await putSetting(env, sc, name, v);
+        if (name === "mail") await env.DB.prepare("delete from settings where scope = ? and name = 'mail!copied'").bind(sc).run().catch(() => {
+        });
         if (name === "mail" && sc.startsWith("pd:")) pdMail.at = 0;
         return json({ ok: true, value: maskSetting(name, v) });
       }
@@ -6175,8 +6178,10 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
               const m = await withStudioMail(env);
               if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
               await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
-              if ((await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length) return json({ db: dbId, ok: true, had: true });
-              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM }), (/* @__PURE__ */ new Date()).toISOString()]);
+              const own = (await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length > 0, copied = (await q("select 1 from settings where scope = ? and name = 'mail!copied'", [S2])).length > 0;
+              if (own && !copied) return json({ db: dbId, ok: true, had: true });
+              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM, copied: true }), (/* @__PURE__ */ new Date()).toISOString()]);
+              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!copied', '1', ?) on conflict (scope, name) do update set updated_at = excluded.updated_at", [S2, (/* @__PURE__ */ new Date()).toISOString()]);
               return json({ db: dbId, ok: true });
             }
             if (op === "sdb") {

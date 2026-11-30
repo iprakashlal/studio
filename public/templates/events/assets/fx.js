@@ -1601,13 +1601,23 @@
         }
       }
       var dim = Math.max(0, Math.min(95, Number(k.dim) || 0));
-      var ov = null, veil = function (white, a) { if (a <= 0) { if (ov) { ov.remove(); ov = null; } return; } if (!ov) { ov = document.createElement("i"); box.appendChild(ov); } ov.style.background = (white ? "rgba(255,255,255," : "rgba(0,0,0,") + Math.round(a * 100) / 100 + ")"; };
+      var ov = null, veil = function (white, a, soft) {
+        if (a <= 0) { if (ov) { ov.remove(); ov = null; } return; } if (!ov) { ov = document.createElement("i"); box.appendChild(ov); }
+        var c = white ? "255,255,255" : "6,9,15", r = function (x) { return Math.round(x * 100) / 100; };
+        // soft: a frosted layer, the colour a little deeper at the edges, and the moving picture blurred under it as it gets stronger
+        if (soft) { ov.style.background = "radial-gradient(120% 90% at 50% 40%,rgba(" + c + "," + r(a * 0.78) + "),rgba(" + c + "," + r(Math.min(0.95, a * 1.12)) + "))"; var bl = Math.round(1 + a * 8) + "px"; ov.style.backdropFilter = ov.style.webkitBackdropFilter = "blur(" + bl + ") saturate(1.08)"; }
+        else ov.style.background = "rgba(" + (white ? "255,255,255" : "0,0,0") + "," + r(a) + ")";
+      };
       // The night scenes are dark pictures of their own: a white backdrop would only wash them out, so (unless a light backdrop
       // was chosen on purpose) any backdrop is a dark one, lighter than asked, and the text over them is light.
       // A backdrop is only offered for a picture, slideshow or video: one kept from an earlier choice (a light 70% backdrop, say)
       // is not laid over an animated background or a pattern, which would only wash it out.
       var scene = kind === "anim" && (k.anim === "midnight" || k.anim === "blueprint" || k.anim === "midnightdraft");
-      if (kind === "anim" || kind === "pattern") { if (scene && !k.text) el.setAttribute("data-sbg-text", "light"); }
+      if (kind === "anim" || kind === "pattern") {
+        var lightVeil = k.shade === "light" && dim > 0;
+        veil(lightVeil, dim / 100, true);
+        if (!k.text && (scene || dim > 0)) el.setAttribute("data-sbg-text", lightVeil ? "dark" : "light");
+      }
       else veil(k.shade ? k.shade === "light" : k.text === "dark", dim / 100);
       // Text left on automatic over a picture, slideshow or video: the picture decides. A dark or mid-toned one gets light text, a bright
       // one dark text, and (with the backdrop on automatic too) just enough backdrop is laid over it for the text to read well. Until the

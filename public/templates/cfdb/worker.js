@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 133;
+var CFDB_VERSION = 134;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -5713,6 +5713,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       if (!scopeOk(scope)) return err(400, "Unknown scope.");
       let role = await roleOf(env, scope, email);
       if (!role && scope.startsWith("site:") && p === "/a/stats" && await studioOwnsSite(env, email, scope.slice(5))) role = "member";
+      if (!role && scope.startsWith("site:") && p === "/sdb/purge" && await studioOwnsSite(env, email, scope.slice(5))) role = "owner";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
       let privCache = null;
@@ -6226,6 +6227,22 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
               if (st === "ready") await q("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, (/* @__PURE__ */ new Date()).toISOString()]);
               return json({ db: dbId, ok: true, state: (await q("select state from site_dbs where site = ?", [site]))[0]?.state || "" });
             }
+            if (op === "purge") {
+              const n = {};
+              const run = async (qq, t, col) => {
+                try {
+                  await qq(`delete from ${t} where ${col} = ?`, [col === "scope" ? S2 : site]);
+                  n[t] = (n[t] || 0) + 1;
+                } catch {
+                }
+              };
+              for (const [t, col] of Object.entries(SITE_TABLES)) await run(q, t, col);
+              for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await run(q, t, "scope");
+              for (const t of ["site_repos", "site_dbs"]) await run(q, t, "site");
+              const rq2 = remoteQ(cfa, site), q2 = (sql, params = []) => rq2(dbId, sql, params);
+              for (const [t, col] of Object.entries(SITE_TABLES)) await run(q2, t, col);
+              return json({ db: dbId, ok: true, tables: n });
+            }
             if (op === "delete") {
               const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);
               for (const x of list) {
@@ -6424,7 +6441,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
         return json({ ok: true });
       }
-      if (p === "/sdb" || p.startsWith("/sdb/")) {
+      if ((p === "/sdb" || p.startsWith("/sdb/")) && p !== "/sdb/purge") {
         if (!scope.startsWith("site:")) return err(400, "A site's own database is set per site.");
         if (role !== "owner") return err(403, "Only the site's Administrators can change where its data is kept.");
         return siteDbAdmin(env, scope.slice(5), p, req);
@@ -6679,6 +6696,26 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const q = async (sql, args) => (await env.DB.prepare(sql).bind(...args).all()).results || [];
         const st = await siteStats(q, "diy:" + sid, { days: +(g("days") || 30), from: g("from"), to: g("to"), tz: +(g("tz") || 0), top: +(g("top") || 15) });
         return json({ ...st, ...await diyStats(q, sid, st) });
+      }
+      if (p === "/sdb/purge" && req.method === "POST" && scope.startsWith("site:")) {
+        if (!isAdminRole(role)) return err(403, "Only the site's owners can delete its data.");
+        await ensure(env);
+        const site = scope.slice(5), n = {};
+        const del = async (d, t, col) => {
+          try {
+            const r = await d.prepare(`delete from ${t} where ${col} = ?`).bind(col === "scope" ? scope : site).run();
+            n[t] = (n[t] || 0) + (+r?.meta?.changes || 0);
+          } catch {
+          }
+        };
+        for (const [t, col] of Object.entries(SITE_TABLES)) {
+          await del(env.DB, t, col);
+          await del(env.RAW, t, col);
+        }
+        for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await del(env.RAW, t, "scope");
+        for (const t of ["site_repos", "site_dbs"]) await del(env.RAW, t, "site");
+        siteReady = { at: 0, set: /* @__PURE__ */ new Set() };
+        return json({ ok: true, removed: n });
       }
       if (p === "/a/stats" && scope.startsWith("site:")) {
         await ensure(env);

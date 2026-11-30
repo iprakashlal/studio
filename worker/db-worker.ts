@@ -27,6 +27,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
   return out;
 }
 
+import { publicMaint, maintEmails, maintHash } from "../src/lib/maintallow";
 import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME, SITE_TABLES, siteDbBinding, siteDbName } from "../src/lib/cfdbSchema";
 import { DIY_NOTES_MAX, cleanDiyPrices, diyPrice as stdPrice, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
 import { cleanDiyLook } from "../src/lib/diylook";
@@ -1780,7 +1781,7 @@ function dqCopy(c: any) {
 const b64Of = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
 
 /** The owner's DIY Studio choices that a visitor's page needs: on or off, colour palettes and layout choices (checked again by the page). */
-function dqDesignPub(d: any) {
+async function dqDesignPub(d: any) {
   const out: any = { on: d?.on !== false }; if (!d || typeof d !== "object") return out;
   const HEX = /^#[0-9a-f]{6}$/i, KEY = /^[A-Za-z]{1,20}$/;
   if (typeof d.pick === "boolean") out.pick = d.pick;
@@ -1802,7 +1803,7 @@ function dqDesignPub(d: any) {
   if (d.help === false) out.help = false;
   if (d.phoneNotice === false) out.phoneNotice = false;   // phones get the page itself   // the page's help tour turned off
   // Track my site under maintenance, with the owner's message.
-  if (d.track && typeof d.track === "object" && d.track.off === true) out.track = { off: true, ...(typeof d.track.text === "string" && d.track.text.trim() ? { text: d.track.text.replace(/[<>]/g, "").trim().slice(0, 400) } : {}) };
+  if (d.track && typeof d.track === "object" && d.track.off === true) out.track = { off: true, ...(typeof d.track.text === "string" && d.track.text.trim() ? { text: d.track.text.replace(/[<>]/g, "").trim().slice(0, 400) } : {}), ...(maintEmails(d.track.allow).length ? { allowH: await Promise.all(maintEmails(d.track.allow).map(maintHash)) } : {}) };
   // The owner's details sheets per type: their names and the help line (the files themselves are fetched from /sd/…).
   if (d.refs && typeof d.refs === "object") {
     const o: any = {};
@@ -1859,11 +1860,12 @@ function dqDesignPub(d: any) {
 
 /** The Studio's name, logo and colours, for its sign-in and public pages (no secrets, nothing about the owner). */
 async function dqBrand(env: Env, id: string) {
-  const idx = await studioIndex(env, id); const b = idx?.brand;
-  if (!b || typeof b.name !== "string") return null;
+  const idx = await studioIndex(env, id); if (!idx) return null;
+  // A Studio that never set its name and logo still gives the DIY page its settings (maintenance, prices, looks).
+  const b = idx.brand && typeof idx.brand.name === "string" ? idx.brand : { name: "Picaffectz Studio" };
   let logo = "";
   if (typeof b.logo === "string" && pathOk(b.logo)) { const f = await readFile(env, "studio:" + id, b.logo); if (f && f.bytes.length <= 150_000) logo = `data:${f.type || "image/png"};base64,${b64Of(f.bytes)}`; }
-  return { name: clip(b.name, 80), logo, v: +b.v || 0, tint: /^#[0-9a-f]{6}$/i.test(b.tint || "") ? b.tint : "", mode: b.mode === "light" ? "light" : "dark", anim: clip(b.anim, 20), layout: clip(b.layout, 20), design: dqDesignPub(idx?.prefs?.design) };
+  return { name: clip(b.name, 80), logo, v: +b.v || 0, tint: /^#[0-9a-f]{6}$/i.test(b.tint || "") ? b.tint : "", mode: b.mode === "light" ? "light" : "dark", anim: clip(b.anim, 20), layout: clip(b.layout, 20), design: (await dqDesignPub(idx?.prefs?.design)) };
 }
 
 /** DIY Studio: a code to confirm the visitor's email (sent from this database), and the pass that code earns. */
@@ -2878,6 +2880,8 @@ export default {
           if (from >= size || from > to) return new Response(null, { status: 416, headers: { ...cors, "Content-Range": `bytes */${size}` } });
           return new Response(f.bytes.slice(from, to + 1), { status: 206, headers: { ...head, "Content-Range": `bytes ${from}-${to}/${size}` } });
         }
+        // The site's content as visitors get it: addresses let through its maintenance page go out only as hashes.
+        if (path === "content.json") { try { const c = JSON.parse(new TextDecoder().decode(f.bytes)); if (c?.maintenance && "allow" in c.maintenance) return new Response(JSON.stringify(await publicMaint(c)), { headers: { ...head, "x-sha": "" } }); } catch { /* sent as it is */ } }
         return new Response(f.bytes, { headers: head });
       }
       // ---- the Studio's own public pages (privacy, terms…): GET /sp/<studio> → its public/pages.json

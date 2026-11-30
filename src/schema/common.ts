@@ -987,6 +987,7 @@ export function adminCategory(): Category {
     id: "cms", label: "Admin page", group: "Settings", site: { label: "Publish & admin" }, desc: "Maintenance mode, and the address of this site's own editor (the CMS).",
     cards: [{ title: "Maintenance mode", fields: [
       { t: "toggle", path: "maintenance.on", label: "Show the maintenance page instead of the site" },
+      { t: "textarea", path: "maintenance.allow", label: "Let these emails through", rows: 2, hint: "One per line. Anyone who types one of these on the maintenance page sees the site as usual (in that browser tab). Visitors never see the list: the site only gets a scrambled form of each address." },
       { t: "note", text: "While this is on, every page of the site shows the maintenance page below, and so does this preview (its “Show the site here” button lets you keep editing). Visitors see it once you publish. This admin page keeps working. To look at the live site yourself, open it once with ?peek at the end of the address (for example yoursite/?peek). Turn the switch off and publish to bring the site back. A site last published from the Studio before 16 November 2026 needs one publish from the Studio first, to get the maintenance page's files.", tone: "warn" },
       { t: "text", path: "maintenance.title", label: "Heading", ph: "We'll be back soon", ml: true },
       { t: "textarea", path: "maintenance.text", label: "Message", rows: 5, rich: true, hint: "Plain text; the buttons add bold, lists and links. Leave empty for the standard message." },

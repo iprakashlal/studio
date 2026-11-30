@@ -13,6 +13,7 @@ import { packSections, readSections, sectionNames, unpackSections } from "../lib
 import { relatedThemes } from "../lib/designer";
 import { COLOUR_DOT, STEPS, STEP_LABEL, buildDesign, fromDoc, isOptional, nextStep, rowsFmt, requestText, stepAt, stepOf, sayAnswer, themeOf, themesFor, tweakTheme, writeCopy, type Answers, type Design, type DesignFiles, type Step } from "../lib/designer";
 import { TRACK_OFF_TEXT } from "../lib/designlook";
+import { maintEmails, maintHash } from "../lib/maintallow";
 import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, type Copy, type DesignRec } from "../lib/designs";
 import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnswer, readLookAnswer, resolvedLook, visibleAxes, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
 import { AiDraw } from "../ui/AiDraw";
@@ -1298,7 +1299,11 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     if (!quiet) setBusy(false);
   };
   // Settings → DIY Studio → Track my site: under maintenance.
+  const [, setSetsSeen] = useState(0);
+  useEffect(() => { const f = () => setSetsSeen((n) => n + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
   const trackOff = readDesignSettings().track;
+  // A listed email typed on the maintenance card lets this tab through.
+  const [trackPass, setTrackPass] = useState(() => { try { return sessionStorage.getItem("diy-track-pass") === "1"; } catch { return false; } }), [passMail, setPassMail] = useState(""), [passErr, setPassErr] = useState("");
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
   // Self edit, paid: this page puts the website online by itself (see lib/diyauto), showing how far it has got.
   const [autoPct, setAutoPct] = useState(0), [autoStep, setAutoStep] = useState(""), [autoErr, setAutoErr] = useState(""), [autoGo, setAutoGo] = useState(0);
@@ -1379,11 +1384,16 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         <a className={`btn btn-ghost btn-sm ${t ? "" : "ml-auto"}`} href="#/design">Design a website</a>
       </header>
       <main className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"}`}>
-        {trackOff?.off ? <section style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center" role="status" aria-label="Under maintenance">
+        {trackOff?.off && !trackPass ? <section style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center" role="status" aria-label="Under maintenance">
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-amber-400/15 text-2xl">🛠️</span>
           <h1 className="font-display text-2xl font-extrabold">Under maintenance</h1>
           <p className="text-sm text-ink-300">{trackOff.text || TRACK_OFF_TEXT}</p>
           <a className="btn btn-ghost btn-sm" href="#/design">Back to DIY Studio</a>
+          {(!!trackOff.allowH?.length || !!trackOff.allow) && <form className="mt-2 flex w-full flex-col gap-2 border-t border-ink-700 pt-4" onSubmit={async (e) => { e.preventDefault(); const h = await maintHash(passMail); if ((trackOff.allowH || []).includes(h) || maintEmails(trackOff.allow).includes(passMail.trim().toLowerCase())) { try { sessionStorage.setItem("diy-track-pass", "1"); } catch { /* private mode */ } setTrackPass(true); } else setPassErr("That email isn't on the list."); }}>
+            <label className="text-[12.5px] text-ink-400" htmlFor="track-pass">Team? Enter your email to open it anyway.</label>
+            <div className="flex gap-2"><input id="track-pass" type="email" className="input min-w-0 flex-1" value={passMail} onChange={(e) => { setPassMail(e.target.value); setPassErr(""); }} placeholder="you@example.com" /><button className="btn btn-sm" disabled={!passMail.includes("@")}>Open</button></div>
+            {passErr && <p className="text-[12.5px] text-red-300" role="alert">{passErr}</p>}
+          </form>}
         </section> : <>
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
         {!t && host !== null && (

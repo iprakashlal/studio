@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 132;
+var CFDB_VERSION = 133;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3474,6 +3474,15 @@ ${src.slice(0, 7e3)}`;
 var DQ_KINDS = ["portfolio", "store", "business", "restaurant", "events"];
 var DQ_LABEL = { portfolio: "Personal website", store: "Online shop", business: "Business website", restaurant: "Restaurant or caf\xE9", events: "Event website" };
 var studioId = (x) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(x) ? x : "";
+async function studioOwnsSite(env, email, site) {
+  const rows = (await env.DB.prepare("select scope, role from members where email = ? and scope like 'studio:%'").bind(email).all().catch(() => ({ results: [] }))).results || [];
+  for (const r of rows) {
+    if (!isAdminRole(String(r.role))) continue;
+    const idx = await studioIndex(env, String(r.scope).slice(7)).catch(() => null);
+    if ((idx?.projects || []).some((x) => x?.host?.cf?.site === site || x?.id === site)) return true;
+  }
+  return false;
+}
 async function studioIndex(env, id) {
   const f = await readFile(env, "studio:" + id, "studio.json");
   if (!f) return null;
@@ -5702,7 +5711,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       if (!email) return err(401, "Sign in first.");
       const scope = u.searchParams.get("scope") || "";
       if (!scopeOk(scope)) return err(400, "Unknown scope.");
-      const role = await roleOf(env, scope, email);
+      let role = await roleOf(env, scope, email);
+      if (!role && scope.startsWith("site:") && p === "/a/stats" && await studioOwnsSite(env, email, scope.slice(5))) role = "member";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
       let privCache = null;

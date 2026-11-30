@@ -1742,6 +1742,16 @@ async function writeSite(env: Env, q: any) {
 const DQ_KINDS = ["portfolio", "store", "business", "restaurant", "events"];
 const DQ_LABEL: Record<string, string> = { portfolio: "Personal website", store: "Online shop", business: "Business website", restaurant: "Restaurant or café", events: "Event website" };
 const studioId = (x: string) => (/^[a-z0-9][a-z0-9-]{0,59}$/.test(x) ? x : "");
+/** Whether `email` is an owner or Administrator of a Studio on this database whose projects include `site`. */
+async function studioOwnsSite(env: Env, email: string, site: string): Promise<boolean> {
+  const rows = ((await env.DB.prepare("select scope, role from members where email = ? and scope like 'studio:%'").bind(email).all().catch(() => ({ results: [] }))).results || []) as any[];
+  for (const r of rows) {
+    if (!isAdminRole(String(r.role))) continue;
+    const idx = await studioIndex(env, String(r.scope).slice(7)).catch(() => null);
+    if ((idx?.projects || []).some((x: any) => x?.host?.cf?.site === site || x?.id === site)) return true;
+  }
+  return false;
+}
 async function studioIndex(env: Env, id: string): Promise<any | null> {
   const f = await readFile(env, "studio:" + id, "studio.json"); if (!f) return null;
   try { return JSON.parse(new TextDecoder().decode(f.bytes)); } catch { return null; }
@@ -3367,7 +3377,10 @@ export default {
       const email = await who(env, req); if (!email) return err(401, "Sign in first.");
       const scope = u.searchParams.get("scope") || "";
       if (!scopeOk(scope)) return err(400, "Unknown scope.");
-      const role = await roleOf(env, scope, email);
+      let role = await roleOf(env, scope, email);
+      // A site's numbers (built-in analytics) for the owners of the Studio that publishes it, even when they were never
+      // added to the site's own people: the Studio's Analytics page reads them with the Studio's sign-in.
+      if (!role && scope.startsWith("site:") && p === "/a/stats" && (await studioOwnsSite(env, email, scope.slice(5)))) role = "member";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       // Role Management: Administrators (and a Studio Partner) may do everything; the other roles what their privileges say.
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");

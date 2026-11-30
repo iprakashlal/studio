@@ -14,8 +14,10 @@ import { appBase, appFiles } from "./migrate";
 import { STUDIO_BUILD } from "../build-info";
 
 export type Dot = "pending" | "current" | "unknown" | "na";
-export type UpdateStatus = { studio: Dot; db: Dot; dbBusy: boolean; /** What the database update is doing now, and how far along it is (0–100). */ dbStep: string; dbPct: number };
-let status: UpdateStatus = { studio: "unknown", db: "unknown", dbBusy: false, dbStep: "", dbPct: 0 };
+/** One database the Studio uses (its own, or a site's on another account): its build, and why it couldn't be updated when it couldn't. */
+export type DbRow = { api: string; main: boolean; sites: string[]; v: number; state: "current" | "pending" | "unreachable"; why?: string };
+export type UpdateStatus = { studio: Dot; db: Dot; dbBusy: boolean; /** What the database update is doing now, and how far along it is (0–100). */ dbStep: string; dbPct: number; dbs: DbRow[] };
+let status: UpdateStatus = { studio: "unknown", db: "unknown", dbBusy: false, dbStep: "", dbPct: 0, dbs: [] };
 /** Set when the Studio has just updated itself: the database update follows on the new build, as the second part of one progress bar. */
 export const UPDATE_CHAIN = "site-studio:update-chain";
 export const chainOn = () => { try { return sessionStorage.getItem(UPDATE_CHAIN) === "1"; } catch { return false; } };
@@ -61,8 +63,15 @@ export async function refreshStatus(index: StudioIndex): Promise<void> {
   }
   const list = await targets(index);
   let db: Dot = list.length ? "current" : "na";
-  for (const t of list) { const i = await cfDeployInfo(t.api); if (!i.v) { if (db === "current") db = "unknown"; } else if (i.v < CFDB_VERSION) { db = "pending"; break; } }
-  set({ studio, db });
+  // Every database is looked at (one that doesn't answer doesn't hide the others), and each keeps the reason it was last skipped.
+  const rows: DbRow[] = [];
+  for (const t of list) {
+    const i = await cfDeployInfo(t.api), prev = status.dbs.find((x) => x.api === t.api);
+    const state: DbRow["state"] = !i.v ? "unreachable" : i.v < CFDB_VERSION ? "pending" : "current";
+    rows.push({ ...t, v: i.v || 0, state, ...(state === "pending" && prev?.why ? { why: prev.why } : state === "unreachable" ? { why: "It didn't answer: its Worker may have been deleted or renamed, or the account is paused." } : {}) });
+    if (state === "pending") db = "pending"; else if (state === "unreachable" && db === "current") db = "unknown";
+  }
+  set({ studio, db, dbs: rows });
 }
 
 /** A Cloudflare client that can manage the account running `api` (this device's tokens, or the Studio's database for its own). */
@@ -103,9 +112,10 @@ export async function autoUpdateDatabases(session: Session, index: StudioIndex, 
     const note = (x: string) => { done[at] = Math.max(done[at], stepAt(x) / 100); step(n > 1 ? (together > 1 ? `${x} (${what}; ${together} site databases at once)` : `${x} (${what}, ${at + 1} of ${n})`) : x, total()); };
     // Up to three tries per build and database in this browser session (a short failure is tried again), so a failing update can't loop.
     const key = `site-studio:auto-db-tried:${STUDIO_BUILD.id}:${t.api}`;
-    try { const k = +(sessionStorage.getItem(key) || 0); if (k >= 3) { skipped = true; done[at] = 1; return; } sessionStorage.setItem(key, String(k + 1)); } catch { /* private mode */ }
+    const why = (w: string) => set({ dbs: status.dbs.map((x) => (x.api === t.api ? { ...x, why: w } : x)) });
+    try { const k = +(sessionStorage.getItem(key) || 0); if (k >= 3) { skipped = true; done[at] = 1; why("Tried 3 times in this session without success. Press Update everything again to retry."); return; } sessionStorage.setItem(key, String(k + 1)); } catch { /* private mode */ }
     const c = await clientFor(session, t.api, t.main).catch(() => null);
-    if (!c) { skipped = true; done[at] = 1; return; }
+    if (!c) { skipped = true; done[at] = 1; why(`No access to the Cloudflare account that runs it (${t.api.replace(/^https:\/\/picaffectz-db\./, "").replace(/\.workers\.dev\/?$/, "")}): neither this device nor the Studio's database keeps its token. Add that account in Settings → Hostings → Cloudflare accounts (+ Add another Cloudflare account), then press Update everything again.`); return; }
     const v = await cfAccountVault.load(session.token).catch(() => null);
     const old = t.main ? (v?.setup && clean(v.setup.api) === t.api ? v.setup : null) : (v?.setups || []).find((x) => clean(x.api) === t.api) || null;
     try {
@@ -115,7 +125,7 @@ export async function autoUpdateDatabases(session: Session, index: StudioIndex, 
       if (c.own) saving = saving.then(async () => { const w = await cfAccountVault.load(session.token).catch(() => null); if (w) await cfAccountVault.save(t.main ? { ...w, account: c.account.id, setup } : { ...w, setups: [...(w.setups || []).filter((x) => x.account !== c.account.id), setup] }, session.token).catch(() => {}); });
       await saving;
       did = true; done[at] = 1; step(n > 1 ? `Database updated (${what})` : "Database updated", total());
-    } catch (e: any) { console.warn("Database update:", e?.message || e); skipped = true; done[at] = 1; }
+    } catch (e: any) { console.warn("Database update:", e?.message || e); skipped = true; done[at] = 1; why("The update failed: " + String(e?.message || e).slice(0, 220)); }
   };
   let saving: Promise<void> = Promise.resolve();
   const mainAt = behind.findIndex((b) => b.main);

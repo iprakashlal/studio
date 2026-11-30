@@ -78,7 +78,8 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
   const auto = useUpdateStatus(), wasBusy = useRef(false);
   useEffect(() => { if (wasBusy.current && !auto.dbBusy) load(); wasBusy.current = auto.dbBusy; }, [auto.dbBusy]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const run = async (k: string, f: () => Promise<void>) => { setErr(""); setBusy(k); try { await f(); } catch (e: any) { setErr(e?.message || explain(e)); } setBusy(""); };
+  // (a failure is also shown as a message at once: the card is long, and its own error line is at the very bottom)
+  const run = async (k: string, f: () => Promise<void>) => { setErr(""); setBusy(k); try { await f(); } catch (e: any) { const m = e?.message || explain(e); setErr(m); toast(m, "bad"); } setBusy(""); };
   const accounts: Acc[] = [...(info?.main ? [{ id: info.main, name: mainName || "The Studio's own Cloudflare account" }] : []), ...(info?.accounts || [])];
   const nameOf = (id?: string) => accounts.find((a) => a.id === id)?.name || (id ? "Another Cloudflare account" : "—");
   const everyDevice = (p: ProjectMeta) => {
@@ -164,10 +165,17 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
   /** Updates one site's own database (on its own Cloudflare account) to this build. */
   const siteDbNow = async (d: { api: string; account: string }) => {
     const say = (x: string) => setBusy("sitedb:" + d.api + "|" + x), host = d.api.replace(/^https:\/\//, "");
-    const { relay, cf, account, token } = await cfAcc.clientFor(d.account || undefined, say);
-    // Only the account that runs that database (its workers.dev name is in the database's address).
-    const sub = await cf.subdomainOf(account.id);
-    if (!sub || `picaffectz-db.${sub}.workers.dev` !== host) throw new Error(`The Cloudflare token on this device is for ${account.name}, but that database (${host}) is on another Cloudflare account. Add that account's token under Cloudflare accounts below, then press Update again.`);
+    let c = await cfAcc.clientFor(d.account || undefined, say);
+    // Only the account that runs that database (its workers.dev name is in the database's address). The site's saved account
+    // can be out of date (or not saved at all): then each connected account is tried, and the one that runs it is used.
+    const runs = async (x: typeof c) => { const sub = await x.cf.subdomainOf(x.account.id); return !!sub && `picaffectz-db.${sub}.workers.dev` === host; };
+    if (!(await runs(c))) {
+      let found: typeof c | null = null;
+      for (const a of cfAcc.allAccounts) { if (a.id === c.account.id) continue; say("Finding the Cloudflare account it's on"); const x = await cfAcc.clientFor(a.id, say).catch(() => null); if (x && (await runs(x))) { found = x; break; } }
+      if (!found) throw new Error(`That database (${host}) is on a Cloudflare account this device isn't connected to. Add that account's token under Cloudflare accounts below (Settings → Hostings), then press Update again.`);
+      c = found;
+    }
+    const { relay, account, token } = c;
     const v = await cfAccountVault.load(session.token), old = (v?.setups || []).find((x) => x.api.replace(/\/+$/, "") === d.api) || null;
     const setup = await setupCfDb(relay, token, { account, resendKey: "", mailFrom: v?.mailFrom || "", name: "Picaffectz Studio", existing: old, requireMail: false }, say);
     await cfAccountVault.save({ ...(v || { token: "" }), setups: [...(v?.setups || []).filter((x) => x.account !== account.id), setup] }, session.token);

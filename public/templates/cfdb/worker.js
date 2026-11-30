@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 137;
+var CFDB_VERSION = 138;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3561,6 +3561,7 @@ function dqDesignPub(d) {
   }
   if (d.help === false) out.help = false;
   if (d.phoneNotice === false) out.phoneNotice = false;
+  if (d.track && typeof d.track === "object" && d.track.off === true) out.track = { off: true, ...typeof d.track.text === "string" && d.track.text.trim() ? { text: d.track.text.replace(/[<>]/g, "").trim().slice(0, 400) } : {} };
   if (d.refs && typeof d.refs === "object") {
     const o = {};
     for (const k of ["business", "restaurant", "portfolio", "store", "events"]) {

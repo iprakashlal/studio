@@ -12,6 +12,7 @@ import { Logo, Spinner, useToast } from "../ui/kit";
 import { packSections, readSections, sectionNames, unpackSections } from "../lib/docsections";
 import { relatedThemes } from "../lib/designer";
 import { COLOUR_DOT, STEPS, STEP_LABEL, buildDesign, fromDoc, isOptional, nextStep, rowsFmt, requestText, stepAt, stepOf, sayAnswer, themeOf, themesFor, tweakTheme, writeCopy, type Answers, type Design, type DesignFiles, type Step } from "../lib/designer";
+import { TRACK_OFF_TEXT } from "../lib/designlook";
 import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, type Copy, type DesignRec } from "../lib/designs";
 import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnswer, readLookAnswer, resolvedLook, visibleAxes, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
 import { AiDraw } from "../ui/AiDraw";
@@ -1296,6 +1297,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     } catch (e: any) { if (!quiet) { setErr(e?.message || "Couldn't open it. Please try again."); setT(null); } }
     if (!quiet) setBusy(false);
   };
+  // Settings → DIY Studio → Track my site: under maintenance.
+  const trackOff = readDesignSettings().track;
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
   // Self edit, paid: this page puts the website online by itself (see lib/diyauto), showing how far it has got.
   const [autoPct, setAutoPct] = useState(0), [autoStep, setAutoStep] = useState(""), [autoErr, setAutoErr] = useState(""), [autoGo, setAutoGo] = useState(0);
@@ -1376,6 +1379,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         <a className={`btn btn-ghost btn-sm ${t ? "" : "ml-auto"}`} href="#/design">Design a website</a>
       </header>
       <main className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"}`}>
+        {trackOff?.off ? <section style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center" role="status" aria-label="Under maintenance">
+          <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-amber-400/15 text-2xl">🛠️</span>
+          <h1 className="font-display text-2xl font-extrabold">Under maintenance</h1>
+          <p className="text-sm text-ink-300">{trackOff.text || TRACK_OFF_TEXT}</p>
+          <a className="btn btn-ghost btn-sm" href="#/design">Back to DIY Studio</a>
+        </section> : <>
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
         {!t && host !== null && (
           <form onSubmit={go} style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6" aria-label="Find my website">
@@ -1474,6 +1483,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           </div>
           </div>
         </>)}
+        </>}
       </main>
       {pv && <PreviewPopup design={pv.design} ver={1} a={pv.a} done onClose={() => setPv(null)} />}
     </div>

@@ -36,6 +36,8 @@ export { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, type DiyBg, type DiyUi, type DiyWord
 import type { DiyBg, DiyUi, DiyWord } from "./diylook";
 export type DesignSettings = {
   on?: boolean;
+  /** Settings → DIY payments: your prices for the two plans, by website type (rupees). */
+  prices?: import("./diyplans").DiyPrices;
   /** Visitors may change each colour (default on). */
   pick?: boolean;
   /** Which AI reads a visitor's document or link and writes their text: "" = the engine chosen in Settings → AI. */

@@ -1,6 +1,6 @@
 import { themeCode } from "../themes/codes";
 import { GATEWAYS, GatewayForm, studioWhere, type Gateway, type Where } from "./Connections";
-import { diyPrice } from "../lib/diyplans";
+import { DIY_KINDS, DIY_PRICES, cleanDiyPrices, diyPrice, type DiyPlan, type DiyPrices } from "../lib/diyplans";
 import { ReservedThemes } from "./ReservedThemes";
 import { useEffect, useMemo, useState } from "react";
 import { pushPref, savePrefNow } from "../lib/prefs";
@@ -47,16 +47,35 @@ function DesignOnCard() {
 /** Settings → DIY Studio → Payments: the ways a DIY customer can pay for their plan once their website is approved (DIY_PRICES),
  *  with the Studio's own gateway keys, kept in the Studio's database (encrypted, never shown again, never in synced settings). */
 export function DiyPaymentsCard() {
+  const toast = useToast();
   const [w, setW] = useState<Where | null | undefined>(undefined), [open, setOpen] = useState<Gateway | "">("");
   useEffect(() => { studioWhere().then(setW); }, []);
   const KINDS: [string, string][] = [["portfolio", "Portfolio"], ["store", "Shop"], ["restaurant", "Restaurant & café"], ["business", "Business"], ["events", "Events"]];
+  // Your prices: each box shows the price that applies (yours, or the standard one); a box left as the standard price isn't saved.
+  const saved = readDesignSettings().prices;
+  const fill = (own?: DiyPrices) => Object.fromEntries((["self", "studio"] as DiyPlan[]).flatMap((pl) => DIY_KINDS.map((k) => [pl + ":" + k, String(diyPrice(pl, k, own))]))) as Record<string, string>;
+  const [pr, setPr] = useState<Record<string, string>>(() => fill(saved));
+  const want = (): DiyPrices | undefined => cleanDiyPrices(Object.fromEntries((["self", "studio"] as DiyPlan[]).map((pl) => [pl, Object.fromEntries(DIY_KINDS.filter((k) => +pr[pl + ":" + k] !== DIY_PRICES[pl][k]).map((k) => [k, +pr[pl + ":" + k]]))])));
+  const bad = Object.values(pr).some((v) => !/^\d{1,7}$/.test(v.trim()) || +v < 1 || +v > 1_000_000);
+  const dirty = JSON.stringify(want() || null) !== JSON.stringify(saved || null);
+  const save = (prices: DiyPrices | undefined) => { const n = { ...readDesignSettings() }; if (prices) n.prices = prices; else delete n.prices; writeDesignSettings(n); pushPref({ design: n }); setPr(fill(prices)); toast(prices ? "Prices saved. New payments use them." : "Back to the standard prices."); };
+  const box = (pl: DiyPlan, k: string, label: string) => (
+    <span className="flex items-center gap-1"><span className="text-ink-400" aria-hidden>₹</span>
+      <input className={`input h-9 w-24 px-2 py-1 text-right tabular-nums ${+pr[pl + ":" + k] !== DIY_PRICES[pl][k] ? "border-brand-400" : ""}`} inputMode="numeric" aria-label={label} value={pr[pl + ":" + k]} onChange={(e) => setPr({ ...pr, [pl + ":" + k]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) })} /></span>
+  );
   return (
     <section className="card flex flex-col gap-3 p-5" aria-label="DIY payments">
       <h3 className="text-[15px] font-extrabold">DIY payments</h3>
-      <p className="text-sm text-ink-300">When you approve a DIY website (its project → Publish & tools → DIY settings), the customer chooses who edits it and pays once, on their tracking page. Set up at least one way to pay: the keys go to your Studio's own database, stored encrypted.</p>
-      <div className="overflow-x-auto"><table className="w-full min-w-[22rem] text-left text-[13px]" aria-label="DIY prices"><thead><tr className="text-ink-400"><th className="py-1 pr-3 font-semibold">Website</th><th className="py-1 pr-3 font-semibold">They edit it</th><th className="py-1 font-semibold">You edit it</th></tr></thead>
-        <tbody>{KINDS.map(([k, l]) => <tr key={k} className="border-t border-ink-700"><td className="py-1.5 pr-3 text-ink-200">{l}</td><td className="py-1.5 pr-3 tabular-nums">₹{diyPrice("self", k).toLocaleString("en-IN")}</td><td className="py-1.5 tabular-nums">₹{diyPrice("studio", k).toLocaleString("en-IN")}</td></tr>)}</tbody></table></div>
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Ways to pay">{(Object.keys(GATEWAYS) as Gateway[]).map((g) => <button key={g} type="button" role="tab" aria-selected={open === g} className={`btn btn-sm ${open === g ? "btn-pri" : ""}`} onClick={() => setOpen(open === g ? "" : g)}>{GATEWAYS[g].name}</button>)}</div>
+      <p className="text-sm text-ink-300">When you approve a DIY website (its project → Publish & tools → DIY settings), the customer chooses who edits it and pays once, on their tracking page. Set your prices, and at least one way to pay: the keys go to your Studio's own database, stored encrypted.</p>
+      <div className="overflow-x-auto"><table className="w-full min-w-[24rem] text-left text-[13px]" aria-label="DIY prices"><thead><tr className="text-ink-400"><th className="py-1 pr-3 font-semibold">Website</th><th className="py-1 pr-3 font-semibold">They edit it (Self edit)</th><th className="py-1 font-semibold">You edit it</th></tr></thead>
+        <tbody>{KINDS.map(([k, l]) => <tr key={k} className="border-t border-ink-700"><td className="py-1.5 pr-3 text-ink-200">{l}</td><td className="py-1.5 pr-3">{box("self", k, `${l}: Self edit price in rupees`)}</td><td className="py-1.5">{box("studio", k, `${l}: you edit it, price in rupees`)}</td></tr>)}</tbody></table></div>
+      <p className="hint">In rupees, ₹1 to ₹10,00,000. A price that's changed from the standard one has a blue outline. Customers see the new prices on their tracking page; a payment already started keeps its price.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-pri btn-sm" disabled={bad || !dirty} onClick={() => save(want())}>Save prices</button>
+        <button type="button" className="btn btn-sm" disabled={!saved && !dirty} onClick={() => save(undefined)}>Standard prices</button>
+        {bad && <span className="self-center text-[12.5px] text-red-300">Each price must be a whole number of rupees, ₹1 or more.</span>}
+      </div>
+      <div className="flex flex-wrap gap-2 border-t border-ink-700 pt-3" role="tablist" aria-label="Ways to pay">{(Object.keys(GATEWAYS) as Gateway[]).map((g) => <button key={g} type="button" role="tab" aria-selected={open === g} className={`btn btn-sm ${open === g ? "btn-pri" : ""}`} onClick={() => setOpen(open === g ? "" : g)}>{GATEWAYS[g].name}</button>)}</div>
       {open && <GatewayForm where={w} gw={open} />}
     </section>
   );

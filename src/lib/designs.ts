@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 /** The words written for a design (by the Studio's AI engine or the Picaffectz system): a summary for each topic the person gave. */
 export type Copy = { tagline?: string; hero_text?: string; about_text?: string; services_text?: string; work_text?: string; cta_text?: string; items?: { name: string; text: string }[]; faq?: { q: string; a: string }[] };
 export type DesignRec = { id: string; name: string; kind: string; themeId: string; themeName: string; answers: Record<string, string>; createdAt: string; summary?: string; copy?: Copy; /** A small logo (data URL), when one was added. */ logo?: string };
+import { cleanDiyPrices } from "./diyplans";
 import { cleanAi, cleanDomain, cleanGallery, cleanLook, cleanRefs, cleanThemes, type DesignSettings } from "./designlook";
 import { cleanDiyLook } from "./diylook";
 export type { DesignSettings };
@@ -27,6 +28,7 @@ export function cleanDesignSettings(x: any): DesignSettings {
   const dm = cleanDomain(x.domain); if (dm) o.domain = dm;
   const ga = cleanGallery(x.gallery); if (ga) o.gallery = ga;
   const rf = cleanRefs(x.refs); if (rf) o.refs = rf;
+  const pr = cleanDiyPrices(x.prices); if (pr) o.prices = pr;
   if (x.help === false) o.help = false;
   if (x.phoneNotice === false) o.phoneNotice = false;
   const th = cleanThemes(x.themes); if (Object.keys(th).length) o.themes = th;

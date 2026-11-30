@@ -26,7 +26,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
 }
 
 import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME } from "../src/lib/cfdbSchema";
-import { DIY_NOTES_MAX, diyPrice, type DiyPlan } from "../src/lib/diyplans";
+import { DIY_NOTES_MAX, cleanDiyPrices, diyPrice as stdPrice, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
 import { cleanDiyLook } from "../src/lib/diylook";
 import { feedItems, feedSettings, feedsFor, googleFeed, metaFeed } from "../src/lib/feeds";
 import { siteBase } from "../src/lib/head";
@@ -1806,13 +1806,14 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   const pics: Record<string, string[]> = {};
   if (sub) for (const x of ((await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) as any[]) (pics[x.slot] ||= []).push(x.data);
   const E = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
+  const own = await diyPrices(env, id);
   const gws: string[] = []; if (d.approvedAt && !d.paidAt) for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
   return json({
     code: diyCode(num), num, name: t.name, kind: t.kind, at: t.created_at, k: await diyKey(env, id, num, String(t.email)),
     studio: oneLine(String(E?.name || idx?.brand?.name || "")),
     confirmed: d.confirmedAt || null, deployed: d.deployedAt || null, approved: d.approvedAt || null,
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
-    prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) }, gws,
+    prices: { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }, gws,
     plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
     ...(d.paidAt && d.plan === "self" && /^https:\/\//.test(String(d.admin || "")) ? { admin: d.admin } : {}),
     ...(d.paidAt && d.plan === "self" && d.domain?.status === "connected" ? { domain: String(d.domain.name) } : {}),
@@ -1826,6 +1827,8 @@ async function diyByKey(env: Env, id: string, q: any): Promise<any | null> {
   const t: any = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num).first();
   return t && String(q?.k || "") === (await diyKey(env, id, num, String(t.email))) ? t : null;
 }
+/** The Studio's own prices (Settings → DIY payments, kept in its studio.json), else the standard ones. */
+async function diyPrices(env: Env, id: string): Promise<DiyPrices | undefined> { const idx = await studioIndex(env, id).catch(() => null); return cleanDiyPrices(idx?.prefs?.design?.prices); }
 const inr = (rupees: number) => "₹" + rupees.toLocaleString("en-IN");
 /** Emails, best effort: the Studio's owners and (when given) the customer. */
 async function diyMail(env: Env, id: string, toOwners: { subject: string; html: string } | null, toCustomer: { to: string; subject: string; html: string } | null) {
@@ -1843,7 +1846,7 @@ async function diyPayStart(env: Env, id: string, req: Request): Promise<Response
   const plan = (q.plan === "self" || q.plan === "studio" ? q.plan : "") as DiyPlan; if (!plan) return err(400, "Choose how your website is edited.");
   const g = String(q.gw || ""); if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null); if (!pgReady(g, z)) return err(404, "That way to pay isn't set up.");
-  const rupees = diyPrice(plan, t.kind); if (!rupees) return err(400, "There's no price for this website type.");
+  const rupees = stdPrice(plan, t.kind, await diyPrices(env, id)); if (!rupees) return err(400, "There's no price for this website type.");
   if (!PG[g].inr && !PG_CUR.includes("INR")) return err(400, `${PG[g].name} can't take rupees here.`);
   const n: any = await env.DB.prepare("select count(*) n from payments where site = ? and created_at > ?").bind("diy:" + id, new Date(Date.now() - 3600_000).toISOString()).first();
   if ((n?.n || 0) >= 100) return err(429, "Too many payments were started. Please try again in a while.");
@@ -3919,7 +3922,7 @@ export default {
             }
           }
           const notes = ((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num).all()).results || []) as any[];
-          return json({ code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) } });
+          return json({ code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: await (async () => { const own = await diyPrices(env, sid); return { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }; })() });
         }
         // A reply to the customer's change request (shown on their tracking page, and emailed to them).
         if (p === "/dq/note") {

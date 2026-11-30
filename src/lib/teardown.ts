@@ -1,8 +1,9 @@
 // "Delete & remove": takes one project's live site off every service it uses (its Workers and functions, its data,
 // its GitHub repositories), or a client Studio off everything it runs on. Each step is tried on its own, so one
 // refusal doesn't stop the rest; the result lists what was removed and what is left to delete by hand.
-import { cfAccountVault, cfDeployInfo, cfTokenFor, dbCloudflare, dbGitHub, cfCall, siteEnquiries } from "./cfdb";
-import { Cloudflare } from "./cloudflare";
+import { cfAccountVault, cfDeployInfo, cfTokenFor, dbCloudflare, dbGitHub, cfCall, cfSession, cfSetupFor, siteBridge, siteEnquiries } from "./cfdb";
+import { dropSiteDb } from "./sitedb";
+import { Cloudflare, cfDbToken } from "./cloudflare";
 import { ghPublish } from "./ghpublish";
 import { hostRepo, netlifyToken } from "./hosting";
 import { Netlify } from "./netlify";
@@ -20,7 +21,8 @@ type Item = { label: string; run: () => Promise<void> };
 export function projectPlan(p: ProjectMeta): string[] {
   const out: string[] = [], h = p.host;
   if (h) out.push(`The live site on ${h.kind === "cloudflare" ? "Cloudflare" : "Netlify"} (${h.siteName || h.siteId})${h.domain ? ` and its link to ${h.domain}` : ""}`);
-  if (h?.cf) out.push(`Its content, photos, editors' list and enquiries in the database (${h.cf.api.replace(/^https:\/\//, "")}, site “${h.cf.site}”)`);
+  if (h?.cf) out.push(`All of its data in the database (${h.cf.api.replace(/^https:\/\//, "")}, site “${h.cf.site}”): content, photos, enquiries, orders, customers, reviews, visits, its people and settings`);
+  if (h?.cf) out.push(`Its own database pcz-site-${h.cf.site}, if it has one (the shared database service stays: other sites and the Studio use it)`);
   if (h?.sb) out.push(`Its content and photos in Supabase (site “${h.sb.site}”)`);
   if (p.worker) out.push(`The shop's helper Worker on Cloudflare (${p.worker.name})${p.worker.dataRepo ? ` and its private data repository ${p.worker.dataRepo}` : ""}`);
   if (p.inbox) out.push(`The enquiry inbox helper on ${p.inbox.kind === "cloudflare" ? "Cloudflare" : "Netlify"}${p.inbox.repo ? ` and its private repository ${p.inbox.repo}` : ""}`);
@@ -63,7 +65,17 @@ async function tools(ctx: TearCtx) {
     if (r.status === 403) throw new Error(`the GitHub token isn't allowed to delete repositories. Delete it on GitHub: github.com/${full}/settings (Danger Zone), or add “Administration: Read and write” to the token (classic tokens: delete_repo)`);
     throw new Error(`GitHub answered ${r.status}`);
   };
-  return { cf, del, nf, repo };
+  /** A Cloudflare client that can delete a D1 database and update a Worker on `account`: this device's token, else the
+   *  Studio's database (its owners' route, with the account's kept token). */
+  const d1 = (account: string): Cloudflare => {
+    const token = cfTokenFor(v, account);
+    if (token && helperOk(relay)) return new Cloudflare(relay!, token);
+    if (ctx.db && info?.cfa) return new Cloudflare(null, cfDbToken(ctx.db.api, "studio:" + ctx.db.studio, account));
+    throw new Error("no Cloudflare token for that account on this device, and the Studio's database can't reach it");
+  };
+  /** The account a database Worker address runs on, as this device knows it. */
+  const accountOf = (api: string, fallback?: string) => cfSetupFor(v, api)?.account || fallback || "";
+  return { cf, del, nf, repo, d1, accountOf };
 }
 /** Every file of a site's (or Studio's) data. */
 async function wipe(r: Repo) { const all = await r.list(""); for (let i = 0; i < all.length; i += 100) await r.pushFiles([], "Delete & remove", all.slice(i, i + 100)); }
@@ -99,6 +111,16 @@ export async function teardownProject(p: ProjectMeta, ctx: TearCtx): Promise<Tea
       ? { label: "The enquiry inbox helper on Cloudflare", run: () => t.del(p.inbox!.account, p.inbox!.siteId, own) }
       : { label: "The enquiry inbox helper on Netlify", run: () => t.nf().deleteSite(p.inbox!.siteId) });
     if (/^[\w.-]+\/[\w.-]+$/.test(p.inbox.repo || "")) items.push({ label: `The enquiry inbox repository ${p.inbox.repo}`, run: () => t.repo(p.inbox!.repo) });
+  }
+  // Then everything else the site has in the database (orders, customers, reviews, visits, its people and settings), and
+  // last its own database, taken off the database Worker and deleted. The shared database service stays (others use it).
+  if (h?.cf) {
+    const cfg = h.cf, site = cfg.site, acct = t.accountOf(cfg.api, h.account);
+    items.push({ label: "Its orders, customers, reviews, visits, people and settings in the database", run: async () => {
+      const br = !cfSession.load(cfg.api) && acct ? await siteBridge(cfg, acct).catch(() => null) : null;
+      if (br) await br({ op: "purge" }); else await cfCall(cfg.api, "/sdb/purge?scope=" + encodeURIComponent("site:" + site), { method: "POST", body: "{}" });
+    } });
+    if (acct) items.push({ label: `Its own database (pcz-site-${site})`, run: async () => { await dropSiteDb(t.d1(acct), acct, site, ctx.step); } });
   }
   if (p.publish) items.push({ label: `The GitHub repository ${p.publish.owner}/${p.publish.repo}`, run: () => t.repo(`${p.publish!.owner}/${p.publish!.repo}`) });
   return runAll(items, ctx.step);

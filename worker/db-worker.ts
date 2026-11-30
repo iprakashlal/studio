@@ -3381,6 +3381,8 @@ export default {
       // A site's numbers (built-in analytics) for the owners of the Studio that publishes it, even when they were never
       // added to the site's own people: the Studio's Analytics page reads them with the Studio's sign-in.
       if (!role && scope.startsWith("site:") && p === "/a/stats" && (await studioOwnsSite(env, email, scope.slice(5)))) role = "member";
+      // Taking a site down (Delete & remove): also for the owners of the Studio that publishes it.
+      if (!role && scope.startsWith("site:") && p === "/sdb/purge" && (await studioOwnsSite(env, email, scope.slice(5)))) role = "owner";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       // Role Management: Administrators (and a Studio Partner) may do everything; the other roles what their privileges say.
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
@@ -3759,6 +3761,18 @@ export default {
               if (st === "ready") await q("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, new Date().toISOString()]);
               return json({ db: dbId, ok: true, state: ((await q("select state from site_dbs where site = ?", [site]))[0] as any)?.state || "" });
             }
+            if (op === "purge") {
+              // Delete & remove, for a site whose database is on another account: every row it has there (see /sdb/purge).
+              const n: Record<string, number> = {};
+              const run = async (qq: (sql: string, params?: unknown[]) => Promise<any[]>, t: string, col: string) => { try { await qq(`delete from ${t} where ${col} = ?`, [col === "scope" ? S2 : site]); n[t] = (n[t] || 0) + 1; } catch { /* table not there */ } };
+              for (const [t, col] of Object.entries(SITE_TABLES)) await run(q, t, col);
+              for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await run(q, t, "scope");
+              for (const t of ["site_repos", "site_dbs"]) await run(q, t, "site");
+              // and anything left in the main database there (the site's own database was used above while it was switched on)
+              const rq2 = remoteQ(cfa, site), q2 = (sql: string, params: unknown[] = []) => rq2(dbId, sql, params);
+              for (const [t, col] of Object.entries(SITE_TABLES)) await run(q2, t, col);
+              return json({ db: dbId, ok: true, tables: n });
+            }
             if (op === "delete") {
               const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);
               for (const x of list) { await q("delete from chunks where scope = ? and path = ?", [S2, x]); await q("delete from files where scope = ? and path = ?", [S2, x]); }
@@ -3963,7 +3977,7 @@ export default {
       // ---- client approval, the Studio's side (members of the Studio): share, list, reply, close
       // ---- Preview links (the Studio's side): read, keep up to date on save, turn on or off, replace.
       // ---- A site's own database (the Studio, as the site's Administrator): its state, switching to it, moving its rows in.
-      if (p === "/sdb" || p.startsWith("/sdb/")) {
+      if ((p === "/sdb" || p.startsWith("/sdb/")) && p !== "/sdb/purge") {
         if (!scope.startsWith("site:")) return err(400, "A site's own database is set per site.");
         if (role !== "owner") return err(403, "Only the site's Administrators can change where its data is kept.");
         return siteDbAdmin(env, scope.slice(5), p, req);
@@ -4167,6 +4181,19 @@ export default {
         const q = async (sql: string, args: unknown[]) => ((await env.DB.prepare(sql).bind(...args).all()).results || []) as any[];
         const st: any = await siteStats(q, "diy:" + sid, { days: +(g("days") || 30), from: g("from"), to: g("to"), tz: +(g("tz") || 0), top: +(g("top") || 15) });
         return json({ ...st, ...(await diyStats(q, sid, st)) });
+      }
+      // Delete & remove: every row this site has in this database (its own database and the main one), its people, settings,
+      // repository and Worker links, and its own-database switch. Its own D1 database itself is deleted by the Studio afterwards.
+      if (p === "/sdb/purge" && req.method === "POST" && scope.startsWith("site:")) {
+        if (!isAdminRole(role)) return err(403, "Only the site's owners can delete its data.");
+        await ensure(env);
+        const site = scope.slice(5), n: Record<string, number> = {};
+        const del = async (d: any, t: string, col: "site" | "scope") => { try { const r = await d.prepare(`delete from ${t} where ${col} = ?`).bind(col === "scope" ? scope : site).run(); n[t] = (n[t] || 0) + (+r?.meta?.changes || 0); } catch { /* table not here */ } };
+        for (const [t, col] of Object.entries(SITE_TABLES)) { await del(env.DB, t, col as any); await del(env.RAW, t, col as any); }
+        for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await del(env.RAW, t, "scope");
+        for (const t of ["site_repos", "site_dbs"]) await del(env.RAW, t, "site");
+        siteReady = { at: 0, set: new Set() };
+        return json({ ok: true, removed: n });
       }
       if (p === "/a/stats" && scope.startsWith("site:")) {
         await ensure(env);

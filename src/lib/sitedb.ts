@@ -98,3 +98,22 @@ export async function copySiteAcross(o: { from: { cf: Cloudflare; account: strin
   for (const [table, col] of Object.entries(SITE_TABLES)) await copy(table, col, col === "scope" ? scope : site, oldOwn || oldMain, newOwn || newMain, "Copying the site's data");
   if (newOwn) await o.to.cf.d1Query(o.to.account, newMain, "insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = 'ready', at = excluded.at", [site, new Date().toISOString()]);
 }
+
+/** Delete & remove: a site's own database (pcz-site-<site>) taken off the database Worker, then deleted. "none" when it has none. */
+export async function dropSiteDb(cf: Cloudflare, account: string, site: string, step: (s: string) => void = () => {}): Promise<"deleted" | "none"> {
+  const list = await cf.d1List(account);
+  const own = list.find((d) => d.name === siteDbName(site)); if (!own) return "none";
+  const main = list.find((d) => d.name === CFDB_DATABASE);
+  if (main) {
+    step("Taking the site's own database off the database Worker");
+    const r = await fetch(`templates/cfdb/worker.js?v=${STUDIO_BUILD.id}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("Couldn't load the database Worker from the Studio.");
+    const sites = list.filter((d) => d.name.startsWith(SITE_DB_PREFIX) && d.uuid !== own.uuid).map((d) => ({ name: siteDbBinding(d.name.slice(SITE_DB_PREFIX.length)), id: d.uuid }));
+    const hasSecret = (await cf.secretNames(account, CFDB_WORKER).catch(() => ["SECRET"])).includes("SECRET");
+    await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], keep: true, ai: true, ...(hasSecret ? {} : { secrets: { SECRET: newWorkerSecret() } }) });
+    await new Promise((ok) => setTimeout(ok, 3000));
+  }
+  step("Deleting the site's own database");
+  await cf.d1Delete(account, own.uuid);
+  return "deleted";
+}

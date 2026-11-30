@@ -124,6 +124,7 @@ export class Cloudflare {
     for (let page = 1; page <= 100; page++) { const l = (await this.api<{ uuid: string; name: string }[]>("GET", `/accounts/${account}/d1/database?per_page=100&page=${page}`)) || []; out.push(...l); if (l.length < 100) break; }
     return out;
   }
+  d1Delete(account: string, id: string) { return this.api("DELETE", `/accounts/${account}/d1/database/${id}`); }
   d1Create(account: string, name: string) { return this.api<{ uuid: string; name: string }>("POST", `/accounts/${account}/d1/database`, { json: { name } }); }
   d1Query(account: string, id: string, sql: string, params: unknown[] = []) { return this.api<any[]>("POST", `/accounts/${account}/d1/database/${id}/query`, { json: { sql, ...(params.length ? { params } : {}) } }); }
 

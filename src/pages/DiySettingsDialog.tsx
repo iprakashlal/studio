@@ -45,7 +45,7 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
   );
   return (
     <Modal title="DIY settings" onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
-      <div className="flex flex-wrap items-center gap-2 text-sm"><DiyPill code={diyCode(num)} /><b className="font-mono">{diyCode(num)}</b>{st && <span className="text-ink-400">· {st.email}</span>}</div>
+      <div className="flex flex-wrap items-center gap-2 text-sm"><DiyPill code={diyCode(num)} />{st && <span className="text-ink-400">· {st.email}</span>}</div>
       {h === undefined || (h && !st && !err) ? <SkelLines n={4} /> : !h ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">DIY tracking lives in the Studio's Cloudflare database, and this Studio isn't on one.</p> : err ? <p role="alert" className="rounded-lg border border-red-400/40 bg-red-400/5 px-3 py-2.5 text-[13px] text-red-200">{err}</p> : st && <>
         <ul className="flex flex-col gap-3" aria-label="Where it has got to">
           <Row ok title="Submission sent" sub={day(st.at)} />

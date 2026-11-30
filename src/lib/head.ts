@@ -96,6 +96,8 @@ export function bakeHead(html: string, c: any, opts: { file: string; label?: str
   if (intro) tags.push(`<meta name="site-intro" content="${esc([th.loader === "split" ? "split" : "curtain", hexOk(th.introBg) ? th.introBg : hexOk(th.deep) ? th.deep : hexOk(th.bg) ? th.bg : "", hexOk(th.introFg) ? th.introFg : ""].join("|"))}">`);
 
   let out = html.replace(MARK, "").replace(/<style id="site-boot">[^<]*<\/style>\n?/g, "").replace(/<meta name="description"[^>]*>\n?/gi, "");
+  // One <title> only: a page that came with more than one (earlier templates had a stray "<title>Shop</title>") keeps the first.
+  let seen = false; out = out.replace(/<title>[^<]*<\/title>\n?/gi, (m) => (seen ? "" : ((seen = true), m)));
   out = out.replace(/<title>[^<]*<\/title>/i, `<title>${esc(title)}</title>\n<!-- site-meta -->\n${tags.join("\n")}\n<!-- /site-meta -->`);
   return out;
 }

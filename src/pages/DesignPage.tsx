@@ -18,7 +18,7 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, diyCode, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { designHost, diyCode, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -336,11 +336,14 @@ export function DesignPage(props: { studio?: Studio; index?: StudioIndex | null;
   if (tq) return <TrackPage start={tq} studio={!!props.studio} />;
   return atOpen && readDesignSettings().phoneNotice !== false && !props.studio ? <PhoneNotice /> : <DesignPageInner {...props} />;
 }
-/** The tracking page's address parts, when the page is opened on it. */
-function trackQuery(): { num: string; k: string } | null {
+/** The tracking page's address parts, when the page is opened on it (or comes back to it from a payment gateway's page,
+ *  as ?diytrack=…&k=…&paid=<gateway>). */
+function trackQuery(): { num: string; k: string; paid?: string } | null {
+  const clean = (q: URLSearchParams, key: string) => ({ num: (q.get(key) || "").replace(/\D/g, "").slice(0, 6), k: (q.get("k") || "").replace(/[^\w-]/g, "").slice(0, 40) });
+  const sq = new URLSearchParams(location.search); if (sq.has("diytrack")) return { ...clean(sq, "diytrack"), paid: (sq.get("paid") || "").replace(/\W/g, "").slice(0, 4) };
   const m = /^#\/design\?(.*)$/.exec(location.hash); if (!m) return null;
   const q = new URLSearchParams(m[1]); if (!q.has("track")) return null;
-  return { num: (q.get("track") || "").replace(/\D/g, "").slice(0, 6), k: (q.get("k") || "").replace(/[^\w-]/g, "").slice(0, 40) };
+  return clean(q, "track");
 }
 export const TRACK_HASH = "#/design?track";
 function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: StudioIndex | null; onIndex?: (i: StudioIndex) => void }) {
@@ -1273,7 +1276,9 @@ function ChatYou({ children, onEdit, label, locked }: { children: React.ReactNod
    straight from the emailed link), and sees their design and where it has got to.
    ============================================================ */
 const fmtDay = (iso: string | null | undefined) => { if (!iso) return ""; try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
-function TrackPage({ start, studio }: { start: { num: string; k: string }; studio: boolean }) {
+const GW_LABEL: Record<string, string> = { rz: "Razorpay (UPI, cards, netbanking)", cf: "Cashfree (UPI, cards, netbanking)", pe: "PhonePe (UPI, cards, netbanking)", st: "Card (Stripe)", pp: "PayPal" };
+const loadScript = (src: string) => new Promise<void>((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const x = document.createElement("script"); x.src = src; x.onload = () => ok(); x.onerror = () => no(new Error("Couldn't open the payment page. Check your connection and try again.")); document.head.appendChild(x); });
+function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: string }; studio: boolean }) {
   useDiyLook(useDiyBg(true));
   const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
   const [num, setNum] = useState(start.num), [mail, setMail] = useState("");
@@ -1288,10 +1293,40 @@ function TrackPage({ start, studio }: { start: { num: string; k: string }; studi
     } catch (e: any) { if (!quiet) { setErr(e?.message || "Couldn't open it. Please try again."); setT(null); } }
     if (!quiet) setBusy(false);
   };
+  const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
   useEffect(() => {
     setIndexable(false);
-    designHost().then((h) => { setHost(h); if (h && start.num && start.k) look(h, { num: start.num, k: start.k }); });
+    designHost().then(async (h) => {
+      setHost(h); if (!h || !start.num || !start.k) return;
+      // Back from a gateway's own page: the database asks the gateway whether it was paid; the address goes back to the page's own.
+      if (start.paid) {
+        let ref = ""; try { ref = sessionStorage.getItem("diy-pay:" + start.num) || ""; } catch { /* private mode */ }
+        history.replaceState(history.state, "", location.pathname + `#/design?track=${start.num.padStart(4, "0")}&k=${start.k}`);
+        if (ref) { setPaying("check"); try { await diyPayDone(h, { num: +start.num, k: start.k, ref }); setPayOk("Payment received. Thank you!"); try { sessionStorage.removeItem("diy-pay:" + start.num); } catch { /* private mode */ } } catch (e: any) { setPayErr(e?.message || "We couldn't confirm the payment yet."); } setPaying(""); }
+      }
+      look(h, { num: start.num, k: start.k });
+    });
   }, []);
+  /** Pays for the chosen plan: Razorpay opens over this page; the others go to their own page and come back here. */
+  const pay = async (gw: string) => {
+    if (!host || !t || !plan) return; setPaying(gw); setPayErr("");
+    try {
+      const j = await diyPayStart(host, { num: t.num, k: t.k, plan, gw, back: location.origin + location.pathname });
+      if (gw === "rz") {
+        await loadScript("https://checkout.razorpay.com/v1/checkout.js");
+        await new Promise<void>((done) => {
+          new (window as any).Razorpay({ key: j.key, order_id: j.order_id, amount: j.amount, currency: j.currency, name: j.name, description: `${t.code} · ${plan === "self" ? "Self edit" : "We edit it for you"}`, prefill: { email: mail || undefined },
+            handler: async (r: any) => { setPaying("check"); try { await diyPayDone(host, { num: t.num, k: t.k, ref: j.ref, rz_payment: r.razorpay_payment_id, rz_sig: r.razorpay_signature }); setPayOk("Payment received. Thank you!"); await look(host, { num: String(t.num), k: t.k }, true); } catch (e: any) { setPayErr(e?.message || "We couldn't confirm the payment."); } done(); },
+            modal: { ondismiss: () => { setPayErr("The payment wasn't completed. You can try again."); done(); } } }).open();
+        });
+        setPaying(""); return;
+      }
+      try { sessionStorage.setItem("diy-pay:" + t.num, j.ref); } catch { /* private mode */ }
+      if (gw === "cf" && j.session) { await loadScript("https://sdk.cashfree.com/js/v3/cashfree.js"); (window as any).Cashfree({ mode: j.mode }).checkout({ paymentSessionId: j.session, redirectTarget: "_self" }); return; }
+      if (j.go) { location.href = j.go; return; }
+      throw new Error("The payment couldn't start. Please try again.");
+    } catch (e: any) { setPayErr(e?.message || "The payment couldn't start. Please try again."); setPaying(""); }
+  };
   // While it is open, it keeps itself up to date.
   useEffect(() => { if (!host || !t) return; const i = setInterval(() => look(host, { num: String(t.num), k: t.k }, true), 60_000); return () => clearInterval(i); }, [host, t?.num, t?.k]);
   const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
@@ -1305,7 +1340,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string }; studi
     { id: "confirmed", title: `Confirmed by ${t.studio || diyName()}`, at: t.confirmed, todo: "We're looking at your design and will confirm it soon." },
     { id: "built", title: "Website built and online", at: t.deployed, todo: "We build your website from your design and put it online." },
     { id: "approved", title: "Approved", at: t.approved, todo: "We check everything works, then approve it." },
-    { id: "plan", title: "Choose how it's edited", at: null as string | null, todo: "Edit it yourself, or let us make the changes for you." },
+    { id: "plan", title: t.plan ? (t.plan === "self" ? "You edit it yourself" : `${t.studio || diyName()} edits it for you`) : "Choose how it's edited", at: t.paid?.at || null, todo: "Edit it yourself, or let us make the changes for you." },
   ] : [];
   const cur = steps.findIndex((x) => !x.at);
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
@@ -1361,6 +1396,32 @@ function TrackPage({ start, studio }: { start: { num: string; k: string }; studi
               })}
             </ol>
           </section>
+          {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
+          {t.approved && !t.plan && <section className="card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
+            <div><h2 className="text-[17px] font-extrabold">Your website is ready. Who edits it from now on?</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}Choose one, then pay once to finish.</p></div>
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
+              {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", `${t.studio || diyName()} edits it for me`, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
+                <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
+                  <span className="flex items-baseline gap-2"><b className="flex-1 text-[15px] text-ink-100">{title}</b><span className="font-display text-xl font-extrabold text-ink-100">₹{price.toLocaleString("en-IN")}</span></span>
+                  <ul className="flex flex-col gap-1 text-[13px] text-ink-300">{pts.map((x) => <li key={x} className="flex gap-1.5"><span aria-hidden className="text-emerald-400">✓</span>{x}</li>)}</ul>
+                </button>
+              ))}
+            </div>
+            {plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
+              <span className="label">Pay ₹{(plan === "self" ? t.prices.self : t.prices.studio).toLocaleString("en-IN")} with</span>
+              <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
+            </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
+          </section>}
+          {t.plan === "self" && <section className="card flex flex-col gap-3 p-6" aria-label="Your admin page">
+            <h2 className="text-[17px] font-extrabold">Edit your website</h2>
+            <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more, and connect your own domain.</p>
+            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{t.url && <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}</div>
+          </section>}
+          {t.plan === "studio" && <section className="card flex flex-col gap-3 p-6" aria-label="Changes">
+            <h2 className="text-[17px] font-extrabold">We edit it for you</h2>
+            <p className="text-sm text-ink-300">{t.studio || diyName()} makes the changes to your website.</p>
+            {t.url && <a className="btn self-start" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
+          </section>}
           <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>
         </>)}
       </main>

@@ -85,6 +85,13 @@ var CFDB_UPGRADES = [
 var CFDB_VERSION = 125;
 var CFDB_WORKER_NAME = "picaffectz-db";
 
+// src/lib/diyplans.ts
+var DIY_PRICES = {
+  self: { portfolio: 500, store: 1e3, restaurant: 1e3, business: 1e3, events: 500 },
+  studio: { portfolio: 1e3, store: 1500, restaurant: 1500, business: 1500, events: 1e3 }
+};
+var diyPrice = (plan, kind) => DIY_PRICES[plan]?.[kind] || 0;
+
 // src/lib/diylook.ts
 var DIY_WORDS = {
   welcome: ["Welcome message", "Welcome \u{1F44B} I'm the {brand} design assistant. Answer a few quick questions and your website takes shape as we go. It's only a preview."],
@@ -3563,6 +3570,10 @@ async function diyTrack(env, id, req) {
   const pics = {};
   if (sub) for (const x of (await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) (pics[x.slot] ||= []).push(x.data);
   const E2 = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
+  const gws = [];
+  if (d.approvedAt && !d.paidAt) {
+    for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
+  }
   return json({
     code: diyCode(num3),
     num: num3,
@@ -3574,8 +3585,112 @@ async function diyTrack(env, id, req) {
     confirmed: d.confirmedAt || null,
     deployed: d.deployedAt || null,
     approved: d.approvedAt || null,
+    url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
+    prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) },
+    gws,
+    plan: d.paidAt ? d.plan : null,
+    paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
+    ...d.paidAt && d.plan === "self" && /^https:\/\//.test(String(d.admin || "")) ? { admin: d.admin } : {},
     ...sub ? { design: { answers: JSON.parse(sub.answers || "{}"), copy: JSON.parse(sub.copy || "{}"), ...sub.logo ? { logo: sub.logo } : {}, ...Object.keys(pics).length ? { pics } : {} } } : {}
   });
+}
+async function diyByKey(env, id, q) {
+  const num3 = Math.floor(+String(q?.num ?? "").replace(/^DIY_?/i, "")) || 0;
+  if (!num3) return null;
+  const t = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num3).first();
+  return t && String(q?.k || "") === await diyKey(env, id, num3, String(t.email)) ? t : null;
+}
+var inr = (rupees) => "\u20B9" + rupees.toLocaleString("en-IN");
+async function diyMail(env, id, toOwners, toCustomer) {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM) return;
+  try {
+    if (toOwners) {
+      const owners = ((await env.DB.prepare("select email from members where scope = ? and role in ('owner', 'partner') order by role = 'owner' desc limit 3").bind("studio:" + id).all()).results || []).map((r) => r.email);
+      if (owners.length) await sendMail(env, owners, toOwners.subject, toOwners.html);
+    }
+    if (toCustomer && EMAIL_RE.test(toCustomer.to)) await sendMail(env, toCustomer.to, toCustomer.subject, toCustomer.html);
+  } catch {
+  }
+}
+async function diyPayStart(env, id, req) {
+  await ensure(env);
+  const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  const d = diyData(t);
+  if (!d.approvedAt) return err(409, "Your website isn't approved yet.");
+  if (d.paidAt) return err(409, "This is already paid.");
+  const plan = q.plan === "self" || q.plan === "studio" ? q.plan : "";
+  if (!plan) return err(400, "Choose how your website is edited.");
+  const g = String(q.gw || "");
+  if (!PG[g]) return err(400, "Choose a way to pay.");
+  const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
+  if (!pgReady(g, z)) return err(404, "That way to pay isn't set up.");
+  const rupees = diyPrice(plan, t.kind);
+  if (!rupees) return err(400, "There's no price for this website type.");
+  if (!PG[g].inr && !PG_CUR.includes("INR")) return err(400, `${PG[g].name} can't take rupees here.`);
+  const n = await env.DB.prepare("select count(*) n from payments where site = ? and created_at > ?").bind("diy:" + id, new Date(Date.now() - 36e5).toISOString()).first();
+  if ((n?.n || 0) >= 100) return err(429, "Too many payments were started. Please try again in a while.");
+  const code = diyCode(t.num), no = code.replace("_", "-") + "-" + (plan === "self" ? "S" : "P"), amount = rupees * 100;
+  let back = "";
+  if (g !== "rz") {
+    let b = null;
+    try {
+      b = new URL(String(q.back || ""));
+    } catch {
+    }
+    if (!b || b.protocol !== "https:" && b.hostname !== "127.0.0.1" && b.hostname !== "localhost") return err(400, "Where should the payment come back to?");
+    back = b.origin + b.pathname + "?diytrack=" + String(t.num).padStart(4, "0") + "&k=" + String(q.k) + "&paid=" + g;
+  }
+  const id2 = no + "-" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (x) => x.toString(16).padStart(2, "0")).join("");
+  const sub = t.qid ? await env.DB.prepare("select person, phone from design_queries where studio = ? and id = ?").bind(id, t.qid).first().catch(() => null) : null;
+  const E2 = await studioMails(env, id).catch(() => null), sn = oneLine(String(E2?.name || "")) || "Website";
+  let made;
+  try {
+    made = await pgStart(g, z, { no, id: id2, amount, cur: "INR", back, name: sn, cust: { name: oneLine(String(sub?.person || "")).slice(0, 100), email: String(t.email), phone: String(sub?.phone || q.phone || "").slice(0, 30) } });
+  } catch (e) {
+    return err(e instanceof PgError && !e.keys && /needs a/.test(e.message) ? 400 : 502, e instanceof PgError ? e.message : `${PG[g].name} couldn't start the payment just now. Please try again.`);
+  }
+  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + plan, amount, (/* @__PURE__ */ new Date()).toISOString()).run();
+  return json({ ...made.out, ref: made.ref, amount, currency: "INR", name: sn, plan });
+}
+async function diyPayDone(env, id, req) {
+  await ensure(env);
+  const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  if (diyData(t).paidAt) return json({ ok: true, again: true });
+  const ref = String(q.ref || ""), row = await env.DB.prepare("select order_no, amount, status from payments where rz_order = ? and site = ?").bind(ref, "diy:" + id).first();
+  if (!row || !String(row.order_no).startsWith(diyCode(t.num) + ":")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
+  const plan = String(row.order_no).split(":")[1], g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
+  const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
+  if (!z) return err(400, "The payment couldn't be confirmed just now.");
+  let pid = "";
+  if (g === "rz") {
+    const want = z.secret ? hex((await hmac(z.secret, ref + "|" + String(q.rz_payment || ""))).buffer) : "";
+    if (!want || want !== String(q.rz_sig || "")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
+    pid = String(q.rz_payment || "").slice(0, 60);
+  } else {
+    let got;
+    try {
+      got = await pgCheck(g, z, ref.slice(3), row.amount, "INR");
+    } catch {
+      return err(502, `We couldn't reach ${PG[g].name} to confirm the payment. Please try again in a moment.`);
+    }
+    if (!got.paid) return err(402, "The payment hasn't gone through. If money left your account, it is usually returned by the bank; or try again.");
+    pid = got.id.slice(0, 60);
+  }
+  await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(ref).run();
+  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
+  if (plan === "self" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {
+  });
+  const code = diyCode(t.num), E2 = await studioMails(env, id).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio", amt = inr(row.amount / 100);
+  const link = d.origin ? diyLink(d.origin, t.num, String(q.k)) : "", what = plan === "self" ? "you edit it yourself" : `${sn} makes the changes for you`;
+  await diyMail(
+    env,
+    id,
+    { subject: `${code} paid: ${amt} (${plan === "self" ? "Self edit" : "We edit"})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}) paid <b>${amt}</b> through ${PG[g].name}: ${plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page."}</p><p style="margin:0;color:#555">${hesc(String(t.email))}${pid ? " \xB7 payment " + hesc(pid) : ""}</p>`) },
+    { to: String(t.email), subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }
+  );
+  return json({ ok: true, plan });
 }
 async function dqSubmit(env, id, req, ctx) {
   await ensure(env);
@@ -3638,6 +3753,8 @@ async function dqSubmit(env, id, req, ctx) {
   });
   const num3 = made?.id ? +((await env.DB.prepare("select num from diy_track where studio = ? and qid = ?").bind(id, made.id).first().catch(() => null))?.num || 0) : 0;
   const tk = num3 ? await diyKey(env, id, num3, email) : "", origin = httpsOrigin(req);
+  if (num3 && origin) await diySet(env, id, num3, { origin }).catch(() => {
+  });
   const mail = (async () => {
     let said = "";
     try {
@@ -5038,6 +5155,13 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqOtp(env, id, req, p.startsWith("/dq/otp/send/"));
       }
+      if (/^\/dqp\/[a-z0-9-]+(\/done)?$/.test(p) && req.method === "POST") {
+        const id = studioId(p.split("/")[2] || "");
+        if (!id) return err(404, "Not found.");
+        const ip = req.headers.get("cf-connecting-ip") || "x";
+        if (!await dqRate(env, "dqp:" + ip, 30, 3600)) return err(429, "Too many tries just now. Please wait a little.");
+        return p.endsWith("/done") ? diyPayDone(env, id, req) : diyPayStart(env, id, req);
+      }
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2] || "");
         if (!id) return err(404, "Not found.");
@@ -5053,7 +5177,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqWrite(env, id, req);
       }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link"].includes(p) && req.method === "POST") {
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve"].includes(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2]);
         if (!id) return err(404, "Not found.");
         return dqSubmit(env, id, req, ctx);
@@ -6086,7 +6210,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run();
         return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env);
         const sid = scope.slice(7);
@@ -6097,7 +6221,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           return json(rows.map((r) => ({ ...r, answers: JSON.parse(r.answers || "{}"), copy: JSON.parse(r.copy || "{}"), has_logo: !!r.has_logo, has_pics: !!r.has_pics })));
         }
         const b = req.method === "POST" ? await req.json().catch(() => ({})) : {}, qid = Math.floor(+(b.id ?? u.searchParams.get("id")) || 0);
-        if (!qid) return err(400, "Which request?");
+        if (!qid && p !== "/dq/track" && p !== "/dq/sync" && p !== "/dq/approve") return err(400, "Which request?");
         if (p === "/dq/get") {
           const r = await env.DB.prepare("select logo, pdf_name, pdf from design_queries where studio = ? and id = ?").bind(sid, qid).first();
           if (!r) return err(404, "Not found.");
@@ -6105,7 +6229,29 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           for (const x of (await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(sid, qid).all().catch(() => ({ results: [] }))).results || []) (pics[x.slot] ||= []).push(x.data);
           return json({ ...r, pics });
         }
+        if (p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve") {
+          const num3 = Math.floor(+(b.num ?? u.searchParams.get("num")) || 0), t = num3 ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
+          if (!t) return err(404, "This DIY submission isn't in the database any more.");
+          const site = /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(b.site || "")) ? String(b.site) : "", url = /^https:\/\/\S+$/.test(String(b.url || "")) ? String(b.url).slice(0, 300) : "";
+          const where = site ? { site, service: String(b.service || "").replace(/[^\w-]/g, "").slice(0, 63), account: String(b.account || "").replace(/[^a-f0-9]/gi, "").slice(0, 40), url, admin: /^https:\/\/\S+$/.test(String(b.admin || "")) ? String(b.admin).slice(0, 300) : "" } : {};
+          let d = diyData(t);
+          if (p !== "/dq/track" && !await can("edit")) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
+          if (p === "/dq/sync" && site) d = await diySet(env, sid, num3, { ...where, deployedAt: d.deployedAt || (/* @__PURE__ */ new Date()).toISOString() }) || d;
+          if (p === "/dq/approve") {
+            const on = !!b.on;
+            if (on && !site && !d.site) return err(400, "Put the website on Cloudflare first.");
+            d = await diySet(env, sid, num3, { ...where, ...site && !d.deployedAt ? { deployedAt: (/* @__PURE__ */ new Date()).toISOString() } : {}, approvedAt: on ? d.approvedAt || (/* @__PURE__ */ new Date()).toISOString() : null, approvedBy: on ? email : null }) || d;
+            if (on && b.tell !== false) {
+              const origin = String(d.origin || (/^https:\/\/[a-z0-9.-]+$/i.test(String(b.origin || "")) ? b.origin : "")), link = origin ? diyLink(origin, num3, await diyKey(env, sid, num3, String(t.email))) : "";
+              const E2 = await studioMails(env, sid).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio";
+              await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num3)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p><p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Choose and finish</a></p>` : ""}`) });
+            }
+          }
+          const notes = (await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || [];
+          return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: { self: diyPrice("self", t.kind), studio: diyPrice("studio", t.kind) } });
+        }
         if (p === "/dq/link") {
+          if (!await can("edit")) return err(403, "Your role can't make projects. Ask an Administrator (Role Management).");
           const project = String(b.project || "");
           if (!/^[\w-]{1,80}$/.test(project)) return err(400, "Which project?");
           const t = await env.DB.prepare("select num, email, name from diy_track where studio = ? and qid = ?").bind(sid, qid).first();

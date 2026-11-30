@@ -2141,7 +2141,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     const idx: any = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
+      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
       if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
       idx.projects = [meta, ...(Array.isArray(idx.projects) ? idx.projects : [])];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
@@ -3338,7 +3338,7 @@ export default {
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); return diyTrack(env, id, req); }
       if (p.startsWith("/dq/draft/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqDraft(env, id, req); }
       if (p.startsWith("/dq/write/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqWrite(env, id, req); }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
 
       if (p.startsWith("/enquire/") && req.method === "POST") {
         const site = p.split("/")[2]; if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return err(404, "Not found.");
@@ -4220,9 +4220,22 @@ export default {
         const b: any = await req.json().catch(() => ({}));
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run(); return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env); const sid = scope.slice(7);
+        // DIY projects paid before the Studio marked payments by itself (or paid while it couldn't): their cards show Paid.
+        if (p === "/dq/paysync") {
+          const idx: any = await studioIndex(env, sid); if (!idx || !Array.isArray(idx.projects)) return json({ ok: true, n: 0 });
+          let n = 0;
+          for (const r of ((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) as any[]) {
+            const d = diyData(r); if (!d.paidAt) continue;
+            const pr = idx.projects.find((x: any) => (d.project && x.id === d.project) || x?.diy?.num === +r.num);
+            if (!pr || pr.pay?.diy) continue;
+            pr.pay = diyPayNote(d); n++;
+          }
+          if (n) await writeFile(env, "studio:" + sid, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
+          return json({ ok: true, n });
+        }
         if (p === "/dq/list") {
           await diyBackfill(env, sid).catch(() => {});
           // A submission made into a project leaves the list: the project has it (its tracking stays, in diy_track).

@@ -14,6 +14,7 @@ import { RoleManagement } from "../ui/RoleManagement";
 import { SiteRolesCard } from "../ui/SiteRolesCard";
 import { PinCard } from "../ui/PinSignIn";
 import { cfCall } from "../lib/cfdb";
+import { designHost } from "../lib/designapi";
 import { setThemeAllow, setThemeLimit } from "../themes/limit";
 import { DASH_DEFAULT, DASH_STATS } from "../lib/dashstats";
 import { TEMPLATES } from "../schema";
@@ -96,7 +97,15 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       const other = r.managed && r.admin ? viewAs : "";
       studio.space = r.managed && !r.admin ? userRoot(r.email) : other ? userRoot(other) : ""; studio.viewing = !!other;
       return studio.loadIndex();
-    }).then((i) => { setBootAt(2); setIndex(i); }).catch((e) => setErr(explain(e)));
+    }).then((i) => {
+      setBootAt(2); setIndex(i);
+      // DIY projects already paid online but not yet marked: the database marks them Paid (once per session), then the list is read again.
+      if (!repo.demo && i.projects.some((p) => p.diy && !p.pay?.diy)) {
+        try { if (sessionStorage.getItem("site-studio:diy-paysync")) return; sessionStorage.setItem("site-studio:diy-paysync", "1"); } catch { /* private mode */ }
+        designHost().then((h) => h && cfCall<{ n: number }>(h.api, `/dq/paysync?scope=${encodeURIComponent("studio:" + h.studio)}`, { method: "POST", body: "{}" }))
+          .then((r) => { if (r && r.n) return studio.loadIndex().then(setIndex); }).catch(() => {});
+      }
+    }).catch((e) => setErr(explain(e)));
   };
   const lookAt = (email: string) => { setViewAs(email); setIndex(null); };
   // The sign-in is shared by every tab of this browser. If another tab signed in as someone else (or an Administrator changed this

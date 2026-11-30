@@ -230,7 +230,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                   {fb[p.id] && <Feedback s={fb[p.id]} id={p.id} />}
                   <div className="mt-auto flex flex-col gap-2.5">
                     <PayNote id={"p:" + p.id} pay={p.pay} onSave={async (pay) => onIndex(await studio.savePay(p.id, pay))} />
-                    <p className="text-xs text-ink-400">Edited <b className="font-semibold text-ink-200">{timeAgo(p.updatedAt)}</b> · Export <b className="font-semibold text-ink-200">{last ? `v${last.version} · ${timeAgo(last.at)}` : "not yet"}</b></p>
+                    <p className="text-xs text-ink-400">Edited <b className="font-semibold text-ink-200">{timeAgo(p.updatedAt)}</b> · Export <b className="font-semibold text-ink-200">{last ? `${last.version ? `v${last.version} · ` : ""}${timeAgo(last.at)}` : "not yet"}</b></p>
                   </div>
                   <div className="relative z-10 border-t border-ink-700/70 pt-4">
 <div data-tour="card-actions" className="relative z-10 flex flex-wrap items-center gap-2 bg-inherit">

@@ -134,8 +134,12 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       // "Update everything" was pressed before the Studio updated itself and reloaded: with the Studio and its databases done, the live sites follow.
       if (allOn() && !updateStatusNow().dbBusy && updateStatusNow().studio !== "pending" && !studioUpdate.get().running) { allSet(false); openPushUpdates(true); }
     });
-    const again = () => refreshStatus(index).catch(() => {});
-    addEventListener("focus", again); const t = setInterval(again, 10 * 60_000);
+    // While the Studio stays open: a newer build is looked for every 3 minutes (and on coming back to the tab), and taken by itself
+    // when one is out, the same as on opening (with "Update automatically" on), instead of waiting for the next time it is opened.
+    const again = () => refreshStatus(index).then(() => {
+      if (isHosted(session) && updateStatusNow().studio === "pending" && !studioUpdate.get().running && !studioUpdate.get().ready) studioUpdate.start(async (step) => (await autoUpdateStudio(session, index, step)) === "updated", { quietErrors: true });
+    }).catch(() => {});
+    addEventListener("focus", again); const t = setInterval(again, 3 * 60_000);
     return () => { removeEventListener("focus", again); clearInterval(t); };
   }, [hostedId, hostedOn, upd.running]);
   // Choices kept in the Studio (lib/prefs.ts): saved there when changed, applied here when the Studio loads.

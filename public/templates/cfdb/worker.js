@@ -6238,7 +6238,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           if (!inAcc && !zone) return err(403, "The database only passes on calls about Workers, D1 and domains.");
           const A = inAcc ? inAcc[1] : /^[\w-]{1,64}$/.test(String(q.acct || "")) ? String(q.acct) : env.CF_ACCOUNT || "";
           const tok = tokenFor(A);
-          if (!tok) return err(501, "No Cloudflare token for that account is kept on this database. Connect it once on a device (Settings \u2192 Hostings) and turn on Publish from any device.");
+          if (!tok) return err(501, "The database keeps no Cloudflare token for the account " + (A ? A.slice(0, 8) + "\u2026" : "(none named)") + ". Paste that account's token once on a device (Settings \u2192 Hostings \u2192 Cloudflare connection \u2192 Paste a token instead) and press Turn on under Publish from any device.");
           const jwt = /^\/accounts\/[\w-]+\/workers\/assets\/upload/.test(path2) && /^[\w.~+/=-]{8,4096}$/.test(String(q.jwt || "")) ? String(q.jwt) : "";
           const body = q.body64 ? Uint8Array.from(atob(String(q.body64)), (c) => c.charCodeAt(0)) : q.body != null ? String(q.body) : void 0;
           const r = await fetch("https://api.cloudflare.com/client/v4" + path2, { method, headers: { Authorization: "Bearer " + (jwt || tok), ...q.contentType ? { "Content-Type": String(q.contentType) } : {} }, body: method === "GET" ? void 0 : body });

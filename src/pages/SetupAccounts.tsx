@@ -142,7 +142,11 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
     setBusy("");
   };
   const turn = (enable: boolean) => async () => {
-    setErr(""); setBusy(enable ? "Turning on" : "Turning off");
+    setErr("");
+    // Connected through the database, this device has no token of its own to hand over: turning on (or off) needs the real
+    // token once, so nothing is set up on the wrong account or with a stand-in token.
+    if (acc.viaDb) { setErr("This device is connected through the database, so it has no Cloudflare token to hand over. Open Cloudflare connection (above) → Paste a token instead, paste a token for this account once, then press this again."); return; }
+    setBusy(enable ? "Turning on" : "Turning off");
     try {
       const v = await cfAccountVault.load(session.token);
       const { cf, relay, account, token } = await acc.client((x) => setBusy(x));
@@ -187,7 +191,9 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
       </div>
       <p className="text-[12.5px] text-ink-400">{on
         ? "Your database Worker keeps the Cloudflare token as a secret on your account. Any device where you've signed in with your email code can publish and push updates to your Cloudflare sites (only the sites that email can edit), with no token on that device. Domains and new sites still need the token."
-        : acc.account
+        : acc.account && acc.viaDb
+          ? "Off for this account: the database answers for it here, but doesn't keep its main token, so new sites, the Studio's own updates and other devices can't use it. To turn it on, paste the account's Cloudflare token once under Cloudflare connection (above) → Paste a token instead, then press Turn on."
+          : acc.account
           ? "Turn on to let any device where you've signed in with your email code publish and push updates to your Cloudflare sites. The token is stored once as a secret on your own database Worker, never in the Studio's data or on GitHub."
           : "Off. To turn it on, connect Cloudflare on this device (just above), then press Turn on: the Studio finds or sets up its database by itself."}</p>
       {on && acc.account && <button type="button" className="self-start text-[12.5px] text-brand-300 underline" disabled={!!busy} onClick={async () => { setBusy("Registering"); try { const v = await cfAccountVault.load(session.token); if (v?.setup) { await register((await acc.client()).cf, v.setup); toast("Sites registered."); } } catch (e: any) { setErr(e?.message || "Couldn't register."); } setBusy(""); }}>Include sites published since</button>}

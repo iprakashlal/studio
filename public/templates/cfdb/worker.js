@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 126;
+var CFDB_VERSION = 127;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1756,7 +1756,12 @@ async function siteDbOf(env, site) {
   const d = env[siteDbBinding(site)];
   if (!d) return null;
   if (!siteInit.has(site)) {
-    await d.batch(CFDB_TABLES.map((q) => d.prepare(q)));
+    try {
+      await d.batch(CFDB_TABLES.map((q) => d.prepare(q)));
+    } catch (e) {
+      if (await siteDbGone(env, d, e)) return null;
+      throw e;
+    }
     for (const u of CFDB_UPGRADES) {
       let ok = true;
       try {
@@ -1792,23 +1797,35 @@ async function pickDb(env, sql, args, ctx) {
   if (!site) site = ctx.find((x) => ready.has(x)) || "";
   return site && ready.has(site) ? await siteDbOf(env, site) || env.RAW : env.RAW;
 }
+var GONE_RE = /has been deleted|database not found|no such database/i;
+async function siteDbGone(env, d, e) {
+  if (d === env.RAW || !GONE_RE.test(String(e?.message || e))) return false;
+  const site = [...siteReady.set].find((x) => env[siteDbBinding(x)] === d);
+  if (!site) return false;
+  await env.RAW.prepare("update site_dbs set state = 'gone' where site = ?").bind(site).run().catch(() => {
+  });
+  siteReady = { at: 0, set: /* @__PURE__ */ new Set() };
+  siteInit.delete(site);
+  return true;
+}
 function routedDb(env, ctx) {
+  const on = async (sql, args, f) => {
+    let d;
+    try {
+      d = await pickDb(env, sql, args, ctx);
+      return await f(d.prepare(sql).bind(...args));
+    } catch (e) {
+      if (d && await siteDbGone(env, d, e)) return f(env.RAW.prepare(sql).bind(...args));
+      throw e;
+    }
+  };
   const stmt = (sql, args = []) => ({
     sql,
     args,
     bind: (...a) => stmt(sql, a),
-    first: async () => {
-      const d = await pickDb(env, sql, args, ctx);
-      return d.prepare(sql).bind(...args).first();
-    },
-    all: async () => {
-      const d = await pickDb(env, sql, args, ctx);
-      return d.prepare(sql).bind(...args).all();
-    },
-    run: async () => {
-      const d = await pickDb(env, sql, args, ctx);
-      return d.prepare(sql).bind(...args).run();
-    }
+    first: () => on(sql, args, (q) => q.first()),
+    all: () => on(sql, args, (q) => q.all()),
+    run: () => on(sql, args, (q) => q.run())
   });
   return {
     prepare: (sql) => stmt(sql),
@@ -1821,8 +1838,15 @@ function routedDb(env, ctx) {
         g.push(i);
         groups.set(d, g);
       });
+      const run1 = async (d, idx) => await d.batch(idx.map((i) => d.prepare(list[i].sql).bind(...list[i].args))) || [];
       for (const [d, idx] of groups) {
-        const r = await d.batch(idx.map((i) => d.prepare(list[i].sql).bind(...list[i].args))) || [];
+        let r;
+        try {
+          r = await run1(d, idx);
+        } catch (e) {
+          if (!await siteDbGone(env, d, e)) throw e;
+          r = await run1(env.RAW, idx);
+        }
         idx.forEach((i, j) => out[i] = r[j]);
       }
       return out;

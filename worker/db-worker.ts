@@ -558,7 +558,8 @@ const siteInit = new Set<string>();
 async function siteDbOf(env: any, site: string): Promise<any | null> {
   const d = env[siteDbBinding(site)]; if (!d) return null;
   if (!siteInit.has(site)) {
-    await d.batch(CFDB_TABLES.map((q) => d.prepare(q)));
+    try { await d.batch(CFDB_TABLES.map((q) => d.prepare(q))); }
+    catch (e) { if (await siteDbGone(env, d, e)) return null; throw e; }
     for (const u of CFDB_UPGRADES) { let ok = true; try { await d.prepare(u.probe).first(); } catch { ok = false; } if (!ok) await d.batch(u.steps.map((q) => d.prepare(q))).catch(() => {}); }
     siteInit.add(site);
   }
@@ -575,13 +576,29 @@ async function pickDb(env: any, sql: string, args: unknown[], ctx: string[]): Pr
   if (!site) site = ctx.find((x) => ready.has(x)) || "";
   return site && ready.has(site) ? (await siteDbOf(env, site)) || env.RAW : env.RAW;
 }
+/** A site's own database that Cloudflare says was deleted (removed in the dashboard while still bound here): the site goes
+ *  back to the main database, where its rows still are unless they were moved, instead of every request for it failing. */
+const GONE_RE = /has been deleted|database not found|no such database/i;
+async function siteDbGone(env: any, d: any, e: any): Promise<boolean> {
+  if (d === env.RAW || !GONE_RE.test(String(e?.message || e))) return false;
+  const site = [...siteReady.set].find((x) => env[siteDbBinding(x)] === d);
+  if (!site) return false;
+  await env.RAW.prepare("update site_dbs set state = 'gone' where site = ?").bind(site).run().catch(() => {});
+  siteReady = { at: 0, set: new Set() }; siteInit.delete(site);
+  return true;
+}
 /** env.DB for one request: `ctx` are the sites the request may be for (its scope, the parts of its address). */
 function routedDb(env: any, ctx: string[]) {
+  const on = async (sql: string, args: unknown[], f: (st: any) => Promise<any>) => {
+    let d: any;
+    try { d = await pickDb(env, sql, args, ctx); return await f(d.prepare(sql).bind(...args)); }
+    catch (e) { if (d && (await siteDbGone(env, d, e))) return f(env.RAW.prepare(sql).bind(...args)); throw e; }
+  };
   const stmt = (sql: string, args: unknown[] = []): any => ({
     sql, args, bind: (...a: unknown[]) => stmt(sql, a),
-    first: async () => { const d = await pickDb(env, sql, args, ctx); return d.prepare(sql).bind(...args).first(); },
-    all: async () => { const d = await pickDb(env, sql, args, ctx); return d.prepare(sql).bind(...args).all(); },
-    run: async () => { const d = await pickDb(env, sql, args, ctx); return d.prepare(sql).bind(...args).run(); },
+    first: () => on(sql, args, (q) => q.first()),
+    all: () => on(sql, args, (q) => q.all()),
+    run: () => on(sql, args, (q) => q.run()),
   });
   return {
     prepare: (sql: string) => stmt(sql),
@@ -590,7 +607,11 @@ function routedDb(env: any, ctx: string[]) {
       const dbs = await Promise.all(list.map((x) => pickDb(env, x.sql, x.args, ctx)));
       const out: any[] = new Array(list.length), groups = new Map<any, number[]>();
       dbs.forEach((d, i) => { const g = groups.get(d) || []; g.push(i); groups.set(d, g); });
-      for (const [d, idx] of groups) { const r = (await d.batch(idx.map((i) => d.prepare(list[i].sql).bind(...list[i].args)))) || []; idx.forEach((i, j) => (out[i] = r[j])); }
+      const run1 = async (d: any, idx: number[]) => (await d.batch(idx.map((i) => d.prepare(list[i].sql).bind(...list[i].args)))) || [];
+      for (const [d, idx] of groups) {
+        let r: any[]; try { r = await run1(d, idx); } catch (e) { if (!(await siteDbGone(env, d, e))) throw e; r = await run1(env.RAW, idx); }
+        idx.forEach((i, j) => (out[i] = r[j]));
+      }
       return out;
     },
   };

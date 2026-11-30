@@ -507,7 +507,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                 <span className="hint">{siteOwn ? <>A Cloudflare D1 database just for this site (<code className="font-mono">pcz-site-{sb.site.trim() || "…"}</code>): its content, photos, orders, customers and visits are kept apart from your other sites. Cloudflare's free plan allows 10 databases per account; Workers Paid allows 50,000.</> : "Kept in the Studio's shared database with your other sites."}</span></div>
               <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || !cfp.ready || !siteIdOk(sb.site) || !email.includes("@")} onClick={setupCf}>{busy === "cfsetup" ? (step?.detail || "Setting up") + "…" : "Set up on Cloudflare"}</button>
             </> : <>
-              <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Site <b className="text-ink-100">{cfSite.site}</b> in the database at <code className="font-mono text-xs">{cfSite.api}</code>{ownBound && !host ? <> · <b className="text-ink-100">its own database</b> (pcz-site-{cfSite.site}), used from the first publish</> : null}.</p>
+              <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Site <b className="text-ink-100">{cfSite.site}</b> · its data in {sdb?.state === "ready" || (ownBound && !!host) ? <><b className="text-ink-100">its own database</b> (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>)</> : "the account's shared database"}, served by <code className="font-mono text-xs" title="The database service: the site's sign-ins and requests go here, and it reads the site's data from its database.">{cfSite.api.replace(/^https:\/\//, "")}</code>{ownBound && !host ? <> · <b className="text-ink-100">its own database</b> (pcz-site-{cfSite.site}), used from the first publish</> : null}.</p>
               {acctMove && host?.cf && <div className="flex flex-col gap-2 rounded-lg border border-sky-400/30 bg-sky-400/5 p-3 text-[13px]" aria-label="Move the data">
                 <b className="text-ink-100">A database on {accName(siteAcc)}</b>
                 {dataMoved ? <span className="text-emerald-300">Ready ✓ The site now uses the database on {accName(siteAcc)}{ownBound || siteOwn ? " (its own)" : ""}. Sign in to it below if asked, then publish.</span> : <>
@@ -521,7 +521,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                 </>}
               </div>}
               {/* Always on hand: a new, empty database of its own for this site on the account it is published to. */}
-              {host?.cf && !acctMove && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="New database">
+              {host?.cf && !acctMove && sdb?.state !== "ready" && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="New database">
                 {dataMoved
                   ? <span className="text-emerald-300">New database ready on {accName(siteAcc)}. Sign in to it below if asked, then publish (keep “Replace the site's content” on).</span>
                   : sdb?.state === "ready"

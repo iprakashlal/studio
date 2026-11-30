@@ -1,5 +1,6 @@
 // Settings → Updates → "Push Studio updates to live sites": one place to put this Studio build (template, theme and CMS code)
 // on every published site, without touching any site's content.
+import { CFDB_VERSION } from "../lib/cfdbSchema";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { pagesForHost, type Pages } from "../lib/pages";
 import { explain } from "../lib/repo";
@@ -200,12 +201,21 @@ export function UpdateAllCard({ session, index, demo }: { session: Session; inde
       <p className="text-sm text-ink-300">One press updates, in order: {hosted ? "the Studio itself, " : ""}the Studio's database, each site's own database, and every published site (templates, themes, effects and each site's admin page). Sites keep their own content and photos. You can keep working while it runs; keep this tab open.</p>
       <ul className="grid gap-1.5 text-[13px] text-ink-300 sm:grid-cols-3">
         <li className="rounded-lg border border-ink-700 px-3 py-2"><b className="block text-ink-100">Studio</b>{hosted ? dot(dbs.studio) : "Updates with its source"}</li>
-        <li className="rounded-lg border border-ink-700 px-3 py-2"><b className="block text-ink-100">Databases</b>{dot(dbs.db)}{dbN ? ` · ${dbN} site${dbN === 1 ? "" : "s"} with a database` : ""}</li>
+        <li className="rounded-lg border border-ink-700 px-3 py-2"><b className="block text-ink-100">Databases</b>{dbs.dbs.length ? (() => { const pn = dbs.dbs.filter((d) => d.state === "pending").length, un = dbs.dbs.filter((d) => d.state === "unreachable").length; return [pn ? `${pn} to update` : "", un ? `${un} not answering` : "", !pn && !un ? "Up to date" : ""].filter(Boolean).join(" · "); })() : dot(dbs.db)}{dbN ? ` · ${dbN} site${dbN === 1 ? "" : "s"} with a database` : ""}</li>
         <li className="rounded-lg border border-ink-700 px-3 py-2"><b className="block text-ink-100">Live sites</b>{n ? `${n} published` : "None published yet"}</li>
       </ul>
       <div><button type="button" className="btn btn-pri" disabled={demo || working} onClick={go}>{working ? "Updating…" : "↻ Update everything"}</button></div>
       {su.running && <p className="hint" role="status">{su.step}… The Studio reloads when this part is done, and the rest carries on by itself.</p>}
       {dbs.dbBusy && <p className="hint" role="status">{dbs.dbStep || "Updating the database"}…</p>}
+      {dbs.dbs.length > 0 && dbs.dbs.some((d) => d.state !== "current") && <ul className="flex flex-col divide-y divide-ink-700 rounded-lg border border-ink-700 text-[13px]" aria-label="Databases">
+        {dbs.dbs.map((d) => <li key={d.api} className="flex flex-col gap-0.5 px-3 py-2">
+          <span className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 rounded-full ${d.state === "current" ? "bg-emerald-400" : d.state === "pending" ? "bg-amber-400" : "bg-red-400"}`} />
+            <b className="text-ink-100">{d.main ? "The Studio's database" : `${d.sites.slice(0, 3).join(", ")}${d.sites.length > 3 ? ` +${d.sites.length - 3}` : ""}`}</b>
+            <code className="font-mono text-[11.5px] text-ink-400">{d.api.replace(/^https:\/\//, "")}</code>
+            <span className="text-ink-300">{d.state === "current" ? `Up to date (${d.v})` : d.state === "pending" ? `Older build (${d.v}; this Studio needs ${CFDB_VERSION})` : "Doesn't answer"}</span></span>
+          {d.why && d.state !== "current" && <span className="text-ink-400">{d.why}</span>}
+        </li>)}
+      </ul>}
       {su.err && <p role="alert" className="text-sm text-red-300">{su.err}</p>}
       <p className="text-[12.5px] text-ink-400">A database on a Cloudflare account that isn't connected on this device can't be updated from here: you are told, and it can be done under Settings → Hostings. A site whose hosting account isn't connected here is skipped and listed.</p>
     </section>

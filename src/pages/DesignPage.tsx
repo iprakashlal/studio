@@ -1357,7 +1357,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my site</span>
         <a className="btn btn-ghost btn-sm ml-auto" href="#/design">Design a website</a>
       </header>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-8 sm:px-6">
+      <main className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"}`}>
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
         {!t && host !== null && (
           <form onSubmit={go} style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6" aria-label="Find my website">
@@ -1383,25 +1383,22 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               </div>
               {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
             </div>
+            {/* At a glance: how far along it is. */}
+            <div className="flex flex-col gap-2" aria-hidden>
+              <div className="flex items-center gap-2 text-[13px]"><b className="text-ink-100">{steps.filter((x) => x.at).length === steps.length ? "All done" : steps[cur]?.title || ""}</b><span className="ml-auto font-mono text-ink-400">{steps.filter((x) => x.at).length}/{steps.length}</span></div>
+              <div className="h-2 overflow-hidden rounded-full bg-ink-800/70"><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${Math.round((steps.filter((x) => x.at).length / Math.max(1, steps.length)) * 100)}%` }} /></div>
+            </div>
           </section>
-          <section style={bubSt()} className="diy-bub diy-bot card p-6" aria-label="Progress">
-            <h2 className="mb-4 text-[15px] font-extrabold">Where it has got to</h2>
-            <ol className="relative flex flex-col gap-0">
-              {steps.map((x, i) => {
-                const done = !!x.at, now = i === cur;
-                return (
-                  <li key={x.id} className="relative flex gap-3 pb-6 last:pb-0" aria-current={now ? "step" : undefined}>
-                    {i < steps.length - 1 && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${done ? "bg-brand-500/70" : "bg-ink-700"}`} />}
-                    <span aria-hidden className={`relative z-10 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-[12px] font-extrabold ${done ? "border-brand-500 bg-brand-500 text-white" : now ? "border-brand-400 bg-brand-500/15 text-brand-200" : "border-ink-600 text-ink-500"}`}>{done ? "✓" : i + 1}</span>
-                    <div className="min-w-0 pt-0.5">
-                      <p className={`font-bold ${done || now ? "text-ink-100" : "text-ink-400"}`}>{x.title}{now && <span className="ml-2 rounded-full bg-brand-500/15 px-2 py-0.5 align-middle text-[11px] font-bold text-brand-200">Now</span>}</p>
-                      <p className="text-[13px] text-ink-400">{done ? fmtDay(x.at) : x.todo}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
+          {/* Wide screens: what to do now on the left, the timeline beside it. */}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="flex min-w-0 flex-col gap-5">
+          {!t.plan && !(t.approved && !t.plan) && steps[cur] && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="What happens now">
+            <span className="text-[12px] font-bold uppercase tracking-wider text-brand-300">Now · step {cur + 1} of {steps.length}</span>
+            <h2 className="font-display text-xl font-extrabold leading-snug">{steps[cur].title}</h2>
+            {steps[cur].todo && <p className="text-sm text-ink-300">{steps[cur].todo}</p>}
+            {steps[cur + 1] && <p className="text-[13px] text-ink-400">Next: <b className="text-ink-200">{steps[cur + 1].title}</b></p>}
+            <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
+          </section>}
           {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
           {t.approved && !t.plan && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
             <div><h2 className="text-[17px] font-extrabold">Your website is ready. Who edits it from now on?</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}Choose one, then pay once to finish.</p></div>
@@ -1422,10 +1419,32 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
             <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
-            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
+            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn !bg-transparent !text-[inherit] hover:!bg-white/10" style={{ boxShadow: "inset 0 0 0 1.5px currentColor" }} href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
           </section>}
           {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} />}
           <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>
+          </div>
+          <div>
+          <section style={bubSt()} className="diy-bub diy-bot card p-6 lg:sticky lg:top-6" aria-label="Progress">
+            <h2 className="mb-4 text-[15px] font-extrabold">Where it has got to</h2>
+            <ol className="relative flex flex-col gap-0">
+              {steps.map((x, i) => {
+                const done = !!x.at, now = i === cur;
+                return (
+                  <li key={x.id} className="relative flex gap-3 pb-6 last:pb-0" aria-current={now ? "step" : undefined}>
+                    {i < steps.length - 1 && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${done ? "bg-brand-500/70" : "bg-ink-700"}`} />}
+                    <span aria-hidden className={`relative z-10 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-[12px] font-extrabold ${done ? "border-brand-500 bg-brand-500 text-white" : now ? "border-brand-400 bg-brand-500/15 text-brand-200" : "border-ink-600 text-ink-500"}`}>{done ? "✓" : i + 1}</span>
+                    <div className="min-w-0 pt-0.5">
+                      <p className={`font-bold ${done || now ? "text-ink-100" : "text-ink-400"}`}>{x.title}{now && <span className="ml-2 rounded-full bg-brand-500/15 px-2 py-0.5 align-middle text-[11px] font-bold text-brand-200">Now</span>}</p>
+                      <p className="text-[13px] text-ink-400">{done ? fmtDay(x.at) : x.todo}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+          </div>
+          </div>
         </>)}
       </main>
       {pv && <PreviewPopup design={pv.design} ver={1} a={pv.a} done onClose={() => setPv(null)} />}

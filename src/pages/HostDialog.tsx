@@ -263,14 +263,14 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   });
   /** A new database for this site on the chosen account, empty: publishing (with "Replace the site's content") puts this
    *  project's content and photos in it. You become its first editor. */
-  const newDbHere = () => run("acct", async () => {
+  const newDbHere = (own = siteOwn) => run("acct", async () => {
     if (!host?.cf) return;
     const me = email.trim().toLowerCase(); if (!me.includes("@")) throw new Error("Type your email first (Your email, above): it becomes the site's first editor there.");
     if (!(await confirm(`Make a new database for this site on ${accName(siteAcc)}?`, `It starts empty. When you publish, this project's content and photos go into it (keep "Replace the site's content with this version" on). Enquiries, orders, customers, visits, other editors and saved connections stay in the old database on ${accName(hostAcc)}; nothing there is removed.`, "Make it"))) return;
     const st = (x: string) => setStep({ i: -1, detail: x });
     const { setup, relay, token: t } = await cfp.ensure(st, undefined, siteAcc);
     await cfAddMembers(relay, t, setup, "site:" + host.cf.site, [{ email: me, role: "owner" }]);
-    if (siteOwn) { await bindSiteDb(new Cloudflare(relay, t), setup.account, setup.api, host.cf.site, st); setOwnBound(true); }
+    if (own) { await bindSiteDb(new Cloudflare(relay, t), setup.account, setup.api, host.cf.site, st); setOwnBound(true); setSiteOwn(true); }
     const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setWithContent(true); setStep(null); await cfCheck(c);
     toast(`New database ready on ${accName(siteAcc)}. Sign in to it below with the emailed code, then publish.`);
   });
@@ -469,11 +469,20 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                   <Toggle id="acct-own-db" checked={siteOwn} onChange={setSiteOwn} label="Into a database of its own there" />
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="btn btn-pri btn-sm" disabled={!!busy || !hostAcc} title={hostAcc ? "" : "The account the site is on now isn't connected on this device"} onClick={moveData}>{busy === "acct" ? (step?.detail || "Working") + "…" : `Copy the data to ${accName(siteAcc)}`}</button>
-                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={newDbHere}>New empty database on {accName(siteAcc)}</button>
+                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => newDbHere()}>New empty database on {accName(siteAcc)}</button>
                   </div>
                   {!hostAcc && <span className="hint text-amber-200">Copying needs the account the site is on now ({hostSub || "unknown"}): add it under Cloudflare accounts. Or make a new database here: publishing fills it with this project's content and photos.</span>}
                   <span className="hint">Or leave the data where it is: the site on the new account reads it from there.</span>
                 </>}
+              </div>}
+              {/* Always on hand: a new, empty database of its own for this site on the account it is published to. */}
+              {host?.cf && !acctMove && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="New database">
+                {dataMoved
+                  ? <span className="text-emerald-300">New database ready on {accName(siteAcc)}. Sign in to it below if asked, then publish (keep “Replace the site's content” on).</span>
+                  : sdb?.state === "ready"
+                    ? <span className="min-w-0 flex-1 text-ink-400">This site already has its own database on {accName(siteAcc)} (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>).</span>
+                    : <><span className="min-w-0 flex-1 text-ink-300">Start this site on a new, empty database of its own on {accName(siteAcc)}. Publishing fills it with this project's content and photos; the current database is left as it is.</span>
+                      <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => newDbHere(true)}>{busy === "acct" ? (step?.detail || "Working") + "…" : `New database on ${accName(siteAcc)}`}</button></>}
               </div>}
               {host?.cf && !acctMove && !sdb && bridged && !cfSigned && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">
                 <span className="min-w-0 flex-1 text-ink-300">To give this site its own database, sign in to its database once on this device (an emailed code).</span>

@@ -6,7 +6,7 @@ import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
 import { CfError, Cloudflare, registrarHelp } from "../lib/cloudflare";
 import { bindSiteDb, copySiteAcross, moveSiteData, siteDbState, useSiteDb, type SiteDbState } from "../lib/sitedb";
-import { cfShortTokens, CFDB_WORKER, CF_DB_TOKEN_PAGE, CfRepo, registerWorkers, cfAccountVault, cfAddMembers, resendTestOnly, cfRole, cfSendCode, cfSignedIn, cfVerifyCode, cfSetupFor } from "../lib/cfdb";
+import { CFDB_DATABASE, membersSql, cfShortTokens, CFDB_WORKER, CF_DB_TOKEN_PAGE, CfRepo, registerWorkers, cfAccountVault, cfAddMembers, resendTestOnly, cfRole, cfSendCode, cfSignedIn, cfVerifyCode, cfSetupFor } from "../lib/cfdb";
 import { SupabaseAuto } from "./SupabaseAuto";
 import type { Session } from "../lib/auth";
 import type { ProjectMeta, Studio, StudioIndex } from "../lib/studio";
@@ -287,9 +287,24 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   });
   // Resend without a verified domain only emails its account's own address: offer that address, or new email settings.
   const [testOnly, setTestOnly] = useState<string | null>(null);
+  /** Not yet an editor of this site in its database (a site set up through the Studio's database has none of its own):
+   *  with the Cloudflare account of that database connected here, you can add yourself as its owner, then get the code. */
+  const addSelf = async (to: string) => {
+    const me = to.trim().toLowerCase();
+    if (!(await confirm(`Add ${me} as an owner of this site's database?`, `${me} isn't an editor of “${cfSite!.site}” in its database yet. The Studio adds it as an owner with your Cloudflare account's token on this device, then emails the sign-in code.`, "Add and send the code"))) return false;
+    const st = (x: string) => setStep({ i: -1, detail: x });
+    st("Adding you as an owner");
+    const { cf, account } = await dbClient(cfSite!.api);
+    const db = (await cf.d1List(account)).find((d) => d.name === CFDB_DATABASE);
+    if (!db) { setStep(null); throw new Error("This site's database isn't on the connected Cloudflare account, so the Studio can't add you there. Choose its account in section 1 (or add it under Other Cloudflare accounts), then try again."); }
+    await cf.d1Query(account, db.uuid, membersSql("site:" + cfSite!.site, [{ email: me, role: "owner" }]));
+    setStep(null); setEditors((cur) => (cur.split(/\s+/).includes(me) ? cur : (cur.trim() + "\n" + me).trim()));
+    return true;
+  };
   const cfSend = (to = email.trim()) => run("send", async () => {
     try { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("Code sent. Check the inbox (and spam)."); }
-    catch (e: any) { const own = resendTestOnly(e?.message || ""); if (own && own !== to.toLowerCase()) { setTestOnly(own); throw new Error(`Resend can only email ${own} until you verify a domain there. Use that address, or change the email settings.`); } throw e; }
+    catch (e: any) {
+      if (/isn't a member here/i.test(String(e?.message || ""))) { if (await addSelf(to)) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast(`Added ${to.trim().toLowerCase()} as an owner. Code sent: check the inbox (and spam).`); } return; } const own = resendTestOnly(e?.message || ""); if (own && own !== to.toLowerCase()) { setTestOnly(own); throw new Error(`Resend can only email ${own} until you verify a domain there. Use that address, or change the email settings.`); } throw e; }
   });
   const useOwn = () => run("send", async () => {
     const own = testOnly!; const v = await cfAccountVault.load(session.token);

@@ -57,7 +57,10 @@ async function targets(index: StudioIndex): Promise<{ api: string; main: boolean
 export async function refreshStatus(index: StudioIndex): Promise<void> {
   const cfg = await loadHostConfig().catch(() => null);
   let studio: Dot = "na";
-  if (index.hosted?.siteId && cfg?.source && appBase() !== cfg.source.replace(/\/?$/, "/")) {
+  // Opened from the source itself (GitHub Pages): it is always the newest build, so the S dot shows it as up to date
+  // instead of disappearing.
+  if (cfg?.source && appBase() === cfg.source.replace(/\/?$/, "/")) studio = "current";
+  else if (index.hosted?.siteId && cfg?.source && appBase() !== cfg.source.replace(/\/?$/, "/")) {
     const latest = (await appFiles(cfg.source).catch(() => null))?.build;
     studio = !latest ? "unknown" : latest === STUDIO_BUILD.id ? "current" : "pending";
   }

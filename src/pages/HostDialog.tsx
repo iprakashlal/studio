@@ -524,9 +524,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
               {host?.cf && !acctMove && sdb?.state !== "ready" && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="New database">
                 {dataMoved
                   ? <span className="text-emerald-300">New database ready on {accName(siteAcc)}. Sign in to it below if asked, then publish (keep “Replace the site's content” on).</span>
-                  : sdb?.state === "ready"
-                    ? <span className="min-w-0 flex-1 text-ink-400">This site already has its own database on {accName(siteAcc)} (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>).</span>
-                    : <><span className="min-w-0 flex-1 text-ink-300">Start this site on a new, empty database of its own on {accName(siteAcc)}. Publishing fills it with this project's content and photos; the current database is left as it is.</span>
+                  : <><span className="min-w-0 flex-1 text-ink-300">Start this site on a new, empty database of its own on {accName(siteAcc)}. Publishing fills it with this project's content and photos; the current database is left as it is.</span>
                       <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => newDbHere(true)}>{busy === "acct" ? (step?.detail || "Working") + "…" : `New database on ${accName(siteAcc)}`}</button></>}
               </div>}
               {host?.cf && !acctMove && !sdb && bridged && !cfSigned && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">

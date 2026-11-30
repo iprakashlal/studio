@@ -321,7 +321,7 @@ body:has(.studio-savebar:not([hidden])) .studio-fab { bottom: 5.5rem; }
 :root[data-layout="obsidian"]::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
   background-image: linear-gradient(rgba(255, 255, 255, .025) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .025) 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(80% 70% at 50% 40%, #000, transparent); }
 @media (prefers-reduced-motion: reduce) { :root[data-layout="obsidian"]::before { animation: none; } }
-:root[data-layout="obsidian"] :is(.card, aside, header, [role="dialog"]) { background-color: var(--ob-glass) !important; -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--ob-edge); box-shadow: var(--ob-shadow); color: #F8FAFC; }
+:root[data-layout="obsidian"] :is(.card, aside, header) { background-color: var(--ob-glass) !important; -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--ob-edge); box-shadow: var(--ob-shadow); color: #F8FAFC; }
 :root[data-layout="obsidian"] [role="dialog"].card { background-color: rgba(18, 25, 33, .9) !important; }
 :root[data-layout="obsidian"] .card { border-radius: 1.25rem; }
 :root[data-layout="obsidian"] header { border-width: 0 0 1px 0; }

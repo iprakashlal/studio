@@ -18,7 +18,7 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { designHost, diyChoose, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -1146,14 +1146,14 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
       <div ref={card} className="card flex max-h-[90vh] w-full max-w-lg flex-col gap-4 overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
         {done ? <>
           <h2 className="font-display text-2xl font-extrabold">Thank you! Your request is sent.</h2>
-          <p className="text-sm text-ink-300">We have your design and your details. We'll get in touch to finish your website together: photos, your address on the web, payment and any extras.</p>
+          <p className="text-sm text-ink-300">We have your design and your details. Next, on your tracking page: edit it yourself (pay once and it's put online by itself in a few minutes), or let us build it and edit it for you.</p>
           {num && <div className="rounded-xl border border-ink-700 bg-ink-950/40 p-4" aria-label="Your request number">
             <span className="label">Your request number</span>
             <p className="mt-1 font-mono text-2xl font-extrabold tracking-wide text-ink-100">{diyCode(num.n)}</p>
             <p className="mt-1 text-[13px] text-ink-400">It's in the email we just sent you too. Use it with your email address to follow your website, any time.</p>
           </div>}
           <div className="flex flex-wrap gap-2">
-            {num && <a className="btn btn-pri" href={`${TRACK_HASH}=${String(num.n).padStart(4, "0")}${num.k ? "&k=" + num.k : ""}`} onClick={onClose}>Track my site</a>}
+            {num && <a className="btn btn-pri" href={`${TRACK_HASH}=${String(num.n).padStart(4, "0")}${num.k ? "&k=" + num.k : ""}`} onClick={onClose}>Track my site and choose</a>}
             <button type="button" className={`btn ${num ? "" : "btn-pri"} self-start`} onClick={onClose}>Close</button>
           </div>
         </> : <>
@@ -1297,6 +1297,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     if (!quiet) setBusy(false);
   };
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
+  // Self edit, paid: this page puts the website online by itself (see lib/diyauto), showing how far it has got.
+  const [autoPct, setAutoPct] = useState(0), [autoStep, setAutoStep] = useState(""), [autoErr, setAutoErr] = useState(""), [autoGo, setAutoGo] = useState(0);
   useEffect(() => {
     setIndexable(false);
     designHost().then(async (h) => {
@@ -1338,6 +1340,15 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     const i = setInterval(again, 120_000); document.addEventListener("visibilitychange", again);
     return () => { clearInterval(i); document.removeEventListener("visibilitychange", again); };
   }, [host, t?.num, t?.k]);
+  useEffect(() => {
+    if (!host || !t || t.plan !== "self" || t.deployed || autoErr) return;
+    setAutoPct((p) => Math.max(p, t.auto?.pct || 0));
+    let live = true;
+    import("../lib/diyauto").then(({ diyAutoBuild }) => diyAutoBuild(host, t, (step, pct) => { if (live) { setAutoStep(step); setAutoPct((p) => Math.max(p, pct)); } }))
+      .then((r) => { if (r === "done" && live) look(host, { num: String(t.num), k: t.k }, true); })
+      .catch((e: any) => { if (live) setAutoErr(e?.message || "Something went wrong."); });
+    return () => { live = false; };
+  }, [host, t?.num, t?.plan, t?.deployed, autoGo]);
   const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
   const openDesign = async () => {
     if (!t?.design) return; setOpening(true);
@@ -1397,18 +1408,26 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             </div>
           </section>
           {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
+          {t.plan === "self" && !t.deployed && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Putting your website online">
+            <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{autoErr || t.auto?.state === "failed" ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-ink-800/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(autoPct)}><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${autoPct}%` }} /></div>
+            <p className="text-[13px] text-ink-300">{autoErr || (t.auto?.state === "failed" ? t.auto.err : autoStep || t.auto?.step || "Starting…")}</p>
+            {(autoErr || t.auto?.state === "failed") ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
+              : <p className="text-[12.5px] text-ink-400">It takes a few minutes. Keep this page open until it reaches 100%; if you close it, it carries on when you open it again.</p>}
+          </section>}
           {/* Wide screens: what to do now on the left, the timeline beside it. */}
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="flex min-w-0 flex-col gap-5 [&>*]:!my-0">
-          {!t.plan && !(t.approved && !t.plan) && steps[cur] && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="What happens now">
+          {!t.plan && (t.choice === "studio" && !t.approved) && steps[cur] && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="What happens now">
             <span className="text-[12px] font-bold uppercase tracking-wider text-brand-300">Now · step {cur + 1} of {steps.length}</span>
             <h2 className="font-display text-xl font-extrabold leading-snug">{steps[cur].title}</h2>
             {steps[cur].todo && <p className="text-sm text-ink-300">{steps[cur].todo}</p>}
             {steps[cur + 1] && <p className="text-[13px] text-ink-400">Next: <b className="text-ink-200">{steps[cur + 1].title}</b></p>}
             <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
+            <button type="button" className="btn btn-ghost btn-sm self-start" onClick={async () => { if (!host) return; try { await diyChoose(host, { num: t.num, k: t.k, choice: "self" }); setPlan("self"); await look(host, { num: String(t.num), k: t.k }, true); } catch { /* stays */ } }}>I'd rather edit it myself</button>
           </section>}
-          {t.approved && !t.plan && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
-            <div><h2 className="text-[17px] font-extrabold">Your website is ready. Who edits it from now on?</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}Choose one, then pay once to finish.</p></div>
+          {!t.plan && !(t.choice === "studio" && !t.approved) && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
+            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "How would you like to edit your website?"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : "Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or let us edit it: we build it, you approve it, then you pay."}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
               {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", `${t.studio || diyName()} edits it for me`, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
                 <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`diy-chip flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
@@ -1417,7 +1436,10 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 </button>
               ))}
             </div>
-            {plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
+            {plan === "studio" && !t.approved ? <div className="flex flex-col gap-2" aria-label="We edit it">
+              <p className="text-[13px] text-ink-300">We build your website and send it to you to approve. You pay once you've approved it.</p>
+              <button type="button" className="btn btn-pri self-start" disabled={!!paying} onClick={async () => { if (!host) return; setPaying("choose"); try { await diyChoose(host, { num: t.num, k: t.k, choice: "studio" }); await look(host, { num: String(t.num), k: t.k }, true); } catch (e: any) { setPayErr(e?.message || "Couldn't save your choice."); } setPaying(""); }}>{paying === "choose" ? "Saving…" : "Choose this"}</button>
+            </div> : plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
               <span className="label">Pay ₹{(plan === "self" ? t.prices.self : t.prices.studio).toLocaleString("en-IN")} with</span>
               <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
             </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}

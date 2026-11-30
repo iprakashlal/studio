@@ -58,3 +58,41 @@ export async function moveSiteData(api: string, site: string, step: (s: string) 
   await copy("Copying anything new");
   for (const table of tables) { let left = 1; while (left > 0) { left = (await post<{ left: number }>("/sdb/clean", { table })).left; step(`Clearing the shared copy: ${table}`); } }
 }
+
+/** A site moving to another Cloudflare account: its data is copied from its database on the old account into the Studio's
+ *  database on the new one (into a database of its own there when `own`), with Cloudflare's D1 API on both accounts.
+ *  Its people come too. Its saved connections (payment keys, email…) can't: they're encrypted with the old database's key,
+ *  so they're set again on the new one. Nothing is removed from the old account. Safe to run again (rows already there stay). */
+export async function copySiteAcross(o: { from: { cf: Cloudflare; account: string }; to: { cf: Cloudflare; account: string; api: string }; site: string; own: boolean; step: (s: string) => void }) {
+  const { site, step } = o, scope = "site:" + site;
+  const rows = async (cf: Cloudflare, acc: string, id: string, sql: string, params: unknown[] = []) => ((await cf.d1Query(acc, id, sql, params))?.[0]?.results || []) as any[];
+  step("Finding the site's data on the old account");
+  const oldList = await o.from.cf.d1List(o.from.account);
+  const oldMain = oldList.find((d) => d.name === CFDB_DATABASE)?.uuid; if (!oldMain) throw new Error("The old account has no Studio database.");
+  let oldOwn = "";
+  try { if ((await rows(o.from.cf, o.from.account, oldMain, "select state from site_dbs where site = ?", [site]))[0]?.state === "ready") oldOwn = oldList.find((d) => d.name === siteDbName(site))?.uuid || ""; } catch { /* an older database */ }
+  const newList = await o.to.cf.d1List(o.to.account);
+  const newMain = newList.find((d) => d.name === CFDB_DATABASE)?.uuid; if (!newMain) throw new Error("The new account has no Studio database yet.");
+  let newOwn = "";
+  if (o.own) { await bindSiteDb(o.to.cf, o.to.account, o.to.api, site, step); newOwn = (await o.to.cf.d1List(o.to.account)).find((d) => d.name === siteDbName(site))?.uuid || ""; }
+  // D1 takes at most 100 values in one statement: rows go in small groups.
+  const hex = (v: any) => { const u = Array.isArray(v) ? v : v && Array.isArray(v.data) ? v.data : typeof v === "string" ? Array.from(atob(v), (c) => c.charCodeAt(0)) : []; let s = ""; for (const b of u) s += (b < 16 ? "0" : "") + b.toString(16); return s; };
+  const copy = async (table: string, col: string, key: string, src: string, dst: string, label: string) => {
+    let after = 0, n = 0;
+    for (;;) {
+      const got = await rows(o.from.cf, o.from.account, src, `select rowid as _rid, * from ${table} where ${col} = ? and rowid > ? order by rowid limit ${table === "chunks" ? 1 : 200}`, [key, after]);
+      if (!got.length) break;
+      const cols = Object.keys(got[0]).filter((c) => c !== "_rid" && !(table === "enquiries" && c === "ref"));
+      const per = table === "chunks" ? 1 : Math.max(1, Math.floor(99 / cols.length));
+      for (let i = 0; i < got.length; i += per) {
+        const part = got.slice(i, i + per);
+        const vals = part.map(() => "(" + cols.map((c) => (table === "chunks" && c === "data" ? "unhex(?)" : "?")).join(", ") + ")").join(", ");
+        await o.to.cf.d1Query(o.to.account, dst, `insert or ignore into ${table} (${cols.join(", ")}) values ${vals}`, part.flatMap((r) => cols.map((c) => (table === "chunks" && c === "data" ? hex(r[c]) : r[c]))));
+      }
+      n += got.length; after = got[got.length - 1]._rid; step(`${label}: ${table} (${n})`);
+    }
+  };
+  await copy("members", "scope", scope, oldMain, newMain, "Copying the site's people");
+  for (const [table, col] of Object.entries(SITE_TABLES)) await copy(table, col, col === "scope" ? scope : site, oldOwn || oldMain, newOwn || newMain, "Copying the site's data");
+  if (newOwn) await o.to.cf.d1Query(o.to.account, newMain, "insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = 'ready', at = excluded.at", [site, new Date().toISOString()]);
+}

@@ -5,7 +5,7 @@ import { Leftovers } from "../ui/Leftovers";
 import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
 import { CfError, Cloudflare, registrarHelp } from "../lib/cloudflare";
-import { bindSiteDb, moveSiteData, siteDbState, useSiteDb, type SiteDbState } from "../lib/sitedb";
+import { bindSiteDb, copySiteAcross, moveSiteData, siteDbState, useSiteDb, type SiteDbState } from "../lib/sitedb";
 import { cfShortTokens, CFDB_WORKER, CF_DB_TOKEN_PAGE, CfRepo, registerWorkers, cfAccountVault, cfAddMembers, resendTestOnly, cfRole, cfSendCode, cfSignedIn, cfVerifyCode, cfSetupFor } from "../lib/cfdb";
 import { SupabaseAuto } from "./SupabaseAuto";
 import type { Session } from "../lib/auth";
@@ -108,7 +108,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   // Where the pages are served: Cloudflare (free, no traffic limit) or Netlify. One Cloudflare account on the
   // page serves both the pages and the database.
   const [pagesKind, setPagesKind] = useState<PagesKind>(host?.kind || "cloudflare");
-  const moving = !!host && host.kind !== pagesKind;
+  const kindMoving = !!host && host.kind !== pagesKind;
   // A site whose content is in Supabase can move it to the Cloudflare database (copied, Supabase is left as it is).
   const canMoveDb = !!host?.sb && !host.cf;
   const dbMoving = canMoveDb && dbKind === "cloudflare";
@@ -123,6 +123,10 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   // Which Cloudflare account this site's pages are on (sites can live on different accounts: an old one, a client's).
   const siteAcc = siteAccount || cfAcc.account?.id || "";
   const siteAccKnown = cfAcc.allAccounts.some((a) => a.id === siteAcc);
+  // A live Cloudflare site given another account: publishing puts it there (a new Worker on that account).
+  const acctMove = !!host && host.kind === "cloudflare" && pagesKind === "cloudflare" && !!host.account && !!siteAccount && siteAccount !== host.account && siteAccKnown;
+  const moving = kindMoving || acctMove;
+  const accName = (id?: string) => cfAcc.allAccounts.find((a) => a.id === id)?.name || "the other account";
   const siteClient = (step?: (s: string) => void) => cfAcc.clientFor(siteAcc, step);
   // A new site on another account than the Studio's database gets its own database there.
   const [mainDbAcc, setMainDbAcc] = useState("");
@@ -209,13 +213,17 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   // A database of its own for a new site (a D1 database just for it), on by default; an existing site can move to one.
   const [siteOwn, setSiteOwn] = useState(true), [ownBound, setOwnBound] = useState(false);
   const [sdb, setSdb] = useState<SiteDbState | null>(null);
-  useEffect(() => { if (cfSite && cfAccess === "ok" && host?.cf) siteDbState(cfSite.api, cfSite.site).then(setSdb).catch(() => setSdb(null)); }, [cfSite?.api, cfSite?.site, cfAccess]);
+  useEffect(() => { if (cfSite && cfAccess === "ok" && host?.cf) siteDbState(cfSite.api, cfSite.site).then(setSdb).catch(() => setSdb(null)); }, [cfSite?.api, cfSite?.site, cfAccess, cfSigned]);
+  // Reached through the Studio's database (no sign-in of its own here): moving it needs one sign-in to the site's database.
+  const [wantSignIn, setWantSignIn] = useState(false);
   /** A Cloudflare client for the account the site's database is on (its token on this device). */
   const dbClient = async (api: string) => {
     const v = await cfAccountVault.load(session.token).catch(() => null), st = cfSetupFor(v, api);
-    if (!st) throw new Error("This needs the Studio database's Cloudflare token on this device: connect Cloudflare (section 1, or Settings → Hosting accounts) and try again.");
-    const { cf } = await cfAcc.clientFor(st.account, (x) => setStep({ i: -1, detail: x }));
-    return { cf, account: st.account };
+    // (else: the site's own account, when its database is the one on that account)
+    const account = st?.account || (host?.cf?.api === api ? host?.account || "" : "");
+    if (!account) throw new Error("This needs the Cloudflare account of this site's database: connect it (section 1, or Settings → Hosting accounts) and try again.");
+    const { cf } = await cfAcc.clientFor(account, (x) => setStep({ i: -1, detail: x }));
+    return { cf, account };
   };
   const moveToOwn = () => run("sdb", async () => {
     if (!cfSite) return;
@@ -225,6 +233,18 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     await moveSiteData(cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }), () => new Promise((ok) => setTimeout(ok, 16_000)));
     setSdb(await siteDbState(cfSite.api, cfSite.site)); setStep(null);
     toast("Done: this site now has its own database.");
+  });
+  /** Moving to another account: the site's data is copied into the Studio's database there (or a database of its own there). */
+  const [dataMoved, setDataMoved] = useState(false);
+  const moveData = () => run("acct", async () => {
+    if (!host?.cf || !host.account) return;
+    if (!(await confirm(`Copy this site's data to ${accName(siteAcc)}?`, `Its content, photos, orders, customers, visits and people are copied into ${siteOwn ? "a database of its own" : "the Studio's database"} on ${accName(siteAcc)}. Nothing is removed from ${accName(host.account)}. Its saved connections (payment keys, email, WhatsApp…) can't be copied: they're locked to the old database, so set them again afterwards.`, "Copy the data"))) return;
+    const st = (x: string) => setStep({ i: -1, detail: x });
+    const { setup } = await cfp.ensure(st, undefined, siteAcc);
+    const from = await cfAcc.clientFor(host.account, st), to = await cfAcc.clientFor(siteAcc, st);
+    await copySiteAcross({ from: { cf: from.cf, account: host.account }, to: { cf: to.cf, account: siteAcc, api: setup.api }, site: host.cf.site, own: siteOwn, step: st });
+    const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setStep(null); await cfCheck(c);
+    toast(`Data copied to ${accName(siteAcc)}. Sign in to it below if asked, then publish.`);
   });
   const setupCf = () => run("cfsetup", async () => {
     if (!siteIdOk(sb.site)) throw new Error("Pick a Site ID first: lowercase letters, numbers and dashes.");
@@ -362,6 +382,12 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
         </> : <>
           {viaDb && (!cfAcc.ready || !siteAccKnown) ? <p className="flex items-center gap-2 text-[13px] text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Publishing through your Cloudflare database: no Cloudflare token needed on this device. (Connecting a domain or a new site still needs the token, below.)</p> : null}
           {cfAcc.ui}
+          {acctMove && <div className="flex flex-col gap-1.5 rounded-lg border border-sky-400/30 bg-sky-400/5 px-3 py-2.5 text-[13px] text-sky-100" aria-label="Moving to another account">
+            <b>Moving this site from {accName(host!.account)} to {accName(siteAcc)}</b>
+            <span>Publishing makes the site on {accName(siteAcc)} (a new Worker named below). The site on {accName(host!.account)} isn't deleted and keeps working until you move the domain.</span>
+            <span>Its data: {dataMoved ? <>copied to {accName(siteAcc)} ✓</> : <>still on {accName(host!.account)}. Copy it across in <b>2 · Database</b>, or leave it there (the new site reads it from the old account).</>}</span>
+            {host!.domain && <span>Its domain {host!.domain}: still on {accName(host!.account)}. After publishing, connect it in 3 · Your domain on the new site; Cloudflare gives new nameservers to switch at your domain company, and it moves when you do.</span>}
+          </div>}
           <p className="text-[13px] text-ink-400">Cloudflare serves the pages from its network for free, with no traffic limit (a Worker with the site's files on your account). Edits made in the site's own CMS go to the database and don't need a publish.</p>
         </>}
         {(!host || moving) && pagesOk && (
@@ -409,7 +435,19 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
               <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || !cfp.ready || !siteIdOk(sb.site) || !email.includes("@")} onClick={setupCf}>{busy === "cfsetup" ? (step?.detail || "Setting up") + "…" : "Set up on Cloudflare"}</button>
             </> : <>
               <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Site <b className="text-ink-100">{cfSite.site}</b> in the database at <code className="font-mono text-xs">{cfSite.api}</code>{ownBound && !host ? <> · <b className="text-ink-100">its own database</b> (pcz-site-{cfSite.site}), used from the first publish</> : null}.</p>
-              {host?.cf && sdb && (sdb.state === "ready"
+              {acctMove && host?.cf && <div className="flex flex-col gap-2 rounded-lg border border-sky-400/30 bg-sky-400/5 p-3 text-[13px]" aria-label="Move the data">
+                <b className="text-ink-100">Move the data to {accName(siteAcc)} too</b>
+                {dataMoved ? <span className="text-emerald-300">Copied ✓ The site now uses the database on {accName(siteAcc)}{siteOwn ? " (its own)" : ""}.</span> : <>
+                  <Toggle id="acct-own-db" checked={siteOwn} onChange={setSiteOwn} label="Into a database of its own there" />
+                  <button type="button" className="btn btn-sm self-start" disabled={!!busy} onClick={moveData}>{busy === "acct" ? (step?.detail || "Copying") + "…" : `Copy the data to ${accName(siteAcc)}`}</button>
+                  <span className="hint">Or leave it on {accName(host.account)}: the site on the new account reads it from there.</span>
+                </>}
+              </div>}
+              {host?.cf && !acctMove && !sdb && bridged && !cfSigned && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">
+                <span className="min-w-0 flex-1 text-ink-300">To give this site its own database, sign in to its database once on this device (an emailed code).</span>
+                <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => setWantSignIn(true)}>Sign in to its database</button>
+              </div>}
+              {host?.cf && !acctMove && sdb && (sdb.state === "ready"
                 ? <p className="flex items-center gap-2 text-[13px] text-emerald-300" aria-label="Own database"><span className="h-2 w-2 rounded-full bg-emerald-400" />This site has its own database (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>).</p>
                 : <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">
                     <span className="min-w-0 flex-1 text-ink-300">{sdb.state === "copying" ? "Moving to its own database stopped part way. Run it again to finish." : "This site shares the Studio's database with your other sites."}</span>
@@ -426,7 +464,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                 <p className="text-ink-300" aria-label="Where to set the sign-in email">{testOnly ? "To send codes to any editor, " : ""}set this site's sender in its <b>Email (Resend)</b> card: in the Studio under Settings → Hostings → this site → Sign-in email sender, or in the site's own admin page. Choose Custom for the site's own Resend key and a sender on your verified domain.</p>
               </div>
             )}
-            {cfSite && bridged && !cfSigned ? (
+            {cfSite && bridged && !cfSigned && !wantSignIn ? (
               <p className="flex items-center gap-2 text-sm text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />The site keeps its own database on its Cloudflare account; this device reaches it through your Studio's database (no separate sign-in).</p>
             ) : cfSite && (cfSigned ? (
               <div className="flex flex-wrap items-center gap-2 text-sm">

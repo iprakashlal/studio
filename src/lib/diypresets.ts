@@ -25,6 +25,17 @@ function light(): string {
 ${B}{background:#fff;border:1px solid #e6e8ef;color:#1d2433;box-shadow:0 1px 2px rgb(16 24 40/.06)}${Y}{background:#4f46e5;color:#fff;box-shadow:0 8px 20px -12px rgb(79 70 229/.8)}
 ${F}{background:#fff;border-color:#dfe3ec;box-shadow:0 12px 32px -18px rgb(16 24 40/.35)}${C}{background:#fff;border-color:#e3e6ee;box-shadow:0 1px 2px rgb(16 24 40/.05)}`;
 }
+function obsidian(): string {
+  const { P, H, B, Y, F, C } = parts("obsidian");
+  // Dark glassmorphism: charcoal-slate glass rgba(18,25,33,.55) with a 24px blur over a deep backdrop, 1px specular edges,
+  // soft diffused shadows, icy-blue to soft-cyan highlights (#A5D8FF → #E0F2FE), off-white text and cool-grey labels.
+  const glass = "background:rgba(18,25,33,.55);border:1px solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 24px 60px -28px rgba(0,0,0,.85),0 8px 24px -16px rgba(0,0,0,.6)";
+  return `${P}{background:radial-gradient(40% 36% at 16% 14%,rgba(56,120,190,.35),transparent 70%),radial-gradient(34% 30% at 88% 10%,rgba(165,216,255,.16),transparent 70%),radial-gradient(44% 40% at 72% 94%,rgba(34,211,238,.14),transparent 70%) fixed,linear-gradient(180deg,#0b1016,#070a0f) fixed,#070a0f;--diy-bg:#070a0f;color:#F8FAFC}
+${H}{background:rgba(12,17,23,.55);border-bottom:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+${B}{${glass};color:#F8FAFC}${Y}{background:linear-gradient(135deg,#A5D8FF,#E0F2FE);color:#0B1220;border:0;box-shadow:0 12px 30px -16px rgba(165,216,255,.8)}
+${F}{${glass};color:#F8FAFC}${C}{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#F8FAFC;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+${P} :is(.text-ink-400,.text-ink-500,.label){color:#94A3B8}${P} :is(.text-brand-200,.text-brand-300){color:#A5D8FF}`;
+}
 function moonlit(): string {
   const { P, H, B, Y, F, C } = parts("moonlit");
   // Glass panels over a moonlit scene (pair it with Background → "Midnight valley"): cool silver text, moonlight edges, and
@@ -131,6 +142,7 @@ ${BP}{border-radius:2px;border:0;letter-spacing:.04em;box-shadow:none}${BT}{bord
 
 export const DIY_PRESETS: DiyPreset[] = [
   { id: "light", label: "Light · clean", note: "Bright and plain: white messages on a soft grey page.", mode: "light", accent: "#4f46e5", font: "Inter", swatch: { bg: "#f7f8fb", bot: "#ffffff", you: "#4f46e5", field: "#ffffff", ink: "#1d2433" }, css: light() },
+  { id: "obsidian", label: "Frosted Obsidian · dark glass", note: "Dark glassmorphism: charcoal-slate frosted glass with a heavy blur, hairline light edges, soft shadows and icy-blue highlights.", mode: "dark", accent: "#A5D8FF", font: "Inter", swatch: { bg: "#070a0f", bot: "#12191f", you: "#A5D8FF", field: "#10161d", ink: "#F8FAFC" }, css: obsidian() },
   { id: "moonlit", label: "Moonlit · 3D glass", note: "Frosted glass panels over a moonlit night, with messages that rise into place. Pair it with Background → Midnight valley.", mode: "dark", accent: "#8ea2ff", font: "Plus Jakarta Sans", swatch: { bg: "#05081a", bot: "#0e142c", you: "#5b7cff", field: "#0a0f22", ink: "#e6ebff" }, css: moonlit() },
   { id: "dark", label: "Dark · midnight", note: "Deep navy with a soft glow at the top and violet-to-cyan messages.", mode: "dark", accent: "#8b7bff", font: "Plus Jakarta Sans", swatch: { bg: "#0d1020", bot: "#141927", you: "#7c5cff", field: "#111523", ink: "#e7eaf3" }, css: dark() },
   { id: "clay", label: "Claymorphism", note: "Puffy, rounded pastel shapes that look soft and squeezable.", mode: "light", accent: "#8b5cf6", font: "Nunito", head: "Baloo 2", swatch: { bg: "#f1ebff", bot: "#fff7fb", you: "#a98bfa", field: "#ffffff", ink: "#3b2a5a" }, css: clay() },

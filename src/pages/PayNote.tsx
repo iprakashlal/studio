@@ -27,7 +27,7 @@ export function PayNote({ id, pay, onSave, canEdit = true }: { /** What this bel
   const [state, setState] = useState<string>(pay?.state || ""), [note, setNote] = useState(pay?.note || "");
   const cur = PAY_STATES.find((x) => x.id === (pay?.state || "")) || PAY_STATES[0];
   const open = () => { setState(pay?.state || ""); setNote(pay?.note || ""); setErr(""); setEdit(true); };
-  const save = async () => { setBusy(true); setErr(""); try { await onSave({ ...(state ? { state: state as PayInfo["state"] } : {}), ...(note.trim() ? { note: note.trim().slice(0, 600) } : {}) }); setEdit(false); } catch (e: any) { setErr(e?.message || "Couldn't save. Try again."); } setBusy(false); };
+  const save = async () => { setBusy(true); setErr(""); try { await onSave(pay?.diy ? { state: "paid", diy: true, ...(note.trim() ? { note: note.trim().slice(0, 600) } : {}) } : { ...(state ? { state: state as PayInfo["state"] } : {}), ...(note.trim() ? { note: note.trim().slice(0, 600) } : {}) }); setEdit(false); } catch (e: any) { setErr(e?.message || "Couldn't save. Try again."); } setBusy(false); };
   return (
     <div className="relative z-10 rounded-xl border border-ink-700 bg-ink-850/60 text-[13px]" aria-label="Payment and note">
       <div className="flex items-center gap-2 px-3 py-2">
@@ -42,7 +42,7 @@ export function PayNote({ id, pay, onSave, canEdit = true }: { /** What this bel
       {!hidden && !edit && pay?.note && <p className="line-clamp-2 whitespace-pre-line border-t border-ink-700 px-3 py-2 text-ink-300" title={pay.note} data-pay-note>{pay.note}</p>}
       {!hidden && edit && <div className="flex flex-col gap-2 border-t border-ink-700 p-3">
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Payment status">
-          {PAY_STATES.map((x) => <button key={x.id || "none"} type="button" role="radio" aria-checked={state === x.id} onClick={() => setState(x.id)} className={`chip gap-1.5 ${state === x.id ? "border-ink-100 bg-ink-100 text-ink-950" : x.cls}`}><i aria-hidden className={`h-1.5 w-1.5 rounded-full ${x.dot}`} />{x.label}</button>)}
+          {PAY_STATES.filter((x) => !pay?.diy || x.id === "paid").map((x) => <button key={x.id || "none"} type="button" role="radio" aria-checked={state === x.id} onClick={() => setState(x.id)} className={`chip gap-1.5 ${state === x.id ? "border-ink-100 bg-ink-100 text-ink-950" : x.cls}`}><i aria-hidden className={`h-1.5 w-1.5 rounded-full ${x.dot}`} />{x.label}</button>)}
         </div>
         <textarea className="input py-1.5 text-[13px]" rows={2} maxLength={600} aria-label="Payment note" placeholder="Note: amount, invoice number, date, what is still to come…" value={note} onChange={(e) => setNote(e.target.value)} />
         {err && <p role="alert" className="text-red-200">{err}</p>}

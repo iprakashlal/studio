@@ -242,7 +242,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   };
   const moveToOwn = () => run("sdb", async () => {
     if (!cfSite) return;
-    if (!(await confirm("Move this site to its own database?", "Its content, photos, orders, customers and visits are copied into a new Cloudflare D1 database just for this site, the site switches to it, then they're removed from the shared one. People, sign-in and connections stay where they are. The site keeps working throughout; it takes a minute or two.", "Move it"))) return;
+    if (!(await confirm("Share Self Database: move this site to its own database?", "Its content, photos, orders, customers and visits are copied into a new Cloudflare D1 database just for this site, the site switches to it, then they're removed from the shared one. People, sign-in and connections stay where they are. The site keeps working throughout; it takes a minute or two.", "Move it"))) return;
     const { cf, account } = await dbClient(cfSite.api);
     await bindSiteDb(cf, account, cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }));
     await moveSiteData(cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }), () => new Promise((ok) => setTimeout(ok, 16_000)));
@@ -538,7 +538,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                 ? <p className="flex items-center gap-2 text-[13px] text-emerald-300" aria-label="Own database"><span className="h-2 w-2 rounded-full bg-emerald-400" />This site has its own database (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>).</p>
                 : <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">
                     <span className="min-w-0 flex-1 text-ink-300">{sdb.state === "copying" ? "Moving to its own database stopped part way. Run it again to finish." : "This site shares the Studio's database with your other sites."}</span>
-                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={moveToOwn}>{busy === "sdb" ? (step?.detail || "Moving") + "…" : sdb.state === "copying" ? "Finish moving" : "Move to its own database"}</button>
+                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={moveToOwn}>{busy === "sdb" ? (step?.detail || "Moving") + "…" : sdb.state === "copying" ? "Finish moving" : "Share Self Database"}</button>
                   </div>)}
             </>}
             {cfSite && needMail && (

@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 135;
+var CFDB_VERSION = 136;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3908,6 +3908,8 @@ async function diyPayDone(env, id, req) {
   const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
   });
+  await diyMarkProjectPaid(env, id, t.num, d).catch(() => {
+  });
   if (plan === "self" && !d.deployedAt) await diySet(env, id, t.num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
   if (plan === "self" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {
   });
@@ -3920,6 +3922,16 @@ async function diyPayDone(env, id, req) {
     { to: String(t.email), subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }
   );
   return json({ ok: true, plan });
+}
+var diyPayNote = (d) => d?.paidAt ? { state: "paid", diy: true, note: `Paid \u20B9${(+d.paid?.amount || 0).toLocaleString("en-IN")} through ${PG[String(d.paid?.gw || "rz")]?.name || "online payment"} on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : "we edit"})` } : void 0;
+async function diyMarkProjectPaid(env, id, num3, d) {
+  const idx = await studioIndex(env, id);
+  if (!idx || !Array.isArray(idx.projects)) return;
+  const p = idx.projects.find((x) => d.project && x.id === d.project || x?.diy?.num === num3);
+  if (!p) return;
+  p.pay = diyPayNote(d);
+  p.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+  await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
 }
 async function diyAuto(env, id, req) {
   await ensure(env);
@@ -3952,6 +3964,39 @@ async function diyAuto(env, id, req) {
     await diySet(env, id, t.num, { site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
     return json({ ok: true, site, worker: site, account: env.CF_ACCOUNT, api, email, token: await sessionFor(env, email) });
   }
+  if (op === "db") {
+    const site = String(d.auto?.site || "");
+    if (!site) return err(409, "Start first.");
+    const cfx = async (path, init = {}) => {
+      const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CF_ACCOUNT + path, { ...init, headers: { Authorization: "Bearer " + env.CF_TOKEN, ...init.headers || {} } });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
+      return j.result;
+    };
+    try {
+      if (env[siteDbBinding(site)]) return json({ ok: true, bound: true });
+      const name = siteDbName(site);
+      let db = (await cfx(`/d1/database?name=${encodeURIComponent(name)}`) || []).find((x) => x.name === name);
+      if (!db) db = await cfx("/d1/database", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const st = await cfx(`/workers/scripts/${CFDB_WORKER_NAME}/settings`);
+      const keep = (Array.isArray(st?.bindings) ? st.bindings : []).filter((b) => b?.name !== siteDbBinding(site)).map((b) => b?.type === "secret_text" || b?.type === "secret_key" ? { type: "inherit", name: b.name } : b);
+      const fd = new FormData();
+      fd.append("settings", new Blob([JSON.stringify({ bindings: [...keep, { type: "d1", name: siteDbBinding(site), id: db.uuid }] })], { type: "application/json" }));
+      await cfx(`/workers/scripts/${CFDB_WORKER_NAME}/settings`, { method: "PATCH", body: fd });
+      await diySet(env, id, t.num, { auto: { ...d.auto || {}, ownDb: db.uuid } });
+      return json({ ok: true, bound: false });
+    } catch (e) {
+      return err(502, "The website's own database couldn't be made: " + String(e?.message || e).slice(0, 200));
+    }
+  }
+  if (op === "dbstate") return json({ bound: !!env[siteDbBinding(String(d.auto?.site || ""))] });
+  if (op === "dbready") {
+    const site = String(d.auto?.site || "");
+    if (!site || !env[siteDbBinding(site)]) return err(409, "Not connected yet.");
+    await siteDbOf(env, site);
+    await env.RAW.prepare("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = 'ready', at = excluded.at").bind(site, now).run();
+    return json({ ok: true });
+  }
   if (op === "progress") {
     if (d.auto?.state === "done") return json({ ok: true });
     await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "building", pct: Math.max(0, Math.min(99, Math.round(+q.pct || 0))), step: String(q.step || "").slice(0, 120), err: "" } });
@@ -3971,7 +4016,7 @@ async function diyAuto(env, id, req) {
     const idx = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } } };
+      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
       if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
       idx.projects = [meta, ...Array.isArray(idx.projects) ? idx.projects : []];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));

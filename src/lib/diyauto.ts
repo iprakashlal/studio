@@ -23,6 +23,15 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     const s = await diyAutoCall<{ site: string; worker: string; account: string; api: string; email: string; token: string }>(h, { ...base, op: "start" });
     // Signed in to the website's database as its Administrator for the build (a Studio owner's own sign-in, if this browser has one, is kept).
     if (!cfSession.load(s.api)) { cfSession.save(s.api, { email: s.email, token: s.token } as any); restore = () => cfSession.clear(s.api); }
+    // Its own database on the Studio's account (always, for a website made this way). If Cloudflare won't make it, the
+    // website keeps its rows in the account's database and still goes online.
+    report("Making your website's own database", 5);
+    try {
+      const db = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "db" });
+      let seen = db.bound ? 3 : 0;
+      for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's own database", Math.min(7, 5 + i / 10)); }
+      if (seen >= 3) { await diyAutoCall(h, { ...base, op: "dbready" }); report("Switching to your website's own database", 7); await new Promise((ok) => setTimeout(ok, 16000)); }
+    } catch { /* stays on the shared database */ }
     report("Building your pages from your design", 8);
     if (!t.design) throw new Error("Your design couldn't be read.");
     const d = await buildDesign(t.design.answers as Answers, t.design.copy, { ...(t.design.logo ? { logo: t.design.logo } : {}), ...(t.design.pics ? { pics: t.design.pics } : {}) });

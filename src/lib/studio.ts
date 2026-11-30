@@ -55,8 +55,8 @@ export type ProjectMeta = {
   diy?: { num: number };
 };
 /** Paid, part paid or due, with a note. */
-export type PayInfo = { state?: "paid" | "part" | "due"; note?: string };
-export const cleanPay = (x: any): PayInfo | undefined => { const state = ["paid", "part", "due"].includes(x?.state) ? x.state : undefined, note = typeof x?.note === "string" ? x.note.trim().slice(0, 600) : ""; return state || note ? { ...(state ? { state } : {}), ...(note ? { note } : {}) } : undefined; };
+export type PayInfo = { state?: "paid" | "part" | "due"; note?: string; /** Paid through DIY (the customer paid online): locked to Paid. */ diy?: boolean };
+export const cleanPay = (x: any): PayInfo | undefined => { const state = ["paid", "part", "due"].includes(x?.state) ? x.state : undefined, note = typeof x?.note === "string" ? x.note.trim().slice(0, 600) : ""; return state || note ? { ...(state ? { state } : {}), ...(note ? { note } : {}), ...(x?.diy === true && state === "paid" ? { diy: true } : {}) } : undefined; };
 /** How a project's live site compares with the Studio's copy. */
 export type SiteState =
   | { kind: "none" | "same" }

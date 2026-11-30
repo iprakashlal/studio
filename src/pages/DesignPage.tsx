@@ -1331,7 +1331,13 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     } catch (e: any) { setPayErr(e?.message || "The payment couldn't start. Please try again."); setPaying(""); }
   };
   // While it is open, it keeps itself up to date.
-  useEffect(() => { if (!host || !t) return; const i = setInterval(() => look(host, { num: String(t.num), k: t.k }, true), 60_000); return () => clearInterval(i); }, [host, t?.num, t?.k]);
+  // Kept up to date while it is open and on screen (every two minutes, and on coming back to the tab).
+  useEffect(() => {
+    if (!host || !t) return;
+    const again = () => { if (document.visibilityState === "visible") look(host, { num: String(t.num), k: t.k }, true); };
+    const i = setInterval(again, 120_000); document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(i); document.removeEventListener("visibilitychange", again); };
+  }, [host, t?.num, t?.k]);
   const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
   const openDesign = async () => {
     if (!t?.design) return; setOpening(true);

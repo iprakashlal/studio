@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 130;
+var CFDB_VERSION = 131;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3764,12 +3764,14 @@ var httpsOrigin = (req) => {
 async function diyTrack(env, id, req) {
   await ensure(env);
   const ip = req.headers.get("cf-connecting-ip") || "x";
-  if (!await dqRate(env, "dqt:" + ip, 40, 3600)) return err(429, "Too many tries just now. Please wait a little and try again.");
+  const fails = await env.DB.prepare("select n, exp from dq_rate where k = ?").bind("dqtf:" + ip).first().catch(() => null);
+  if (fails && fails.exp > Date.now() && fails.n >= 20) return err(429, "Too many wrong tries just now. Please wait a little and try again.");
   const q = await req.json().catch(() => ({})), num3 = Math.floor(+String(q.num ?? "").replace(/^DIY_?/i, "")) || 0;
   if (!num3) return err(400, "Enter your DIY number.");
   const t = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num3).first();
   const email = emailKey(q.email), k = String(q.k || "");
   const ok = !!t && (email ? email === String(t.email).toLowerCase() : !!k && k === await diyKey(env, id, num3, String(t.email)));
+  if (!ok) await dqRate(env, "dqtf:" + ip, 1e9, 3600);
   if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
   const d = diyData(t), sub = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
   const pics = {};

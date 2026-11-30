@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "./auth";
 import type { StudioIndex } from "./studio";
 import { CFDB_VERSION } from "./cfdbSchema";
-import { cfAccountVault, cfDeployInfo, setupCfDb, studioDbWay } from "./cfdb";
+import { cfAccountVault, cfDeployInfo, setupCfDb, siteBridge, studioDbWay } from "./cfdb";
 import { Cloudflare, cfDbToken, type CfAccount } from "./cloudflare";
 import { getHelper, type Relay } from "./relay";
 import { loadHostConfig } from "./studiohost";
@@ -135,9 +135,22 @@ export async function autoUpdateDatabases(session: Session, index: StudioIndex, 
   if (mainAt >= 0) await one(behind[mainAt], mainAt, 1);
   const rest = behind.map((b, i) => [b, i] as const).filter(([b]) => !b.main);
   for (const [b, i] of rest) await one(b, i, 1);
+  await shareStudioMail(index, list).catch(() => {});
   return did ? "updated" : skipped ? "skip" : "current";
 }
 
+/** A site whose database is on another Cloudflare account can't read the Studio's own email settings, so "The Studio's
+ *  Resend" there would send nothing: the Studio's database (which keeps that account's token) gives each such site the
+ *  Studio's email. A site that already has an email of its own keeps it. */
+async function shareStudioMail(index: StudioIndex, list: { api: string; main: boolean }[]) {
+  const others = new Set(list.filter((t) => !t.main).map((t) => t.api));
+  for (const p of index.projects) {
+    const cf = p.host?.kind === "cloudflare" ? p.host.cf : undefined, account = p.host?.kind === "cloudflare" ? p.host.account : undefined;
+    if (!cf?.api || !cf.site || !account || !others.has(clean(cf.api))) continue;
+    const br = await siteBridge(cf, account).catch(() => null); if (!br) continue;
+    await br({ op: "pdmail" }).catch(() => {});
+  }
+}
 /** Runs the database update (when the Studio itself is up to date) and refreshes the icons. */
 export async function syncDatabases(session: Session, index: StudioIndex, toast: (m: string, tone?: "ok" | "bad") => void): Promise<void> {
   if (status.dbBusy) return;   // one at a time (it is started when the Studio opens, and again by "Update everything")

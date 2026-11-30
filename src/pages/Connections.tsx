@@ -501,7 +501,7 @@ export function SiteDbSignIn({ cf, small, what = "see and change what is kept th
             await cfSendCode(cf.api, to, cf.site); setEmail(to); setSent(true); setBusy(false); return;
           }
         } catch (y: any) { x = y?.status === 409 && /Project defaults/.test(String(y?.message)) ? y : x0; }
-        if (/Email isn't set up/i.test(String(x?.message))) x = new Error("This site's database has no email yet. Turn on “Use the Studio's default · Email (Resend)” below and fill Settings → Project defaults → Email, or set this project's own Resend key below; then send the code again. (With the site's Cloudflare account kept on your Studio's database, the Studio does this by itself.)");
+        if (/Email isn't set up/i.test(String(x?.message))) x = new Error("This site's database has no email yet. Fill Settings → Hostings → the Studio's email (Resend), or Settings → Project defaults → this site's type (e.g. Portfolio) → Email (Resend), then run Database update; or choose Custom below with this project's own Resend key. Then send the code again. (With the site's Cloudflare account kept on your Studio's database, the Studio does this by itself.)");
       } const o = resendTestOnly(x?.message || ""); const dom = resendDomainBlocked(x?.message || ""); if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}.`); } else if (dom) setErr(`Resend won't send from ${dom}: the Resend key isn't verified for that domain. In Settings → Hostings → Sign-in emails (Resend), save a key and a sender on a domain verified in Resend, then use "Update the database" on this site.`); else setErr(x?.message || "Couldn't send the code. Check your connection."); }
     setBusy(false);
   };

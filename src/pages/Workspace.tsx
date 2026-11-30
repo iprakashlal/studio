@@ -596,24 +596,29 @@ function BadgeCard({ studio, saved, onIndex }: { studio: Studio; saved?: BadgeCf
         <Field label="Text" htmlFor="bd-text"><input id="bd-text" className="input" maxLength={60} value={b.text} onChange={(e) => set({ text: e.target.value })} placeholder={BADGE_DEFAULT.text} /></Field>
         <Field label="Link" htmlFor="bd-url" hint="Leave empty to open this Studio's own Themes page. Opens in a new tab."><input id="bd-url" className="input" value={b.url} onChange={(e) => set({ url: e.target.value.trim() })} placeholder={studioLook().url} /></Field>
       </div>
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:gap-x-8">
         <div className="flex flex-col gap-1.5"><span className="label">Size</span>
-          <div className="flex rounded-lg border border-ink-600" role="radiogroup" aria-label="Badge size">
-            {([["s", "Small"], ["m", "Medium"], ["l", "Large"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={b.size === k} onClick={() => set({ size: k })} className={`btn btn-sm border-0 ${b.size === k ? "bg-ink-700" : "bg-transparent"}`}>{l}</button>)}
+          <div className={SEG} role="radiogroup" aria-label="Badge size">
+            {([["s", "Small"], ["m", "Medium"], ["l", "Large"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={b.size === k} onClick={() => set({ size: k })} className={seg(b.size === k)}>{l}</button>)}
           </div>
         </div>
-        <label className="flex items-center gap-2 self-center text-sm"><input type="checkbox" checked={!b.bg} onChange={(e) => set(e.target.checked ? { bg: "", fg: "" } : { bg: resolveBadge(b).bg, fg: resolveBadge(b).fg })} />Use the Studio's colour</label>
-        <label className="flex flex-col gap-1.5"><span className="label">Background</span><span className="flex items-center gap-2"><input type="color" aria-label="Badge background colour" disabled={!b.bg} className="h-9 w-12 cursor-pointer rounded border border-ink-600 bg-transparent disabled:opacity-40" value={resolveBadge(b).bg} onChange={(e) => set({ bg: e.target.value.toUpperCase(), fg: b.fg || resolveBadge({ ...b, bg: e.target.value }).fg })} /><code className="font-mono text-xs text-ink-400">{resolveBadge(b).bg}</code></span></label>
-        <label className="flex flex-col gap-1.5"><span className="label">Text colour</span><span className="flex items-center gap-2"><input type="color" aria-label="Badge text colour" disabled={!b.bg} className="h-9 w-12 cursor-pointer rounded border border-ink-600 bg-transparent disabled:opacity-40" value={resolveBadge(b).fg} onChange={(e) => set({ fg: e.target.value.toUpperCase() })} /><code className="font-mono text-xs text-ink-400">{resolveBadge(b).fg}</code></span></label>
-      </div>
-      <div className="flex flex-col gap-1.5"><span className="label">Icon</span>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-ink-600" role="radiogroup" aria-label="Badge icon">
-            {([["mark", "Picaffectz mark"], ["custom", "My icon"], ["none", "No icon"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={b.icon === k} disabled={k === "custom" && !b.iconData} onClick={() => set({ icon: k })} className={`btn btn-sm border-0 ${b.icon === k ? "bg-ink-700" : "bg-transparent"}`}>{l}</button>)}
+        <div className="flex flex-col gap-1.5"><span className="label">Icon</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className={SEG} role="radiogroup" aria-label="Badge icon">
+              {([["mark", "Picaffectz mark"], ["custom", "My icon"], ["none", "No icon"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={b.icon === k} disabled={k === "custom" && !b.iconData} title={k === "custom" && !b.iconData ? "Upload an icon first" : undefined} onClick={() => set({ icon: k })} className={seg(b.icon === k)}>{l}</button>)}
+            </div>
+            <label className="btn btn-sm relative h-9 cursor-pointer">{b.iconData ? "Replace icon" : "Upload icon"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { set({ iconData: await shrinkImage(f, 64), icon: "custom" }); } catch (x) { toast(explain(x), "bad"); } }} /></label>
           </div>
-          <label className="btn btn-sm relative cursor-pointer">{b.iconData ? "Replace icon" : "Upload icon"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { set({ iconData: await shrinkImage(f, 64), icon: "custom" }); } catch (x) { toast(explain(x), "bad"); } }} /></label>
           <span className="hint">A square image works best; it's shrunk to a small icon.</span>
         </div>
+      </div>
+      <div className="flex flex-col gap-1.5"><span className="label">Colours</span>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <label className="flex h-9 items-center gap-2 text-sm"><input type="checkbox" checked={!b.bg} onChange={(e) => set(e.target.checked ? { bg: "", fg: "" } : { bg: resolveBadge(b).bg, fg: resolveBadge(b).fg })} />Use the Studio's colour</label>
+          <label className={`flex items-center gap-2 ${!b.bg ? "opacity-50" : ""}`}><input type="color" aria-label="Badge background colour" disabled={!b.bg} className="h-9 w-12 cursor-pointer rounded border border-ink-600 bg-transparent disabled:cursor-not-allowed" value={resolveBadge(b).bg} onChange={(e) => set({ bg: e.target.value.toUpperCase(), fg: b.fg || resolveBadge({ ...b, bg: e.target.value }).fg })} /><span className="flex flex-col leading-tight"><span className="text-[12px] font-semibold text-ink-300">Background</span><code className="font-mono text-xs text-ink-400">{resolveBadge(b).bg}</code></span></label>
+          <label className={`flex items-center gap-2 ${!b.bg ? "opacity-50" : ""}`}><input type="color" aria-label="Badge text colour" disabled={!b.bg} className="h-9 w-12 cursor-pointer rounded border border-ink-600 bg-transparent disabled:cursor-not-allowed" value={resolveBadge(b).fg} onChange={(e) => set({ fg: e.target.value.toUpperCase() })} /><span className="flex flex-col leading-tight"><span className="text-[12px] font-semibold text-ink-300">Text colour</span><code className="font-mono text-xs text-ink-400">{resolveBadge(b).fg}</code></span></label>
+        </div>
+        {!b.bg && <span className="hint">Untick to choose your own colours.</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-pri" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save badge"}</button>
@@ -622,6 +627,10 @@ function BadgeCard({ studio, saved, onIndex }: { studio: Studio; saved?: BadgeCf
     </section>
   );
 }
+
+/** A row of choices where the chosen one stands out clearly, in light and dark (Size, Icon). */
+const SEG = "inline-flex h-9 self-start items-center gap-0.5 rounded-lg border border-ink-600 p-0.5";
+const seg = (on: boolean) => `h-full rounded-md px-3 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${on ? "bg-brand-500 text-white shadow-sm" : "text-ink-300 hover:bg-ink-800"}`;
 
 /** The badge as sites draw it (fx.js), for the Settings preview. */
 function BadgePreview({ b }: { b: BadgeCfg }) {

@@ -977,7 +977,9 @@
     var g = cv.getContext("2d"); if (!g) return { stop: function () {} };
     var K = animCols(host, o.bg), c1 = K.c1, c2 = K.c2, bg = K.bg, dark = K.dark, ink = dark ? [255, 255, 255] : [20, 22, 26];
     var OPEN = { t0: null }, W = 0, H = 0, D = 1, S = {}, speed = o.speed === "lively" ? 1.9 : o.speed === "slow" ? 0.55 : 1, strength = Math.max(0.2, Math.min(1, (+o.strength || 100) / 100));
-    cv.style.opacity = String(strength);
+    // The night scenes paint a whole picture (their own sky and ground): drawn at full strength, never faded into the page.
+    var SCENE = kind === "midnight" || kind === "blueprint" || kind === "midnightdraft";
+    cv.style.opacity = SCENE ? "1" : String(strength);
     // Where the pointer is over this background (0 to 1 each way): several of them answer to it.
     var M = { x: 0.5, y: 0.5, on: false };
     function onMove(e) { var r = cv.getBoundingClientRect(); if (!r.width || !r.height) return; var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; M.on = x >= 0 && x <= 1 && y >= 0 && y <= 1; if (M.on) { M.x = x; M.y = y; } }

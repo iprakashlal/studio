@@ -2380,6 +2380,25 @@ export default {
       }
       // ---- client approval (public, by an unguessable link): GET /rv/<token> the snapshot and its notes,
       //      GET /rv/<token>/f/<path> a picture of that project, POST /rv/<token>/note | /decide
+      // ---- A project's preview link (no sign-in: the link is the key). The draft as last saved; off → 410. Never indexed.
+      if (p.startsWith("/pv/") && !u.searchParams.has("scope") && req.method === "GET") {
+        const [, , token, sub, ...rest] = p.split("/");
+        if (!/^[a-f0-9]{32}$/.test(token || "")) return err(404, "Not found.");
+        await ensure(env);
+        const a: any = await env.DB.prepare("select scope, project, name, template, live, updated_at" + (sub ? "" : ", content") + " from previews where token = ?").bind(token).first();
+        const nx = { "X-Robots-Tag": "noindex, nofollow" };
+        if (!a) return new Response(JSON.stringify({ error: "This preview link isn't valid any more. Ask for the new one." }), { status: 404, headers: { ...cors, ...nx, "Content-Type": "application/json" } });
+        if (!a.live) return new Response(JSON.stringify({ error: "This preview link is turned off." }), { status: 410, headers: { ...cors, ...nx, "Content-Type": "application/json" } });
+        if (sub === "f") {
+          const path = decodeURIComponent(rest.join("/"));
+          if (!pathOk(path) || !path.startsWith("assets/")) return err(404, "Not found.");
+          const f = await readFile(env, a.scope, `projects/${a.project}/${path}`); if (!f) return err(404, "Not found.");
+          return new Response(f.bytes, { headers: { ...cors, ...nx, "Content-Type": f.type || "application/octet-stream", "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" } });
+        }
+        if (sub) return err(404, "Not found.");
+        let content: any = {}; try { content = JSON.parse(a.content); } catch { /* an empty preview */ }
+        return new Response(JSON.stringify({ name: a.name, template: a.template, updated_at: a.updated_at, content }), { headers: { ...cors, ...nx, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+      }
       if (p.startsWith("/rv/") && !u.searchParams.has("scope")) {
         const [, , token, sub, ...rest] = p.split("/");
         if (!/^[a-f0-9]{32}$/.test(token || "")) return err(404, "Not found.");
@@ -3502,6 +3521,34 @@ export default {
         return json({ ok: true });
       }
       // ---- client approval, the Studio's side (members of the Studio): share, list, reply, close
+      // ---- Preview links (the Studio's side): read, keep up to date on save, turn on or off, replace.
+      if (p.startsWith("/pv/")) {
+        if (!scope.startsWith("studio:")) return err(400, "Preview links belong to a Studio.");
+        await ensure(env);
+        const b = req.method === "POST" ? ((await req.json().catch(() => ({}))) as any) : {};
+        const project = String(b.project || u.searchParams.get("project") || "");
+        if (!/^[\w-]{1,80}$/.test(project)) return err(400, "Which project?");
+        const cur: any = await env.DB.prepare("select token, live, updated_at from previews where scope = ? and project = ?").bind(scope, project).first();
+        const show = (r: any) => json(r ? { token: r.token, on: !!r.live, updated_at: r.updated_at } : null);
+        if (p === "/pv/get") return show(cur);
+        if (req.method !== "POST") return err(405, "Use POST.");
+        if (role === "viewer") return err(403, "Viewers can't change preview links.");
+        const newTok = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        const now = new Date().toISOString();
+        if (p === "/pv/save") {
+          // The draft as just saved. Makes the link when there is none (on unless said), else keeps it as it is (on or off).
+          const content = JSON.stringify(b.content || {}); if (content.length > 1_800_000) return err(413, "This project's content is too large for a preview link.");
+          const name = oneLine(String(b.name || "Project")).slice(0, 120), template = String(b.template || "").slice(0, 40);
+          if (cur) await env.DB.prepare("update previews set content = ?, name = ?, template = ?, updated_at = ? where token = ?").bind(content, name, template, now, cur.token).run();
+          else await env.DB.prepare("insert into previews (token, scope, project, name, template, content, live, created_by, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(newTok(), scope, project, name, template, content, b.on === false ? 0 : 1, email, now).run();
+          return show(await env.DB.prepare("select token, live, updated_at from previews where scope = ? and project = ?").bind(scope, project).first());
+        }
+        if (!cur) return err(404, "This project has no preview link yet.");
+        if (p === "/pv/toggle") { await env.DB.prepare("update previews set live = ? where token = ?").bind(b.on ? 1 : 0, cur.token).run(); return show({ ...cur, live: b.on ? 1 : 0 }); }
+        if (p === "/pv/renew") { const t = newTok(); await env.DB.prepare("update previews set token = ? where token = ?").bind(t, cur.token).run(); return show({ ...cur, token: t }); }
+        if (p === "/pv/delete") { await env.DB.prepare("delete from previews where token = ?").bind(cur.token).run(); return json(null); }
+        return err(404, "Not found.");
+      }
       if (p.startsWith("/rv/")) {
         if (!scope.startsWith("studio:")) return err(400, "Sharing for approval belongs to a Studio.");
         const b = req.method === "POST" ? ((await req.json().catch(() => ({}))) as any) : {};

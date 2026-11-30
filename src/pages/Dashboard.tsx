@@ -97,6 +97,9 @@ function Feedback({ s, id }: { s: RvSummary; id: string }) {
 /** Last live-site check per project, so going back and forth doesn't re-check every time. */
 const checked = new Map<string, number>();
 
+/** A starter still carrying its sample business name. */
+const starterBrand = (c: any) => /^Picaffectz\b/.test(String(c?.brand?.name || ""));
+
 export function Dashboard({ studio, index, onIndex, token, hid = () => false, max = {}, only, designsTab = "", under }: { /** Shown under the page's buttons, at the right (Role Management's "View as"). */ under?: React.ReactNode; designsTab?: "" | "previews" | "queries"; studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; token: string; /** Features a partner hid in this client Studio. */ hid?: (key: string) => boolean; /** The most sites of each template this client Studio may have. */ max?: Record<string, number>; /** One template's own page (#/type/<id>): every card of that type. */ only?: string }) {
   // A template is on offer when it isn't hidden and the Studio hasn't reached its limit for that type.
   const countOf = (t: string) => index.projects.filter((p) => p.template === t).length;
@@ -371,6 +374,8 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       // An event theme belongs to a kind of event: the project starts with that kind's sample page (a wedding, a marathon…) instead of the conference.
       { const ev = (th as any)?.evt; if (f.template === "events" && ev?.type) { tpl.prepare?.(content); content = eventSample(content, ev.type, ev.regKind); } }
       if (th) content.theme = { ...(content.theme || {}), ...tpl.themeValues(th) };
+      // The site is called what the project is called (not the sample's "Picaffectz Café"); a portfolio keeps its own (it's a person's name).
+      if (f.template !== "portfolio" && content.brand && typeof content.brand === "object" && starterBrand(content) && f.name.trim()) { const old = String(content.brand.name || ""), now = f.name.trim(); content.brand.name = now; if (content.seo?.title && old) content.seo.title = String(content.seo.title).split(old).join(now); if (content.footer?.legal && old) content.footer.legal = String(content.footer.legal).split(old).join(now); }
       let { index: i, id } = await studio.createProject({ name: f.name.trim(), template: f.template, category: f.category, client: f.client.trim(), content, summary: tpl.summary(content) });
       // From the owner's file: its pictures are saved with the project, then its words, prices and pictures go into the site.
       if (pdoc && check?.ok) {

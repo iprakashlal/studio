@@ -39,6 +39,12 @@
       "name": "Restaurant",
       "description": "A sample restaurant with a full menu, signature dishes, offers, opening hours, a map and a table-booking form.",
       "file": "content.json"
+    },
+    {
+      "id": "cafe",
+      "name": "Café",
+      "description": "A café and bakery: open from 7 am, coffee, tea, breakfast, sandwiches and bakes, ordering for pickup, delivery and the table.",
+      "file": "starters/cafe.json"
     }
   ]
 }

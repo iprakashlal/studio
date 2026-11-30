@@ -24,6 +24,7 @@ import { adminFile } from "../schema/common";
 import { clone, fmtDate, merge, slugify, timeAgo } from "../lib/util";
 import { siteAddress, siteRepoFor } from "../lib/hosting";
 import { HostDialog } from "./HostDialog";
+import { Leftovers } from "../ui/Leftovers";
 import { WriteFromSiteDialog } from "./WriteFromSite";
 import { PamphletDialog } from "./PamphletDialog";
 import { GOOGLE_EVENT, PAMPHLET_EVENT } from "../editor/fields";
@@ -410,6 +411,7 @@ function ExportDialog({ studio, project, tpl, draft, dirty, save, onIndex, getBl
       {tabs}
       <p className="text-sm text-ink-300">The ZIP is a complete website: every page, your content and images, and the site's own CMS at <code className="font-mono text-xs">{adminFile(draft)}</code>. Upload it to any GitHub repository to put it online.</p>
       <Checks list={checks} />
+      <Leftovers templateId={tpl.id} content={draft} onFix={onClose} />
       <Field label="Version note (optional)" htmlFor="ex-note"><input id="ex-note" className="input" placeholder="e.g. Sent to client for review" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       {dirty && <p className="hint">Your unsaved changes are saved first.</p>}
     </Modal>
@@ -536,6 +538,7 @@ function PublishDialog({ studio, project, tpl, draft, dirty, save, onIndex, getB
       <div className="flex min-w-0 flex-col gap-4">
       {step && <p className="rounded-xl border border-brand-500/40 bg-brand-500/10 px-3 py-2.5 text-[13px] text-brand-200" aria-live="polite">{step}</p>}
       <Checks list={checks} />
+      <Leftovers templateId={tpl.id} content={draft} onFix={onClose} />
       {way ? <section className="flex flex-col gap-2 rounded-xl border border-ink-700 bg-ink-950 p-4" aria-label="Admin page sign-in">
         <Toggle id="pb-mailin" label="Sign in to the admin page with an email code" checked={mailIn} onChange={setMailIn} />
         <p className="hint">{mailIn ? "The site's admin page asks for an email and a 6-digit code, on any device. No GitHub token or password to set up there: this Studio's database saves the changes to the repository." : "The admin page asks each device for a GitHub token, a username and a password."}</p>

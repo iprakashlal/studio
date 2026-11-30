@@ -39,7 +39,7 @@
     var said = false, stop = function (e) {
       if (said) return; said = true;
       var msg = e && e.message === "off" ? "This preview link is turned off." : "This preview link doesn't work. Ask for a new one.";
-      var show = function () { document.title = "Preview"; document.body.innerHTML = '<div style="min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:#0b0f17;color:#e5e7eb;padding:24px;text-align:center"><div><h1 style="font-size:20px;margin:0 0 8px">Preview</h1><p role="alert" style="margin:0;color:#9ca3af">' + msg + "</p></div></div>"; };
+      var show = function () { document.title = "Preview"; document.body.style.cssText = "margin:0;background:#fff"; document.body.innerHTML = '<div style="min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:#fff;color:#111827;padding:24px;text-align:center"><div><span style="display:inline-grid;place-items:center;width:56px;height:56px;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15)"><img src="../studio-mark.svg" alt="" style="height:44px;width:auto;display:block"></span><h1 style="font-size:20px;margin:16px 0 8px">Preview</h1><p role="alert" style="margin:0;color:#4b5563">' + msg + "</p></div></div>"; };
       if (document.body) show(); else addEventListener("DOMContentLoaded", show);
     };
     load.catch(stop);

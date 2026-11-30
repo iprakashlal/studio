@@ -7,7 +7,8 @@ import { TEMPLATES } from "../schema";
 import { STUDIO_BUILD } from "../build-info";
 import { pvOpen } from "../lib/previewlink";
 import { setIndexable } from "../lib/robots";
-import { useBrand } from "../lib/brand";
+import { BrandMark, useBrand } from "../lib/brand";
+import { Logo } from "../ui/kit";
 
 export function PreviewLinkPage({ token, host }: { token: string; host: StudioHostCfg | null }) {
   const b = useBrand();
@@ -23,6 +24,14 @@ export function PreviewLinkPage({ token, host }: { token: string; host: StudioHo
       location.replace(`templates/${tpl.id}/index.html?pv=${token}&v=${STUDIO_BUILD.id}`);
     }).catch((e) => setErr(e?.message || "Couldn't open the preview."));
   }, [api, token]);
-  if (err) return <div className="grid min-h-screen place-items-center bg-ink-950 p-6"><div className="card max-w-md p-6 text-center"><h1 className="text-lg font-extrabold">Preview</h1><p role="alert" className="mt-2 text-sm text-ink-300">{err}</p></div></div>;
-  return <div className="grid min-h-screen place-items-center bg-ink-950 text-sm text-ink-300">Opening the preview…</div>;
+  // White, like a site: the Studio's logo above "Preview" and what's wrong (or that it's opening).
+  return (
+    <div className="grid min-h-screen place-items-center p-6 text-center" style={{ background: "#fff", color: "#111827" }}>
+      <div className="flex max-w-md flex-col items-center">
+        <BrandMark size={56} fallback={<Logo size={28} />} />
+        <h1 className="mt-4 text-xl font-extrabold" style={{ color: "#111827" }}>Preview</h1>
+        {err ? <p role="alert" className="mt-2 text-[15px]" style={{ color: "#4b5563" }}>{err}</p> : <p className="mt-2 text-[15px]" style={{ color: "#4b5563" }}>Opening the preview…</p>}
+      </div>
+    </div>
+  );
 }

@@ -1,0 +1,50 @@
+// DIY self edit, put online by itself: once the customer has paid for editing it themselves, their own tracking page builds
+// the website from their design (the same build the Studio's Publish runs) and the Studio's database publishes it on the
+// Studio's Cloudflare account with the token it keeps. The page reports how far it has got (the percentage on the tracking
+// page), and at the end the website becomes a project in the Studio, linked to the live site.
+import { buildDesign, type Answers } from "./designer";
+import { cfSession, dbCloudflare } from "./cfdb";
+import { cloudflarePages } from "./pages";
+import { publishHosted } from "./hosting";
+import { TEMPLATES } from "../schema";
+import { diyAutoCall, diyCode, type DesignHost, type Track } from "./designapi";
+import type { HostCfg } from "./supa";
+
+let running = false;
+/** Runs once per page at a time; `say` gets the step and the percentage as it goes. */
+export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, pct: number) => void): Promise<"done" | "busy"> {
+  if (running) return "busy"; running = true;
+  const base = { num: t.num, k: t.k };
+  let last = 0;
+  const report = (step: string, pct: number) => { say(step, pct); if (Date.now() - last > 1500 || pct >= 99) { last = Date.now(); diyAutoCall(h, { ...base, op: "progress", step, pct }).catch(() => {}); } };
+  let restore: (() => void) | null = null;
+  try {
+    report("Getting your website ready", 3);
+    const s = await diyAutoCall<{ site: string; worker: string; account: string; api: string; email: string; token: string }>(h, { ...base, op: "start" });
+    // Signed in to the website's database as its Administrator for the build (a Studio owner's own sign-in, if this browser has one, is kept).
+    if (!cfSession.load(s.api)) { cfSession.save(s.api, { email: s.email, token: s.token } as any); restore = () => cfSession.clear(s.api); }
+    report("Building your pages from your design", 8);
+    if (!t.design) throw new Error("Your design couldn't be read.");
+    const d = await buildDesign(t.design.answers as Answers, t.design.copy, { ...(t.design.logo ? { logo: t.design.logo } : {}), ...(t.design.pics ? { pics: t.design.pics } : {}) });
+    if (!d) throw new Error("Your design couldn't be rebuilt.");
+    const tpl = TEMPLATES[d.kind]; if (!tpl) throw new Error("Unknown website type.");
+    const cf = dbCloudflare(s.api, "site:" + s.site), pages = cloudflarePages(cf, s.account);
+    await pages.init();
+    const site = await pages.create(s.worker);
+    const host: HostCfg = { kind: "cloudflare", siteId: site.siteId, siteName: site.siteName, url: site.url, account: s.account, cf: { api: s.api, site: s.site } };
+    // publishing's four steps (photos, content, pages, done) spread over 10–96%
+    const span: [number, number][] = [[10, 25], [25, 40], [40, 94], [94, 96]], names = ["Uploading your photos", "Saving your content", "Putting your pages online", "Finishing"];
+    const r = await publishHosted({ diy: diyCode(t.num), pages, host, tpl, draft: d.content, name: t.name, version: 1, withContent: true, getBlob: async () => null, note: "DIY self edit", step: (i, detail) => {
+      const [a, b] = span[Math.min(3, Math.max(0, i))]; const m = /(\d+) of (\d+)/.exec(detail || ""); const f = m ? Math.min(1, +m[1] / Math.max(1, +m[2])) : 0;
+      report(names[Math.min(3, Math.max(0, i))] + (detail ? ` (${detail})` : ""), Math.round(a + (b - a) * f));
+    } });
+    report("Adding it to the Studio", 97);
+    await diyAutoCall(h, { ...base, op: "done", url: r.url || site.url, admin: r.admin ? (r.url || site.url).replace(/\/?$/, "/") + r.admin.replace(/^\//, "") : "", content: d.content, summary: d.summary || "" });
+    say("Online", 100);
+    return "done";
+  } catch (e: any) {
+    const msg = String(e?.message || e).slice(0, 300);
+    await diyAutoCall(h, { ...base, op: "fail", err: msg }).catch(() => {});
+    throw e;
+  } finally { restore?.(); running = false; }
+}

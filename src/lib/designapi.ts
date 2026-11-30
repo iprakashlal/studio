@@ -29,7 +29,13 @@ export type Track = {
   /** "We edit it": the project's preview link (its key, while it's on), the change requests and replies, and how many requests are left. */
   preview?: string | null; notes?: { who: "customer" | "studio"; body: string; at: string }[]; left?: number;
   design?: { answers: Record<string, string>; copy: Copy; logo?: string; pics?: Record<string, string[]> };
+  /** What the customer chose before paying, and (self edit) how far putting it online by itself has got. */
+  choice?: "self" | "studio" | null; auto?: { state: string; pct: number; step: string; err: string } | null;
 };
+/** Self edit, put online by itself: the steps the tracking page drives (see the database's /dqa). */
+export const diyAutoCall = <T = any>(h: DesignHost, b: Record<string, unknown>) => cfCall<T>(h.api, "/dqa/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+/** The customer's choice before it's built ("we edit it" is paid once it's approved). */
+export const diyChoose = (h: DesignHost, b: { num: number; k: string; choice: "self" | "studio" }) => cfCall<{ ok: true }>(h.api, "/dqc/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Opens a submission's tracking: its number with the email it was sent with, or with the key from the emailed link. */
 export const openTrack = (h: DesignHost, q: { num: number | string; email?: string; k?: string }) => cfCall<Track>(h.api, "/dqt/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(q) });
 

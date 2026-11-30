@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 134;
+var CFDB_VERSION = 135;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3789,7 +3789,7 @@ async function diyTrack(env, id, req) {
   const E2 = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
   const own = await diyPrices(env, id);
   const gws = [];
-  if (d.approvedAt && !d.paidAt) {
+  if (!d.paidAt) {
     for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
   }
   return json({
@@ -3808,6 +3808,8 @@ async function diyTrack(env, id, req) {
     gws,
     plan: d.paidAt ? d.plan : null,
     paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
+    choice: d.choice === "studio" || d.choice === "self" ? d.choice : null,
+    auto: d.auto && typeof d.auto === "object" ? { state: String(d.auto.state || ""), pct: +d.auto.pct || 0, step: String(d.auto.step || "").slice(0, 120), err: String(d.auto.err || "").slice(0, 300) } : null,
     ...d.paidAt && d.plan === "self" && /^https:\/\//.test(String(d.admin || "")) ? { admin: d.admin } : {},
     ...d.paidAt && d.plan === "self" && d.domain?.status === "connected" ? { domain: String(d.domain.name) } : {},
     ...d.paidAt && d.plan === "studio" ? await diyExtras(env, id, t, d) : {},
@@ -3841,10 +3843,10 @@ async function diyPayStart(env, id, req) {
   const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
   if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t);
-  if (!d.approvedAt) return err(409, "Your website isn't approved yet.");
   if (d.paidAt) return err(409, "This is already paid.");
   const plan = q.plan === "self" || q.plan === "studio" ? q.plan : "";
   if (!plan) return err(400, "Choose how your website is edited.");
+  if (plan === "studio" && !d.approvedAt) return err(409, "Your website isn't approved yet.");
   const g = String(q.gw || "");
   if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
@@ -3906,6 +3908,7 @@ async function diyPayDone(env, id, req) {
   const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
   });
+  if (plan === "self" && !d.deployedAt) await diySet(env, id, t.num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
   if (plan === "self" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {
   });
   const code = diyCode(t.num), E2 = await studioMails(env, id).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio", amt = inr(row.amount / 100);
@@ -3917,6 +3920,86 @@ async function diyPayDone(env, id, req) {
     { to: String(t.email), subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }
   );
   return json({ ok: true, plan });
+}
+async function diyAuto(env, id, req) {
+  await ensure(env);
+  const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  const d = diyData(t), op = String(q.op || "");
+  if (!(d.paidAt && d.plan === "self")) return err(409, "This website isn't on the self-edit plan yet.");
+  if (!env.CF_TOKEN || !env.CF_ACCOUNT) {
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "waiting", err: "The Studio can't publish by itself yet (Publish from any device is off). We've been told." } });
+    return err(409, "The Studio can't publish websites by itself yet. We'll do it for you shortly.");
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString(), email = String(t.email).toLowerCase(), api = new URL(req.url).origin;
+  if (op === "start") {
+    let site = String(d.auto?.site || "");
+    if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(site)) {
+      const base = (String(t.name || "site").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "site").replace(/^-/, "");
+      for (let i = 0; i < 50; i++) {
+        const c = i ? base + "-" + (i + 1) : base;
+        const used = await env.DB.prepare("select 1 from members where scope = ? limit 1").bind("site:" + c).first() || await env.DB.prepare("select 1 from workers where worker = ? limit 1").bind(c).first();
+        if (!used) {
+          site = c;
+          break;
+        }
+      }
+      if (!site) return err(409, "Couldn't find a free name for the website.");
+    }
+    await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + site, email).run();
+    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, String(r.email)).run();
+    await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(site, "site:" + site).run();
+    await diySet(env, id, t.num, { site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
+    return json({ ok: true, site, worker: site, account: env.CF_ACCOUNT, api, email, token: await sessionFor(env, email) });
+  }
+  if (op === "progress") {
+    if (d.auto?.state === "done") return json({ ok: true });
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "building", pct: Math.max(0, Math.min(99, Math.round(+q.pct || 0))), step: String(q.step || "").slice(0, 120), err: "" } });
+    return json({ ok: true });
+  }
+  if (op === "fail") {
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "failed", err: String(q.err || "").slice(0, 300) } });
+    return json({ ok: true });
+  }
+  if (op === "done") {
+    const site = String(d.auto?.site || ""), url = String(q.url || ""), admin = String(q.admin || "");
+    if (!site || !/^https:\/\//.test(url)) return err(400, "Not finished yet.");
+    const content = q.content && typeof q.content === "object" ? q.content : null;
+    const raw = content ? JSON.stringify(content) : "";
+    if (raw.length > 8e6) return err(413, "The website's content is too large.");
+    let pid = String(d.project || "");
+    const idx = await studioIndex(env, id).catch(() => null);
+    if (idx && !pid) {
+      pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } } };
+      if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
+      idx.projects = [meta, ...Array.isArray(idx.projects) ? idx.projects : []];
+      await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
+    }
+    if (t.qid) await env.DB.prepare("update design_queries set status = 'done' where studio = ? and id = ?").bind(id, t.qid).run().catch(() => {
+    });
+    const dd = await diySet(env, id, t.num, { project: pid || null, confirmedAt: d.confirmedAt || now, deployedAt: d.deployedAt || now, approvedAt: d.approvedAt || now, url, ...admin ? { admin } : {}, auto: { ...d.auto || {}, state: "done", pct: 100, step: "Online", err: "" } }) || {};
+    const code = diyCode(t.num), E2 = await studioMails(env, id).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio";
+    await diyMail(
+      env,
+      id,
+      { subject: `${code} is online by itself: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}, self edit) was built and published by itself at <a href="${hesc(url)}">${hesc(url)}</a>. It's now a project in your Studio.</p>`) },
+      { to: String(t.email), subject: `Your website is online: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Your website <b>${hesc(t.name)}</b> is online at <a href="${hesc(url)}">${hesc(url)}</a>.</p>${dd.admin ? `<p style="margin:0 0 12px">Edit it from your admin page: <a href="${hesc(String(dd.admin))}">${hesc(String(dd.admin))}</a> (sign in with this email). You can connect your own domain there, under Settings \u2192 Your domain.</p>` : ""}<p style="margin:0">\u2014 ${hesc(sn)}</p>`) }
+    ).catch(() => {
+    });
+    return json({ ok: true, project: pid });
+  }
+  return err(400, "Unknown step.");
+}
+async function diyChoose(env, id, req) {
+  await ensure(env);
+  const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  const c = q.choice === "studio" || q.choice === "self" ? q.choice : null;
+  if (!c) return err(400, "Choose one.");
+  if (diyData(t).paidAt) return err(409, "This is already decided.");
+  await diySet(env, id, t.num, { choice: c });
+  return json({ ok: true, choice: c });
 }
 async function diyNote(env, id, req) {
   await ensure(env);
@@ -5486,6 +5569,13 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const ip = req.headers.get("cf-connecting-ip") || "x";
         if (!await dqRate(env, "dqn:" + ip, 20, 3600)) return err(429, "Too many tries just now.");
         return diyNote(env, id, req);
+      }
+      if (/^\/(dqa|dqc)\/[a-z0-9-]+$/.test(p) && req.method === "POST") {
+        const id = studioId(p.split("/")[2] || "");
+        if (!id) return err(404, "Not found.");
+        const ip = req.headers.get("cf-connecting-ip") || "x";
+        if (!await dqRate(env, "dqa:" + ip, 400, 3600)) return err(429, "Too many tries just now. Please wait a little.");
+        return p.startsWith("/dqa/") ? diyAuto(env, id, req) : diyChoose(env, id, req);
       }
       if (/^\/dqp\/[a-z0-9-]+(\/done)?$/.test(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2] || "");

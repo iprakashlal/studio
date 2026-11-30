@@ -85,7 +85,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 128;
+var CFDB_VERSION = 129;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -6170,6 +6170,20 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
               await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
               await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: String(b.key), from }), (/* @__PURE__ */ new Date()).toISOString()]);
               return json({ db: dbId, ok: true });
+            }
+            if (op === "pdmail") {
+              const m = await withStudioMail(env);
+              if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
+              await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
+              if ((await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length) return json({ db: dbId, ok: true, had: true });
+              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM }), (/* @__PURE__ */ new Date()).toISOString()]);
+              return json({ db: dbId, ok: true });
+            }
+            if (op === "sdb") {
+              const st = String(b.state || "");
+              await q("create table if not exists site_dbs (site text primary key, state text not null, at text not null)");
+              if (st === "ready") await q("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, (/* @__PURE__ */ new Date()).toISOString()]);
+              return json({ db: dbId, ok: true, state: (await q("select state from site_dbs where site = ?", [site]))[0]?.state || "" });
             }
             if (op === "delete") {
               const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);

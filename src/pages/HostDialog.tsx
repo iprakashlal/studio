@@ -6,7 +6,7 @@ import { useCfAccount, useCloudflarePicker } from "./CfPicker";
 import { cloudflarePages, netlifyPages, pagesViaDbs, PAGES_LABEL, type Pages, type PagesKind } from "../lib/pages";
 import { CfError, Cloudflare, registrarHelp } from "../lib/cloudflare";
 import { bindSiteDb, copySiteAcross, moveSiteData, siteDbState, useSiteDb, type SiteDbState } from "../lib/sitedb";
-import { CFDB_DATABASE, membersSql, cfShortTokens, CFDB_WORKER, CF_DB_TOKEN_PAGE, CfRepo, registerWorkers, cfAccountVault, cfAddMembers, resendTestOnly, cfRole, cfSendCode, cfSignedIn, cfVerifyCode, cfSetupFor } from "../lib/cfdb";
+import { siteBridge, CFDB_DATABASE, membersSql, cfShortTokens, CFDB_WORKER, CF_DB_TOKEN_PAGE, CfRepo, registerWorkers, cfAccountVault, cfAddMembers, resendTestOnly, cfRole, cfSendCode, cfSignedIn, cfVerifyCode, cfSetupFor } from "../lib/cfdb";
 import { SupabaseAuto } from "./SupabaseAuto";
 import type { Session } from "../lib/auth";
 import type { ProjectMeta, Studio, StudioIndex } from "../lib/studio";
@@ -266,13 +266,30 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   const newDbHere = (own = siteOwn) => run("acct", async () => {
     if (!host?.cf) return;
     const me = email.trim().toLowerCase(); if (!me.includes("@")) throw new Error("Type your email first (Your email, above): it becomes the site's first editor there.");
-    if (!(await confirm(`Make a new database for this site on ${accName(siteAcc)}?`, `It starts empty. When you publish, this project's content and photos go into it (keep "Replace the site's content with this version" on). Enquiries, orders, customers, visits, other editors and saved connections stay in the old database on ${accName(hostAcc)}; nothing there is removed.`, "Make it"))) return;
-    const st = (x: string) => setStep({ i: -1, detail: x });
+    if (!(await confirm(`Make a database for this site on ${accName(siteAcc)}?`, `${own ? `A database of its own (pcz-site-${host.cf.site}), ` : "Its rows "}on ${accName(siteAcc)}. ${me} becomes its owner and it sends sign-in codes with the Studio's email, all set up now. When you publish, this project's content and photos go into it (keep "Replace the site's content with this version" on). The old database is left as it is.`, "Make it"))) return;
+    const st = (x: string) => setStep({ i: -1, detail: x }), site = host.cf.site;
+    // The account's one database service (made only if that account has none yet), and this project's own database on it.
     const { setup, relay, token: t } = await cfp.ensure(st, undefined, siteAcc);
-    await cfAddMembers(relay, t, setup, "site:" + host.cf.site, [{ email: me, role: "owner" }]);
-    if (own) { await bindSiteDb(new Cloudflare(relay, t), setup.account, setup.api, host.cf.site, st); setOwnBound(true); setSiteOwn(true); }
-    const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setWithContent(true); setStep(null); await cfCheck(c);
-    toast(`New database ready on ${accName(siteAcc)}. Sign in to it below with the emailed code, then publish.`);
+    if (own) { await bindSiteDb(new Cloudflare(relay, t), setup.account, setup.api, site, st); setOwnBound(true); setSiteOwn(true); }
+    const c = { api: setup.api, site };
+    // Owner, email and the switch go through the Studio's database (which keeps this account's token), so no sign-in to the
+    // new database is needed, on this device or any other. Without that link they are written with the token here.
+    await keepForAllDevices({ ...host, account: setup.account } as HostCfg).catch(() => {});
+    let linked = false, mailOk = false;
+    const br = await siteBridge(c, setup.account).catch(() => null);
+    if (br) try {
+      st("Adding you as its owner"); await br({ op: "mem", sub: "add", email: me });
+      st("Giving it the Studio's email"); mailOk = await br({ op: "pdmail" }).then(() => true).catch(() => false);
+      if (own) { st("Switching the site to its own database"); await br({ op: "sdb", state: "ready" }); }
+      linked = true;
+    } catch { linked = false; }
+    if (!linked) {
+      await cfAddMembers(relay, t, setup, "site:" + site, [{ email: me, role: "owner" }]);
+      mailOk = !!(await fetch(setup.api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null))?.mail;
+    }
+    setCfSite(c); setDataMoved(true); setWithContent(true); setStep(null); await cfCheck(c);
+    if (!mailOk) { setNeedMail(true); toast(`Database ready on ${accName(siteAcc)}. Add its email (Resend) below so it can send sign-in codes, then publish.`); return; }
+    toast(`Database ready on ${accName(siteAcc)}: you're its owner and it uses the Studio's email. Publish to fill it.`);
   });
   const setupCf = () => run("cfsetup", async () => {
     if (!siteIdOk(sb.site)) throw new Error("Pick a Site ID first: lowercase letters, numbers and dashes.");

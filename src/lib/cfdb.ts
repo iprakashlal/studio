@@ -459,6 +459,12 @@ export async function siteMembers(cf: { api: string; site: string }, account?: s
     remove: async (email: string) => { br ? await br({ sub: "remove", email }) : await cfCall(cf.api, "/m/remove?" + scope, { method: "POST", body: JSON.stringify({ email }) }); },
   };
 }
+/** Any operation on a site's database on another Cloudflare account, through the Studio's database (/cfx/db), with no
+ *  sign-in to the site's database. Null when the Studio's database isn't signed in here or is that same database. */
+export async function siteBridge(cf: { api: string; site: string }, account: string): Promise<((b: any) => Promise<any>) | null> {
+  const l = account ? await studioLink(cf.api) : null; if (!l) return null;
+  return async (b: any) => { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, site: cf.site, db: dbIds.get(account), ...b }) }); if (r?.db) dbIds.set(account, r.db); return r; };
+}
 /** Saves a project's own Resend key and sender straight into its database through the Studio (no sign-in to the site's
  *  database needed, which matters when the sign-in code itself can't be sent yet). Null when this site isn't reachable that way. */
 export async function siteMailBridge(cf: { api: string; site: string }, account?: string): Promise<{ set: (key: string, from: string) => Promise<void> } | null> {

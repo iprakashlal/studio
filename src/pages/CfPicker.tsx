@@ -362,7 +362,9 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
   const ensure = async (step: (s: string) => void, over?: { mailFrom?: string; resendKey?: string; /** false: this key and sender, not Project defaults. */ mailPd?: boolean }, forAccount?: string) => {
     const usePd = over?.mailPd ?? usePdState;
     const v0 = persist ? await cfAccountVault.load(studioToken) : null;
-    const mainAcc = v0?.setup?.account || acc.account?.id || "";
+    // A site's own account is treated as the Studio's main one only when this device knows that is where the Studio's
+    // database is; otherwise this device's record of the Studio's database is never replaced by the site's.
+    const mainAcc = v0?.setup?.account || (forAccount ? "" : acc.account?.id || "");
     if (forAccount && forAccount !== mainAcc) {
       const { relay, account, token } = await acc.clientFor(forAccount, step);
       const from = (over?.mailFrom || mailFrom).trim(), key = (over?.resendKey || resendKey).trim();

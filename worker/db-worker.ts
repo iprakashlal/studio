@@ -3705,6 +3705,24 @@ export default {
               await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: String(b.key), from }), new Date().toISOString()]);
               return json({ db: dbId, ok: true });
             }
+            if (op === "pdmail") {
+              // The Studio's own email (Project defaults → Email, or this database's key), dropped into the site's database as
+              // its pending email, so a database made on another account sends sign-in codes with no key typed again.
+              // Never replaces an email the site already has.
+              const m = await withStudioMail(env);
+              if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings → Project defaults → Email (Resend).");
+              await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
+              if ((await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length) return json({ db: dbId, ok: true, had: true });
+              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM }), new Date().toISOString()]);
+              return json({ db: dbId, ok: true });
+            }
+            if (op === "sdb") {
+              // The site's own database there: its state ("ready" switches the site to it; it must already be bound).
+              const st = String(b.state || "");
+              await q("create table if not exists site_dbs (site text primary key, state text not null, at text not null)");
+              if (st === "ready") await q("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, new Date().toISOString()]);
+              return json({ db: dbId, ok: true, state: ((await q("select state from site_dbs where site = ?", [site]))[0] as any)?.state || "" });
+            }
             if (op === "delete") {
               const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);
               for (const x of list) { await q("delete from chunks where scope = ? and path = ?", [S2, x]); await q("delete from files where scope = ? and path = ?", [S2, x]); }

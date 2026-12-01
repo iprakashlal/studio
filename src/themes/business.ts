@@ -1,9 +1,9 @@
 // Themes for the Business / professional portfolio template: serious, modern and classy looks for companies,
 // firms, agencies and practices. They have their own IDs (B-01 …) and their own style options, which match
 // public/templates/business/assets/biz.css.
-import { type Axis, type Theme, DISPLAY_FONTS, FX_KEYS, onColor } from "./catalog";
+import { type Axis, type Theme, BODY_FONTS, DISPLAY_FONTS, FX_KEYS, onColor } from "./catalog";
 import { LOOK_AXIS_UI, LOOK_TAGS, lookOk, lookTheme } from "./looks";
-import { UI_FAMILIES, UI_STYLES, UI_TAGS, hsl, uiThemeSpecs } from "./uistyles";
+import { UI_STYLES, UI_TAGS, contrast, hsl, hueOf, spin, uiKindSpec } from "./uistyles";
 
 export const BIZ_AXES: Record<string, Axis> = {
   look: LOOK_AXIS_UI,
@@ -170,26 +170,54 @@ export const BIZ_BASE_THEMES: BizTheme[] = ROWS.map(([slug, name, tags, cols, di
   };
 });
 
+// Two business themes never share the same colours: a later one with an earlier one's palette gets its accents turned
+// round the colour wheel (fonts, layout and its code stay the same).
+{
+  const pal = (t: BizTheme) => Object.values(t.colors).join(" "), seen = new Set<string>();
+  for (const t of BIZ_BASE_THEMES) {
+    for (let n = 1; seen.has(pal(t)) && n < 12; n++) {
+      const c = t.colors, d = 26 * n * (n % 2 ? 1 : -1), c1 = spin(c.c1, d);
+      if (contrast(c1, c.bg) >= 3) t.colors = { ...c, c1, c2: spin(c.c2, d), c3: spin(c.c3, d) };
+    }
+    seen.add(pal(t));
+  }
+}
 const slugOf = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 /** A Neumorphism and a Spatial UI theme for every kind of business, built on that kind's first theme. They come last, so
  *  the existing codes (B-xx) never move. */
+const LOOK_USED = new Set<number>();
 const LOOK_THEMES: BizTheme[] = BIZ_TYPES.flatMap((type) => {
-  const base = BIZ_BASE_THEMES.find((t) => t.tags.includes(type)) || BIZ_BASE_THEMES[0];
+  const first = BIZ_BASE_THEMES.find((t) => t.tags.includes(type)) || BIZ_BASE_THEMES[0], [h0, sat] = hueOf(first.colors.c1);
+  // kinds that share a first theme would get the same Neumorphism / Spatial UI colours: move the accent until it is their own
+  let h = h0; for (let n = 0; LOOK_USED.has(Math.round(h / 6)) && n < 60; n++) h = (h0 + (n % 2 ? -1 : 1) * 6 * Math.ceil((n + 1) / 2) + 360) % 360;
+  LOOK_USED.add(Math.round(h / 6));
+  const S = Math.round(Math.max(45, Math.min(85, sat * 80))), base = h === h0 ? first : { ...first, colors: { ...first.colors, c1: hsl(h, S, 46), c2: hsl(h + 40, S - 10, 42) } };
   return (["neu", "spatial"] as const).map((l) => lookTheme(base, l, `biz-${l}-${slugOf(type)}`, `${type} · ${l === "neu" ? "Neumorphism" : "Spatial UI"}`, [type], l === "spatial" ? true : base.dark));
 });
-/** Twenty themes for each of the twenty UI styles (assets/uistyles.js), after the ones above so no code moves. */
-const UI_THEMES: BizTheme[] = UI_STYLES.flatMap((st) => uiThemeSpecs("biz", st).map((u) => ({
-  id: u.id, name: u.name, tags: u.tags, dark: u.dark, blurb: u.blurb, colors: u.colors, display: u.display, body: u.body, radius: u.radius,
-  style: u.style, portfolio: { about: "bento", skills: "cube", work: "deck", glow: false, network: false, three: false, ticker: false },
-  store: { grid: "auto", product: "classic" }, fx: u.fx, motif: u.motif, kit: "classic", look: u.look, biz: { bands: u.bands },
-})));
-/** Twenty more Neumorphism and Spatial UI themes each, one per colour family, built on a business theme of each kind. */
-const UI_LOOK_THEMES: BizTheme[] = (["neu", "spatial"] as const).flatMap((l) => UI_FAMILIES.map(([fam, h], i) => {
-  const bases = BIZ_BASE_THEMES.filter((t) => DISPLAY_FONTS.includes(t.display)), base = bases[(i * 7) % bases.length], c1 = hsl(h, 72, 46), c2 = hsl(h + 42, 62, 44);
-  const tinted = { ...base, colors: { ...base.colors, c1, c2 } } as BizTheme, dark = l === "spatial" ? i % 2 === 0 : i % 4 === 3;
-  return lookTheme(tinted, l, `biz-ui-${l}-${fam.toLowerCase()}`, `${l === "neu" ? "Neumorphism" : "Spatial UI"} · ${fam}`, ["UI style"], dark);
-}));
-export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...UI_LOOK_THEMES];
+/** The twenty UI styles (assets/uistyles.js) for every kind of business: "Legal · Bento", "Spa · Glassmorphism" … Each
+ *  takes its accent hue and fonts from that kind's own themes, and no two themes of one style share an accent, so nothing
+ *  repeats across kinds. With each kind's Neumorphism and Spatial UI themes above, every kind has all 22 styles.
+ *  They come last, so the older codes never move. */
+const UI_THEMES: BizTheme[] = (() => {
+  const used: Record<string, Set<number>> = {}, out: BizTheme[] = [];
+  BIZ_TYPES.forEach((kind, ki) => {
+    const mine = BIZ_BASE_THEMES.filter((t) => t.tags.includes(kind)), bases = mine.length ? mine : BIZ_BASE_THEMES;
+    UI_STYLES.forEach((st, si) => {
+      const base = bases[(si * 3 + ki) % bases.length], [h0, sat] = hueOf(base.colors.c1), seen = (used[st.key] ||= new Set());
+      let h = h0; for (let n = 0; seen.has(Math.round(h / 4)) && n < 90; n++) h = (h0 + (n % 2 ? -1 : 1) * 4 * Math.ceil((n + 1) / 2) + 360) % 360;
+      seen.add(Math.round(h / 4));
+      const display = DISPLAY_FONTS.includes(base.display) ? base.display : "Plus Jakarta Sans", body = BODY_FONTS.includes(base.body) ? base.body : "Inter";
+      const u = uiKindSpec("biz", st, kind, slugOf(kind), ki + si, h, Math.max(0.55, Math.min(1.1, sat * 1.25)), display, body);
+      out.push({
+        id: u.id, name: u.name, tags: u.tags, dark: u.dark, blurb: u.blurb, colors: u.colors, display: u.display, body: u.body, radius: u.radius,
+        style: u.style, portfolio: { about: "bento", skills: "cube", work: "deck", glow: false, network: false, three: false, ticker: false },
+        store: { grid: "auto", product: "classic" }, fx: u.fx, motif: u.motif, kit: "classic", look: u.look, biz: { bands: u.bands },
+      });
+    });
+  });
+  return out;
+})();
+export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES];
 
 /** Stable IDs for business themes: B-01 … in the order above. Add new themes at the end only. */
 export const BIZ_CODES: Record<string, string> = Object.fromEntries(BIZ_THEMES.map((t, i) => [t.id, "B-" + String(i + 1).padStart(2, "0")]));

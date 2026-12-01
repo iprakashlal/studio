@@ -44,7 +44,7 @@ const RECIPE: Record<string, Recipe> = {
   hero: { tone: "mix", sat: 82, bgSat: 18, bgL: [97, 8], surf: "lift", deepL: 10 }, bento: { tone: "light", sat: 70, bgSat: 14, bgL: [95, 9], surf: "white", deepL: 12 },
   split: { tone: "mix", sat: 72, bgSat: 16, bgL: [97, 9], surf: "white", deepL: 11 }, broken: { tone: "light", sat: 85, bgSat: 30, bgL: [96, 9], surf: "white", deepL: 12 },
   column: { tone: "light", sat: 55, bgSat: 30, bgL: [96, 10], surf: "same", deepL: 13 }, fpat: { tone: "light", sat: 68, bgSat: 10, bgL: [98, 10], surf: "white", deepL: 13 },
-  zpat: { tone: "mix", sat: 72, bgSat: 14, bgL: [97, 9], surf: "white", deepL: 12 }, cards: { tone: "light", sat: 70, bgSat: 16, bgL: [95, 10], surf: "white", deepL: 12 },
+  zpat: { tone: "mix", sat: 72, bgSat: 14, bgL: [97, 9], surf: "white", deepL: 12 }, cards: { tone: "light", sat: 70, bgSat: 24, bgL: [94, 10], surf: "white", deepL: 12 },
   masonry: { tone: "light", sat: 66, bgSat: 18, bgL: [97, 10], surf: "white", deepL: 12 }, sidebar: { tone: "light", sat: 70, bgSat: 14, bgL: [96, 10], surf: "white", deepL: 14 },
   immersive: { tone: "mix", sat: 58, bgSat: 8, bgL: [99, 7], surf: "same", deepL: 9 }, swiss: { tone: "light", sat: 88, bgSat: 6, bgL: [98, 9], surf: "same", deepL: 10 },
   brutal: { tone: "light", sat: 90, bgSat: 85, bgL: [90, 90], surf: "white", deepL: 10 }, glass: { tone: "dark", sat: 82, bgSat: 50, bgL: [92, 14], surf: "lift", deepL: 8 },
@@ -52,8 +52,8 @@ const RECIPE: Record<string, Recipe> = {
   kinetic: { tone: "mix", sat: 92, bgSat: 12, bgL: [97, 7], surf: "lift", deepL: 8 }, scrolly: { tone: "mix", sat: 64, bgSat: 14, bgL: [97, 9], surf: "lift", deepL: 10 },
   retro: { tone: "light", sat: 92, bgSat: 70, bgL: [90, 90], surf: "white", deepL: 14 }, organic: { tone: "light", sat: 46, bgSat: 38, bgL: [95, 12], surf: "lift", deepL: 15 },
 };
-export function uiColors(style: string, i: number): Theme["colors"] & { dark: boolean } {
-  const R = RECIPE[style] || RECIPE.cards, [, h] = FAMILIES[i % FAMILIES.length];
+export function uiColors(style: string, i: number, hue?: number, satK = 1): Theme["colors"] & { dark: boolean } {
+  const R0 = RECIPE[style] || RECIPE.cards, R = { ...R0, sat: Math.min(100, R0.sat * satK) }, h = hue ?? FAMILIES[i % FAMILIES.length][1];
   const dark = R.tone === "dark" || (R.tone === "mix" && i % 2 === 1);
   const bgL = dark ? R.bgL[1] : R.bgL[0], bg = hsl(h, dark ? Math.min(R.bgSat, 40) : R.bgSat, bgL);
   const surface = R.surf === "same" ? bg : R.surf === "white" ? (dark ? hsl(h, 18, bgL + 6) : "#FFFFFF") : dark ? hsl(h, 20, bgL + 5) : hsl(h, Math.min(R.bgSat, 30), Math.min(99.5, bgL + 2));
@@ -152,3 +152,33 @@ export function uiThemeSpecs(prefix: string, style: UiStyle): UiThemeSpec[] {
 }
 /** Twenty families for Neumorphism and Spatial UI themes: an accent hue per family (the look's own colours do the rest). */
 export const UI_FAMILIES = FAMILIES;
+
+/** The hue and strength of a colour (for building a UI style theme from a kind of business's own accent). */
+export function hueOf(hex: string): [number, number] {
+  const [r, g, b] = rgb(hex).map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return [0, 0];
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4, l = (mx + mn) / 2;
+  return [Math.round((h * 60 + 360) % 360), d / (1 - Math.abs(2 * l - 1))];
+}
+/** Styles whose look depends on their own typeface; the rest take the kind of business's fonts. */
+const OWN_FONT = new Set(["retro", "cyber", "kinetic", "swiss"]);
+/** One UI style theme for one kind of business: its hue and fonts come from that kind's own themes. */
+export function uiKindSpec(prefix: string, style: UiStyle, kind: string, kslug: string, i: number, hue: number, satK: number, display: string, body: string): UiThemeSpec {
+  const b = BUILD[style.key], F = FONTS[style.key], fx = FX[style.key] || NOFX, c = uiColors(style.key, i, hue, satK);
+  const [d0, b0] = OWN_FONT.has(style.key) ? F[i % F.length] : [display, body];
+  return {
+    id: `${prefix}-ui-${style.key}-${kslug}`, name: `${kind} · ${style.name.split(" / ")[0]}`, tags: [kind, style.tag, "UI style", c.dark ? "Dark" : "Light", "Modern"], dark: c.dark,
+    blurb: `${style.name} for ${kind.toLowerCase()}: ${BLURB[style.key]}.`,
+    colors: { bg: c.bg, surface: c.surface, deep: c.deep, text: c.text, soft: c.soft, line: c.line, c1: c.c1, c2: c.c2, c3: c.c3 },
+    display: d0, body: OWN_FONT.has(style.key) ? body : b0, radius: b.radius[i % b.radius.length],
+    style: { layout: b.layouts[i % b.layouts.length], heroArt: "default", nav: b.navs[i % b.navs.length], cards: b.cards, buttons: b.buttons[i % b.buttons.length], motionStyle: style.key === "kinetic" || style.key === "scrolly" ? "fade" : "rise", pattern: b.pattern, ornament: "none", heading: b.heading, shead: b.shead, width: b.width },
+    look: style.key, bands: b.bands, fx: { cursor: fx[0], loader: fx[1], textfx: fx[2], hoverfx: fx[3], scrollfx: fx[4], overlay: fx[5] } as Theme["fx"], motif: "geometric",
+  };
+}
+/** hex turned round the colour wheel by deg, keeping its lightness and strength. */
+export function spin(hex: string, deg: number): string {
+  const [r, g, b] = rgb(hex).map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return hex.toUpperCase();
+  const s = d / (1 - Math.abs(2 * l - 1)), h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return hsl(h * 60 + deg, s * 100, l * 100);
+}

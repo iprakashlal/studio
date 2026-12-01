@@ -7,6 +7,12 @@ import { themeOnly, ANIM_BG_FIELDS, adminCategory, legalCategory, codeCategory, 
 
 const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
 const g3 = (...fields: Field[]): Field => ({ t: "grid", cols: 3, fields });
+const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD"];
+/** Selling (optional): an item's "Sell online" switch and price, used when Selling is on (Selling → Selling online). */
+const sellFields = (what: string, details = false): Field[] => [
+  g2({ t: "toggle", path: "sell.on", label: `Sell this ${what} online` }, { t: "number", path: "sell.price", label: "Price to pay online", min: 0, step: 1, hint: "In the currency set under Selling. Shown with Add to cart and Buy now." }),
+  ...(details ? [{ t: "textarea", path: "sell.details", label: `More about this ${what} (its own page)`, rows: 4, hint: "Shown on its page when it's sold online. Leave an empty line between paragraphs." } as Field, { t: "image", path: "image", label: "Picture (its own page and the cart, optional)" } as Field] : []),
+];
 const sel = (a: Axis): Field => ({ t: "select", path: "theme." + a.key, label: a.label, options: a.options.map(([value, label]) => ({ value, label })) });
 
 const SECTIONS: [string, string][] = [["hero", "Hero"], ["clients", "Clients"], ["services", "Services"], ["products", "Products"], ["stats", "Numbers"], ["work", "Case studies"], ["about", "About"], ["process", "Process"], ["team", "Team"], ["testimonials", "Testimonials"], ["pricing", "Pricing"], ["faq", "FAQ"], ["cta", "Call to action"], ["wall", "Social wall"], ["contact", "Contact"]];
@@ -108,6 +114,7 @@ const schema: Category[] = [
           { t: "strings", path: "features", label: "Key features", addLabel: "Add feature" },
           { t: "textarea", path: "details", label: "Full description (product page)", rows: 5, hint: "Leave an empty line between paragraphs." },
           { t: "list", path: "specs", max: 30, title: (it) => `${it.label || "Spec"}${it.value ? ": " + it.value : ""}`, add: () => ({ label: "", value: "" }), item: [g2({ t: "text", path: "label", label: "Specification" }, { t: "text", path: "value", label: "Value" })] },
+          ...sellFields("product"),
           { t: "text", path: "id", label: "Page address (optional)", hint: "Used in the product page link: product.html?p=… Made from the name when empty." }] }] },
     ],
   },
@@ -119,7 +126,7 @@ const schema: Category[] = [
   {
     id: "services", label: "Services", group: "Pages", sub: "Sections", desc: "What you offer.",
     cards: [head("services"), { title: "Services", fields: [{ t: "list", path: "services.items", max: 12, title: (it) => it.title || "Service", add: () => ({ icon: "spark", title: "New service", body: "", points: [] }),
-      item: [g2({ t: "text", path: "title", label: "Name" }, { t: "select", path: "icon", label: "Icon", options: ICONS.map(([value, label]) => ({ value, label })) }), { t: "textarea", path: "body", label: "Description", rows: 2 }, { t: "strings", path: "points", label: "Key points", addLabel: "Add point" }] }] }],
+      item: [g2({ t: "text", path: "title", label: "Name" }, { t: "select", path: "icon", label: "Icon", options: ICONS.map(([value, label]) => ({ value, label })) }), { t: "textarea", path: "body", label: "Description", rows: 2 }, { t: "strings", path: "points", label: "Key points", addLabel: "Add point" }, ...sellFields("service", true)] }] }],
   },
   {
     id: "stats", label: "Numbers", group: "Pages", sub: "Sections", desc: "A row of key figures.",
@@ -160,7 +167,7 @@ const schema: Category[] = [
     id: "pricing", label: "Pricing", group: "Pages", sub: "Sections", desc: "Packages, engagements or plans.",
     cards: [head("pricing"), { title: "Plans", fields: [{ t: "list", path: "pricing.plans", max: 6, title: (it) => `${it.name}${it.featured ? " ★" : ""}`, add: () => ({ name: "New plan", price: "", period: "", blurb: "", features: [], cta: "Get in touch", featured: false }),
       item: [g3({ t: "text", path: "name", label: "Name" }, { t: "text", path: "price", label: "Price" }, { t: "text", path: "period", label: "Per", ph: "per month" }), { t: "text", path: "blurb", label: "One-line description" }, { t: "strings", path: "features", label: "What's included", addLabel: "Add item" },
-        g2({ t: "text", path: "cta", label: "Button label" }, { t: "toggle", path: "featured", label: "Highlight this plan" })] }, { t: "text", path: "pricing.note", label: "Note under the plans" }] }],
+        g2({ t: "text", path: "cta", label: "Button label" }, { t: "toggle", path: "featured", label: "Highlight this plan" }), ...sellFields("package", true)] }, { t: "text", path: "pricing.note", label: "Note under the plans" }] }],
   },
   {
     id: "faq", label: "FAQ", group: "Pages", sub: "Sections", desc: "Questions clients often ask.",
@@ -188,6 +195,41 @@ const schema: Category[] = [
       { t: "list", path: "footer.links", max: 6, title: (it) => it.label || "Link", add: () => ({ label: "New link", url: "" }), item: [g2({ t: "text", path: "label", label: "Label" }, { t: "text", path: "url", label: "Link", check: "https" })] }] }],
   },
   staticPagesCategory("page"),
+  {
+    id: "selling", label: "Selling online", group: "Selling", desc: "Optional: sell products, services and packages with a price, a cart and a payment page. Orders are saved in the site's database and emailed to you and the customer. Off: the site is as before.",
+    cards: [
+      { title: "Selling", fields: [{ t: "toggle", path: "shop.on", label: "Sell online on this site" },
+        { t: "note", text: "Then switch on “Sell this … online” and set a price on the products, services and packages to sell (Products, Services, Pricing). Each gets Add to cart and Buy now, services and packages get a page of their own, and the site gets a cart (in the menu) and a payment page. It works the same on a one-page site, a multi-page site or a mix: the product, service, cart and payment pages are always pages of their own. Orders need the site on your Cloudflare database (Publish to Cloudflare)." },
+        g3({ t: "select", path: "shop.currency", label: "Currency", options: CURRENCIES }, { t: "number", path: "shop.maxQty", label: "Most of one item per order", min: 1, step: 1 }, { t: "text", path: "shop.orderPrefix", label: "Order number prefix", ph: "ORD" }),
+        g3({ t: "number", path: "shop.taxPercent", label: "Tax %", min: 0, step: 0.5 }, { t: "text", path: "shop.taxLabel", label: "Tax name", ph: "GST" }, { t: "toggle", path: "shop.taxIncluded", label: "Prices include tax" })] },
+      { title: "Buttons and words", fields: [g3({ t: "text", path: "shop.add", label: "Add to cart button" }, { t: "text", path: "shop.buy", label: "Buy now button" }, { t: "text", path: "shop.cartLabel", label: "Cart (menu and page)" }),
+        g2({ t: "text", path: "shop.checkout", label: "Cart page button", ph: "Continue to payment" }, { t: "text", path: "shop.payTitle", label: "Payment page heading" }),
+        { t: "text", path: "shop.payLede", label: "Payment page intro" }, g2({ t: "text", path: "shop.button", label: "Place order button" }, { t: "text", path: "shop.doneTitle", label: "Heading after ordering", ph: "Order placed" }),
+        { t: "textarea", path: "shop.success", label: "Message after ordering", rows: 2 }, { t: "text", path: "shop.delivery", label: "How orders are delivered (under the totals)", ph: "Your order is delivered by email." },
+        { t: "toggle", path: "shop.enquire", label: "Keep the Enquire button next to Add to cart" }] },
+      { title: "What the customer fills in", fields: [g3({ t: "toggle", path: "shop.askPhone", label: "Ask for phone" }, { t: "toggle", path: "shop.needPhone", label: "Phone is required" }, { t: "toggle", path: "shop.askAddress", label: "Ask for an address" }),
+        { t: "toggle", path: "shop.notes", label: "Notes box" }, { t: "text", path: "shop.consent", label: "Consent checkbox (empty uses the site's own wording)" }] },
+    ],
+  },
+  {
+    id: "payments", label: "Payments", group: "Selling", desc: "The ways customers can pay on the payment page. Each online one needs your own account with the payment company; its keys are kept on the site's Cloudflare database, encrypted.",
+    cards: [
+      { title: "How it works", fields: [{ t: "note", text: "Switch on the ones you use. The amount is worked out by your site's database from your prices and tax (never by the customer's phone), and an online payment is marked Paid only after the payment company confirms it. With none switched on, customers can still order and you're told to contact them about paying." },
+        g2({ t: "toggle", path: "shop.payLater", label: "Also offer “Pay later”" }, { t: "text", path: "shop.payLaterLabel", label: "Its label" })] },
+      { title: "UPI", fields: [{ t: "toggle", path: "payments.upi.enabled", label: "Accept UPI (INR only)" }, g2({ t: "text", path: "payments.upi.vpa", label: "UPI ID", ph: "name@bank", check: "vpa" }, { t: "text", path: "payments.upi.payeeName", label: "Payee name (as your bank shows it)" }),
+        { t: "text", path: "payments.upi.label", label: "Label on the payment page" }, { t: "note", text: "The customer pays in their UPI app (the amount is filled in), then enters the payment's reference number (UTR) to place the order. Check it arrived before you deliver." }] },
+      { title: "Razorpay", fields: [{ t: "toggle", path: "payments.razorpay.enabled", label: "Accept Razorpay (UPI, cards, netbanking)" }, { t: "connection", kind: "rz" },
+        { t: "note", text: "Opens over the payment page; confirmed automatically. Prices in INR only. Try it with a rzp_test_ key first: test mode takes no real money." }, { t: "text", path: "payments.razorpay.label", label: "Label on the payment page" }] },
+      { title: "Cashfree", fields: [{ t: "toggle", path: "payments.cashfree.enabled", label: "Accept Cashfree (UPI, cards, netbanking)" }, { t: "connection", kind: "cf" },
+        { t: "note", text: "The customer pays on Cashfree's page and comes back. Needs a 10-digit mobile number, so keep Phone asked. Prices in INR only." }, { t: "text", path: "payments.cashfree.label", label: "Label on the payment page" }] },
+      { title: "PhonePe", fields: [{ t: "toggle", path: "payments.phonepe.enabled", label: "Accept PhonePe (UPI, cards, netbanking)" }, { t: "connection", kind: "pe" },
+        { t: "note", text: "The customer pays on PhonePe's page and comes back. Prices in INR only. Use the Client ID, version and secret of PhonePe's Standard Checkout." }, { t: "text", path: "payments.phonepe.label", label: "Label on the payment page" }] },
+      { title: "Stripe", fields: [{ t: "toggle", path: "payments.stripe.enabled", label: "Accept Stripe (cards from any country)" }, { t: "connection", kind: "st" },
+        { t: "note", text: "The customer pays on Stripe's page and comes back." }, { t: "text", path: "payments.stripe.label", label: "Label on the payment page" }] },
+      { title: "PayPal", fields: [{ t: "toggle", path: "payments.paypal.enabled", label: "Accept PayPal" }, { t: "connection", kind: "pp" },
+        { t: "note", text: "The customer pays on PayPal's page and comes back. PayPal doesn't take INR: use it with a currency like USD, EUR or GBP." }, { t: "text", path: "payments.paypal.label", label: "Label on the payment page" }] },
+    ],
+  },
   {
     id: "forms", label: "Enquiry form", group: "Forms & records", desc: "The enquiry form's questions, its messages and where enquiries go.",
     cards: [

@@ -208,7 +208,8 @@ async function notifyEnquiry(env: Env, site: string, data: Record<string, string
   const c = await siteContent(env, site); if (!c) return "";
   const F = c?.contact?.form || {}, E = (c?.emails && typeof c.emails === "object" ? c.emails : {}) as any;
   // The owner's copy is on unless the owner switched it off (content saved before the switch existed counts as on).
-  const wantOwner = F.notify === true || F.notifyAsk !== 1, wantReply = E.reply?.on === true && EMAIL_RE.test(data.email || "");
+  // A business site's order always reaches the owner (it's how its orders are delivered).
+  const wantOwner = (!!data.order_no && isBiz(c)) || F.notify === true || F.notifyAsk !== 1, wantReply = E.reply?.on === true && EMAIL_RE.test(data.email || "");
   if (!wantOwner && !wantReply) return "";
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) return wantOwner ? "Not emailed: email (Resend) isn't set up on this site's database." : "";
   const since = new Date(Date.now() - 3600_000).toISOString();
@@ -811,7 +812,7 @@ async function orderMail(env: Env, site: string, kind: string, d: any, c0?: any)
   const to = emailKey(d?.email); if (!to || !env.RESEND_API_KEY || !env.MAIL_FROM) return "";
   const c = c0 || (await siteContent(env, site).catch(() => null)), E = (c?.emails && typeof c.emails === "object" ? c.emails : {}) as any;
   const T: any = kind === "placed" ? E.order : kind === "shipped" ? E.shipped : E.status?.[kind];
-  if (kind !== "shipped" && T?.on !== true) return "";
+  if (kind !== "shipped" && (isBiz(c) && kind === "placed" ? T?.on === false : T?.on !== true)) return "";
   const def = ORDER_DEF[kind]; if (!def) return "";
   const t = kind === "shipped" ? trackShown(trackOf(d)) : null; if (kind === "shipped" && !t) return "";
   const name = siteName(c, site);
@@ -1236,7 +1237,8 @@ export function posItems(c: any, q: any): { items: any[]; sub: number } | { erro
  *  needs), then looked up here. 0 when the proof is missing or stale. */
 /** What an order held, in short: each thing's name, how many, and its picture (a path inside the site). Kept with the
  *  order so a signed-in customer's history can show it. */
-function orderItems(c: any, cart: any): { n: string; q: number; i: string; p?: number }[] {
+function orderItems(c0: any, cart: any): { n: string; q: number; i: string; p?: number }[] {
+  const c = shopOf(c0);
   const out: { n: string; q: number; i: string; p?: number }[] = [], lines = Array.isArray(cart?.items) ? cart.items.slice(0, 40) : [], pic = (v: any) => (typeof v?.path === "string" && !/^[a-z]+:|^\/\//i.test(v.path) ? v.path.slice(0, 200) : "");
   if (isRest(c)) {
     const dishes = new Map<string, any>(); for (const k of c?.food?.categories || []) for (const d of k?.items || []) if (d && String(d.name || "").trim()) dishes.set(rslug(k.name) + "/" + rslug(d.name), d);
@@ -1420,8 +1422,8 @@ async function custOrder(env: Env, site: string, c: any, data: Record<string, st
   if (cart && typeof cart === "object") {
     if (isRest(c)) { const bal = verified ? Math.max(0, +((await env.DB.prepare("select points from customers where site = ? and ckey = ?").bind(site, key).first()) as any)?.points || 0) : 0;
       const b = restBill(c, { ...cart, _bal: bal }); if (!("error" in b)) { net = b.net ?? b.total; used = b.points || 0; off = b.pointsOff || 0; } }
-    else if (Array.isArray(c?.products)) { const bal = verified ? Math.max(0, +((await env.DB.prepare("select points from customers where site = ? and ckey = ?").bind(site, key).first()) as any)?.points || 0) : 0;
-      const b = shopBill(c, { ...cart, _bal: bal }); if (!("error" in b)) { net = b.net ?? b.total; used = b.points || 0; off = b.pointsOff || 0; } }
+    else if (Array.isArray(shopOf(c)?.products)) { const bal = verified ? Math.max(0, +((await env.DB.prepare("select points from customers where site = ? and ckey = ?").bind(site, key).first()) as any)?.points || 0) : 0;
+      const b = shopBill(shopOf(c), { ...cart, _bal: bal }); if (!("error" in b)) { net = b.net ?? b.total; used = b.points || 0; off = b.pointsOff || 0; } }
   }
   if (isNaN(net)) net = rnum(data.total);
   const spent = isNaN(net) ? 0 : net, earned = L.on && L.earn > 0 ? Math.floor((spent / 100) * L.earn) : 0;
@@ -1481,6 +1483,29 @@ function kindPrice(p: any, opt: unknown): number {
   const first = String(opt ?? "").split(" · ")[0].trim(), k = K.find((x: any) => String(x.label).trim() === first);
   return k ? Number(k.price) : NaN;
 }
+/* ---- Business sites that sell (content.shop.on): products, services and packages marked for sale (their `sell`), each with
+   a price. They are priced here like a shop's products, with the same ids the site's own page gives them. ---- */
+const bslug = (v: unknown) => String(v || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "item";
+const isBiz = (c: any) => !!c?.shop?.on && !Array.isArray(c?.products) && !isRest(c);
+/** What a business site sells: [id, item] for products (p-), services (s-) and packages (k-) with sell.on and a price. */
+export function bizItems(c: any): { id: string; name: string; price: number; img: any }[] {
+  const out: { id: string; name: string; price: number; img: any }[] = [];
+  const take = (L: any, pre: string, nameOf: (x: any) => string, idOf: (x: any) => string) => {
+    const seen = new Set<string>();
+    for (const x of Array.isArray(L) ? L : []) {
+      if (!x || !String(nameOf(x) || "").trim()) continue;
+      let id = bslug(idOf(x)), n = 2; while (seen.has(id)) id = bslug(idOf(x)) + "-" + n++; seen.add(id);
+      const pr = Number(x?.sell?.price);
+      if (x?.sell?.on && isFinite(pr) && pr >= 0) out.push({ id: pre + id, name: oneLine(String(nameOf(x))).slice(0, 120), price: pr, img: Array.isArray(x.images) ? x.images[0] : x.image || null });
+    }
+  };
+  take(c?.products?.items, "p-", (x) => x.name, (x) => x.id || x.name);
+  take(c?.services?.items, "s-", (x) => x.title, (x) => x.id || x.title);
+  take(c?.pricing?.plans, "k-", (x) => x.name, (x) => x.id || x.name);
+  return out;
+}
+/** A business site seen as a shop (its items as products, its shop settings as the shop's), for pricing and order lines. */
+const shopOf = (c: any) => (isBiz(c) ? { ...c, products: bizItems(c).map((x) => ({ id: x.id, name: x.name, price: x.price, images: x.img ? [x.img] : [] })), settings: { currency: String(c.shop.currency || "INR").toUpperCase(), taxPercent: +c.shop.taxPercent || 0, taxIncluded: c.shop.taxIncluded !== false, maxQty: +c.shop.maxQty || 10 }, shipping: {} } : c);
 export function shopBill(c: any, q: any): { total: number; points?: number; pointsOff?: number; net?: number } | { error: string } {
   const S = c?.settings || {}, P = new Map<string, any>((Array.isArray(c?.products) ? c.products : []).filter((p: any) => p && p.id).map((p: any) => [String(p.id), p]));
   const lines = Array.isArray(q?.items) ? q.items.slice(0, 100) : []; if (!lines.length) return { error: "The cart is empty." };
@@ -1516,6 +1541,7 @@ const emailKey = (v: unknown) => { const e = String(v || "").trim().toLowerCase(
 /** Whether the site's published content has this way to pay switched on. */
 const pgOn = (c: any, g: string) => !!(isRest(c) ? c.ordering?.pay?.[PG[g].key] : c?.payments?.[PG[g].key]?.enabled);
 function siteCur(c: any): string {
+  if (isBiz(c)) return String(c.shop.currency || "INR").toUpperCase();
   if (isRest(c)) { const s = String(c.food.currency || "₹").trim(); return ({ "₹": "INR", Rs: "INR", "Rs.": "INR", $: "USD", "€": "EUR", "£": "GBP" } as Record<string, string>)[s] || (/^[A-Z]{3}$/.test(s) ? s : ""); }
   return String(c?.settings?.currency || "").toUpperCase();
 }
@@ -3353,7 +3379,7 @@ export default {
         const c = await siteContent(env, site), rest = isRest(c);
         if (g !== "rz" && !pgOn(c, g)) return err(404, "That way to pay isn't switched on for this site.");
         q._bal = +q.points > 0 ? (await pointsBal(env, site, q.phone, q.otp, { email: q.email, acct: q.acct })).bal : 0;
-        const bill = rest ? restBill(c, q) : Array.isArray(c?.products) ? shopBill(c, q) : { error: "This site doesn't take orders." };
+        const bill = rest ? restBill(c, q) : Array.isArray(shopOf(c)?.products) ? shopBill(shopOf(c), q) : { error: "This site doesn't take orders." };
         if ("error" in bill) return err(409, bill.error);
         if (invOn(c)) { const sorry = await stockCheck(env, site, c, { items: q.items }); if (sorry) return err(409, sorry); }
         if (Math.abs(bill.total - (+q.total || 0)) > 0.5) return err(409, rest ? "The menu or its prices changed while you were ordering. Refresh the page and check your cart." : "Prices or delivery charges changed while you were ordering. Refresh the page and check your cart.");

@@ -118,7 +118,7 @@ export async function autoUpdateDatabases(session: Session, index: StudioIndex, 
     const why = (w: string) => set({ dbs: status.dbs.map((x) => (x.api === t.api ? { ...x, why: w } : x)) });
     try { const k = +(sessionStorage.getItem(key) || 0); if (k >= 3) { skipped = true; done[at] = 1; why("Tried 3 times in this session without success. Press Update everything again to retry."); return; } sessionStorage.setItem(key, String(k + 1)); } catch { /* private mode */ }
     const c = await clientFor(session, t.api, t.main).catch(() => null);
-    if (!c) { skipped = true; done[at] = 1; why(`No access to the Cloudflare account that runs it (${t.api.replace(/^https:\/\/picaffectz-db\./, "").replace(/\.workers\.dev\/?$/, "")}): neither this device nor the Studio's database keeps its token. Add that account in Settings → Hostings → Cloudflare accounts (+ Add another Cloudflare account), then press Update everything again.`); return; }
+    if (!c) { skipped = true; done[at] = 1; why(`No access to the Cloudflare account that runs it (${t.api.replace(/^https:\/\/picaffectz-db\./, "").replace(/\.workers\.dev\/?$/, "")}): neither this device nor the Studio's database keeps its token. Add that account in Settings → Hostings → Cloudflare connection → Connect another account, then press Update everything again.`); return; }
     const v = await cfAccountVault.load(session.token).catch(() => null);
     const old = t.main ? (v?.setup && clean(v.setup.api) === t.api ? v.setup : null) : (v?.setups || []).find((x) => clean(x.api) === t.api) || null;
     try {

@@ -25,7 +25,7 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
   const viaDb = !!dbWay && isCfDbToken(tok);
   const NO_HELPER = { kind: "cloudflare", siteId: "", url: "", key: "", v: 0 } as Relay;
   // Other Cloudflare accounts (their own tokens), for sites hosted there.
-  const [more, setMore] = useState<CfMoreToken[]>([]), [addOpen, setAddOpen] = useState(false), [addTok, setAddTok] = useState(""), [addBusy, setAddBusy] = useState(""), [addErr, setAddErr] = useState("");
+  const [more, setMore] = useState<CfMoreToken[]>([]);
   useEffect(() => {
     if (!persist) { setTok(""); setAccounts(null); setMore([]); return; }
     let offMem = () => {}, live = true;
@@ -53,20 +53,6 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
     addEventListener("storage", on); return () => { live = false; removeEventListener("storage", on); offMem(); clearInterval(renew); };
   }, [studioToken, persist]);
   const saveMore = async (list: CfMoreToken[]) => { setMore(list); const v = await cfAccountVault.load(studioToken); await cfAccountVault.save({ ...(v || { token: "" }), more: list }, studioToken); };
-  /** Adds another account's token (kept encrypted on this device, like the main one). */
-  const addOther = async () => {
-    setAddErr(""); setAddBusy("Connecting");
-    try {
-      const t = addTok.trim(), list = await new Cloudflare(await helper.get(setAddBusy), t).accounts();
-      if (!list.length) throw new Error("This token can't see any Cloudflare account. Create it while signed in to that account.");
-      const next = [...more.filter((m) => m.token !== t), { token: t, accounts: list.map((a) => ({ id: a.id, name: a.name })) }];
-      await saveMore(next); setAddTok(""); setAddOpen(false);
-      if (site) site.set(list[0].id); // used in a project: that project takes the account just added
-      // Settings → Sites and hosting accounts keeps it on the Studio's database too, so every device sees it.
-      dispatchEvent(new CustomEvent("studio:cf-account-added", { detail: t }));
-    } catch (e: any) { setAddErr(e?.message || "Couldn't reach Cloudflare."); }
-    setAddBusy("");
-  };
   const removeOther = (i: number) => saveMore(more.filter((_, k) => k !== i));
   /** A token pasted here replaces the one the Studio's database keeps (when "Publish from any device" is on), so the
    *  token lives in one place and no device is asked for it again. Nothing happens when that is off. */
@@ -95,6 +81,9 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
   const [ocFlow, setOcFlow] = useState<{ cancel: () => void } | null>(null);
   /** The connection box: open until connected (when one-click connect is set up), then folded; null = by itself. */
   const [boxOpen, setBoxOpen] = useState<boolean | null>(null);
+  /** The token box shows only when it is needed: a connection error, or a step elsewhere asking for a pasted token. */
+  const [needTok, setNeedTok] = useState(false);
+  useEffect(() => { const on = () => { setNeedTok(true); setBoxOpen(true); }; addEventListener("studio:cf-need-token", on); return () => removeEventListener("studio:cf-need-token", on); }, []);
   /** Keeps a long-lasting token for the allowed accounts on the Studio's database (a secret on the owner's own
    *  Cloudflare), for the accounts it doesn't hold one for yet. Nothing is written to this device but which accounts
    *  are kept. Returns what to tell the person. */
@@ -110,7 +99,7 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
     if (!can.length) return `${tab} To keep its token on your Studio's database, press Connect Cloudflare again and also tick the account the database is on.`;
     setOcBusy("Making the Studio's own token");
     const minted = await cfOauthMint(viaSignIn, can, async (t) => { try { return (await new Cloudflare(relay, t).accounts()).length > 0; } catch { return false; } });
-    if (!minted) return `${tab} Cloudflare didn't let the Studio make a long-lasting token, so none was kept on the database. To publish from other devices, paste a token once below.`;
+    if (!minted) { setNeedTok(true); return `${tab} Cloudflare didn't let the Studio make a long-lasting token, so none was kept on the database. To publish from other devices, paste a token once in the box below.`; }
     const got = can.filter((a) => minted[a.id]);
     const main = got.find((a) => a.id === setup.account), others = got.filter((a) => a.id !== setup.account);
     if (main) {
@@ -198,7 +187,8 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
     } catch (e: any) { setSuErr(e?.message || "Couldn't set it up."); }
     setSuBusy("");
   };
-  // Kept short: one button, and everything else (a token instead, the one-time set-up of that button) under "Other ways".
+  const acc = accounts?.find((a) => a.id === account) || null;
+  // Kept short: one button. The one-time set-up of that button shows only before it exists (or when connecting fails).
   const ocSetup = (
     <div className="flex flex-col gap-2" aria-label="Set it up for me">
       <span><a className="text-brand-300 underline" href={CF_OAUTH_SETUP_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create a set-up token ↗</a>, press <b>Continue to summary → Create Token</b>, and paste it here. It's used once and not kept.</span>
@@ -228,14 +218,13 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
   const ocUi = (
     <div className="flex flex-col gap-2" aria-label="Connect Cloudflare">
       {oc.client ? <>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><button type="button" className="btn btn-sm btn-pri" disabled={!!ocBusy || !helper.ready} onClick={oauthConnect}>{ocBusy ? "Connecting…" : "Connect Cloudflare"}</button><span className="text-ink-400">Pick the account in Cloudflare and press <b>Allow</b>.</span></div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><button type="button" className="btn btn-sm btn-pri" disabled={!!ocBusy || !helper.ready} onClick={oauthConnect}>{ocBusy ? "Connecting…" : acc && !viaDb ? "Connect another account" : "Connect Cloudflare"}</button><span className="text-ink-400">{acc && !viaDb ? <>Pick it in Cloudflare and press <b>Allow</b>; {acc.name} stays connected. For an account on another Cloudflare login, sign in to it on dash.cloudflare.com first.</> : <>Pick the account in Cloudflare and press <b>Allow</b>.</>}</span></div>
         {ocBusy && <p role="status" className="text-ink-300">{ocBusy}… {ocFlow && <button type="button" className="text-brand-300 underline" onClick={() => ocFlow.cancel()}>Cancel</button>}</p>}
       </> : <><p className="text-ink-300"><b className="text-ink-100">Set up one-click connect</b> (once):</p>{ocSetup}</>}
     </div>
   );
   useEffect(() => { if (persist && tok && !isCfDbToken(tok) && !accounts && !busy && helper.ready) connect(); }, [tok && persist, helper.ready]);
   const pickAccount = async (id: string) => { setAccount(id); if (persist) { const v = await cfAccountVault.load(studioToken); if (v) await cfAccountVault.save({ ...v, account: id }, studioToken); } };
-  const acc = accounts?.find((a) => a.id === account) || null;
   /** Every Cloudflare account this device can manage: the main token's, then the other tokens'. */
   const allAccounts: { id: string; name: string; main: boolean }[] = [...(accounts || []).map((a) => ({ id: a.id, name: a.name, main: true }))];
   for (const m of more) for (const a of m.accounts) if (!allAccounts.some((x) => x.id === a.id)) allAccounts.push({ ...a, main: false });
@@ -260,46 +249,33 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
   };
 
   /** The other accounts this device has tokens for, with Add and Remove (shown in Studio Settings only). */
-  const others = persist && acc ? (
+  const others = persist && acc && more.length ? (
         <div className="flex flex-col gap-1.5 rounded-lg border border-ink-700 p-2.5" aria-label="Other Cloudflare accounts">
           <span className="font-semibold text-ink-200">Other Cloudflare accounts</span>
-          <span className="text-ink-400">For sites hosted on another Cloudflare account (an old one, or a client's). Each site picks its account in Publish to Cloudflare.</span>
+          <span className="text-ink-400">Added with Connect another account. Each site picks its account in Publish to Cloudflare.</span>
           {more.map((m, i) => <span key={i} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400" /><span className="min-w-0 flex-1 truncate">{m.accounts.map((a) => a.name).join(", ")}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => removeOther(i)}>Remove</button></span>)}
-          {!addOpen ? <button type="button" className="self-start text-brand-300 underline" onClick={() => setAddOpen(true)}>+ Add another Cloudflare account</button> : <>
-            <span className="text-ink-400">Sign in to that account on dash.cloudflare.com in this browser, then <a className="text-brand-300 underline" href={CF_DB_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">create its token ↗</a> (same permissions, already ticked) and paste it here.</span>
-            <div className="flex gap-2">
-              <input aria-label="Other Cloudflare account token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={addTok} onChange={(e) => setAddTok(e.target.value)} placeholder="That account's API token" />
-              <button type="button" className="btn btn-sm" disabled={!addTok.trim() || !!addBusy || !helper.ready} onClick={addOther}>{addBusy ? addBusy + "…" : "Add"}</button>
-            </div>
-          </>}
-          {addErr && <p role="alert" className="text-red-300">{addErr}</p>}
         </div>
       ) : null;
   const ui = (
     <div className="flex flex-col gap-2.5 text-[13px]">
       {!viaDb && helper.ui}
       <details className="group rounded-lg border border-ink-700" aria-label="Cloudflare connection" open={boxOpen ?? (!acc || (!oc.client && !viaDb))} onToggle={(e) => { if (e.target !== e.currentTarget) return; const o = e.currentTarget.open; if (o !== (boxOpen ?? (!acc || (!oc.client && !viaDb)))) setBoxOpen(o); }}>
-        <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2"><span className={`h-2 w-2 rounded-full ${acc ? "bg-emerald-400" : "bg-ink-500"}`} /><b className="text-ink-100">Cloudflare connection</b><span className="text-ink-400">{acc ? (viaDb ? "connected through your Studio's database" : cfMemTokens.has(tok.trim()) ? "connected · this tab only" : "connected") : "not connected"}</span><span className="ml-auto text-[12.5px] text-brand-300 underline group-open:hidden">Change</span><span className="ml-auto hidden text-[12.5px] text-brand-300 underline group-open:inline">Hide</span></summary>
+        <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2"><span className={`h-2 w-2 rounded-full ${acc ? "bg-emerald-400" : "bg-ink-500"}`} /><b className="text-ink-100">Cloudflare connection</b><span className="min-w-0 truncate text-ink-400">{acc ? <>connected to <b className="text-ink-200">{acc.name}</b>{allAccounts.length > 1 ? ` + ${allAccounts.length - 1} more` : ""}{viaDb ? " · through your Studio's database" : cfMemTokens.has(tok.trim()) ? " · this tab only" : ""}</> : "not connected"}</span><span className="ml-auto text-[12.5px] text-brand-300 underline group-open:hidden">Change</span><span className="ml-auto hidden text-[12.5px] text-brand-300 underline group-open:inline">Hide</span></summary>
         <div className="flex flex-col gap-2.5 px-3 pb-3">
           {viaDb && <p className="text-ink-300">Nothing to do on this device: your Studio's database keeps the token and connects for you.</p>}
           {/* Connecting with a token of its own still needs the Cloudflare helper on this device; it is hidden above while the
               database answers, so it is shown here, or the buttons below would stay greyed out with no reason given. */}
           {viaDb && !helper.ready && <div className="flex flex-col gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/5 p-2.5"><p className="text-amber-100">To connect this device directly, set up the Cloudflare helper first.</p>{helper.ui}</div>}
           {ocUi}
-          <details aria-label="Other ways to connect">
-            <summary className="cursor-pointer select-none text-[12.5px] text-ink-400">Other ways to connect</summary>
-            <div className="mt-2 flex flex-col gap-3 rounded-lg border border-ink-700 p-2.5">
-              <div className="flex flex-col gap-1.5" aria-label="Paste a token">
-                <b className="text-ink-100">Paste a token</b>
-                <span className="text-ink-400"><a className="text-brand-300 underline" href={CF_DB_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create one ↗</a> (permissions already ticked) and paste it.</span>
-                <div className="flex gap-2">
-                  <input aria-label="Cloudflare API token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={isCfDbToken(tok) ? "" : tok} onChange={(e) => { setTok(e.target.value); setAccounts(null); }} placeholder="Cloudflare API token" />
-                  <button type="button" className="btn btn-sm" disabled={!tok.trim() || isCfDbToken(tok) || !!busy || !helper.ready} onClick={connect}>{busy && !accounts ? busy + "…" : "Connect"}</button>
-                </div>
-              </div>
-              {oc.client && <div className="flex flex-col gap-1.5 border-t border-ink-700 pt-3"><b className="text-ink-100">Change the one-click set-up</b>{ocSetup}</div>}
+          {(needTok || !!err) && <div className="flex flex-col gap-1.5 rounded-lg border border-ink-700 p-2.5" aria-label="Paste a token">
+            <b className="text-ink-100">Paste a token</b>
+            <span className="text-ink-400"><a className="text-brand-300 underline" href={CF_DB_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create one ↗</a> (permissions already ticked) and paste it.</span>
+            <div className="flex gap-2">
+              <input aria-label="Cloudflare API token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={isCfDbToken(tok) ? "" : tok} onChange={(e) => { setTok(e.target.value); setAccounts(null); }} placeholder="Cloudflare API token" />
+              <button type="button" className="btn btn-sm" disabled={!tok.trim() || isCfDbToken(tok) || !!busy || !helper.ready} onClick={async () => { await connect(); setNeedTok(false); }}>{busy && !accounts ? busy + "…" : "Connect"}</button>
             </div>
-          </details>
+          </div>}
+          {oc.client && !!err && <details aria-label="Redo the one-click set-up"><summary className="cursor-pointer select-none text-[12.5px] text-ink-400">Connect button not working? Redo its set-up</summary><div className="mt-2">{ocSetup}</div></details>}
         </div>
       </details>
       {site && acc ? (() => {
@@ -311,7 +287,7 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
               {!known && <option value={cur}>The site's account (no token for it on this device yet)</option>}
               {allAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select></label>}
-          <p className={known ? "text-emerald-300" : "text-amber-200"}>{known ? `Connected to ${allAccounts.find((a) => a.id === cur)!.name}.` : "This site is on a Cloudflare account this device has no token for. Add its token below."} <span className="text-ink-400">This site's own account, saved with this project only.</span></p>
+          <p className={known ? "text-emerald-300" : "text-amber-200"}>{known ? `Connected to ${allAccounts.find((a) => a.id === cur)!.name}.` : "This site is on a Cloudflare account this device has no token for. Press Connect another account (under Cloudflare connection) and pick it."} <span className="text-ink-400">This site's own account, saved with this project only.</span></p>
           {others}
         </>;
       })() : <>

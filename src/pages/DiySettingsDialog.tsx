@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import type { HostCfg } from "../lib/supa";
 import type { ProjectMeta } from "../lib/studio";
-import { designHost, diyApprove, diyCode, diyGet, diyReply, diySync, type DesignHost, type DiySite, type DiyState } from "../lib/designapi";
+import { designHost, diyApprove, diyCode, diyGet, diyMarkPaid, diyReply, diySync, type DesignHost, type DiySite, type DiyState } from "../lib/designapi";
 import { siteAddress } from "../lib/hosting";
 import { adminFile } from "../schema/common";
 import { DiyPill, Modal, SkelLines, Toggle, useToast } from "../ui/kit";
@@ -59,9 +59,10 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
           <span className={live ? "" : "pointer-events-none opacity-40"} title={live ? "" : "Publish the website first (Cloudflare, Netlify or GitHub Pages)"}><Toggle id="diy-approved" checked={approved} onChange={(v) => { if (!busy && live && !(paid && !v && d.plan === "self")) approve(v); }} label="Approved" /></span>
         </div>
         {!live ? <p className="hint">Off until the website is published (Cloudflare or another hosting service).</p> : paid && d.plan === "self" ? <p className="hint">Paid, so Approved stays on.</p> : null}
+        {!paid && <MarkPaid onMark={async (plan) => { if (!h) return; await diyMarkPaid(h, num, plan); setSt(await diyGet(h, num)); toast(`Marked paid (${plan === "self" ? "Self edit" : "Assist"}), with no online payment.`); }} def={(d as any).choice === "self" ? "self" : "studio"} />}
         {paid && <section className="rounded-lg border border-ink-700 p-3.5" aria-label="Plan and payment">
           <b className="text-ink-100">Plan and payment</b>
-          {paid ? <p className="mt-1 text-[13px] text-ink-300"><b className="text-ink-100">{d.plan === "self" ? "Self edit" : "We edit"}</b> · ₹{(d.paid?.amount || 0).toLocaleString("en-IN")} through {GW_NAME[d.paid?.gw || ""] || d.paid?.gw} · {day(d.paidAt)}{d.paid?.pid ? <> · <span className="font-mono text-[12px]">{d.paid.pid}</span></> : null}<br />{d.plan === "self" ? <>The customer is an Administrator of the site's admin page{d.admin ? <> (<a className="text-brand-300 underline" href={d.admin} target="_blank" rel="noopener">{d.admin}</a>)</> : null}, signed in with {st.email}.</> : <>You make the changes. The customer can send up to 3 change requests from their tracking page.</>}</p>
+          {paid ? <p className="mt-1 text-[13px] text-ink-300"><b className="text-ink-100">{d.plan === "self" ? "Self edit" : "Assist"}</b> · {d.paid?.gw === "studio" && !d.paid?.amount ? "marked paid by the Studio (no online payment)" : <>₹{(d.paid?.amount || 0).toLocaleString("en-IN")} through {GW_NAME[d.paid?.gw || ""] || (d.paid?.gw === "studio" ? "the Studio" : d.paid?.gw)}</>} · {day(d.paidAt)}{d.paid?.pid ? <> · <span className="font-mono text-[12px]">{d.paid.pid}</span></> : null}<br />{d.plan === "self" ? <>The customer is an Administrator of the site's admin page{d.admin ? <> (<a className="text-brand-300 underline" href={d.admin} target="_blank" rel="noopener">{d.admin}</a>)</> : null}, signed in with {st.email}.</> : <>You make the changes. The customer can send up to 3 change requests from their tracking page.</>}</p>
             : <p className="mt-1 text-[13px] text-ink-400">{approved ? "Waiting for the customer to choose and pay." : "Not yet: the customer chooses after you approve."} Self edit ₹{st.prices.self.toLocaleString("en-IN")} · We edit ₹{st.prices.studio.toLocaleString("en-IN")}. The ways to pay are set in Settings → DIY Studio → Payments.</p>}
         </section>}
         {paid && d.plan === "self" && <section className="rounded-lg border border-ink-700 p-3.5 text-[13px]" aria-label="Customer's domain"><b className="text-ink-100">Customer's domain</b>
@@ -70,6 +71,22 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
         {!where.site && <p className="hint">This website's content isn't in the Cloudflare database, so a Self edit customer can't be given its admin page from here.</p>}
       </>}
     </Modal>
+  );
+}
+
+/** Bypasses the payment: marked paid from the Studio, and the plan starts as if the customer had paid online. */
+function MarkPaid({ onMark, def }: { onMark: (plan: "self" | "studio") => Promise<void>; def: "self" | "studio" }) {
+  const [plan, setPlan] = useState<"self" | "studio">(def), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-ink-700 p-3.5 text-[13px]" aria-label="Mark as paid">
+      <b className="text-ink-100">Payment</b>
+      <p className="text-ink-400">Not paid online yet. Mark it paid to skip the payment: the plan starts at once.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select className="input h-9 w-auto py-1 text-[13px]" aria-label="Plan" value={plan} onChange={(e) => setPlan(e.target.value === "self" ? "self" : "studio")}><option value="studio">Assist</option><option value="self">Self edit</option></select>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await onMark(plan); } catch (e: any) { setErr(e?.message || "Couldn't mark it paid."); } setBusy(false); }}>{busy ? "Saving…" : "Mark as paid (no payment)"}</button>
+      </div>
+      {err && <p role="alert" className="text-red-300">{err}</p>}
+    </section>
   );
 }
 

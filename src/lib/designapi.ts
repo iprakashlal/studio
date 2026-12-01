@@ -27,7 +27,8 @@ export type Track = {
   /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
   /** Editing it themselves: their admin page, and their own domain once it's connected. */ admin?: string; domain?: string;
   /** "We edit it": the project's preview link (its key, while it's on), the change requests and replies, and how many requests are left. */
-  preview?: string | null; notes?: { who: "customer" | "studio"; body: string; at: string }[]; left?: number;
+  preview?: string | null; notes?: { id?: number; who: "customer" | "studio"; body: string; at: string; files?: DiyFile[] }[]; left?: number;
+  /** All change requests (3, plus any bought), and the offer of more once they're used. */ max?: number; more?: { price: number; requests: number };
   design?: { answers: Record<string, string>; copy: Copy; logo?: string; pics?: Record<string, string[]> };
   /** What the customer chose before paying, and (self edit) how far putting it online by itself has got. */
   choice?: "self" | "studio" | null; auto?: { state: string; pct: number; step: string; err: string } | null;
@@ -37,9 +38,11 @@ export type Track = {
   choiceAt?: string | null; upgradedAt?: string | null; upgrade?: number;
   /** Assist: when the customer submitted it for release (after it was approved and paid). */ released?: string | null;
 };
-export type DiyBrief = { at: string; body: string; files: { name: string; size: number; type: string }[] };
+/** A document a customer sent: the details sheet or another document; kept until `exp`, then deleted (`gone`). */
+export type DiyFile = { name: string; size: number; type: string; kind?: "sheet" | "other"; exp?: string; gone?: boolean };
+export type DiyBrief = { at: string; body: string; files: DiyFile[] };
 /** The customer sends their content: notes (text marks) and files (base64), or keep: the files sent before stay. */
-export const diyBriefSend = (h: DesignHost, b: { num: number; k: string; body: string; files?: { name: string; type: string; data: string }[]; keep?: boolean }) => cfCall<{ ok: true; brief: DiyBrief }>(h.api, "/dqb/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+export const diyBriefSend = (h: DesignHost, b: { num: number; k: string; body: string; files?: { name: string; type: string; data: string; kind: "sheet" | "other" }[] }) => cfCall<{ ok: true; brief: DiyBrief }>(h.api, "/dqb/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Self edit, put online by itself: the steps the tracking page drives (see the database's /dqa). */
 export const diyAutoCall = <T = any>(h: DesignHost, b: Record<string, unknown>) => cfCall<T>(h.api, "/dqa/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** The customer's choice before it's built ("we edit it" is paid once it's approved). */
@@ -109,7 +112,7 @@ export async function stockPhotos(h: DesignHost, words: string, n: number): Prom
 export const stockPhotoUsed = (h: DesignHost, dl: string) => { if (dl) cfCall(h.api, "/dq/photo-used/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify({ dl }) }).catch(() => {}); };
 
 /** The customer pays for the plan they chose: starts the payment (what it costs is worked out by the database). */
-export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade"; gw: string; back: string }) =>
+export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade" | "more"; gw: string; back: string }) =>
   cfCall<{ ref: string; amount: number; currency: string; name: string; key?: string; order_id?: string; session?: string; mode?: string; go?: string }>(h.api, "/dqp/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Back from paying: the database asks the gateway (or checks Razorpay's signature) and turns the plan on. */
 export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: string; rz_payment?: string; rz_sig?: string }) =>
@@ -118,16 +121,18 @@ export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: stri
 /** DIY settings (the Studio's side of a project made from a submission). */
 export type DiyState = { code: string; num: number; email: string; name: string; kind: string; at: string; prices: { self: number; studio: number };
   data: { project?: string; confirmedAt?: string; deployedAt?: string; approvedAt?: string; url?: string; admin?: string; site?: string; plan?: "self" | "studio"; paidAt?: string; paid?: { amount: number; gw: string; ref: string; pid?: string }; origin?: string; domain?: any };
-  notes: { id: number; who: string; body: string; at: string }[] };
+  notes: { id: number; who: string; body: string; at: string; files?: DiyFile[] }[] };
 /** Where the website is (sent with Approved, and after each publish to Cloudflare). */
 export type DiySite = { site?: string; service?: string; account?: string; url?: string; admin?: string };
 /** Client details: which DIY submissions have sent their content, and one of their files. */
 export const diyBriefs = (h: DesignHost) => cfCall<{ num: number; at: string; files: number; requests: number; /** A request waiting for the Studio. */ pending: boolean }[]>(h.api, `/dq/briefs?${sc(h)}`);
-export const diyBriefFile = (h: DesignHost, num: number, i: number) => cfCall<{ name: string; type: string; data: string }>(h.api, `/dq/bfile?${sc(h)}&num=${num}&i=${i}`);
+export const diyBriefFile = (h: DesignHost, num: number, i: number, note?: number) => cfCall<{ name: string; type: string; data: string }>(h.api, `/dq/bfile?${sc(h)}&num=${num}&i=${i}${note ? `&n=${note}` : ""}`);
+/** Marks a DIY submission paid from the Studio (no online payment): its plan starts as if the customer had paid. */
+export const diyMarkPaid = (h: DesignHost, num: number, plan: "self" | "studio") => cfCall<{ ok: true; plan: string }>(h.api, `/dq/markpaid?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, plan }) });
 export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);
 export const diySync = (h: DesignHost, num: number, where: DiySite) => cfCall<DiyState>(h.api, `/dq/sync?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, ...where }) });
 export const diyApprove = (h: DesignHost, num: number, on: boolean, where: DiySite) => cfCall<DiyState>(h.api, `/dq/approve?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on, tell: false, origin: location.origin, ...where }) });
 /** The customer asks for a change (at most DIY_NOTES_MAX). */
-export const diyNoteSend = (h: DesignHost, b: { num: number; k: string; body: string }) => cfCall<{ ok: true; left: number }>(h.api, "/dqn/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+export const diyNoteSend = (h: DesignHost, b: { num: number; k: string; body: string; files?: { name: string; type: string; data: string }[] }) => cfCall<{ ok: true; left: number }>(h.api, "/dqn/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** The Studio replies to the customer's change requests. */
 export const diyReply = (h: DesignHost, num: number, body: string) => cfCall<{ ok: true; notes: DiyState["notes"] }>(h.api, `/dq/note?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, body }) });

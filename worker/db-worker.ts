@@ -1968,12 +1968,12 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   if (!ok) await dqRate(env, "dqtf:" + ip, 1e9, 3600);
   // The same answer for a wrong number and a wrong email, so neither can be guessed.
   if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
-  const d = diyData(t), sub: any = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
+  const d = await diyExpire(env, id, num, diyData(t)), sub: any = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
   const pics: Record<string, string[]> = {};
   if (sub) for (const x of ((await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) as any[]) (pics[x.slot] ||= []).push(x.data);
   const E = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
   const own = await diyPrices(env, id);
-  const gws: string[] = []; if (!d.paidAt || d.plan === "self") for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
+  const gws: string[] = []; for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
   return json({
     code: diyCode(num), num, name: t.name, kind: t.kind, at: t.created_at, k: await diyKey(env, id, num, String(t.email)),
     studio: oneLine(String(E?.name || idx?.brand?.name || "")),
@@ -2012,18 +2012,23 @@ async function diyMail(env: Env, id: string, toOwners: { subject: string; html: 
 async function diyPayStart(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
-  const d = diyData(t), up = q.plan === "upgrade";
-  if (up ? !(d.paidAt && d.plan === "self") : !!d.paidAt) return err(409, up ? "Only a paid self-edit website can switch to Assist." : "This is already paid.");
-  const plan = (up ? "studio" : q.plan === "self" || q.plan === "studio" ? q.plan : "") as DiyPlan; if (!plan) return err(400, "Choose how your website is edited.");
+  const d = diyData(t), up = q.plan === "upgrade", more = q.plan === "more";
+  if (more) {
+    if (!(d.paidAt && d.plan === "studio")) return err(409, "More change requests are for websites we edit for you.");
+    const used: any = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first();
+    if ((used?.n || 0) < diyMax(d)) return err(409, "You still have change requests left.");
+  }
+  if (!more && (up ? !(d.paidAt && d.plan === "self") : !!d.paidAt)) return err(409, up ? "Only a paid self-edit website can switch to Assist." : "This is already paid.");
+  const plan = (up || more ? "studio" : q.plan === "self" || q.plan === "studio" ? q.plan : "") as DiyPlan; if (!plan) return err(400, "Choose how your website is edited.");
   // Editing it themselves is paid at once (the website is then built and put online by itself); "we edit it" once it's approved.
-  if (plan === "studio" && !up && !d.approvedAt) return err(409, "Your website isn't approved yet.");
+  if (plan === "studio" && !up && !more && !d.approvedAt) return err(409, "Your website isn't approved yet.");
   const g = String(q.gw || ""); if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null); if (!pgReady(g, z)) return err(404, "That way to pay isn't set up.");
-  const pr = await diyPrices(env, id), rupees = up ? stdPrice("studio", t.kind, pr) - stdPrice("self", t.kind, pr) : stdPrice(plan, t.kind, pr); if (!(rupees > 0)) return err(400, up ? "There's nothing more to pay for Assist." : "There's no price for this website type.");
+  const pr = await diyPrices(env, id), rupees = more ? DIY_MORE.price : up ? stdPrice("studio", t.kind, pr) - stdPrice("self", t.kind, pr) : stdPrice(plan, t.kind, pr); if (!(rupees > 0)) return err(400, up ? "There's nothing more to pay for Assist." : "There's no price for this website type.");
   if (!PG[g].inr && !PG_CUR.includes("INR")) return err(400, `${PG[g].name} can't take rupees here.`);
   const n: any = await env.DB.prepare("select count(*) n from payments where site = ? and created_at > ?").bind("diy:" + id, new Date(Date.now() - 3600_000).toISOString()).first();
   if ((n?.n || 0) >= 100) return err(429, "Too many payments were started. Please try again in a while.");
-  const code = diyCode(t.num), no = code.replace("_", "-") + "-" + (up ? "U" : plan === "self" ? "S" : "P"), amount = rupees * 100;
+  const code = diyCode(t.num), no = code.replace("_", "-") + "-" + (more ? "M" + (Date.now() % 100000) : up ? "U" : plan === "self" ? "S" : "P"), amount = rupees * 100;
   // Back to the tracking page after the gateway's own page (Razorpay opens over the page instead).
   let back = ""; if (g !== "rz") { let b: URL | null = null; try { b = new URL(String(q.back || "")); } catch { /* none */ } if (!b || b.protocol !== "https:" && b.hostname !== "127.0.0.1" && b.hostname !== "localhost") return err(400, "Where should the payment come back to?"); back = b.origin + b.pathname + "?diytrack=" + String(t.num).padStart(4, "0") + "&k=" + String(q.k) + "&paid=" + g; }
   const id2 = no + "-" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -2032,7 +2037,7 @@ async function diyPayStart(env: Env, id: string, req: Request): Promise<Response
   let made: { ref: string; out: any };
   try { made = await pgStart(g, z, { no, id: id2, amount, cur: "INR", back, name: sn, cust: { name: oneLine(String(sub?.person || "")).slice(0, 100), email: String(t.email), phone: String(sub?.phone || q.phone || "").slice(0, 30) } }); }
   catch (e: any) { return err(e instanceof PgError && !e.keys && /needs a/.test(e.message) ? 400 : 502, e instanceof PgError ? e.message : `${PG[g].name} couldn't start the payment just now. Please try again.`); }
-  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + (up ? "upgrade" : plan), amount, new Date().toISOString()).run();
+  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + (more ? "more" : up ? "upgrade" : plan), amount, new Date().toISOString()).run();
   return json({ ...made.out, ref: made.ref, amount, currency: "INR", name: sn, plan });
 }
 /** The payment came back: the gateway itself is asked (Razorpay: its signature is checked). Paid in full → the plan is on. */
@@ -2041,11 +2046,11 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const ref = String(q.ref || ""), row: any = await env.DB.prepare("select order_no, amount, status from payments where rz_order = ? and site = ?").bind(ref, "diy:" + id).first();
   // Already paid: a return from any payment but a switch to Assist just says so (an open page may check again).
-  { const d1 = diyData(t); if (d1.paidAt && !(row && String(row.order_no) === diyCode(t.num) + ":upgrade" && d1.plan === "self")) return json({ ok: true, again: true }); }
+  { const d1 = diyData(t), on = String(row?.order_no || ""); if (d1.paidAt && !(on === diyCode(t.num) + ":upgrade" && d1.plan === "self") && !(on === diyCode(t.num) + ":more" && row?.status !== "paid")) return json({ ok: true, again: true }); }
   if (!row || !String(row.order_no).startsWith(diyCode(t.num) + ":")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
-  const kindOf = String(row.order_no).split(":")[1], up = kindOf === "upgrade", d0 = diyData(t);
-  if (up ? d0.plan === "studio" : !!d0.paidAt) return json({ ok: true, again: true });
-  const plan = (up ? "studio" : kindOf) as DiyPlan, g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
+  const kindOf = String(row.order_no).split(":")[1], up = kindOf === "upgrade", moreReq = kindOf === "more", d0 = diyData(t);
+  if (moreReq ? row.status === "paid" : up ? d0.plan === "studio" : !!d0.paidAt) return json({ ok: true, again: true });
+  const plan = (up || moreReq ? "studio" : kindOf) as DiyPlan, g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null); if (!z) return err(400, "The payment couldn't be confirmed just now.");
   let pid = "";
   if (g === "rz") {
@@ -2059,6 +2064,12 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
     pid = got.id.slice(0, 60);
   }
   await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(ref).run();
+  if (moreReq) {
+    const dm = (await diySet(env, id, t.num, { extraReq: (+d0.extraReq || 0) + DIY_MORE.requests, paid: { ...(d0.paid || {}), amount: (+d0.paid?.amount || 0) + row.amount / 100, more: [...(Array.isArray(d0.paid?.more) ? d0.paid.more : []), { amount: row.amount / 100, gw: g, ref, pid, at: new Date().toISOString() }] } })) || {};
+    await diyMarkProjectPaid(env, id, t.num, dm).catch(() => {});
+    await diyMail(env, id, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }, null);
+    return json({ ok: true, plan: "studio", more: true });
+  }
   const at = new Date().toISOString(), d = (await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...(d0.paid || {}), amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } })) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {});
   await diyMarkProjectPaid(env, id, t.num, d).catch(() => {});
@@ -2073,7 +2084,7 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
   return json({ ok: true, plan });
 }
 /** A DIY project's payment marker in the Studio (paid through DIY: locked to Paid on the project card). */
-const diyPayNote = (d: any) => (d?.paidAt ? { state: "paid", diy: true, note: `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} through ${PG[String(d.paid?.gw || "rz")]?.name || "online payment"} on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : d.upgradedAt ? "self edit, then Assist" : "Assist"})` } : undefined);
+const diyPayNote = (d: any) => (d?.paidAt ? { state: "paid", diy: true, note: d.paid?.gw === "studio" && !(+d.paid?.amount) ? `Marked paid by the Studio on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : "Assist"}, no online payment)` : `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} through ${d.paid?.gw === "studio" ? "the Studio" : PG[String(d.paid?.gw || "rz")]?.name || "online payment"} on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : d.upgradedAt ? "self edit, then Assist" : "Assist"})` } : undefined);
 /** When a DIY customer pays, its project in the Studio (made from it) shows Paid. */
 async function diyMarkProjectPaid(env: Env, id: string, num: number, d: any) {
   const idx: any = await studioIndex(env, id); if (!idx || !Array.isArray(idx.projects)) return;
@@ -2190,58 +2201,87 @@ async function diyNote(env: Env, id: string, req: Request): Promise<Response> {
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t); if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2000); if (body.length < 3) return err(400, "Write what you'd like changed.");
-  const n: any = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first();
-  if ((n?.n || 0) >= DIY_NOTES_MAX) return err(409, `You've used all ${DIY_NOTES_MAX} change requests. Reply to our email if you need more.`);
-  await env.DB.prepare("insert into diy_notes (studio, num, who, body, at) values (?, ?, 'customer', ?, ?)").bind(id, t.num, body, new Date().toISOString()).run();
-  const left = DIY_NOTES_MAX - (n?.n || 0) - 1;
-  await diyMail(env, id, { subject: `${diyCode(t.num)}: change request ${(n?.n || 0) + 1} of ${DIY_NOTES_MAX} (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${diyCode(t.num)}, ${hesc(String(t.email))}) asks:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote><p style="margin:0;color:#555">${left} request${left === 1 ? "" : "s"} left. Reply from the project: Publish & tools → DIY settings.</p>`) }, null);
+  const n: any = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first(), max = diyMax(d);
+  if ((n?.n || 0) >= max) return err(409, `You've used all ${max} change requests. You can get ${DIY_MORE.requests} more on your tracking page.`);
+  const got = diyFilesIn(q.files, 3); if (typeof got === "string") return err(400, got);
+  const ins: any = await env.DB.prepare("insert into diy_notes (studio, num, who, body, at) values (?, ?, 'customer', ?, ?) returning id").bind(id, t.num, body, new Date().toISOString()).first();
+  if (got.length && ins?.id) {
+    const exp = new Date(Date.now() + DIY_FILE_DAYS * 864e5).toISOString();
+    for (let i = 0; i < got.length; i++) await writeFile(env, "diy:" + id, `note/${t.num}/${ins.id}/${i}`, got[i].bytes);
+    const fresh = diyData(await env.DB.prepare("select data from diy_track where studio = ? and num = ?").bind(id, t.num).first());
+    await diySet(env, id, t.num, { noteFiles: { ...(fresh.noteFiles || {}), [ins.id]: got.map((f) => ({ name: f.name, size: f.bytes.length, type: f.type, kind: "other", exp })) } });
+  }
+  const left = max - (n?.n || 0) - 1;
+  await diyMail(env, id, { subject: `${diyCode(t.num)}: change request ${(n?.n || 0) + 1} of ${max} (${t.name})${got.length ? ` with ${got.length} file${got.length === 1 ? "" : "s"}` : ""}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${diyCode(t.num)}, ${hesc(String(t.email))}) asks:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote><p style="margin:0;color:#555">${left} request${left === 1 ? "" : "s"} left. Reply from the project: Publish & tools → DIY settings.</p>`) }, null);
   return json({ ok: true, left });
 }
 /* ---- DIY "We edit it" path: once the Studio has confirmed the design, the customer sends their content (documents) and notes
    for the website. Kept on the main database (scope diy:<studio>, files brief/<num>/<i>); the Studio sees them on the project
    card (Client details) and in the project. Sending again replaces what was sent. ---- */
 const DIY_BRIEF = { files: 6, each: 8_000_000, total: 20_000_000 };
+/** Documents a customer sends are kept for 3 days, then deleted (the list keeps their names, marked deleted). */
+const DIY_FILE_DAYS = 3;
+/** 3 more change requests, bought from the tracking page once the first 3 are used (rupees). */
+const DIY_MORE = { price: 999, requests: 3 };
+const diyMax = (d: any) => DIY_NOTES_MAX + (+d?.extraReq || 0);
+/** Reads files sent as { name, type, data (base64) }: checked for count and size, names made safe. */
+function diyFilesIn(list: any, max: number): { name: string; type: string; kind: string; bytes: Uint8Array }[] | string {
+  const files = (Array.isArray(list) ? list : []).slice(0, max + 1); if (files.length > max) return `Send at most ${max} files.`;
+  const got: { name: string; type: string; kind: string; bytes: Uint8Array }[] = []; let total = 0;
+  for (const f of files) {
+    let bytes: Uint8Array; try { bytes = Uint8Array.from(atob(String(f?.data || "")), (c) => c.charCodeAt(0)); } catch { return "A file couldn't be read. Choose it again."; }
+    const name = oneLine(String(f?.name || "file")).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120) || "file";
+    if (!bytes.length) return `“${name}” is empty.`;
+    if (bytes.length > DIY_BRIEF.each) return `“${name}” is larger than ${DIY_BRIEF.each / 1e6} MB.`;
+    total += bytes.length; if (total > DIY_BRIEF.total) return `The files come to more than ${DIY_BRIEF.total / 1e6} MB together.`;
+    got.push({ name, type: String(f?.type || "").slice(0, 100), kind: f?.kind === "sheet" ? "sheet" : "other", bytes });
+  }
+  return got;
+}
+const delPrefix = async (env: Env, scope: string, pre: string) => { for (const tb of ["chunks", "files"]) await env.DB.prepare(`delete from ${tb} where scope = ? and substr(path, 1, ?) = ?`).bind(scope, pre.length, pre).run(); };
+/** Deletes this submission's documents older than DIY_FILE_DAYS (content and request attachments); gives back the data. */
+async function diyExpire(env: Env, id: string, num: number, d: any): Promise<any> {
+  const now = new Date().toISOString(); let changed = false;
+  const old = (f: any) => !f.gone && f.exp && String(f.exp) <= now;
+  if (Array.isArray(d.brief?.files) && d.brief.files.some(old)) {
+    for (let i = 0; i < d.brief.files.length; i++) if (old(d.brief.files[i])) { await delPrefix(env, "diy:" + id, `brief/${num}/${i}`); d.brief.files[i] = { ...d.brief.files[i], gone: true }; }
+    changed = true;
+  }
+  for (const [nid, list] of Object.entries(d.noteFiles || {}) as [string, any[]][]) if (list.some(old)) {
+    for (let i = 0; i < list.length; i++) if (old(list[i])) { await delPrefix(env, "diy:" + id, `note/${num}/${nid}/${i}`); list[i] = { ...list[i], gone: true }; }
+    changed = true;
+  }
+  return changed ? (await diySet(env, id, num, { brief: d.brief, noteFiles: d.noteFiles })) || d : d;
+}
+const fileMeta = (f: any) => ({ name: String(f.name || "file"), size: +f.size || 0, type: String(f.type || ""), kind: f.kind === "sheet" ? "sheet" : "other", exp: String(f.exp || ""), gone: !!f.gone });
 const b64of = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-const briefOut = (d: any) => (d?.brief?.at ? { at: String(d.brief.at), body: String(d.brief.body || ""), files: (Array.isArray(d.brief.files) ? d.brief.files : []).map((f: any) => ({ name: String(f.name || "file"), size: +f.size || 0, type: String(f.type || "") })) } : null);
+const briefOut = (d: any) => (d?.brief?.at ? { at: String(d.brief.at), body: String(d.brief.body || ""), files: (Array.isArray(d.brief.files) ? d.brief.files : []).map(fileMeta) } : null);
 async function diyBrief(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t);
   if (!d.confirmedAt) return err(409, "We haven't confirmed your design yet. You can send your details once we have.");
   if (d.plan === "self" || (!d.plan && d.choice === "self")) return err(409, "You're editing this website yourself, so there's nothing to send us.");
+  // Sent once: what was sent can't be changed. More documents go with a change request.
+  if (d.brief?.at) return err(409, "Your content is already with us and can't be changed. To send more documents, attach them to a change request.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 20000);
-  const keep = !!q.keep && Array.isArray(d.brief?.files);
-  const files = keep ? [] : (Array.isArray(q.files) ? q.files : []).slice(0, DIY_BRIEF.files + 1);
-  if (files.length > DIY_BRIEF.files) return err(400, `Send at most ${DIY_BRIEF.files} files.`);
-  const got: { name: string; type: string; bytes: Uint8Array }[] = [];
-  let total = 0;
-  for (const f of files) {
-    let bytes: Uint8Array; try { bytes = Uint8Array.from(atob(String(f?.data || "")), (c) => c.charCodeAt(0)); } catch { return err(400, "A file couldn't be read. Choose it again."); }
-    const name = oneLine(String(f?.name || "file")).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120) || "file";
-    if (!bytes.length) return err(400, `“${name}” is empty.`);
-    if (bytes.length > DIY_BRIEF.each) return err(413, `“${name}” is larger than ${DIY_BRIEF.each / 1e6} MB.`);
-    total += bytes.length; if (total > DIY_BRIEF.total) return err(413, `The files come to more than ${DIY_BRIEF.total / 1e6} MB together.`);
-    got.push({ name, type: String(f?.type || "").slice(0, 100), bytes });
-  }
-  if (!body && !got.length && !keep) return err(400, "Add a document or write a note.");
-  const scope = "diy:" + id, pre = `brief/${t.num}/`;
-  if (!keep) {
-    await env.DB.prepare("delete from chunks where scope = ? and substr(path, 1, ?) = ?").bind(scope, pre.length, pre).run();
-    await env.DB.prepare("delete from files where scope = ? and substr(path, 1, ?) = ?").bind(scope, pre.length, pre).run();
-    for (let i = 0; i < got.length; i++) await writeFile(env, scope, pre + i, got[i].bytes);
-  }
-  const at = new Date().toISOString(), again = !!d.brief?.at;
-  const meta = keep ? d.brief.files : got.map((f) => ({ name: f.name, size: f.bytes.length, type: f.type }));
+  const got = diyFilesIn(q.files, DIY_BRIEF.files); if (typeof got === "string") return err(400, got);
+  if (!got.some((f) => f.kind === "sheet")) return err(400, "Add your website details document (the filled-in details sheet).");
+  const scope = "diy:" + id, pre = `brief/${t.num}/`, at = new Date().toISOString(), exp = new Date(Date.now() + DIY_FILE_DAYS * 864e5).toISOString();
+  await delPrefix(env, scope, pre);
+  for (let i = 0; i < got.length; i++) await writeFile(env, scope, pre + i, got[i].bytes);
+  const meta = got.map((f) => ({ name: f.name, size: f.bytes.length, type: f.type, kind: f.kind, exp }));
   await diySet(env, id, t.num, { brief: { at, body, files: meta } });
   const code = diyCode(t.num);
-  await diyMail(env, id, { subject: `${code}: ${again ? "updated" : "sent"} their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) ${again ? "updated" : "sent"} their content for the website${meta.length ? `: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f: any) => hesc(f.name)).join(", ")})` : ""}.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3000))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }, null);
+  await diyMail(env, id, { subject: `${code}: sent their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) sent their content for the website: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f) => hesc(f.name)).join(", ")}). The files are kept for ${DIY_FILE_DAYS} days.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3000))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }, null);
   return json({ ok: true, brief: briefOut({ brief: { at, body, files: meta } }) });
 }
 /** The customer's notes and the Studio's replies, and the preview link of their project (when it's on). */
 async function diyExtras(env: Env, id: string, t: any, d: any) {
-  const notes = ((await env.DB.prepare("select who, body, at from diy_notes where studio = ? and num = ? order by id").bind(id, t.num).all()).results || []) as any[];
+  const notes = (((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(id, t.num).all()).results || []) as any[]).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
   const pv: any = d.project ? await env.DB.prepare("select token, live from previews where scope = ? and project = ?").bind("studio:" + id, String(d.project)).first().catch(() => null) : null;
-  return { notes, left: Math.max(0, DIY_NOTES_MAX - notes.filter((x) => x.who === "customer").length), preview: pv && pv.live ? String(pv.token) : null };
+  const left = Math.max(0, diyMax(d) - notes.filter((x) => x.who === "customer").length);
+  return { notes, left, max: diyMax(d), ...(left === 0 ? { more: DIY_MORE } : {}), preview: pv && pv.live ? String(pv.token) : null };
 }
 /** On paying for "We edit it": the project's preview link is made (on) from the Studio's copy of its content, if it hasn't one. */
 async function diyEnsurePreview(env: Env, id: string, t: any, d: any) {
@@ -3401,7 +3441,7 @@ export default {
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); return diyTrack(env, id, req); }
       if (p.startsWith("/dq/draft/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqDraft(env, id, req); }
       if (p.startsWith("/dq/write/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqWrite(env, id, req); }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
 
       if (p.startsWith("/enquire/") && req.method === "POST") {
         const site = p.split("/")[2]; if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return err(404, "Not found.");
@@ -4303,7 +4343,7 @@ export default {
         const b: any = await req.json().catch(() => ({}));
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run(); return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env); const sid = scope.slice(7);
         // DIY projects paid before the Studio marked payments by itself (or paid while it couldn't): their cards show Paid.
@@ -4327,17 +4367,34 @@ export default {
           // Who wrote last on each: a customer's request with no answer yet is waiting for the Studio.
           for (const r of ((await env.DB.prepare("select num, who from diy_notes n where studio = ? and id = (select max(id) from diy_notes m where m.studio = n.studio and m.num = n.num)").bind(sid).all()).results || []) as any[]) last.set(+r.num, String(r.who));
           for (const r of ((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) as any[]) {
-            const b = briefOut(diyData(r)), q = asks.get(+r.num);
+            const b = briefOut(await diyExpire(env, sid, +r.num, diyData(r))), q = asks.get(+r.num);
             if (b || q) out.push({ num: +r.num, at: [b?.at || "", q?.at || ""].sort().pop() || "", files: b?.files.length || 0, requests: q?.n || 0, pending: last.get(+r.num) === "customer" });
           }
           return json(out);
         }
         if (p === "/dq/bfile") {
-          const num = Math.floor(+(u.searchParams.get("num") || 0)), i = Math.floor(+(u.searchParams.get("i") || -1));
+          const num = Math.floor(+(u.searchParams.get("num") || 0)), i = Math.floor(+(u.searchParams.get("i") || -1)), nid = Math.floor(+(u.searchParams.get("n") || 0));
           const t: any = num ? await env.DB.prepare("select data from diy_track where studio = ? and num = ?").bind(sid, num).first() : null;
-          const b = t ? briefOut(diyData(t)) : null, f = b?.files[i]; if (!f) return err(404, "That file isn't there any more.");
-          const got: any = await readFile(env, "diy:" + sid, `brief/${num}/${i}`); if (!got) return err(404, "That file isn't there any more.");
+          const dd = t ? await diyExpire(env, sid, num, diyData(t)) : null;
+          const list = nid ? ((dd?.noteFiles || {})[nid] || []).map(fileMeta) : briefOut(dd)?.files || [], f = list[i];
+          if (!f || f.gone) return err(404, f?.gone ? `That file was deleted after ${DIY_FILE_DAYS} days.` : "That file isn't there any more.");
+          const got: any = await readFile(env, "diy:" + sid, nid ? `note/${num}/${nid}/${i}` : `brief/${num}/${i}`); if (!got) return err(404, "That file isn't there any more.");
           return json({ name: f.name, type: f.type, data: b64of(got.bytes) });
+        }
+        // Marked paid by the Studio (no online payment): the plan starts as if the customer had paid.
+        if (p === "/dq/markpaid") {
+          if (!(await can("edit"))) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
+          const b2: any = await req.json().catch(() => ({})), num = Math.floor(+b2.num || 0), plan = b2.plan === "self" ? "self" : "studio";
+          const t: any = num ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num).first() : null; if (!t) return err(404, "Not found.");
+          const d0 = diyData(t); if (d0.paidAt) return err(409, "It's already paid.");
+          const at = new Date().toISOString(), d = (await diySet(env, sid, num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: 0, gw: "studio", by: email } })) || {};
+          if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {});
+          await diyMarkProjectPaid(env, sid, num, d).catch(() => {});
+          if (plan === "self") {
+            if (!d.deployedAt) await diySet(env, sid, num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
+            if (/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {});
+          }
+          return json({ ok: true, plan });
         }
         if (p === "/dq/list") {
           await diyBackfill(env, sid).catch(() => {});
@@ -4368,7 +4425,8 @@ export default {
               await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p>${d.paidAt ? `<p style="margin:0 0 12px">It's released: your website link now opens from your tracking page. ${hesc(sn)} Assist makes your changes from here.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`}${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${d.paidAt ? "Open your tracking page" : "Choose and finish"}</a></p>` : ""}`) });
             }
           }
-          const notes = ((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num).all()).results || []) as any[];
+          d = await diyExpire(env, sid, num, d);
+          const notes = (((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num).all()).results || []) as any[]).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
           return json({ code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: await (async () => { const own = await diyPrices(env, sid); return { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }; })() });
         }
         // A reply to the customer's change request (shown on their tracking page, and emailed to them).
@@ -4396,7 +4454,7 @@ export default {
         await env.DB.prepare("delete from design_pics where studio = ? and ref = ?").bind(sid, qid).run().catch(() => {}); await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, qid).run();
         // (deleted for good: its tracking goes too, so the customer's link says it can't be found)
         const gone: any = await env.DB.prepare("select num from diy_track where studio = ? and qid = ?").bind(sid, qid).first().catch(() => null);
-        if (gone?.num) { const pre = `brief/${gone.num}/`; for (const tb of ["chunks", "files"]) await env.DB.prepare(`delete from ${tb} where scope = ? and substr(path, 1, ?) = ?`).bind("diy:" + sid, pre.length, pre).run().catch(() => {}); }
+        if (gone?.num) for (const pre of [`brief/${gone.num}/`, `note/${gone.num}/`]) await delPrefix(env, "diy:" + sid, pre).catch(() => {});
         await env.DB.prepare("delete from diy_track where studio = ? and qid = ?").bind(sid, qid).run().catch(() => {}); return json({ ok: true });
       }
       // Built-in analytics: a site's numbers, for its own people (and the Studio's owners, who are members of the sites they publish).

@@ -24,6 +24,7 @@ import { designHost, diyBriefSend, diyChoose, diyCode, diyNoteSend, diyPayDone, 
 import { BRIEF_ACCEPT, BRIEF_LIMITS, fileB64, fmtSize } from "../lib/diybrief";
 import { RichEditor } from "../editor/RichEditor";
 import { mdToHtml } from "../lib/richtext";
+import { checkDoc, docText } from "../lib/projectdoc";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -1327,7 +1328,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     });
   }, []);
   /** Pays for the chosen plan: Razorpay opens over this page; the others go to their own page and come back here. */
-  const pay = async (gw: string, as?: "upgrade") => {
+  const pay = async (gw: string, as?: "upgrade" | "more") => {
     const pl = as || plan;
     if (!host || !t || !pl) return; setPaying(gw); setPayErr("");
     try {
@@ -1335,7 +1336,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
       if (gw === "rz") {
         await loadScript("https://checkout.razorpay.com/v1/checkout.js");
         await new Promise<void>((done) => {
-          new (window as any).Razorpay({ key: j.key, order_id: j.order_id, amount: j.amount, currency: j.currency, name: j.name, description: `${t.code} · ${pl === "upgrade" ? "Switch to Assist" : pl === "self" ? "Self edit" : "Assist"}`, prefill: { email: mail || undefined },
+          new (window as any).Razorpay({ key: j.key, order_id: j.order_id, amount: j.amount, currency: j.currency, name: j.name, description: `${t.code} · ${pl === "more" ? "3 more change requests" : pl === "upgrade" ? "Switch to Assist" : pl === "self" ? "Self edit" : "Assist"}`, prefill: { email: mail || undefined },
             handler: async (r: any) => { setPaying("check"); try { await diyPayDone(host, { num: t.num, k: t.k, ref: j.ref, rz_payment: r.razorpay_payment_id, rz_sig: r.razorpay_signature }); setPayOk("Payment received. Thank you!"); await look(host, { num: String(t.num), k: t.k }, true); } catch (e: any) { setPayErr(e?.message || "We couldn't confirm the payment."); } done(); },
             modal: { ondismiss: () => { setPayErr("The payment wasn't completed. You can try again."); done(); } } }).open();
         });
@@ -1498,7 +1499,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             </div>}
             <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
           </section>}
-          {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} />}
+          {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} buy={(g) => pay(g, "more")} paying={paying} />}
           </div>
           <div className="lg:sticky lg:top-6 [&>*]:!my-0">
           <section style={bubSt()} className="diy-bub diy-bot card p-6" aria-label="Progress">
@@ -1534,77 +1535,93 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
 function BriefCard({ t, host, onSent }: { t: Track; host: DesignHost; onSent: () => void }) {
   const toast = useToast();
   const sent = t.brief || null;
-  const [edit, setEdit] = useState(!sent), [body, setBody] = useState(sent?.body || ""), [files, setFiles] = useState<File[]>([]), [keep, setKeep] = useState(!!sent?.files.length);
+  const kind = (TEMPLATES[t.kind] ? t.kind : "business") as Kind, typeName = TEMPLATES[kind]?.name || "website";
+  const [sheet, setSheet] = useState<File | null>(null), [sheetOk, setSheetOk] = useState<"" | "checking" | "ok">(""), [sheetWhy, setSheetWhy] = useState("");
+  const [files, setFiles] = useState<File[]>([]), [body, setBody] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const pick = useRef<HTMLInputElement>(null);
-  const kind = (TEMPLATES[t.kind] ? t.kind : "business") as Kind;
-  const add = (list: FileList | null) => {
-    if (!list) return; setErr("");
-    const next = [...files];
-    for (const f of Array.from(list)) {
-      if (next.length >= BRIEF_LIMITS.files) { setErr(`At most ${BRIEF_LIMITS.files} files.`); break; }
-      if (f.size > BRIEF_LIMITS.each) { setErr(`“${f.name}” is larger than ${BRIEF_LIMITS.each / 1e6} MB.`); continue; }
-      if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
-    }
-    if (next.reduce((n, f) => n + f.size, 0) > BRIEF_LIMITS.total) { setErr(`The files come to more than ${BRIEF_LIMITS.total / 1e6} MB together.`); return; }
-    setFiles(next); setKeep(false);
+  const pickSheet = useRef<HTMLInputElement>(null), pickOther = useRef<HTMLInputElement>(null);
+  /** The details sheet is read here first: it must be this kind of website's sheet, with its required answers filled in. */
+  const chooseSheet = async (f: File | undefined) => {
+    if (!f) return; setErr(""); setSheetWhy(""); setSheet(f); setSheetOk("checking");
+    if (f.size > BRIEF_LIMITS.each) { setSheetOk(""); setSheetWhy(`It's larger than ${BRIEF_LIMITS.each / 1e6} MB.`); return; }
+    try {
+      const doc = await fileDoc(f), c = checkDoc(kind, { name: f.name, doc, text: docText(doc) });
+      if (c.ok && c.sheet) { setSheetOk("ok"); return; }
+      setSheetOk(""); setSheetWhy(!c.ok && /details sheet/i.test(c.why) ? c.why : `This isn't the details sheet for a ${typeName}. Download it below, fill it in and choose it here.`);
+    } catch { setSheetOk(""); setSheetWhy("This file couldn't be read. Use the Word, Excel or text details sheet below."); }
+  };
+  const addOther = (list: FileList | null) => {
+    if (!list) return; setErr(""); const next = [...files];
+    for (const f of Array.from(list)) { if (next.length >= BRIEF_LIMITS.files - 1) { setErr(`At most ${BRIEF_LIMITS.files - 1} other documents.`); break; } if (f.size > BRIEF_LIMITS.each) { setErr(`“${f.name}” is larger than ${BRIEF_LIMITS.each / 1e6} MB.`); continue; } if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f); }
+    if (next.reduce((n, f) => n + f.size, 0) + (sheet?.size || 0) > BRIEF_LIMITS.total) { setErr(`The files come to more than ${BRIEF_LIMITS.total / 1e6} MB together.`); return; }
+    setFiles(next);
   };
   const send = async () => {
+    if (!sheet || sheetOk !== "ok") return;
     setBusy(true); setErr("");
     try {
-      const enc = keep ? undefined : await Promise.all(files.map(async (f) => ({ name: f.name, type: f.type, data: await fileB64(f) })));
-      await diyBriefSend(host, { num: t.num, k: t.k, body: body.trim(), ...(keep ? { keep: true } : { files: enc }) });
-      toast(sent ? "Updated. We've been told." : "Sent. Thank you! We've been told."); setFiles([]); setEdit(false); onSent();
+      const enc = [{ name: sheet.name, type: sheet.type, data: await fileB64(sheet), kind: "sheet" as const }, ...(await Promise.all(files.map(async (f) => ({ name: f.name, type: f.type, data: await fileB64(f), kind: "other" as const }))))];
+      await diyBriefSend(host, { num: t.num, k: t.k, body: body.trim(), files: enc });
+      toast("Sent. Thank you! We've been told."); onSent();
     } catch (e: any) { setErr(e?.message || "Couldn't send it. Please try again."); }
     setBusy(false);
   };
-  const shown = keep ? (sent?.files || []).map((f) => ({ name: f.name, size: f.size, old: true })) : files.map((f) => ({ name: f.name, size: f.size, old: false }));
-  if (sent && !edit) return (
+  const fileLine = (f: { name: string; size: number; kind?: string; exp?: string; gone?: boolean }, i: number) => (
+    <li key={i} className={`rounded-lg border border-ink-700 px-2.5 py-1.5 ${f.gone ? "opacity-60" : ""}`}><b className="font-semibold">{f.name}</b> <span className="text-ink-400">{f.kind === "sheet" ? "· details sheet " : ""}· {fmtSize(f.size)} · {f.gone ? "deleted" : f.exp ? `kept until ${fmtDay(f.exp)}` : ""}</span></li>
+  );
+  if (sent) return (
     <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your content">
       <div className="flex flex-wrap items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">Your content is with us</h2><span className="text-[12.5px] text-ink-400">Sent {fmtDay(sent.at)}</span></div>
-      {sent.files.length > 0 && <ul className="flex flex-wrap gap-2 text-[13px]">{sent.files.map((f, i) => <li key={i} className="rounded-lg border border-ink-700 px-2.5 py-1.5"><b className="font-semibold">{f.name}</b> <span className="text-ink-400">{fmtSize(f.size)}</span></li>)}</ul>}
+      {sent.files.length > 0 && <ul className="flex flex-wrap gap-2 text-[13px]">{sent.files.map(fileLine)}</ul>}
       {sent.body.trim() && <div className="rte-body max-h-48 overflow-y-auto rounded-lg border border-ink-700 px-3 py-2 text-[13.5px]" dangerouslySetInnerHTML={{ __html: mdToHtml(sent.body) }} />}
-      <button type="button" className="btn btn-sm diy-out self-start" onClick={() => { setBody(sent.body); setKeep(!!sent.files.length); setEdit(true); }}>Change what I sent</button>
+      <p className="text-[12.5px] text-ink-400">What you sent can't be changed. Documents are kept for 3 days, then deleted. To send more documents, attach them to a change request.</p>
     </section>
   );
   return (
     <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Send your content">
-      <div><h2 className="text-[17px] font-extrabold">Send us your content</h2><p className="mt-1 text-sm text-ink-300">Your design is confirmed. Upload your details (text, photos, menu, price list…) and tell us anything we should know. We build your website with it.</p></div>
-      <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3">
-        <span className="text-[13px] text-ink-300">Not sure what to send? Fill in the details sheet for a <b className="text-ink-100">{TEMPLATES[kind]?.name || "website"}</b> and upload it:</span>
+      <div><h2 className="text-[17px] font-extrabold">Send us your content</h2><p className="mt-1 text-sm text-ink-300">Your design is confirmed. Send your website details sheet, any other documents (photos, menu, price list…) and anything we should know. You can send this once; more documents can go with a change request later.</p></div>
+      <div className="flex flex-col gap-2">
+        <span className="label">1 · Website details document</span>
+        <span className="text-[13px] text-ink-300">The details sheet for a <b className="text-ink-100">{typeName}</b>, filled in. Download it:</span>
         <div className="flex flex-wrap gap-2">{REF_EXT.map((x) => <button key={x} type="button" className="btn btn-sm diy-out" onClick={() => void refSheet(kind, x, null, host, toast)}>↓ {REF_NAME[x]}</button>)}</div>
+        <input ref={pickSheet} type="file" accept=".docx,.xlsx,.csv,.txt" className="sr-only" aria-label="Choose your details sheet" onChange={(e) => { void chooseSheet(e.target.files?.[0]); e.target.value = ""; }} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-sm btn-pri" onClick={() => pickSheet.current?.click()}>{sheet ? "Choose another" : "Choose the filled-in sheet"}</button>
+          {sheet && <span className="text-[13px]"><b className="font-semibold">{sheet.name}</b> <span className={sheetOk === "ok" ? "text-emerald-300" : "text-ink-400"}>{sheetOk === "checking" ? "· checking…" : sheetOk === "ok" ? `· ✓ matches a ${typeName}` : ""}</span></span>}
+        </div>
+        {sheetWhy && <p role="alert" className="text-[13px] text-amber-200">{sheetWhy}</p>}
       </div>
       <div className="flex flex-col gap-2">
-        <span className="label">Your documents</span>
-        <input ref={pick} type="file" multiple accept={BRIEF_ACCEPT} className="sr-only" aria-label="Upload documents" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
-        <div role="button" tabIndex={0} className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-ink-600 px-4 py-5 text-center text-[13px] text-ink-300 transition hover:border-brand-400" onClick={() => pick.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick.current?.click(); } }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}>
+        <span className="label">2 · Other documents (optional)</span>
+        <input ref={pickOther} type="file" multiple accept={BRIEF_ACCEPT} className="sr-only" aria-label="Upload other documents" onChange={(e) => { addOther(e.target.files); e.target.value = ""; }} />
+        <div role="button" tabIndex={0} className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-ink-600 px-4 py-4 text-center text-[13px] text-ink-300 transition hover:border-brand-400" onClick={() => pickOther.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickOther.current?.click(); } }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addOther(e.dataTransfer.files); }}>
           <b className="text-ink-100">Choose files, or drop them here</b>
-          <span className="text-ink-400">Word, Excel, text, PDF, PowerPoint or pictures · up to {BRIEF_LIMITS.files} files, {BRIEF_LIMITS.each / 1e6} MB each</span>
+          <span className="text-ink-400">Word, Excel, text, PDF, PowerPoint or pictures · up to {BRIEF_LIMITS.files - 1} files, {BRIEF_LIMITS.each / 1e6} MB each</span>
         </div>
-        {shown.length > 0 && <ul className="flex flex-col gap-1.5">{shown.map((f, i) => <li key={i} className="flex items-center gap-2 rounded-lg border border-ink-700 px-2.5 py-1.5 text-[13px]"><span className="min-w-0 flex-1 truncate"><b className="font-semibold">{f.name}</b> <span className="text-ink-400">{fmtSize(f.size)}{f.old ? " · sent before" : ""}</span></span><button type="button" className="text-[12.5px] text-ink-400 underline" onClick={() => { if (f.old) setKeep(false); else setFiles(files.filter((_, k) => k !== i)); }}>Remove</button></li>)}</ul>}
+        {files.length > 0 && <ul className="flex flex-col gap-1.5">{files.map((f, i) => <li key={i} className="flex items-center gap-2 rounded-lg border border-ink-700 px-2.5 py-1.5 text-[13px]"><span className="min-w-0 flex-1 truncate"><b className="font-semibold">{f.name}</b> <span className="text-ink-400">{fmtSize(f.size)}</span></span><button type="button" className="text-[12.5px] text-ink-400 underline" onClick={() => setFiles(files.filter((_, k) => k !== i))}>Remove</button></li>)}</ul>}
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="label">Comments</span>
+        <span className="label">3 · Comments</span>
         <RichEditor value={body} onChange={setBody} label="Comments" minRows={6} />
       </div>
+      <p className="text-[12.5px] text-ink-400">Documents are kept for 3 days after you send them, then deleted.</p>
       {err && <p role="alert" className="text-[13px] text-red-300">{err}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-pri" disabled={busy || (!body.trim() && !shown.length)} onClick={send}>{busy ? "Sending…" : sent ? "Send the changes" : "Send"}</button>
-        {sent && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setFiles([]); setErr(""); setEdit(false); }}>Cancel</button>}
-      </div>
+      <button type="button" className="btn btn-pri self-start" disabled={busy || sheetOk !== "ok"} title={sheetOk === "ok" ? "" : "Choose your filled-in details sheet first"} onClick={send}>{busy ? "Sending…" : "Send"}</button>
     </section>
   );
 }
 
 /** "We edit it for you": the preview link of their website (changes show there before they're published) and up to
  *  DIY_NOTES_MAX change requests, with the Studio's replies: like Share for approval, kept short. */
-function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: () => void }) {
+function StudioEdits({ t, host, onSent, buy, paying }: { t: Track; host: DesignHost; onSent: () => void; /** Buys 3 more change requests with this way to pay. */ buy: (gw: string) => void; paying: string }) {
   const toast = useToast();
-  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [att, setAtt] = useState<File[]>([]);
+  const pick = useRef<HTMLInputElement>(null);
+  const attach = (list: FileList | null) => { if (!list) return; setErr(""); const next = [...att]; for (const f of Array.from(list)) { if (next.length >= 3) { setErr("At most 3 files with a request."); break; } if (f.size > BRIEF_LIMITS.each) { setErr(`“${f.name}” is larger than ${BRIEF_LIMITS.each / 1e6} MB.`); continue; } next.push(f); } setAtt(next); };
   const left = t.left ?? 0, notes = t.notes || [], link = t.preview ? `${location.origin}${location.pathname}#/preview/${t.preview}` : "";
   const send = async (e: React.FormEvent) => {
     e.preventDefault(); if (!text.trim()) return; setBusy(true); setErr("");
-    try { const r = await diyNoteSend(host, { num: t.num, k: t.k, body: text.trim() }); setText(""); toast(r.left ? `Sent. ${r.left} request${r.left === 1 ? "" : "s"} left.` : "Sent. That was your last request."); onSent(); }
+    try { const files = att.length ? await Promise.all(att.map(async (f) => ({ name: f.name, type: f.type, data: await fileB64(f) }))) : undefined; const r = await diyNoteSend(host, { num: t.num, k: t.k, body: text.trim(), files }); setText(""); setAtt([]); toast(r.left ? `Sent. ${r.left} request${r.left === 1 ? "" : "s"} left.` : "Sent. That was your last request."); onSent(); }
     catch (x: any) { setErr(x?.message || "Couldn't send it. Try again."); }
     setBusy(false);
   };
@@ -1616,13 +1633,22 @@ function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: 
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
         {t.url && (t.approved ? <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a> : <button type="button" className="btn" disabled title="Available once your website is released">View my website ↗</button>)}
       </div>
-      {notes.length > 0 && <ol className="flex flex-col gap-2" aria-label="Requests and replies">{notes.map((n, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] ${n.who === "customer" ? "self-end bg-brand-500/15 text-ink-100" : "self-start border border-ink-700 bg-ink-900 text-ink-200"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "You" : t.studio || diyName()} · {when(n.at)}</span><span className="whitespace-pre-line">{n.body}</span></li>)}</ol>}
+      {notes.length > 0 && <ol className="flex flex-col gap-2" aria-label="Requests and replies">{notes.map((n, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] ${n.who === "customer" ? "self-end bg-brand-500/15 text-ink-100" : "self-start border border-ink-700 bg-ink-900 text-ink-200"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "You" : t.studio || diyName()} · {when(n.at)}</span><span className="whitespace-pre-line">{n.body}</span>{!!n.files?.length && <span className="mt-1.5 flex flex-wrap gap-1.5">{n.files.map((f, k) => <span key={k} className={`rounded-md border border-current/20 px-2 py-0.5 text-[11.5px] ${f.gone ? "opacity-60" : ""}`}>📎 {f.name}{f.gone ? " · deleted" : f.exp ? ` · kept until ${fmtDay(f.exp)}` : ""}</span>)}</span>}</li>)}</ol>}
       {left > 0 ? <form onSubmit={send} className="flex flex-col gap-2" aria-label="Ask for a change">
         <label className="label" htmlFor="diy-note">Ask for a change</label>
         <textarea id="diy-note" className="input min-h-[5.5rem]" maxLength={2000} placeholder="Say what you'd like changed, and where. Put everything for this round in one request." value={text} onChange={(e) => setText(e.target.value)} />
+        <input ref={pick} type="file" multiple accept={BRIEF_ACCEPT} className="sr-only" aria-label="Attach documents" onChange={(e) => { attach(e.target.files); e.target.value = ""; }} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-sm diy-out" onClick={() => pick.current?.click()}>📎 Attach documents</button>
+          {att.map((f, i) => <span key={i} className="flex items-center gap-1 rounded-lg border border-ink-700 px-2 py-1 text-[12.5px]">{f.name} <span className="text-ink-400">{fmtSize(f.size)}</span><button type="button" aria-label={`Remove ${f.name}`} className="text-ink-400" onClick={() => setAtt(att.filter((_, k) => k !== i))}>×</button></span>)}
+          <span className="text-[12px] text-ink-400">Up to 3 files, kept for 3 days.</span>
+        </div>
         {err && <p role="alert" className="text-[13px] text-red-300">{err}</p>}
         <button type="submit" className="btn btn-pri self-start" disabled={busy || text.trim().length < 3}>{busy ? "Sending…" : `Send request (${left} left)`}</button>
-      </form> : <p className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-300">You've used your 3 change requests. Reply to our email if you need anything else.</p>}
+      </form> : <div className="flex flex-col gap-2 rounded-xl border border-brand-400/40 bg-brand-500/5 p-3" aria-label="More change requests">
+        <p className="text-[13.5px] text-ink-200">You've used all {t.max ?? 3} change requests.{t.more ? <> Get <b className="text-ink-100">{t.more.requests} more</b> for <b className="text-ink-100">₹{t.more.price.toLocaleString("en-IN")}</b>.</> : " Reply to our email if you need anything else."}</p>
+        {t.more && (t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => buy(g)}>{paying === g ? "Opening…" : `Get ${t.more!.requests} more · ₹${t.more!.price.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to get more.</p>)}
+      </div>}
     </section>
   );
 }

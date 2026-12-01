@@ -20,7 +20,7 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, diyBriefSend, diyChoose, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { designHost, diyBriefSend, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
 import { BRIEF_ACCEPT, BRIEF_LIMITS, fileB64, fmtSize } from "../lib/diybrief";
 import { RichEditor } from "../editor/RichEditor";
 import { mdToHtml } from "../lib/richtext";
@@ -1465,14 +1465,14 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {steps[cur + 1] && <p className="text-[13px] text-ink-400">Next: <b className="text-ink-200">{steps[cur + 1].title}</b></p>}
             <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
           </section>}
-          {!!t.confirmed && t.plan !== "self" && !(!t.plan && t.choice === "self") && host && <BriefCard t={t} host={host} onSent={() => look(host, { num: String(t.num), k: t.k }, true)} />}
+          {(!!t.confirmed || t.plan === "studio") && t.plan !== "self" && !(!t.plan && t.choice === "self") && host && <BriefCard t={t} host={host} onSent={() => look(host, { num: String(t.num), k: t.k }, true)} />}
           {!t.plan && t.approved && t.choice !== "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your website is released">
             <h2 className="text-[17px] font-extrabold">Your website is released</h2>
             <p className="text-sm text-ink-300">It's built, checked and online{t.url ? <> at <b className="text-ink-100">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</b></> : null}.</p>
             {t.url && <a className="btn btn-pri self-start" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
           </section>}
-          {!t.plan && !(t.choice === "studio" && !t.approved) && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
-            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: we build it, you approve it, then you pay.`}</p></div>
+          {!t.plan && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
+            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: pay once, send us your content here, and we build it and make your changes.`}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
               {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
                 <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`diy-chip flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
@@ -1481,10 +1481,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 </button>
               ))}
             </div>
-            {plan === "studio" && !t.approved ? <div className="flex flex-col gap-2" aria-label="We edit it">
-              <p className="text-[13px] text-ink-300">We build your website and send it to you to approve. You pay once you've approved it.</p>
-              <button type="button" className="btn btn-pri self-start" disabled={!!paying} onClick={async () => { if (!host) return; setPaying("choose"); try { await diyChoose(host, { num: t.num, k: t.k, choice: "studio" }); await look(host, { num: String(t.num), k: t.k }, true); } catch (e: any) { setPayErr(e?.message || "Couldn't save your choice."); } setPaying(""); }}>{paying === "choose" ? "Saving…" : "Choose this"}</button>
-            </div> : plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
+            {plan === "studio" && <p className="text-[13px] text-ink-300">Pay now and we start: send your content on this page, we build your website and you see it on a private preview first.</p>}
+            {plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
               <span className="label">Pay ₹{(plan === "self" ? t.prices.self : t.prices.studio).toLocaleString("en-IN")} with</span>
               <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
             </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}

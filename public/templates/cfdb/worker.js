@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 149;
+var CFDB_VERSION = 150;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3870,7 +3870,6 @@ async function diyPayStart(env, id, req) {
   if (!more && (up ? !(d.paidAt && d.plan === "self") : !!d.paidAt)) return err(409, up ? "Only a paid self-edit website can switch to Assist." : "This is already paid.");
   const plan = up || more ? "studio" : q.plan === "self" || q.plan === "studio" ? q.plan : "";
   if (!plan) return err(400, "Choose how your website is edited.");
-  if (plan === "studio" && !up && !more && !d.approvedAt) return err(409, "Your website isn't approved yet.");
   const g = String(q.gw || "");
   if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
@@ -3941,7 +3940,7 @@ async function diyPayDone(env, id, req) {
     await diyMail(env, id, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }, null);
     return json({ ok: true, plan: "studio", more: true });
   }
-  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
+  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
   });
   await diyMarkProjectPaid(env, id, t.num, d).catch(() => {
@@ -4175,7 +4174,7 @@ async function diyBrief(env, id, req) {
   const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
   if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t);
-  if (!d.confirmedAt) return err(409, "We haven't confirmed your design yet. You can send your details once we have.");
+  if (!d.confirmedAt && !(d.paidAt && d.plan === "studio")) return err(409, "We haven't confirmed your design yet. You can send your details once we have.");
   if (d.plan === "self" || !d.plan && d.choice === "self") return err(409, "You're editing this website yourself, so there's nothing to send us.");
   if (d.brief?.at) return err(409, "Your content is already with us and can't be changed. To send more documents, attach them to a change request.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2e4);

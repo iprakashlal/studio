@@ -3841,6 +3841,16 @@ export default {
             if (!r.ok || !j?.success) { const e: any = new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status); e.cf = true; throw e; }
             return j.result;
           };
+          // The Studio's own email (Project defaults → Email, or this database's key) copied onto that account's database
+          // Worker as its Resend key and sender, so every site there sends sign-in codes with it.
+          if (op === "mailcopy") {
+            const m = await withStudioMail(env);
+            if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings → Project defaults → Email (Resend).");
+            if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
+            for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults → Email (Resend), copied from the Studio's database"]] as const)
+              await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
+            return json({ ok: true });
+          }
           let dbId = String(b.db || "");
           const rq = remoteQ(cfa, site), q = (sql: string, params: unknown[] = []) => rq(dbId, sql, params);
           const bytesOf = (v: any): Uint8Array => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);

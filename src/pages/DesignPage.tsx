@@ -1388,6 +1388,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
       { id: "next", title: "Build and release", at: null, todo: "The steps here depend on the style you choose." },
     ]),
   ] : [];
+  // Approved (and not their own self edit): released, so every step shows as done.
+  if (t?.approved && path !== "self") for (const x of steps) if (!x.at) x.at = t.approved;
   const cur = steps.findIndex((x) => !x.at);
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
   return (
@@ -1463,7 +1465,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
           </section>}
           {!!t.confirmed && t.plan !== "self" && !(!t.plan && t.choice === "self") && host && <BriefCard t={t} host={host} onSent={() => look(host, { num: String(t.num), k: t.k }, true)} />}
-          {!t.plan && !(t.choice === "studio" && !t.approved) && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
+          {!t.plan && t.approved && t.choice !== "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your website is released">
+            <h2 className="text-[17px] font-extrabold">Your website is released</h2>
+            <p className="text-sm text-ink-300">It's built, checked and online{t.url ? <> at <b className="text-ink-100">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</b></> : null}.</p>
+            {t.url && <a className="btn btn-pri self-start" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
+          </section>}
+          {!t.plan && !(t.choice === "studio" && !t.approved) && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
             <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: we build it, you approve it, then you pay.`}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
               {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (

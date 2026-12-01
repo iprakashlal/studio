@@ -126,7 +126,7 @@ export const diyBriefs = (h: DesignHost) => cfCall<{ num: number; at: string; fi
 export const diyBriefFile = (h: DesignHost, num: number, i: number) => cfCall<{ name: string; type: string; data: string }>(h.api, `/dq/bfile?${sc(h)}&num=${num}&i=${i}`);
 export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);
 export const diySync = (h: DesignHost, num: number, where: DiySite) => cfCall<DiyState>(h.api, `/dq/sync?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, ...where }) });
-export const diyApprove = (h: DesignHost, num: number, on: boolean, where: DiySite) => cfCall<DiyState>(h.api, `/dq/approve?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on, origin: location.origin, ...where }) });
+export const diyApprove = (h: DesignHost, num: number, on: boolean, where: DiySite) => cfCall<DiyState>(h.api, `/dq/approve?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on, tell: false, origin: location.origin, ...where }) });
 /** The customer asks for a change (at most DIY_NOTES_MAX). */
 export const diyNoteSend = (h: DesignHost, b: { num: number; k: string; body: string }) => cfCall<{ ok: true; left: number }>(h.api, "/dqn/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** The Studio replies to the customer's change requests. */

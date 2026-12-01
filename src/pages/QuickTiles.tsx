@@ -32,7 +32,7 @@ function whereLive(p: ProjectMeta): { label: string; url: string } {
   return { label: "Not published yet", url: "" };
 }
 /** The top of both windows: what it is, the project's name, its kind, where it's live and its address. */
-function Head({ kicker, p }: { kicker: string; p: ProjectMeta }) {
+export function Head({ kicker, p }: { kicker: string; p: ProjectMeta }) {
   const w = whereLive(p), t = TEMPLATES[p.template];
   return (
     <div className="flex flex-col gap-1.5 pr-10">

@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 147;
+var CFDB_VERSION = 148;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -6890,11 +6890,12 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         }
         if (p === "/dq/briefs") {
           const out = [];
-          const asks = /* @__PURE__ */ new Map();
+          const asks = /* @__PURE__ */ new Map(), last = /* @__PURE__ */ new Map();
           for (const r of (await env.DB.prepare("select num, count(*) n, max(at) at from diy_notes where studio = ? and who = 'customer' group by num").bind(sid).all()).results || []) asks.set(+r.num, { n: +r.n, at: String(r.at) });
+          for (const r of (await env.DB.prepare("select num, who from diy_notes n where studio = ? and id = (select max(id) from diy_notes m where m.studio = n.studio and m.num = n.num)").bind(sid).all()).results || []) last.set(+r.num, String(r.who));
           for (const r of (await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) {
             const b2 = briefOut(diyData(r)), q = asks.get(+r.num);
-            if (b2 || q) out.push({ num: +r.num, at: [b2?.at || "", q?.at || ""].sort().pop() || "", files: b2?.files.length || 0, requests: q?.n || 0 });
+            if (b2 || q) out.push({ num: +r.num, at: [b2?.at || "", q?.at || ""].sort().pop() || "", files: b2?.files.length || 0, requests: q?.n || 0, pending: last.get(+r.num) === "customer" });
           }
           return json(out);
         }

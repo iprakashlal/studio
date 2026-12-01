@@ -196,9 +196,11 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   };
 
   // Client details: DIY projects whose customer has sent their content (the card shows the button, and flips to show it).
-  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number; requests: number }>>({});
+  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number; requests: number; pending: boolean }>>({}), [briefsAt, setBriefsAt] = useState(0);
   const hasDiy = index.projects.some((p) => p.diy);
-  useEffect(() => { if (!hasDiy) return; let live = true; designHost().then((h) => h && diyBriefs(h)).then((l) => { if (live && l) setBriefs(Object.fromEntries(l.map((x) => [x.num, { at: x.at, files: x.files, requests: x.requests || 0 }]))); }).catch(() => {}); return () => { live = false; }; }, [hasDiy]);
+  // New requests show while the page is open: looked at again every two minutes, and on coming back to the tab.
+  useEffect(() => { if (!hasDiy) return; const f = () => { if (document.visibilityState === "visible") setBriefsAt(Date.now()); }; const i = setInterval(f, 120_000); document.addEventListener("visibilitychange", f); return () => { clearInterval(i); document.removeEventListener("visibilitychange", f); }; }, [hasDiy]);
+  useEffect(() => { if (!hasDiy) return; let live = true; designHost().then((h) => h && diyBriefs(h)).then((l) => { if (live && l) setBriefs(Object.fromEntries(l.map((x) => [x.num, { at: x.at, files: x.files, requests: x.requests || 0, pending: !!x.pending }]))); }).catch(() => {}); return () => { live = false; }; }, [hasDiy, briefsAt]);
   /** Client details: a details sheet the customer sent fills the project (its words, prices and pictures), as a new project's file does. */
   const fillFrom = async (p: ProjectMeta, file: File) => {
     if (!(await confirm(`Fill “${p.name}” from ${file.name}?`, "Its words, prices and pictures go into the project, replacing the matching parts (the rest stays as it is). Undo with the project's History if needed.", "Fill the project"))) return;
@@ -217,7 +219,8 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
             const c = catById(p.category), t = TEMPLATES[p.template], st = STATUS[p.status], last = p.exports[0], acc = /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF";
             return (
               <article key={p.id} style={{ "--acc": acc } as React.CSSProperties} className="card group relative flex flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-ink-500 hover:shadow-[0_22px_44px_-22px_var(--acc)]">
-                <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${acc}, ${acc}55)` }} />
+                <div className={`h-1.5 ${p.diy && briefs[p.diy.num]?.pending ? "diy-pulse" : ""}`} style={{ background: `linear-gradient(90deg, ${acc}, ${acc}55)` }} />
+                {p.diy && briefs[p.diy.num]?.pending && <span aria-hidden className="diy-pulse-ring pointer-events-none absolute inset-0 z-0 rounded-3xl" />}
                 {/* Live site, Duplicate and Delete: always visible at the top, in equal columns, each in its own colour. */}
                 <div className="relative z-20 grid auto-cols-fr grid-flow-col justify-center gap-2 px-5 pt-4">
                   {p.host ? <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={siteAddress(p.host)} target="_blank" rel="noopener">Live site ↗</a> : p.publish && <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={`https://${p.publish.owner}.github.io/${p.publish.repo === `${p.publish.owner}.github.io` ? "" : p.publish.repo + "/"}`} target="_blank" rel="noopener">Live site ↗</a>}
@@ -370,7 +373,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
           if (r.failed.length) { toast("Some parts couldn't be removed, so the project was kept. Press Delete again to retry.", "bad"); return; }
           onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
         }} onClose={() => setTearDel(null)} />}
-      {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "client" && qp.diy ? <FlipModal from={quick.from} title={`Client details · ${qp.name}`} onClose={() => setQuick(null)} head={<Head kicker="Client details" p={qp} />} footer={<a className="btn btn-pri btn-sm" href={`#/p/${qp.id}`} onClick={() => setQuick(null)}>Open project</a>}><ClientDetails num={qp.diy.num} kind={qp.template} onFill={(f) => fillFrom(qp, f)} /></FlipModal> : quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
+      {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "client" && qp.diy ? <FlipModal from={quick.from} title={`Client details · ${qp.name}`} onClose={() => setQuick(null)} head={<Head kicker="Client details" p={qp} />} footer={<a className="btn btn-pri btn-sm" href={`#/p/${qp.id}`} onClick={() => setQuick(null)}>Open project</a>}><ClientDetails num={qp.diy.num} kind={qp.template} onFill={(f) => fillFrom(qp, f)} onReplied={() => setBriefsAt(Date.now())} /></FlipModal> : quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
     </main>
   );
 }

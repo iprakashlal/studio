@@ -122,7 +122,7 @@ export type DiyState = { code: string; num: number; email: string; name: string;
 /** Where the website is (sent with Approved, and after each publish to Cloudflare). */
 export type DiySite = { site?: string; service?: string; account?: string; url?: string; admin?: string };
 /** Client details: which DIY submissions have sent their content, and one of their files. */
-export const diyBriefs = (h: DesignHost) => cfCall<{ num: number; at: string; files: number; requests: number }[]>(h.api, `/dq/briefs?${sc(h)}`);
+export const diyBriefs = (h: DesignHost) => cfCall<{ num: number; at: string; files: number; requests: number; /** A request waiting for the Studio. */ pending: boolean }[]>(h.api, `/dq/briefs?${sc(h)}`);
 export const diyBriefFile = (h: DesignHost, num: number, i: number) => cfCall<{ name: string; type: string; data: string }>(h.api, `/dq/bfile?${sc(h)}&num=${num}&i=${i}`);
 export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);
 export const diySync = (h: DesignHost, num: number, where: DiySite) => cfCall<DiyState>(h.api, `/dq/sync?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, ...where }) });

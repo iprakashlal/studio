@@ -52,6 +52,12 @@ const DEFAULT = {
     panel: { show: true, source: "auto", aLabel: "", aValue: "", bars: true, rows: [], cLabel: "", cValue: "", dot: true },
   },
   products: { eyebrow: "Catalogue", title: "Products", lede: "", homeCount: 6, enquire: "Enquire", more: "View more", all: "View all products", showPrice: true, filter: true, related: true, items: [] },
+  /* Selling (optional): products, services and packages marked "Sell online" get a price, Add to cart and Buy now, their
+     own page, a cart and a payment page; orders are saved in the site's database and emailed. Off: the site is as before. */
+  shop: { on: false, currency: "INR", taxPercent: 0, taxIncluded: true, maxQty: 10, orderPrefix: "ORD", add: "Add to cart", buy: "Buy now", cartLabel: "Cart", details: "View details", enquire: true,
+    payTitle: "Payment", payLede: "Your order and how you'd like to pay.", button: "Place order", askPhone: true, askAddress: false, notes: true, payLater: false, payLaterLabel: "Pay later (we'll contact you)",
+    success: "Thank you! Your order is placed. We've emailed you the details.", delivery: "Your order is delivered by email.", consent: "" },
+  payments: { upi: { enabled: false, vpa: "", payeeName: "", label: "UPI" }, razorpay: { enabled: false, label: "Razorpay (UPI, cards, netbanking)" }, cashfree: { enabled: false, label: "Cashfree (UPI, cards, netbanking)" }, phonepe: { enabled: false, label: "PhonePe" }, stripe: { enabled: false, label: "Card (Stripe)" }, paypal: { enabled: false, label: "PayPal" } },
   clients: { title: "Trusted by teams at", logos: [{ name: "Arcadia Bank", logo: null }, { name: "Helix Health", logo: null }, { name: "Orbit Insurance", logo: null }, { name: "Lumen Retail", logo: null }, { name: "Stratus Cloud", logo: null }, { name: "Vertex Labs", logo: null }] },
   services: {
     eyebrow: "What we do", title: "Services built around outcomes", lede: "Pick one engagement or bring us in end to end. Every project has a single lead who owns delivery.",
@@ -209,7 +215,7 @@ const imgUrl = (img) => (!img ? "" : img.path ? ASSETS[img.path] || hostPhoto(im
 let C = norm(merge(DEFAULT, {}));
 const PAGE = document.body.dataset.page || "home";
 const PREVIEW = window.name === "cms-preview" && window.parent !== window;
-const PAGES = { home: "index.html", services: "services.html", products: "products.html", product: "product.html", work: "work.html", about: "about.html", contact: "contact.html", warranty: "warranty.html", page: "page.html", section: "section.html" };
+const PAGES = { home: "index.html", services: "services.html", products: "products.html", product: "product.html", work: "work.html", about: "about.html", contact: "contact.html", warranty: "warranty.html", page: "page.html", section: "section.html", offer: "offer.html", cart: "cart.html", pay: "pay.html" };
 /* Static pages (privacy, terms…): content.staticPages, shown by assets/pages.js at page.html?p=<name>. */
 const spSlug = (p) => String(p.slug || p.title || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || p.id || "";
 const spList = () => (C.staticPages || []).filter((p) => p && p.show !== false && String(p.title || "").trim() && spSlug(p));
@@ -282,7 +288,8 @@ function applyTheme(t) {
 function setTitle() {
   const one = (x) => String(x || "").replace(/\s*\n\s*/g, " ").trim();
   const pr = PAGE === "product" ? curProduct() : null;
-  const label = pr ? pr.name : PAGE === "products" ? (C.site.pageLabels || {}).products || C.products.title || "Products" : PAGE === "section" ? (C.sections.find((x) => x.id === soloCur()) || {}).label || "" : PAGE === "home" || !multi() ? "" : PAGE === "warranty" ? C.warranty.navLabel || "Warranty" : PAGE === "page" ? ((window.SitePages && window.SitePages.find(C, spCur(), PREVIEW)) || {}).title || "" : (C.site.pageLabels || {})[PAGE] || "";
+  const off = PAGE === "offer" ? (() => { try { const id = new URLSearchParams(location.search).get("o"); return (sellItems().find((x) => x.id === id) || {}).name || ""; } catch (e) { return ""; } })() : "";
+  const label = off ? off : PAGE === "cart" ? C.shop.cartLabel || "Cart" : PAGE === "pay" ? C.shop.payTitle || "Payment" : pr ? pr.name : PAGE === "products" ? (C.site.pageLabels || {}).products || C.products.title || "Products" : PAGE === "section" ? (C.sections.find((x) => x.id === soloCur()) || {}).label || "" : PAGE === "home" || !multi() ? "" : PAGE === "warranty" ? C.warranty.navLabel || "Warranty" : PAGE === "page" ? ((window.SitePages && window.SitePages.find(C, spCur(), PREVIEW)) || {}).title || "" : (C.site.pageLabels || {})[PAGE] || "";
   document.title = !label ? one(C.seo.title || C.brand.name) : one((C.seo.titlePattern || "{page} · {site}").replace(/\{page\}/g, label).replace(/\{site\}/g, one(C.brand.name)));
 }
 
@@ -326,7 +333,7 @@ function clientsHTML() {
 function servicesHTML(full) {
   const S = C.services, items = full || !multi() ? S.items : S.items.slice(0, 3);
   return `<section class="services band" id="services"><div class="wrap">${head(S)}<div class="svc-grid">${items.map((s, i) => `<article class="card svc rv" style="--i:${i}">
-      <span class="svc-ic">${icon(s.icon)}</span><h3 class="h3">${esc(s.title)}</h3><p>${rich(s.body)}</p>${(s.points || []).length ? `<ul class="ticks">${s.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}</article>`).join("")}</div>
+      <span class="svc-ic">${icon(s.icon)}</span><h3 class="h3">${(() => { const it = sellItems().find((x) => x.kind === "service" && x.i === S.items.indexOf(s)); return it ? `<a href="${esc(it.url)}">${esc(s.title)}</a>` : esc(s.title); })()}</h3><p>${rich(s.body)}</p>${(s.points || []).length ? `<ul class="ticks">${s.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${(() => { const it = sellItems().find((x) => x.kind === "service" && x.i === S.items.indexOf(s)); return it ? `<p class="prod-price sell-price">${esc(money(it.price))}</p>${sellBtns(it, `<a class="link sell-more" href="${esc(it.url)}">${esc(C.shop.details || "View details")} ${arrow}</a>`)}` : ""; })()}</article>`).join("")}</div>
     ${multi() && !full && S.items.length > items.length ? `<p class="more"><a class="link" href="${PAGES.services}">${esc((C.site.pageLabels || {}).services || "All services")} ${arrow}</a></p>` : ""}</div></section>`;
 }
 function statsHTML() {
@@ -376,7 +383,7 @@ function pricingHTML() {
   if (!P.plans.length) return "";
   return `<section class="pricing" id="pricing"><div class="wrap">${head(P)}<div class="plans">${P.plans.map((p, i) => `<article class="card plan rv${p.featured ? " featured" : ""}" style="--i:${i}">${p.featured ? `<span class="plan-flag">Most chosen</span>` : ""}
       <h3 class="h3">${esc(p.name)}</h3><p class="plan-blurb">${rich(p.blurb)}</p><p class="price"><b>${esc(p.price)}</b><span>${esc(p.period)}</span></p>
-      <ul class="ticks">${(p.features || []).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${btn(p.cta, "contact", p.featured ? "pri" : "sec")}</article>`).join("")}</div>
+      <ul class="ticks">${(p.features || []).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${(() => { const it = sellItems().find((x) => x.kind === "package" && x.i === i); return it ? `<p class="sell-price-note">${esc(money(it.price))}</p>${sellBtns(it, `<a class="link sell-more" href="${esc(it.url)}">${esc(C.shop.details || "View details")} ${arrow}</a>`)}` : btn(p.cta, "contact", p.featured ? "pri" : "sec"); })()}</article>`).join("")}</div>
     ${P.note ? `<p class="plan-note">${rich(P.note)}</p>` : ""}</div></section>`;
 }
 function faqHTML() {
@@ -430,11 +437,30 @@ function enquireUrl(p) {
   return href("contact");
 }
 const enqBtn = (p, kind = "pri") => { const u = enquireUrl(p), ext = /^https:/.test(u); return `<a class="btn ${kind}" href="${esc(u)}" data-enquire="${esc(p.id)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${esc(C.products.enquire || "Enquire")}</a>`; };
+/* ---------- Selling (content.shop.on): what's for sale, with the same ids the site's database prices them by. ---------- */
+const shopOn = () => !!(C.shop && C.shop.on);
+/** Everything for sale: products (p-), services (s-) and packages (k-) with "Sell online" and a price. */
+function sellItems() {
+  if (!shopOn()) return [];
+  const out = [], take = (L, pre, kind, nameOf, idOf, pic, url) => { const seen = new Set(); (Array.isArray(L) ? L : []).forEach((x, i) => {
+    if (!x || !String(nameOf(x) || "").trim()) return; let id = slug(idOf(x)), n = 2; while (seen.has(id)) id = slug(idOf(x)) + "-" + n++; seen.add(id);
+    const pr = Number(x.sell && x.sell.price); if (!(x.sell && x.sell.on) || !isFinite(pr) || pr < 0 || String(x.sell.price ?? "").trim() === "") return;
+    out.push({ id: pre + id, key: id, kind, name: String(nameOf(x)).trim(), price: pr, pic: pic(x), url: url(id, x), i }); }); };
+  take(C.products.items, "p-", "product", (x) => x.name, (x) => x.id || x.name, (x) => imgUrl((x.images || [])[0]), (id) => PAGES.product + "?p=" + encodeURIComponent(id));
+  take(C.services.items, "s-", "service", (x) => x.title, (x) => x.id || x.title, (x) => imgUrl(x.image), (id) => PAGES.offer + "?o=s-" + encodeURIComponent(id));
+  take(C.pricing.plans, "k-", "package", (x) => x.name, (x) => x.id || x.name, (x) => imgUrl(x.image), (id) => PAGES.offer + "?o=k-" + encodeURIComponent(id));
+  return out;
+}
+const sellOf = (id) => sellItems().find((x) => x.id === id) || null;
+/** A price in the shop's currency (whole numbers without decimals). */
+function money(n) { const cur = String((C.shop && C.shop.currency) || "INR").toUpperCase(); try { return new Intl.NumberFormat(cur === "INR" ? "en-IN" : undefined, { style: "currency", currency: cur, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (e) { return cur + " " + n; } }
+/** Add to cart and Buy now for an item for sale (and Enquire when the shop keeps it). */
+const sellBtns = (it, enq) => `<div class="prod-acts sell-acts"><button type="button" class="btn sec" data-add="${esc(it.id)}">${esc(C.shop.add || "Add to cart")}</button><button type="button" class="btn pri" data-buy="${esc(it.id)}">${esc(C.shop.buy || "Buy now")}</button>${enq && C.shop.enquire !== false ? enq : ""}</div>`;
 function prodCard(p, i) {
   const P = C.products, im = p.pics[0];
   return `<article class="card prod rv" style="--i:${i}"><a class="prod-media" href="${esc(prodUrl(p))}" tabindex="-1" aria-hidden="true">${im ? `<img src="${esc(im)}" alt="" loading="lazy">` : `<span class="case-ph"><b>${esc(initials(p.name))}</b></span>`}${p.badge ? `<span class="prod-badge">${esc(p.badge)}</span>` : ""}</a>
-    <div class="prod-body">${p.category ? `<p class="case-meta">${esc(p.category)}</p>` : ""}<h3 class="h3"><a href="${esc(prodUrl(p))}">${esc(p.name)}</a></h3>${p.summary ? `<p>${rich(p.summary)}</p>` : ""}${P.showPrice !== false && p.price ? `<p class="prod-price">${esc(p.price)}</p>` : ""}
-      <div class="prod-acts"><a class="btn sec" href="${esc(prodUrl(p))}">${esc(P.more || "View more")}</a>${enqBtn(p)}</div></div></article>`;
+    <div class="prod-body">${p.category ? `<p class="case-meta">${esc(p.category)}</p>` : ""}<h3 class="h3"><a href="${esc(prodUrl(p))}">${esc(p.name)}</a></h3>${p.summary ? `<p>${rich(p.summary)}</p>` : ""}${(() => { const it = sellOf("p-" + p.id); return it ? `<p class="prod-price sell-price">${esc(money(it.price))}</p>` : P.showPrice !== false && p.price ? `<p class="prod-price">${esc(p.price)}</p>` : ""; })()}
+      ${sellOf("p-" + p.id) ? sellBtns(sellOf("p-" + p.id), `<a class="link sell-more" href="${esc(prodUrl(p))}">${esc(P.more || "View more")} ${arrow}</a>`) : `<div class="prod-acts"><a class="btn sec" href="${esc(prodUrl(p))}">${esc(P.more || "View more")}</a>${enqBtn(p)}</div>`}</div></article>`;
 }
 function productsHTML() {
   const P = C.products, L = products();
@@ -459,12 +485,41 @@ function productPage() {
   return `<section class="pd-wrap" id="page"><div class="wrap">${crumbs}<div class="pd">
       <div class="pd-gal">${p.pics.length ? `<div class="pd-main"><img id="pd-img" src="${esc(p.pics[0])}" alt="${esc(p.name)}"></div>${p.pics.length > 1 ? `<div class="pd-thumbs">${p.pics.map((u, i) => `<button type="button" class="pd-th" aria-label="Photo ${i + 1}" aria-pressed="${i === 0}" data-src="${esc(u)}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}` : `<div class="pd-main"><span class="case-ph"><b>${esc(initials(p.name))}</b></span></div>`}</div>
       <div class="pd-info">${p.category ? `<p class="eyebrow">${esc(p.category)}</p>` : ""}<h1 class="h1">${esc(p.name)}</h1>${p.badge ? `<span class="prod-badge static">${esc(p.badge)}</span>` : ""}
-        ${p.summary ? `<p class="hero-lede">${rich(p.summary)}</p>` : ""}${P.showPrice !== false && p.price ? `<p class="prod-price big">${esc(p.price)}</p>` : ""}
-        <div class="cta-row">${enqBtn(p)}${C.contact.phone ? `<a class="btn sec" href="tel:${esc(C.contact.phone.replace(/[^\d+]/g, ""))}">${esc(C.contact.phone)}</a>` : ""}</div>
+        ${p.summary ? `<p class="hero-lede">${rich(p.summary)}</p>` : ""}${sellOf("p-" + p.id) ? `<p class="prod-price big sell-price">${esc(money(sellOf("p-" + p.id).price))}</p>` : P.showPrice !== false && p.price ? `<p class="prod-price big">${esc(p.price)}</p>` : ""}
+        ${sellOf("p-" + p.id) ? sellBtns(sellOf("p-" + p.id), enqBtn(p, "sec")) : `<div class="cta-row">${enqBtn(p)}${C.contact.phone ? `<a class="btn sec" href="tel:${esc(C.contact.phone.replace(/[^\d+]/g, ""))}">${esc(C.contact.phone)}</a>` : ""}</div>`}
         ${feats.length ? `<ul class="ticks">${feats.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}</div></div>
       ${p.details || specs.length ? `<div class="pd-more">${p.details ? `<div class="prose">${paras(p.details)}</div>` : ""}${specs.length ? `<dl class="pd-specs">${specs.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${ml(x.value)}</dd></div>`).join("")}</dl>` : ""}</div>` : ""}
     </div></section>
     ${rel.length ? `<section class="products band" id="related"><div class="wrap"><header class="sh"><h2 class="h2">More ${p.category ? esc(p.category.toLowerCase()) : "products"}</h2></header><div class="pgrid">${rel.map(prodCard).join("")}</div></div></section>` : ""}`;
+}
+/** A service or package of its own (offer.html?o=s-<id> / k-<id>): what it includes, its price, Add to cart and Buy now. */
+function offerPage() {
+  const home = C.site.pageLabels.home || "Home", id = (() => { try { return new URLSearchParams(location.search).get("o") || ""; } catch (e) { return ""; } })();
+  const L = sellItems().filter((x) => x.kind !== "product"), it = L.find((x) => x.id === id) || (PREVIEW ? L[0] : null);
+  const back = it && it.kind === "package" ? { label: C.pricing.title ? String(C.pricing.title).replace(/\*/g, "") : "Pricing", url: href("pricing") } : { label: C.site.pageLabels.services || "Services", url: href("services") };
+  const crumbs = `<p class="crumbs"><a href="${PAGES.home}">${esc(home)}</a> / <a href="${esc(back.url)}">${esc(back.label)}</a>${it ? " / " + esc(it.name) : ""}</p>`;
+  if (!it) return `<section class="phead" id="page"><div class="wrap">${crumbs}<h1 class="h1">This isn't for sale any more</h1><p class="hero-lede"><a class="link" href="${esc(back.url)}">${esc(back.label)} ${arrow}</a></p></div></section>`;
+  const x = it.kind === "service" ? C.services.items[it.i] : C.pricing.plans[it.i], pts = (it.kind === "service" ? x.points : x.features) || [];
+  const im = it.pic, others = L.filter((o) => o.id !== it.id && o.kind === it.kind).slice(0, 3);
+  return `<section class="pd-wrap" id="page"><div class="wrap">${crumbs}<div class="pd offer">
+      <div class="pd-gal">${im ? `<div class="pd-main"><img src="${esc(im)}" alt="${esc(it.name)}"></div>` : `<div class="pd-main offer-ph"><span class="svc-ic big">${icon(it.kind === "service" ? x.icon : "spark")}</span></div>`}</div>
+      <div class="pd-info"><p class="eyebrow">${esc(it.kind === "service" ? C.site.pageLabels.services || "Service" : "Package")}</p><h1 class="h1">${esc(it.name)}</h1>
+        ${(it.kind === "service" ? x.body : x.blurb) ? `<p class="hero-lede">${rich(it.kind === "service" ? x.body : x.blurb)}</p>` : ""}
+        <p class="prod-price big sell-price">${esc(money(it.price))}${it.kind === "package" && x.period ? ` <small>${esc(x.period)}</small>` : ""}</p>
+        ${sellBtns(it, C.contact.form.enabled && shown("contact") ? `<a class="btn sec" href="${esc(href("contact"))}">${esc(C.products.enquire || "Enquire")}</a>` : "")}
+        ${pts.length ? `<ul class="ticks">${pts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+        ${x.sell && x.sell.details ? `<div class="prose">${paras(x.sell.details)}</div>` : ""}</div></div></div></section>
+    ${others.length ? `<section class="services band" id="more"><div class="wrap"><header class="sh"><h2 class="h2">More ${it.kind === "service" ? "services" : "packages"}</h2></header><div class="pgrid">${others.map((o, i) => `<article class="card prod rv" style="--i:${i}"><div class="prod-body"><h3 class="h3"><a href="${esc(o.url)}">${esc(o.name)}</a></h3><p class="prod-price sell-price">${esc(money(o.price))}</p>${sellBtns(o, "")}</div></article>`).join("")}</div></div></section>` : ""}`;
+}
+/** The cart and the payment page: drawn by assets/sell.js into these places. */
+const cartPage = () => `<section class="phead" id="page"><div class="wrap"><p class="crumbs"><a href="${PAGES.home}">${esc(C.site.pageLabels.home || "Home")}</a> / ${esc(C.shop.cartLabel || "Cart")}</p><h1 class="h1">${esc(C.shop.cartLabel || "Cart")}</h1></div></section><section class="sell-page"><div class="wrap" id="sell-cart" aria-live="polite"></div></section>`;
+const payPage = () => `<section class="phead" id="page"><div class="wrap"><p class="crumbs"><a href="${PAGES.home}">${esc(C.site.pageLabels.home || "Home")}</a> / <a href="${PAGES.cart}">${esc(C.shop.cartLabel || "Cart")}</a> / ${esc(C.shop.payTitle || "Payment")}</p><h1 class="h1">${esc(C.shop.payTitle || "Payment")}</h1>${C.shop.payLede ? `<p class="hero-lede">${rich(C.shop.payLede)}</p>` : ""}</div></section><section class="sell-page"><div class="wrap" id="sell-pay"></div></section>`;
+/* Cart, payment page and the buttons (assets/sell.js, loaded once something is for sale). */
+let sellP;
+function sell() {
+  if (!shopOn()) return;
+  (sellP ||= new Promise((ok, no) => { if (window.SiteSell) return ok(window.SiteSell); const s = document.createElement("script"); s.src = "assets/sell.js"; s.onload = () => ok(window.SiteSell); s.onerror = no; document.head.appendChild(s); }))
+    .then((w) => w && w.mount({ C, HOST, PREVIEW, PAGE, PAGES, items: sellItems(), money, esc, rich, toast, consentWords })).catch(() => {});
 }
 const RENDER = { wall: wallSlot, products: productsHTML, hero: heroHTML, clients: clientsHTML, services: () => servicesHTML(PAGE === "services"), stats: statsHTML, work: () => workHTML(PAGE === "work"), about: aboutHTML, process: processHTML, team: teamHTML, testimonials: testimonialsHTML, pricing: pricingHTML, faq: faqHTML, cta: ctaHTML, contact: contactHTML };
 
@@ -493,6 +548,7 @@ function navHTML() {
   return `<header class="nav" id="top"><div class="wrap nav-in">
       <a class="brand" href="${multi() || PAGE !== "home" ? PAGES.home : "#top"}">${imgUrl(B.logoVideo) ? `<video class="logo" src="${esc(imgUrl(B.logoVideo))}"${logo ? ` poster="${esc(logo)}"` : ""} autoplay muted loop playsinline aria-hidden="true" style="${logoCss(36)}"></video>` : logo ? `<img class="logo" src="${esc(logo)}" alt="" style="${logoCss(36)}">` : `<span class="logo mark" style="${logoCss(36).replace(/height:(\d+)px;width:auto.*/, "width:$1px;height:$1px")}">${esc(initials(B.name))}</span>`}${B.showName !== false ? `<span class="bn">${esc(B.name)}</span>` : ""}</a>
       <nav class="links" aria-label="Main">${items.map((i) => `<a href="${esc(i.url)}"${i.on ? ' aria-current="page"' : ""}>${esc(i.label)}</a>`).join("")}</nav>
+      ${shopOn() && sellItems().length ? `<a class="nav-cart" href="${PAGES.cart}" data-cart aria-label="${esc(C.shop.cartLabel || "Cart")}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg><span class="nav-cart-n" data-cart-n hidden>0</span></a>` : ""}
       ${C.nav.cta ? `<a class="btn pri nav-cta" href="${esc(href(C.nav.ctaTarget || "contact"))}">${esc(C.nav.cta)}</a>` : ""}
       <button class="burger" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Menu"><span></span><span></span></button></div>
     <nav class="mnav" id="mnav" aria-label="Main">${items.map((i) => `<a href="${esc(i.url)}">${esc(i.label)}</a>`).join("")}${C.nav.cta ? `<a class="btn pri" href="${esc(href(C.nav.ctaTarget || "contact"))}">${esc(C.nav.cta)}</a>` : ""}</nav></header>`;
@@ -677,12 +733,13 @@ function render() {
   // A several-page link opened while the site is one page goes to that section.
   // A section's own page: only while its link still says so; otherwise the visitor goes to that section on the main page.
   if (PAGE === "section" && !PREVIEW && !soloSections().has(soloCur())) { location.replace(multi() ? href(soloCur()) : PAGES.home + (RENDER[soloCur()] ? "#" + soloCur() : "")); return; }
-  if (!PREVIEW && !multi() && !["home", "products", "product", "page", "section"].includes(PAGE)) { location.replace(PAGES.home + "#" + (PAGE === "work" ? "work" : PAGE)); return; }
+  if (!PREVIEW && !shopOn() && ["offer", "cart", "pay"].includes(PAGE)) { location.replace(PAGES.home); return; }
+  if (!PREVIEW && !multi() && !["home", "products", "product", "page", "section", "offer", "cart", "pay"].includes(PAGE)) { location.replace(PAGES.home + "#" + (PAGE === "work" ? "work" : PAGE)); return; }
   if (langGate()) return;
   applyTheme(C.theme); setTitle(); setIcon();
   if (maintGate(render)) return;
   if (!PREVIEW && PAGE === "warranty" && !swOn()) { location.replace(PAGES.home); return; }
-  const special = { warranty: warrantyPage, products: productsPage, product: productPage, page: staticPage, section: sectionPage }[PAGE];
+  const special = { warranty: warrantyPage, products: productsPage, product: productPage, page: staticPage, section: sectionPage, offer: offerPage, cart: cartPage, pay: payPage }[PAGE];
   const solo = soloSections();
   const ids = special ? [] : multi() ? (PAGE === "home" ? C.sections.map((s) => s.id).filter((id) => PAGE_SECTIONS.home.includes(id)) : PAGE_SECTIONS[PAGE]) : C.sections.map((s) => s.id).filter((id) => !solo.has(id));
   const body = special ? special() : ids.filter((id) => RENDER[id] && shown(id)).map((id) => RENDER[id]()).join("");
@@ -696,7 +753,7 @@ function render() {
   bind();
   if (PAGE === "warranty") swMount();
   if (PAGE === "page" && window.SitePages) window.SitePages.after(window.SitePages.find(C, spCur(), PREVIEW));
-  slides(); heroLogo(); video(); social(); wall(); menu(); lang(); consent(); addons(); festival();
+  slides(); heroLogo(); video(); social(); wall(); menu(); lang(); consent(); addons(); festival(); sell();
   if (window.SiteFX) try { window.SiteFX.init({ root: $("#app"), brand: C.theme.introTitle || C.brand.name, badge: C.poweredBy, bgs: C.sectionBg, asset: imgUrl, fonts: FONTS, c: C, policy: policyUrl(), again: render }); } catch (e) {}
 }
 

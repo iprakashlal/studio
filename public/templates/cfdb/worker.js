@@ -102,7 +102,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 154;
+var CFDB_VERSION = 155;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1348,7 +1348,7 @@ async function notifyEnquiry(env, site, data, page) {
   const c = await siteContent(env, site);
   if (!c) return "";
   const F = c?.contact?.form || {}, E2 = c?.emails && typeof c.emails === "object" ? c.emails : {};
-  const wantOwner = F.notify === true || F.notifyAsk !== 1, wantReply = E2.reply?.on === true && EMAIL_RE.test(data.email || "");
+  const wantOwner = !!data.order_no && isBiz(c) || F.notify === true || F.notifyAsk !== 1, wantReply = E2.reply?.on === true && EMAIL_RE.test(data.email || "");
   if (!wantOwner && !wantReply) return "";
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) return wantOwner ? "Not emailed: email (Resend) isn't set up on this site's database." : "";
   const since = new Date(Date.now() - 36e5).toISOString();
@@ -2107,7 +2107,7 @@ async function orderMail(env, site, kind, d, c0) {
   if (!to || !env.RESEND_API_KEY || !env.MAIL_FROM) return "";
   const c = c0 || await siteContent(env, site).catch(() => null), E2 = c?.emails && typeof c.emails === "object" ? c.emails : {};
   const T = kind === "placed" ? E2.order : kind === "shipped" ? E2.shipped : E2.status?.[kind];
-  if (kind !== "shipped" && T?.on !== true) return "";
+  if (kind !== "shipped" && (isBiz(c) && kind === "placed" ? T?.on === false : T?.on !== true)) return "";
   const def = ORDER_DEF[kind];
   if (!def) return "";
   const t = kind === "shipped" ? trackShown(trackOf(d)) : null;
@@ -2760,7 +2760,8 @@ function posItems(c, q) {
   }
   return items.length ? { items, sub } : { error: "an empty cart" };
 }
-function orderItems(c, cart) {
+function orderItems(c0, cart) {
+  const c = shopOf(c0);
   const out = [], lines = Array.isArray(cart?.items) ? cart.items.slice(0, 40) : [], pic = (v) => typeof v?.path === "string" && !/^[a-z]+:|^\/\//i.test(v.path) ? v.path.slice(0, 200) : "";
   if (isRest(c)) {
     const dishes = /* @__PURE__ */ new Map();
@@ -3026,9 +3027,9 @@ async function custOrder(env, site, c, data, cart, who2 = "") {
         used = b.points || 0;
         off = b.pointsOff || 0;
       }
-    } else if (Array.isArray(c?.products)) {
+    } else if (Array.isArray(shopOf(c)?.products)) {
       const bal = verified ? Math.max(0, +(await env.DB.prepare("select points from customers where site = ? and ckey = ?").bind(site, key).first())?.points || 0) : 0;
-      const b = shopBill(c, { ...cart, _bal: bal });
+      const b = shopBill(shopOf(c), { ...cart, _bal: bal });
       if (!("error" in b)) {
         net = b.net ?? b.total;
         used = b.points || 0;
@@ -3122,6 +3123,27 @@ function kindPrice(p, opt) {
   const first = String(opt ?? "").split(" \xB7 ")[0].trim(), k = K.find((x) => String(x.label).trim() === first);
   return k ? Number(k.price) : NaN;
 }
+var bslug = (v) => String(v || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "item";
+var isBiz = (c) => !!c?.shop?.on && !Array.isArray(c?.products) && !isRest(c);
+function bizItems(c) {
+  const out = [];
+  const take = (L, pre, nameOf, idOf) => {
+    const seen = /* @__PURE__ */ new Set();
+    for (const x of Array.isArray(L) ? L : []) {
+      if (!x || !String(nameOf(x) || "").trim()) continue;
+      let id = bslug(idOf(x)), n = 2;
+      while (seen.has(id)) id = bslug(idOf(x)) + "-" + n++;
+      seen.add(id);
+      const pr = Number(x?.sell?.price);
+      if (x?.sell?.on && isFinite(pr) && pr >= 0) out.push({ id: pre + id, name: oneLine(String(nameOf(x))).slice(0, 120), price: pr, img: Array.isArray(x.images) ? x.images[0] : x.image || null });
+    }
+  };
+  take(c?.products?.items, "p-", (x) => x.name, (x) => x.id || x.name);
+  take(c?.services?.items, "s-", (x) => x.title, (x) => x.id || x.title);
+  take(c?.pricing?.plans, "k-", (x) => x.name, (x) => x.id || x.name);
+  return out;
+}
+var shopOf = (c) => isBiz(c) ? { ...c, products: bizItems(c).map((x) => ({ id: x.id, name: x.name, price: x.price, images: x.img ? [x.img] : [] })), settings: { currency: String(c.shop.currency || "INR").toUpperCase(), taxPercent: +c.shop.taxPercent || 0, taxIncluded: c.shop.taxIncluded !== false, maxQty: +c.shop.maxQty || 10 }, shipping: {} } : c;
 function shopBill(c, q) {
   const S2 = c?.settings || {}, P = new Map((Array.isArray(c?.products) ? c.products : []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
   const lines = Array.isArray(q?.items) ? q.items.slice(0, 100) : [];
@@ -3165,6 +3187,7 @@ var emailKey = (v) => {
 };
 var pgOn = (c, g) => !!(isRest(c) ? c.ordering?.pay?.[PG[g].key] : c?.payments?.[PG[g].key]?.enabled);
 function siteCur(c) {
+  if (isBiz(c)) return String(c.shop.currency || "INR").toUpperCase();
   if (isRest(c)) {
     const s = String(c.food.currency || "\u20B9").trim();
     return { "\u20B9": "INR", Rs: "INR", "Rs.": "INR", $: "USD", "\u20AC": "EUR", "\xA3": "GBP" }[s] || (/^[A-Z]{3}$/.test(s) ? s : "");
@@ -5540,7 +5563,7 @@ var db_worker_default = {
         const c = await siteContent(env, site), rest = isRest(c);
         if (g !== "rz" && !pgOn(c, g)) return err(404, "That way to pay isn't switched on for this site.");
         q._bal = +q.points > 0 ? (await pointsBal(env, site, q.phone, q.otp, { email: q.email, acct: q.acct })).bal : 0;
-        const bill = rest ? restBill(c, q) : Array.isArray(c?.products) ? shopBill(c, q) : { error: "This site doesn't take orders." };
+        const bill = rest ? restBill(c, q) : Array.isArray(shopOf(c)?.products) ? shopBill(shopOf(c), q) : { error: "This site doesn't take orders." };
         if ("error" in bill) return err(409, bill.error);
         if (invOn(c)) {
           const sorry = await stockCheck(env, site, c, { items: q.items });
@@ -7471,6 +7494,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
 };
 export {
   SCHEMA,
+  bizItems,
   copiedBits,
   db_worker_default as default,
   evtBill,

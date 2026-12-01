@@ -44,6 +44,18 @@
     "warranty.html": [
       "warranty.enabled",
       "site.multiPage"
+    ],
+    "offer.html": [
+      "shop.on"
+    ],
+    "cart.html": [
+      "shop.on"
+    ],
+    "pay.html": [
+      "shop.on"
+    ],
+    "assets/sell.js": [
+      "shop.on"
     ]
   }
 }

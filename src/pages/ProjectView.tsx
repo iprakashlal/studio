@@ -197,7 +197,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     ...(demo ? [] : [{ id: "preview" as Modal, label: "Preview link", hint: "A private link to the site as last saved, for clients and teammates: updated each time you save, never listed by search engines. Turn it on or off here." }]),
     // Made from a DIY submission and online on Cloudflare: Approved, and what the customer chose and paid.
     ...(!demo && project.diy ? [{ id: "client" as Modal, label: "Client details", hint: "What the customer sent for the website from their tracking page: their documents and notes." }] : []),
-    ...(!demo && project.diy && project.host?.kind === "cloudflare" ? [{ id: "diy" as Modal, label: "DIY settings", hint: "For this DIY submission: switch Approved when the website is ready. The customer is then asked to choose who edits it and pay; see what they chose here." }] : []),
+    ...(!demo && project.diy ? [{ id: "diy" as Modal, label: "DIY settings", hint: "For this DIY submission: switch Approved when the website is ready. The customer is then asked to choose who edits it and pay; see what they chose here." }] : []),
     ...(demo ? [] : [{ id: "approve" as Modal, label: "Share for approval", hint: "Send your client a private preview link. They comment, ask for changes or approve before you publish." }]),
     { id: "kit", label: "Brand kit", hint: "A visiting card, QR standee, pamphlet and festival posts drawn from this site's theme and logo, ready to print or post." },
     ...((project.publish || project.host) && !demo ? [{ id: "live" as Modal, label: "Live sites", hint: "When each live site last changed, and pull its content." }] : []),

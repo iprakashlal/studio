@@ -340,7 +340,21 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   };
   // A database made on another account starts without email (the Studio's Project defaults email lives in the Studio's own
   // database): its Resend key and sender are set here once, on that database's Worker.
-  const [needMail, setNeedMail] = useState(false), [mKey, setMKey] = useState(""), [mFrom, setMFrom] = useState("");
+  const [needMail, setNeedMail] = useState(false), [mKey, setMKey] = useState(""), [mFrom, setMFrom] = useState(""), [pdWhy, setPdWhy] = useState("");
+  /** The Studio's own email (Settings → Project defaults → Email) given to this site's database through the Studio's database,
+   *  which keeps that account's token. True when it worked; otherwise the reason is shown above the boxes. */
+  const studioMail = async (): Promise<boolean> => {
+    setPdWhy("");
+    const account = (await dbClient(cfSite!.api).catch(() => null))?.account || siteAcc;
+    const br = await siteBridge(cfSite!, account).catch(() => null);
+    if (!br) { setPdWhy("The Studio's database can't reach this account (turn on Publish from any device in Settings → Hostings, so it keeps this account's token)."); return false; }
+    try { await br({ op: "pdmail" }); return true; } catch (e: any) { setPdWhy(e?.message || "The Studio's database couldn't share its email."); return false; }
+  };
+  const useStudioMail = () => run("mail", async () => {
+    setStep({ i: -1, detail: "Giving it the Studio's email" });
+    const ok = await studioMail(); setStep(null); if (!ok) return;
+    setNeedMail(false); await cfSendCode(cfSite!.api, email.trim()); setCodeSent(true); toast("The site's database now uses the Studio's email. Code sent: check the inbox (and spam).");
+  });
   const saveMail = () => run("mail", async () => {
     if (!/^re_/.test(mKey.trim())) throw new Error("Paste a Resend API key (it starts with re_).");
     const from = mFrom.trim() || "Picaffectz Studio <onboarding@resend.dev>";
@@ -353,7 +367,11 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   const cfSend = (to = email.trim()) => run("send", async () => {
     try { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("Code sent. Check the inbox (and spam)."); }
     catch (e: any) {
-      if (/Email isn't set up on this database/i.test(String(e?.message || ""))) { setNeedMail(true); throw new Error("This site's database has no email set up yet, so it can't send the code. Add a Resend key below (once), then send the code again."); }
+      if (/Email isn't set up on this database/i.test(String(e?.message || ""))) {
+        // First the Studio's own email (Project defaults), with nothing to type; a key typed below only if that can't be done.
+        if (await studioMail()) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("The site's database now uses the Studio's email (Project defaults). Code sent: check the inbox (and spam)."); return; }
+        setNeedMail(true); throw new Error("This site's database has no email yet and the Studio's email couldn't be given to it (see below). Add a Resend key below, or fix that and press Use the Studio's email.");
+      }
       if (/isn't a member here/i.test(String(e?.message || ""))) { if (await addSelf(to)) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast(`Added ${to.trim().toLowerCase()} as an owner. Code sent: check the inbox (and spam).`); } return; } const own = resendTestOnly(e?.message || ""); if (own && own !== to.toLowerCase()) { setTestOnly(own); throw new Error(`Resend can only email ${own} until you verify a domain there. Use that address, or change the email settings.`); } throw e; }
   });
   const useOwn = () => run("send", async () => {
@@ -564,12 +582,15 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
             {cfSite && needMail && (
               <div className="flex flex-col gap-2 rounded-lg border border-amber-400/40 bg-amber-400/5 p-3 text-[13px]" aria-label="Email for this database">
                 <b className="text-ink-100">Email for this site's database</b>
-                <span className="text-ink-300">It sends the sign-in codes (for you here and for the site's editors). Use the same Resend key and sender as in Settings → Project defaults → Email. The key is kept as a secret on the database Worker on your Cloudflare account.</span>
+                <span className="text-ink-300">It sends the sign-in codes (for you here and for the site's editors). Easiest: give it the Studio's email from Settings → Project defaults → Email, with nothing to type.</span>
+                <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy} onClick={useStudioMail}>{busy === "mail" ? (step?.detail || "Working") + "…" : "Use the Studio's email and send the code"}</button>
+                {pdWhy && <span className="text-amber-200">{pdWhy}</span>}
+                <span className="border-t border-amber-400/20 pt-2 text-ink-400">Or a Resend key of its own (kept as a secret on the database Worker on that Cloudflare account):</span>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <input className="input font-mono text-xs" type="password" autoComplete="off" aria-label="Resend API key" placeholder="Resend API key (re_…)" value={mKey} onChange={(e) => setMKey(e.target.value)} />
                   <input className="input" aria-label="Codes come from" placeholder="Name <codes@yourdomain.com>" value={mFrom} onChange={(e) => setMFrom(e.target.value)} />
                 </div>
-                <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || !mKey.trim()} onClick={saveMail}>{busy === "mail" ? (step?.detail || "Saving") + "…" : "Save and send the code"}</button>
+                <button type="button" className="btn btn-sm self-start" disabled={!!busy || !mKey.trim()} onClick={saveMail}>{busy === "mail" ? (step?.detail || "Saving") + "…" : "Save and send the code"}</button>
               </div>
             )}
             {cfSite && testOnly && (

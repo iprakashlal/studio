@@ -457,7 +457,8 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
             <div className="flex flex-col gap-2">
               <span className="text-[12.5px] font-semibold">Layout and effects</span>
               <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-                {([["frame", "Chat in a framed panel"], ["steps", "Strip of stages above the chat"], ["aura", "Soft glows of colour behind the page"], ["glowBub", "Glowing border on messages"], ["glowField", "Glowing border on the answer box"], ["glowBtn", "Glowing border on main buttons"]] as const).map(([k, l]) => (
+                <label className="input flex h-[46px] cursor-pointer items-center gap-2.5 py-0 text-[13px] font-normal" title="Five short chapters with a map above the chat, a badge for each finished chapter and the time left"><input type="checkbox" className="flex-none" checked={!u.nochap} onChange={(e) => setUi({ nochap: e.target.checked ? undefined : true })} /><span className="truncate">Chapter map (short chapters)</span></label>
+                {([["frame", "Chat in a framed panel"], ["steps", "Strip of stages above the chat (when the chapter map is off)"], ["aura", "Soft glows of colour behind the page"], ["glowBub", "Glowing border on messages"], ["glowField", "Glowing border on the answer box"], ["glowBtn", "Glowing border on main buttons"]] as const).map(([k, l]) => (
                   <label key={k} className="input flex h-[46px] cursor-pointer items-center gap-2.5 py-0 text-[13px] font-normal"><input type="checkbox" className="flex-none" checked={!!u[k]} onChange={(e) => setUi({ [k]: e.target.checked || undefined })} /><span className="truncate">{l}</span></label>
                 ))}
               </div>

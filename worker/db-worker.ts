@@ -1981,7 +1981,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
     prices: { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }, gws,
     plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
-    brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
+    released: d.releasedAt || null, brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
     // Self edit, paid: switching to Assist costs the difference.
     ...(d.paidAt && d.plan === "self" ? { upgrade: Math.max(0, stdPrice("studio", t.kind, own) - stdPrice("self", t.kind, own)) } : {}),
     choice: d.choice === "studio" || d.choice === "self" ? d.choice : null, auto: d.auto && typeof d.auto === "object" ? { state: String(d.auto.state || ""), pct: +d.auto.pct || 0, step: String(d.auto.step || "").slice(0, 120), err: String(d.auto.err || "").slice(0, 300) } : null,
@@ -2059,7 +2059,7 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
     pid = got.id.slice(0, 60);
   }
   await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(ref).run();
-  const at = new Date().toISOString(), d = (await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, paid: { ...(d0.paid || {}), amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } })) || {};
+  const at = new Date().toISOString(), d = (await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...(d0.paid || {}), amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } })) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {});
   await diyMarkProjectPaid(env, id, t.num, d).catch(() => {});
   if (plan === "self" && !up && !d.deployedAt) await diySet(env, id, t.num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
@@ -2171,6 +2171,15 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
 async function diyChoose(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  // Assist: once it's approved and paid, the customer submits it for release (then their website link opens and the last step ticks).
+  if (q.op === "release") {
+    const d = diyData(t), ok = d.paidAt && d.plan === "studio" && d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt));
+    if (!ok) return err(409, "Your website isn't ready for release yet.");
+    if (d.releasedAt) return json({ ok: true, again: true });
+    const at = new Date().toISOString(); await diySet(env, id, t.num, { releasedAt: at });
+    await diyMail(env, id, { subject: `${diyCode(t.num)} submitted for release: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}, ${hesc(String(t.email))}) submitted their website for release${d.url ? `: <a href="${hesc(d.url)}">${hesc(d.url)}</a>` : ""}.</p>`) }, null);
+    return json({ ok: true, released: at });
+  }
   const c = q.choice === "studio" || q.choice === "self" ? q.choice : null; if (!c) return err(400, "Choose one.");
   if (diyData(t).paidAt) return err(409, "This is already decided.");
   await diySet(env, id, t.num, { choice: c, choiceAt: new Date().toISOString() }); return json({ ok: true, choice: c });
@@ -4334,7 +4343,7 @@ export default {
             if (on && b.tell !== false) {
               const origin = String(d.origin || (/^https:\/\/[a-z0-9.-]+$/i.test(String(b.origin || "")) ? b.origin : "")), link = origin ? diyLink(origin, num, await diyKey(env, sid, num, String(t.email))) : "";
               const E = await studioMails(env, sid).catch(() => null), sn = oneLine(String(E?.name || "")) || "our studio";
-              await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p>${d.paidAt ? `<p style="margin:0 0 12px">It's released: ${hesc(sn)} Assist makes your changes from here. Send a change request from your tracking page.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`}${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${d.paidAt ? "Open your tracking page" : "Choose and finish"}</a></p>` : ""}`) });
+              await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p>${d.paidAt ? `<p style="margin:0 0 12px">It's ready: open your tracking page, check it on your preview and press <b>Submit for release</b>. ${hesc(sn)} Assist makes your changes from then on.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`}${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${d.paidAt ? "Submit for release" : "Choose and finish"}</a></p>` : ""}`) });
             }
           }
           const notes = ((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num).all()).results || []) as any[];

@@ -3838,7 +3838,15 @@ export default {
           const cfa = async (path: string, init: any = {}) => {
             const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + a + path, { ...init, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" } });
             const j: any = await r.json().catch(() => null);
-            if (!r.ok || !j?.success) { const e: any = new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status); e.cf = true; throw e; }
+            if (!r.ok || !j?.success) {
+              const code = +j?.errors?.[0]?.code || 0, msg = String(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
+              // The token kept for that account no longer works (it was deleted, rolled or expired): say which, and how to renew it.
+              if (code === 10000 || code === 9109 || /Authentication error|Invalid API Token/i.test(msg)) {
+                let n = ""; try { n = String(JSON.parse(env["CFX_" + a.replace(/-/g, "_")] || "null")?.n || ""); } catch { /* none */ }
+                const e: any = new Error(`Cloudflare refused the token the Studio keeps for ${n || "that account"} (it was deleted, rolled or has run out). Renew it: Settings → Hostings → Cloudflare connection → Connect another account, pick ${n || "that account"} and press Allow (or Replace token under Cloudflare accounts).`); e.cf = true; e.authGone = true; throw e;
+              }
+              const e: any = new Error(msg); e.cf = true; throw e;
+            }
             return j.result;
           };
           // The Studio's own email (Project defaults → Email, or this database's key) copied onto that account's database
@@ -3847,8 +3855,10 @@ export default {
             const m = await withStudioMail(env);
             if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings → Project defaults → Email (Resend).");
             if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
-            for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults → Email (Resend), copied from the Studio's database"]] as const)
-              await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
+            try {
+              for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults → Email (Resend), copied from the Studio's database"]] as const)
+                await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
+            } catch (e: any) { return err(e?.authGone ? 409 : 502, String(e?.message || e)); }
             return json({ ok: true });
           }
           let dbId = String(b.db || "");

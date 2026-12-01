@@ -1486,7 +1486,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {t.url && <a className="btn btn-pri self-start" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
           </section>}
           {!t.plan && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
-            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: pay once, send us your content here, and we build it and make your changes.`}</p></div>
+            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: we start on your project as soon as the payment is completed.`}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
               {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
                 <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`diy-chip flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
@@ -1495,7 +1495,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 </button>
               ))}
             </div>
-            {plan === "studio" && <p className="text-[13px] text-ink-300">Pay now and we start: send your content on this page, we build your website and you see it on a private preview first.</p>}
+            {plan === "studio" && <p className="text-[13px] text-ink-300">We start on your project as soon as the payment is completed.</p>}
             {plan && t.waived ? <div className="flex flex-col gap-2" aria-label="Proceed">
               <p className="text-[13px] text-emerald-300">✓ Your payment has been received by {t.studio || diyName()}.</p>
               <button type="button" className="btn btn-pri self-start" disabled={!!paying} onClick={() => pay("waived")}>{paying === "waived" ? "Starting…" : "Proceed"}</button>

@@ -1296,10 +1296,14 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const [num, setNum] = useState(start.num), [mail, setMail] = useState("");
   const [t, setT] = useState<Track | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [pv, setPv] = useState<{ design: Design; a: Answers } | null>(null), [opening, setOpening] = useState(false);
+  const [declined, setDeclined] = useState<{ code: string; studio: string } | null>(null);
   const look = async (h: DesignHost, q: { num: string; email?: string; k?: string }, quiet = false) => {
     if (!quiet) { setBusy(true); setErr(""); }
     try {
-      const r = await openTrack(h, q); setT(r);
+      const r = await openTrack(h, q);
+      // Declined (its project was deleted): the page is blurred behind the notice, and nothing else of it is shown.
+      if (r.declined) { setDeclined({ code: r.code || diyCode(r.num), studio: r.studio || "" }); setT(null); return; }
+      setT(r);
       // The address keeps the key, so a reload (or a bookmark) opens it again without typing.
       history.replaceState(history.state, "", `#/design?track=${String(r.num).padStart(4, "0")}&k=${r.k}`);
     } catch (e: any) { if (!quiet) { setErr(e?.message || "Couldn't open it. Please try again."); setT(null); } }
@@ -1406,15 +1410,15 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         {t && <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>}
         <a className={`btn btn-ghost btn-sm ${t ? "" : "ml-auto"}`} href="#/design">Design a website</a>
       </header>
-      {t?.declined && <div className="fixed inset-0 z-30 grid place-items-center bg-ink-950/40 p-5 backdrop-blur-md" role="alertdialog" aria-modal="true" aria-labelledby="diy-declined">
+      {declined && <div className="fixed inset-0 z-30 grid place-items-center bg-ink-950/40 p-5 backdrop-blur-md" role="alertdialog" aria-modal="true" aria-labelledby="diy-declined">
         <section className="card flex w-full max-w-md flex-col items-center gap-3 p-8 text-center">
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-rose-500/15 text-2xl">✕</span>
           <h1 id="diy-declined" className="font-display text-2xl font-extrabold">This project has been declined</h1>
-          <p className="text-sm text-ink-300">{t.studio || diyName()} has declined {t.code}{t.name ? ` (${t.name})` : ""}, so it isn't being built any more. If you have questions, reply to our email.</p>
-          <div className="flex flex-wrap justify-center gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button><a className="btn btn-pri btn-sm" href="#/design">Design a website</a></div>
+          <p className="text-sm text-ink-300">{declined.studio || diyName()} has declined {declined.code}, so it isn't being built any more and can't be tracked. If you have questions, reply to our email.</p>
+          <div className="flex flex-wrap justify-center gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDeclined(null); setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button><a className="btn btn-pri btn-sm" href="#/design">Design a website</a></div>
         </section>
       </div>}
-      <main aria-hidden={t?.declined ? true : undefined} className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"} ${t?.declined ? "pointer-events-none select-none blur-sm" : ""}`}>
+      <main aria-hidden={declined ? true : undefined} className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"} ${declined ? "pointer-events-none select-none blur-sm" : ""}`}>
         {trackOff?.off && !trackPass ? <section style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center" role="status" aria-label="Under maintenance">
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-amber-400/15 text-2xl">🛠️</span>
           <h1 className="font-display text-2xl font-extrabold">Under maintenance</h1>

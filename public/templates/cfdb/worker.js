@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 151;
+var CFDB_VERSION = 152;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3798,6 +3798,13 @@ async function diyTrack(env, id, req) {
   const ok = !!t && (email ? email === String(t.email).toLowerCase() : !!k && k === await diyKey(env, id, num3, String(t.email)));
   if (!ok) await dqRate(env, "dqtf:" + ip, 1e9, 3600);
   if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
+  {
+    const dd = diyData(t);
+    if (dd.declinedAt) {
+      if (email) return err(404, "We couldn't find that. Check the number and the email you used.");
+      return json({ num: num3, code: diyCode(num3), k, declined: dd.declinedAt, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null });
+    }
+  }
   const d = await diyExpire(env, id, num3, diyData(t)), sub = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
   const pics = {};
   if (sub) for (const x of (await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) (pics[x.slot] ||= []).push(x.data);
@@ -4104,6 +4111,7 @@ async function diyNote(env, id, req) {
   const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
   if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t);
+  if (d.declinedAt) return err(410, "This project has been declined.");
   if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2e3);
   if (body.length < 3) return err(400, "Write what you'd like changed.");
@@ -6993,6 +7001,21 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           const b2 = await req.json().catch(() => ({})), num3 = Math.floor(+b2.num || 0), on = b2.on !== false;
           const t = num3 ? await env.DB.prepare("select num from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
           if (!t) return json({ ok: true, none: true });
+          if (p === "/dq/decline" && on) {
+            const row = await env.DB.prepare("select qid from diy_track where studio = ? and num = ?").bind(sid, num3).first();
+            if (row?.qid) {
+              await env.DB.prepare("delete from design_pics where studio = ? and ref = ?").bind(sid, row.qid).run().catch(() => {
+              });
+              await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, row.qid).run().catch(() => {
+              });
+            }
+            await env.DB.prepare("delete from diy_notes where studio = ? and num = ?").bind(sid, num3).run().catch(() => {
+            });
+            for (const pre of [`brief/${num3}/`, `note/${num3}/`]) await delPrefix(env, "diy:" + sid, pre).catch(() => {
+            });
+            await env.DB.prepare("update diy_track set qid = 0, data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify({ declinedAt: (/* @__PURE__ */ new Date()).toISOString() }), (/* @__PURE__ */ new Date()).toISOString(), sid, num3).run();
+            return json({ ok: true, on, deleted: true });
+          }
           await diySet(env, sid, num3, p === "/dq/waive" ? { payWaived: on ? { at: (/* @__PURE__ */ new Date()).toISOString(), by: email } : null } : { declinedAt: on ? (/* @__PURE__ */ new Date()).toISOString() : null });
           return json({ ok: true, on });
         }

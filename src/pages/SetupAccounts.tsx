@@ -114,6 +114,18 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
     ]));
   };
   /** Keeps the GitHub token on the database and registers the GitHub sites for the Studio that signs in by email. */
+  // Kept up to date by itself (once per session while it's on): sites published since are registered, and so is the list of
+  // GitHub Pages sites when the GitHub token is already kept, so there is nothing to press for them.
+  useEffect(() => {
+    if (!on || !acc.account) return;
+    try { if (sessionStorage.getItem("site-studio:anydevice-sync")) return; sessionStorage.setItem("site-studio:anydevice-sync", "1"); } catch { /* private mode */ }
+    (async () => {
+      const v = await cfAccountVault.load(session.token); if (!v?.setup) return;
+      const { cf } = await acc.client();
+      await register(cf, v.setup);
+      if (gh && emailStudio && ghProjects.length) await registerRepos(cf, v.setup, ghProjects.map((p) => ({ repo: `${p.publish!.owner}/${p.publish!.repo}`, scope: "studio:" + emailStudio })));
+    })().catch(() => { /* quietly: tried again next session */ });
+  }, [on, acc.account?.id, gh]);
   const addGitHub = async () => {
     setErr(""); setBusy("Keeping the GitHub token");
     try {
@@ -196,12 +208,12 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
           : acc.account
           ? "Turn on to let any device where you've signed in with your email code publish and push updates to your Cloudflare sites. The token is stored once as a secret on your own database Worker, never in the Studio's data or on GitHub."
           : "Off. To turn it on, connect Cloudflare on this device (just above), then press Turn on: the Studio finds or sets up its database by itself."}</p>
-      {on && acc.account && <button type="button" className="self-start text-[12.5px] text-brand-300 underline" disabled={!!busy} onClick={async () => { setBusy("Registering"); try { const v = await cfAccountVault.load(session.token); if (v?.setup) { await register((await acc.client()).cf, v.setup); toast("Sites registered."); } } catch (e: any) { setErr(e?.message || "Couldn't register."); } setBusy(""); }}>Include sites published since</button>}
+
       {on && acc.account && others > 0 && <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-400" aria-label="Other accounts on all devices">
         <span>Other Cloudflare accounts ({others}): {kept >= others ? "kept here too, so any signed-in device can publish their sites." : "only on this device so far."}</span>
         <button type="button" className={`btn btn-sm ${kept >= others ? "" : "btn-pri"}`} disabled={!!busy} onClick={turn(true)}>{kept >= others ? "Update" : "Keep them for all devices"}</button>
       </div>}
-      {on && acc.account && emailStudio && ghProjects.length > 0 && ghToken && <button type="button" className="btn btn-sm self-start" disabled={!!busy} onClick={addGitHub}>{gh ? "Update GitHub sites (token and list)" : "Include GitHub sites"}</button>}
+      {on && acc.account && emailStudio && ghProjects.length > 0 && ghToken && !gh && <button type="button" className="btn btn-sm self-start" disabled={!!busy} onClick={addGitHub}>{gh ? "Update GitHub sites (token and list)" : "Include GitHub sites"}</button>}
       {emailStudio && ghProjects.length > 0 && <p className="text-[12.5px] text-ink-400">GitHub Pages sites ({ghProjects.length}): {gh ? "on, so the Studio that signs in by email checks, publishes and pushes updates to them with the kept GitHub token." : ghToken ? "turned on with the same button (the GitHub token on this device is kept as a secret too)." : "add a GitHub token in GitHub (publishing) above, then press Turn on (or Turn off and on again) to include them."}</p>}
       {err && <p role="alert" className="text-[12.5px] text-red-300">{err}</p>}
     </div>

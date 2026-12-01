@@ -6,19 +6,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { COLOUR_DOT, type Answers } from "../lib/designer";
 
-type Part = { k: string; h: number; needs?: string[] };
+type Part = { k: string; h: number; needs?: string[]; last?: boolean };
 /** The parts of each kind of page, top to bottom, with their height and the answers that fill them (else: progress). */
 const PAGES: Record<string, Part[]> = {
   business: [{ k: "nav", h: 46, needs: ["name"] }, { k: "hero", h: 250, needs: ["name"] }, { k: "about", h: 160, needs: ["about", "story"] }, { k: "cards", h: 170, needs: ["items"] }, { k: "stats", h: 80, needs: ["stats"] },
-    { k: "gallery", h: 180, needs: ["work"] }, { k: "people", h: 150, needs: ["team"] }, { k: "quotes", h: 120, needs: ["quotes"] }, { k: "cta", h: 90, needs: ["cta"] }, { k: "contact", h: 180, needs: ["email", "phone"] }, { k: "footer", h: 70, needs: ["name"] }],
+    { k: "gallery", h: 180, needs: ["work"] }, { k: "people", h: 150, needs: ["team"] }, { k: "quotes", h: 120, needs: ["quotes"] }, { k: "cta", h: 90, needs: ["cta"] }, { k: "contact", h: 180, last: true }, { k: "footer", h: 70, needs: ["name"] }],
   store: [{ k: "nav", h: 46, needs: ["name"] }, { k: "hero", h: 250, needs: ["name"] }, { k: "chips", h: 70, needs: ["cats"] }, { k: "products", h: 230, needs: ["items"] }, { k: "banner", h: 150, needs: ["story"] },
-    { k: "products", h: 230, needs: ["items"] }, { k: "quotes", h: 120 }, { k: "contact", h: 150, needs: ["email", "phone"] }, { k: "footer", h: 70, needs: ["name"] }],
+    { k: "products", h: 230, needs: ["items"] }, { k: "quotes", h: 120 }, { k: "contact", h: 150, last: true }, { k: "footer", h: 70, needs: ["name"] }],
   restaurant: [{ k: "nav", h: 46, needs: ["name"] }, { k: "hero", h: 250, needs: ["name"] }, { k: "stats", h: 80 }, { k: "cards", h: 170 }, { k: "menu", h: 220 }, { k: "gallery", h: 180 },
-    { k: "quotes", h: 120 }, { k: "contact", h: 180, needs: ["email", "phone"] }, { k: "footer", h: 70, needs: ["name"] }],
+    { k: "quotes", h: 120 }, { k: "contact", h: 180, last: true }, { k: "footer", h: 70, needs: ["name"] }],
   portfolio: [{ k: "nav", h: 46, needs: ["name"] }, { k: "hero", h: 260, needs: ["name", "about"] }, { k: "about", h: 160, needs: ["story"] }, { k: "chips", h: 70, needs: ["items"] }, { k: "gallery", h: 180, needs: ["projects"] },
-    { k: "timeline", h: 170, needs: ["exp"] }, { k: "quotes", h: 120, needs: ["quotes"] }, { k: "contact", h: 150, needs: ["email"] }, { k: "footer", h: 70, needs: ["name"] }],
+    { k: "timeline", h: 170, needs: ["exp"] }, { k: "quotes", h: 120, needs: ["quotes"] }, { k: "contact", h: 150, last: true }, { k: "footer", h: 70, needs: ["name"] }],
   events: [{ k: "nav", h: 46, needs: ["name"] }, { k: "hero", h: 250, needs: ["name", "edate"] }, { k: "stats", h: 80, needs: ["edate", "evenue"] }, { k: "about", h: 150, needs: ["eabout"] }, { k: "people", h: 150, needs: ["elineup"] },
-    { k: "timeline", h: 170, needs: ["eschedule"] }, { k: "tickets", h: 160, needs: ["etickets"] }, { k: "contact", h: 150, needs: ["evenue"] }, { k: "footer", h: 70, needs: ["name"] }],
+    { k: "timeline", h: 170, needs: ["eschedule"] }, { k: "tickets", h: 160, needs: ["etickets"] }, { k: "contact", h: 150, last: true }, { k: "footer", h: 70, needs: ["name"] }],
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const first = (v?: string) => (v || "").split(/\n|,|·/).map((x) => x.trim()).filter(Boolean);
@@ -55,13 +55,28 @@ function partHTML(p: Part, a: Answers, acc: string): string {
 
 /** The page's sections in turn: sunny yellow, sky blue, fresh green and white, all with black text. */
 const PAL = ["#FFFFFF", "#FFD43B", "#4DABF7", "#51CF66", "#FFF3BF", "#74C0FC", "#8CE99A"];
+/** Loose bits of a website drifting at the edges of the screen: where each sits (% of the screen), its kind, colour, tilt. */
+const BITS: [number, number, string, string, number][] = [[4, 12, "btn", "#FFD43B", -14], [11, 34, "img", "#4DABF7", 9], [3, 58, "card", "#51CF66", -7], [9, 82, "chip", "#FFFFFF", 12],
+  [24, 92, "star", "#FFD43B", -10], [88, 8, "card", "#4DABF7", 11], [95, 30, "chip", "#51CF66", -12], [90, 55, "img", "#FFD43B", 8], [96, 78, "btn", "#4DABF7", -9],
+  [76, 93, "avatar", "#51CF66", 14], [30, 4, "lines", "#FFFFFF", -6], [68, 3, "star", "#51CF66", 7], [50, 96, "lines", "#4DABF7", 4], [17, 70, "avatar", "#FFD43B", -16]];
+const bitHTML = (k: string, c: string, acc: string) => k === "btn" ? `<span class="bt" style="background:${acc}">Get started</span>` : k === "img" ? `<span class="bi" style="background:linear-gradient(135deg,${c},#fff)"></span>`
+  : k === "card" ? `<span class="bc" style="background:${c}"><i></i><i></i><i></i></span>` : k === "chip" ? `<span class="bh" style="background:${c}">● ● ●</span>` : k === "star" ? `<span class="bs" style="background:${c}">★★★★★</span>`
+  : k === "avatar" ? `<span class="ba" style="background:${c}"></span>` : `<span class="bl" style="background:${c}"><i></i><i></i></span>`;
 const CSS = `
+.xbg .bit{position:absolute;transform:translate(-50%,-50%) rotate(var(--r));transition:opacity 1s,translate 1s;animation:xBit var(--d) ease-in-out infinite alternate}
+@keyframes xBit{from{margin-top:-10px;rotate:-3deg}to{margin-top:10px;rotate:3deg}}
+.xbg .bit>span{display:block;border:2.5px solid #111;box-shadow:5px 5px 0 #111;color:#111;font:800 13px Inter,system-ui,sans-serif}
+.xbg .bt{padding:10px 18px;border-radius:999px;color:#fff!important}.xbg .bi{width:110px;height:76px;border-radius:12px}.xbg .bc{width:120px;padding:12px;border-radius:12px}
+.xbg .bc i,.xbg .bl i{display:block;height:7px;border-radius:9px;background:rgba(0,0,0,.25);margin:5px 0}.xbg .bc i:first-child{width:60%;height:10px;background:#111}
+.xbg .bh{padding:7px 14px;border-radius:999px;letter-spacing:3px}.xbg .bs{padding:6px 12px;border-radius:10px}.xbg .ba{width:54px;height:54px;border-radius:50%}.xbg .bl{width:110px;padding:8px 12px;border-radius:10px}
+@media (max-width:900px){.xbg .bit{display:none}}
+@media (prefers-reduced-motion:reduce){.xbg .bit{animation:none}}
 .xbg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;perspective:3200px}
-.xbg .xwrap{position:absolute;left:50%;top:50%;width:760px;transform-style:preserve-3d;transition:transform 1.6s cubic-bezier(.2,.8,.2,1)}
+.xbg .xwrap{position:absolute;left:50%;top:50%;width:760px;transform-style:preserve-3d;transition:transform 1s cubic-bezier(.2,.8,.2,1)}
 .xbg .xsway{transform-style:preserve-3d;animation:xSway 18s ease-in-out infinite alternate}
 @keyframes xSway{from{transform:rotateZ(-1.5deg) translateY(-8px)}to{transform:rotateZ(1.5deg) translateY(8px)}}
 .xbg .xs-l{position:relative;background:var(--xc,#fff);color:#111;border-radius:14px;overflow:hidden;box-shadow:0 34px 60px -28px rgba(0,0,0,.6),0 0 0 2.5px #111;
-  transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity .9s,filter .9s;transform-style:preserve-3d;font:12px/1.4 Inter,system-ui,sans-serif}
+  transition:transform .9s cubic-bezier(.2,.8,.2,1),opacity .9s,filter .9s;transform-style:preserve-3d;font:12px/1.4 Inter,system-ui,sans-serif}
 .xbg .xs-l.ghost{background:color-mix(in srgb,var(--xc,#fff) 22%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--xc,#fff) 80%,transparent) inset;backdrop-filter:blur(2px)}
 .xbg .xs-l.ghost>*{opacity:0}.xbg .xs-l>*{transition:opacity .9s}
 .xbg .xs-l.fresh{box-shadow:0 0 0 3px var(--xacc),0 30px 60px -24px var(--xacc)}
@@ -98,9 +113,22 @@ export const underExploded = <T extends { kind?: string; anim?: string; pattern?
 export function ExplodedBg({ a, p, done, strength = 70, shade, dim = 0, over }: { a: Answers; p: number; done?: boolean; strength?: number; shade?: "light" | ""; dim?: number; over?: boolean }) {
   const kind = PAGES[a.kind || ""] ? a.kind! : "business", parts = PAGES[kind];
   const acc = /^#/.test(COLOUR_DOT[a.colour || ""] || "") ? COLOUR_DOT[a.colour!] : a.colour === "any" ? "#8b5cf6" : "#6b7c86";
-  const prog = done ? 1 : Math.max(0, Math.min(1, p));
+  const ans = done ? 1 : Math.max(0, Math.min(1, p));
+  // Scrolling up the chat pulls the page apart again; scrolling back down brings it together (to where the answers have got).
+  const [down, setDown] = useState(1);
+  useEffect(() => {
+    let raf = 0;
+    const read = (e?: Event) => {
+      const t = e?.target as HTMLElement | Document | undefined, el = t && t !== document && (t as HTMLElement).scrollHeight > (t as HTMLElement).clientHeight + 40 ? (t as HTMLElement) : document.scrollingElement as HTMLElement;
+      if (!el) return; const max = el.scrollHeight - el.clientHeight; const f = max > 40 ? Math.max(0, Math.min(1, el.scrollTop / max)) : 1;
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setDown(Math.round(f * 40) / 40));
+    };
+    addEventListener("scroll", read, { passive: true, capture: true }); read();
+    return () => { removeEventListener("scroll", read, { capture: true } as any); cancelAnimationFrame(raf); };
+  }, []);
+  const prog = ans * (0.3 + 0.7 * down);
   // which parts are filled: their own answers are in, or the answers have gone far enough down the page
-  const filled = parts.map((x, i) => !!done || (x.needs ? x.needs.some((n) => (a[n] || "").trim()) : false) || prog >= (i + 1) / (parts.length + 1));
+  const filled = parts.map((x, i) => !!done || (x.last ? false : (x.needs ? x.needs.some((n) => (a[n] || "").trim()) : false) || ans >= (i + 1) / (parts.length + 1)));
   const sig = filled.map((f) => (f ? 1 : 0)).join("");
   const [fresh, setFresh] = useState<number[]>([]), [last, setLast] = useState(sig);
   useEffect(() => { if (sig !== last) { const n = [...sig].map((c, i) => (c === "1" && last[i] !== "1" ? i : -1)).filter((i) => i >= 0); setFresh(n); setLast(sig); const t = setTimeout(() => setFresh([]), 1800); return () => clearTimeout(t); } }, [sig, last]);
@@ -130,6 +158,11 @@ export function ExplodedBg({ a, p, done, strength = 70, shade, dim = 0, over }: 
           })}
         </div>
       </div>
+      {BITS.map(([x, y, k, c, r], i) => {
+        // they hang at the edges while the page is apart, and drift in and fade as it comes together
+        const pull = prog * 0.12;
+        return <div key={"b" + i} className="bit" style={{ left: `${x + (50 - x) * pull}%`, top: `${y + (50 - y) * pull}%`, opacity: 0.95 - prog * 0.8, ["--r" as any]: `${r}deg`, ["--d" as any]: `${5 + (i % 5)}s` }} dangerouslySetInnerHTML={{ __html: bitHTML(k, c, acc) }} />;
+      })}
       {dim > 0 && !over && <div className="xveil" style={{ background: shade === "light" ? `rgba(255,255,255,${dim / 100})` : `rgba(8,10,14,${dim / 100})`, backdropFilter: `blur(${Math.round(dim / 12)}px)` }} />}
     </div>
   );

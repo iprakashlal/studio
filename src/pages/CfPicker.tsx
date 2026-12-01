@@ -198,43 +198,39 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
     } catch (e: any) { setSuErr(e?.message || "Couldn't set it up."); }
     setSuBusy("");
   };
+  // Kept short: one button, and everything else (a token instead, the one-time set-up of that button) under "Other ways".
+  const ocSetup = (
+    <div className="flex flex-col gap-2" aria-label="Set it up for me">
+      <span><a className="text-brand-300 underline" href={CF_OAUTH_SETUP_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create a set-up token ↗</a>, press <b>Continue to summary → Create Token</b>, and paste it here. It's used once and not kept.</span>
+      <div className="flex gap-2">
+        <input aria-label="Cloudflare set-up token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={suTok} onChange={(e) => setSuTok(e.target.value)} placeholder="Set-up token" />
+        <button type="button" className="btn btn-sm btn-pri" disabled={!suTok.trim() || !!suBusy || !helper.ready} onClick={autoSetup}>{suBusy ? suBusy + "…" : "Set it up"}</button>
+      </div>
+      {suAsk && <label className="flex flex-col gap-1"><span className="label">Cloudflare account ID (not a secret)</span><input aria-label="Cloudflare account ID" className="input font-mono text-xs" autoComplete="off" value={suAcc} onChange={(e) => setSuAcc(e.target.value)} placeholder="0123456789abcdef0123456789abcdef" /></label>}
+      {suErr && <p role="alert" className="text-red-300">{suErr}</p>}
+      <details aria-label="Set up by hand">
+        <summary className="cursor-pointer select-none text-[12.5px] text-ink-400">Set it up by hand</summary>
+        <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[12.5px]">
+          <li>Cloudflare → <a className="text-brand-300 underline" href="https://dash.cloudflare.com/?to=/:account/oauth-clients" target="_blank" rel="noopener noreferrer">Manage Account → OAuth clients ↗</a> → <b>Create client</b>: authentication <b>None</b>, grants <b>Authorization code</b> and <b>Refresh token</b>.</li>
+          <li>Redirect URL <code className="select-all break-all font-mono text-xs text-ink-200">{cfOauthRedirect()}</code>, CORS origin <code className="select-all font-mono text-xs text-ink-200">{location.origin}</code>.</li>
+          <li>Tick Workers, D1, Workers Routes, DNS (write), Zone, Account Settings, User Details (read), and API Tokens (write) if offered. Copy the Client ID and the permission names here.</li>
+        </ol>
+        <div className="mt-2 flex flex-col gap-2">
+          <input aria-label="Cloudflare OAuth client ID" className="input font-mono text-xs" autoComplete="off" value={ocEdit.client} onChange={(e) => setOcEdit({ ...ocEdit, client: e.target.value })} placeholder="Client ID" />
+          <input aria-label="Cloudflare OAuth permissions" className="input font-mono text-xs" autoComplete="off" value={ocEdit.scopes} onChange={(e) => setOcEdit({ ...ocEdit, scopes: e.target.value })} placeholder={CF_OAUTH_SCOPES} />
+          <button type="button" className="btn btn-sm self-start" disabled={ocEdit.client.trim() === oc.client && ocEdit.scopes.trim() === oc.scopes} onClick={saveOc}>Save</button>
+        </div>
+      </details>
+      {suNote && <p role="status" aria-label="Set-up result" className="text-emerald-300">{suNote}</p>}
+      {suTxt && <p className="text-ink-300">To make it public later, Cloudflare checks this DNS TXT record: <code className="select-all break-all font-mono text-xs text-ink-200">{suTxt}</code></p>}
+    </div>
+  );
   const ocUi = (
     <div className="flex flex-col gap-2" aria-label="Connect Cloudflare">
       {oc.client ? <>
-        <p><button type="button" className="btn btn-sm btn-pri" disabled={!!ocBusy || !helper.ready} onClick={oauthConnect}>{ocBusy ? "Connecting…" : "Connect Cloudflare"}</button> <span className="text-ink-400">A Cloudflare window opens: choose the account, press <b>Allow</b>, and you're back here. No token to create or paste. {persist ? "This device then stays connected (the sign-in is kept encrypted here and renews itself), and the token the Studio makes for your other devices is kept on your Studio's database." : "Used now only, not kept."}</span></p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><button type="button" className="btn btn-sm btn-pri" disabled={!!ocBusy || !helper.ready} onClick={oauthConnect}>{ocBusy ? "Connecting…" : "Connect Cloudflare"}</button><span className="text-ink-400">Pick the account in Cloudflare and press <b>Allow</b>.</span></div>
         {ocBusy && <p role="status" className="text-ink-300">{ocBusy}… {ocFlow && <button type="button" className="text-brand-300 underline" onClick={() => ocFlow.cancel()}>Cancel</button>}</p>}
-      </> : <p className="text-ink-300"><b className="text-ink-100">Connect Cloudflare in one click.</b> Set it up once below, then no token needs creating or pasting.</p>}
-      <details className="text-ink-400" open={!oc.client}>
-        <summary className="cursor-pointer select-none">{oc.client ? "One-click connect settings" : "Set up one-click connect (once)"}</summary>
-        <div className="mt-1.5 flex flex-col gap-2 rounded-lg border border-ink-700 p-2.5" aria-label="Set it up for me">
-          <b className="text-ink-100">Let the Studio set it up</b>
-          <span><a className="btn btn-sm" href={CF_OAUTH_SETUP_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create a set-up token ↗</a> It needs <b>Account → OAuth Client → Edit</b> (tick it if the page doesn't already); <b>Account Settings → Read</b> as well lets the Studio find the account by itself. Press <b>Continue to summary → Create Token</b>, copy it and paste it here. The Studio uses it once to create its sign-in client and doesn't keep it.</span>
-          <div className="flex gap-2">
-            <input aria-label="Cloudflare set-up token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={suTok} onChange={(e) => setSuTok(e.target.value)} placeholder="Set-up token" />
-            <button type="button" className="btn btn-sm btn-pri" disabled={!suTok.trim() || !!suBusy || !helper.ready} onClick={autoSetup}>{suBusy ? suBusy + "…" : "Set it up"}</button>
-          </div>
-          {suAsk && <label className="flex flex-col gap-1"><span className="label">Cloudflare account ID (32 letters and numbers; not a secret)</span><input aria-label="Cloudflare account ID" className="input font-mono text-xs" autoComplete="off" value={suAcc} onChange={(e) => setSuAcc(e.target.value)} placeholder="e.g. 0123456789abcdef0123456789abcdef" /></label>}
-          {suErr && <p role="alert" className="text-red-300">{suErr}</p>}
-        </div>
-        <details className="mt-2" open={!oc.client} aria-label="Set up by hand">
-        <summary className="cursor-pointer select-none font-semibold text-ink-300">{oc.client ? "The client the Studio uses (and setting it up by hand)" : "Or do it by hand"}</summary>
-        <ol className="mt-1.5 list-decimal space-y-1 pl-5">
-          <li>In Cloudflare open <a className="text-brand-300 underline" href="https://dash.cloudflare.com/?to=/:account/oauth-clients" target="_blank" rel="noopener noreferrer">Manage Account → OAuth clients ↗</a> and press <b>Create client</b>.</li>
-          <li>Token authentication method: <b>None</b> (a browser app, no secret). Grant types: <b>Authorization code</b> and <b>Refresh token</b>.</li>
-          <li>Redirect URL: <code className="select-all break-all font-mono text-xs text-ink-200">{cfOauthRedirect()}</code>. Allowed CORS origin: <code className="select-all font-mono text-xs text-ink-200">{location.origin}</code></li>
-          <li>Permissions: tick the ones for Workers (write), D1 (write), Workers Routes (write), DNS (write), Zone (read), Account Settings (read) and User Details (read). If the list offers API Tokens (write), tick it too, so the Studio can make its own token for your other devices.</li>
-          <li>Cloudflare shows each permission's short name on the client (like <code className="font-mono text-xs">d1.write</code>). The box below must hold exactly the names you ticked, with a space between them; Cloudflare refuses the sign-in if it asks for one the client doesn't have.</li>
-          <li>Copy the <b>Client ID</b> (it isn't a secret) and paste it here.</li>
-        </ol>
-        <div className="mt-2 flex flex-col gap-2">
-          <label className="flex flex-col gap-1"><span className="label">OAuth client ID</span><input aria-label="Cloudflare OAuth client ID" className="input font-mono text-xs" autoComplete="off" value={ocEdit.client} onChange={(e) => setOcEdit({ ...ocEdit, client: e.target.value })} placeholder="Client ID from Cloudflare" /></label>
-          <label className="flex flex-col gap-1"><span className="label">Permissions to ask for (Cloudflare's scope names, as shown on the client)</span><input aria-label="Cloudflare OAuth permissions" className="input font-mono text-xs" autoComplete="off" value={ocEdit.scopes} onChange={(e) => setOcEdit({ ...ocEdit, scopes: e.target.value })} placeholder={CF_OAUTH_SCOPES} /></label>
-          <div className="flex items-center gap-2"><button type="button" className="btn btn-sm" disabled={ocEdit.client.trim() === oc.client && ocEdit.scopes.trim() === oc.scopes} onClick={saveOc}>Save</button><span>Saved on this device. Until the client is made public in Cloudflare, it works for members of the account it was created in.</span></div>
-        </div>
-        </details>
-      </details>
-      {suNote && <p role="status" aria-label="Set-up result" className="text-emerald-300">{suNote}</p>}
-      {suTxt && <p className="text-ink-300">For making it public later, Cloudflare checks your domain with this DNS TXT record: <code className="select-all break-all font-mono text-xs text-ink-200">{suTxt}</code></p>}
+      </> : <><p className="text-ink-300"><b className="text-ink-100">Set up one-click connect</b> (once):</p>{ocSetup}</>}
     </div>
   );
   useEffect(() => { if (persist && tok && !isCfDbToken(tok) && !accounts && !busy && helper.ready) connect(); }, [tok && persist, helper.ready]);
@@ -285,19 +281,23 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
       <details className="group rounded-lg border border-ink-700" aria-label="Cloudflare connection" open={boxOpen ?? (!acc || (!oc.client && !viaDb))} onToggle={(e) => { if (e.target !== e.currentTarget) return; const o = e.currentTarget.open; if (o !== (boxOpen ?? (!acc || (!oc.client && !viaDb)))) setBoxOpen(o); }}>
         <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2"><span className={`h-2 w-2 rounded-full ${acc ? "bg-emerald-400" : "bg-ink-500"}`} /><b className="text-ink-100">Cloudflare connection</b><span className="text-ink-400">{acc ? (viaDb ? "connected through your Studio's database" : cfMemTokens.has(tok.trim()) ? "connected · this tab only" : "connected") : "not connected"}</span><span className="ml-auto text-[12.5px] text-brand-300 underline group-open:hidden">Change</span><span className="ml-auto hidden text-[12.5px] text-brand-300 underline group-open:inline">Hide</span></summary>
         <div className="flex flex-col gap-2.5 px-3 pb-3">
-          {viaDb && <p className="text-ink-300">This device has no Cloudflare token of its own and needs none: you are signed in to your Studio's database, which keeps the token (as a secret on your own Cloudflare) and makes the Studio's Cloudflare calls for you. Connect here only to add another Cloudflare account.</p>}
+          {viaDb && <p className="text-ink-300">Nothing to do on this device: your Studio's database keeps the token and connects for you.</p>}
           {/* Connecting with a token of its own still needs the Cloudflare helper on this device; it is hidden above while the
               database answers, so it is shown here, or the buttons below would stay greyed out with no reason given. */}
-          {viaDb && !helper.ready && <div className="flex flex-col gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/5 p-2.5"><p className="text-amber-100">To connect with a token on this device, set up the Cloudflare helper first (it passes the Studio's calls to Cloudflare from your browser). Until then <b>Set it up</b> and <b>Connect</b> stay greyed out.</p>{helper.ui}</div>}
+          {viaDb && !helper.ready && <div className="flex flex-col gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/5 p-2.5"><p className="text-amber-100">To connect this device directly, set up the Cloudflare helper first.</p>{helper.ui}</div>}
           {ocUi}
-          <details aria-label="Paste a token" open={!oc.client}>
-            <summary className="cursor-pointer select-none text-ink-400">{oc.client ? "Paste a token instead" : "Paste a Cloudflare token"}</summary>
-            <p className="mt-1.5 text-ink-400"><a className="text-brand-300 underline" href={CF_DB_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create a Cloudflare token ↗</a> (permissions already ticked), then paste it here. {persist ? "Kept encrypted on this device only." : "Used now only, not kept."}</p>
-            <div className="mt-1.5">
-            <div className="flex gap-2">
-        <input aria-label="Cloudflare API token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={isCfDbToken(tok) ? "" : tok} onChange={(e) => { setTok(e.target.value); setAccounts(null); }} placeholder="Cloudflare API token" />
-        <button type="button" className="btn btn-sm" disabled={!tok.trim() || isCfDbToken(tok) || !!busy || !helper.ready} onClick={connect}>{busy && !accounts ? busy + "…" : "Connect"}</button>
-            </div>
+          <details aria-label="Other ways to connect">
+            <summary className="cursor-pointer select-none text-[12.5px] text-ink-400">Other ways to connect</summary>
+            <div className="mt-2 flex flex-col gap-3 rounded-lg border border-ink-700 p-2.5">
+              <div className="flex flex-col gap-1.5" aria-label="Paste a token">
+                <b className="text-ink-100">Paste a token</b>
+                <span className="text-ink-400"><a className="text-brand-300 underline" href={CF_DB_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">Create one ↗</a> (permissions already ticked) and paste it.</span>
+                <div className="flex gap-2">
+                  <input aria-label="Cloudflare API token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={isCfDbToken(tok) ? "" : tok} onChange={(e) => { setTok(e.target.value); setAccounts(null); }} placeholder="Cloudflare API token" />
+                  <button type="button" className="btn btn-sm" disabled={!tok.trim() || isCfDbToken(tok) || !!busy || !helper.ready} onClick={connect}>{busy && !accounts ? busy + "…" : "Connect"}</button>
+                </div>
+              </div>
+              {oc.client && <div className="flex flex-col gap-1.5 border-t border-ink-700 pt-3"><b className="text-ink-100">Change the one-click set-up</b>{ocSetup}</div>}
             </div>
           </details>
         </div>

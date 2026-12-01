@@ -100,7 +100,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     }).then((i) => {
       setBootAt(2); setIndex(i);
       // DIY projects already paid online but not yet marked: the database marks them Paid (once per session), then the list is read again.
-      if (!repo.demo && i.projects.some((p) => p.diy && !p.pay?.diy)) {
+      if (!repo.demo && i.projects.some((p) => p.diy && (!p.pay?.diy || !p.diy.plan))) {
         try { if (sessionStorage.getItem("site-studio:diy-paysync")) return; sessionStorage.setItem("site-studio:diy-paysync", "1"); } catch { /* private mode */ }
         designHost().then((h) => h && cfCall<{ n: number }>(h.api, `/dq/paysync?scope=${encodeURIComponent("studio:" + h.studio)}`, { method: "POST", body: "{}" }))
           .then((r) => { if (r && r.n) return studio.loadIndex().then(setIndex); }).catch(() => {});

@@ -52,7 +52,9 @@ export type ProjectMeta = {
   /** A private payment marker and note, shown on the project's card. Never part of the site or of a share. */
   pay?: PayInfo;
   /** Made from a DIY Studio submission: its number (DIY_0001 is num 1). Shown as a "DIY" pill; the customer tracks it by it. */
-  diy?: { num: number };
+  diy?: { num: number; /** "self": the customer edits it (its Cloudflare account and settings are fixed). */ plan?: "self" | "studio" };
+  /** The Cloudflare account chosen for this site before it was first published (the account box starts on it). */
+  cfAccount?: string;
 };
 /** Paid, part paid or due, with a note. */
 export type PayInfo = { state?: "paid" | "part" | "due"; note?: string; /** Paid through DIY (the customer paid online): locked to Paid. */ diy?: boolean };

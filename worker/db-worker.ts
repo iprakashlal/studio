@@ -2078,7 +2078,7 @@ const diyPayNote = (d: any) => (d?.paidAt ? { state: "paid", diy: true, note: `P
 async function diyMarkProjectPaid(env: Env, id: string, num: number, d: any) {
   const idx: any = await studioIndex(env, id); if (!idx || !Array.isArray(idx.projects)) return;
   const p = idx.projects.find((x: any) => (d.project && x.id === d.project) || x?.diy?.num === num); if (!p) return;
-  p.pay = diyPayNote(d); p.updatedAt = new Date().toISOString();
+  p.pay = diyPayNote(d); p.diy = { ...(p.diy || { num }), plan: d.plan }; p.updatedAt = new Date().toISOString();
   await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
 }
 /* ---- DIY self-edit, put online by itself: the customer's own tracking page builds the website (the same way the Studio does)
@@ -2152,7 +2152,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     const idx: any = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
+      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
       if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
       idx.projects = [meta, ...(Array.isArray(idx.projects) ? idx.projects : [])];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
@@ -4284,8 +4284,8 @@ export default {
           for (const r of ((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) as any[]) {
             const d = diyData(r); if (!d.paidAt) continue;
             const pr = idx.projects.find((x: any) => (d.project && x.id === d.project) || x?.diy?.num === +r.num);
-            if (!pr || pr.pay?.diy) continue;
-            pr.pay = diyPayNote(d); n++;
+            if (!pr || (pr.pay?.diy && pr.diy?.plan === d.plan)) continue;
+            pr.pay = diyPayNote(d); pr.diy = { ...(pr.diy || { num: +r.num }), plan: d.plan }; n++;
           }
           if (n) await writeFile(env, "studio:" + sid, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
           return json({ ok: true, n });

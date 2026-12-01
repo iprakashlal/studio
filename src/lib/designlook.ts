@@ -40,6 +40,8 @@ export type DesignSettings = {
   on?: boolean;
   /** Settings → DIY payments: your prices for the two plans, by website type (rupees). */
   prices?: import("./diyplans").DiyPrices;
+  /** The Cloudflare account DIY self-edit websites are hosted on (always that one, with the Studio's email and a database of their own). */
+  selfAcc?: { id: string; name: string };
   /** Visitors may change each colour (default on). */
   pick?: boolean;
   /** Which AI reads a visitor's document or link and writes their text: "" = the engine chosen in Settings → AI. */

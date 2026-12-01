@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { readDesignSettings, writeDesignSettings } from "../lib/designs";
+import { pushPref } from "../lib/prefs";
 import { designHost, diyCode, diySync } from "../lib/designapi";
 import { diySite } from "./DiySettingsDialog";
 import { Leftovers } from "../ui/Leftovers";
@@ -114,9 +116,27 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   const dbMoving = canMoveDb && dbKind === "cloudflare";
   const [editors, setEditors] = useState(""), [editorsFound, setEditorsFound] = useState<boolean | null>(null);
   // This site's own Cloudflare account (kept with the project); the account box below shows and changes it.
-  const [siteAccount, setSiteAccount] = useState(host?.kind === "cloudflare" && host.account ? host.account : "");
-  const cfAcc = useCfAccount(session.token, nf, true, false, { id: siteAccount, set: setSiteAccount });
-  const cfp = useCloudflarePicker(session.token, nf, true, undefined, cfAcc);
+  // A DIY self-edit website: always on the account set for them (Settings → DIY payments), with the Studio's email and a
+  // database of its own. Any other project starts on the account last chosen for it.
+  const diySelf = !!project.diy && (project.diy.plan === "self" || /self edit/i.test(project.pay?.note || "") || /\(self edit\)/i.test(project.notes || ""));
+  const [selfAcc, setSelfAcc] = useState(() => readDesignSettings().selfAcc || null);
+  const [siteAccount, setSiteAccountRaw] = useState(host?.kind === "cloudflare" && host.account ? host.account : (diySelf && selfAcc?.id) || project.cfAccount || "");
+  const keepSelfAcc = (a: { id: string; name: string }) => { const n = { ...readDesignSettings(), selfAcc: a }; writeDesignSettings(n); pushPref({ design: n }); setSelfAcc(a); };
+  const setSiteAccount = (id: string) => {
+    setSiteAccountRaw(id);
+    if (id && id !== project.cfAccount) studio.updateMeta(project.id, { cfAccount: id }, "Remember the site's Cloudflare account").then(onIndex).catch(() => {});
+  };
+  const selfLocked = diySelf && !!selfAcc && (!host || host.kind !== "cloudflare" || !host.account || host.account === selfAcc.id);
+  const cfAcc = useCfAccount(session.token, nf, true, false, { id: siteAccount, set: setSiteAccount, ...(selfLocked ? { lock: `DIY self-edit websites are always on ${selfAcc!.name || "this account"} (change it in Settings → DIY payments).` } : {}) });
+  const cfp = useCloudflarePicker(session.token, nf, true, undefined, cfAcc, diySelf);
+  // The first DIY self-edit website: the account named "Client Shared Picaffectz" (if connected) becomes theirs; else the one picked first.
+  useEffect(() => {
+    if (!diySelf || selfAcc || !cfAcc.allAccounts.length) return;
+    const named = cfAcc.allAccounts.find((a) => /client\s*shared\s*picaffectz/i.test(a.name));
+    const pick = named || (siteAccount ? cfAcc.allAccounts.find((a) => a.id === siteAccount) : null);
+    if (named && !host) setSiteAccountRaw(named.id);
+    if (pick && (named || project.cfAccount)) keepSelfAcc({ id: pick.id, name: pick.name });
+  }, [diySelf, !!selfAcc, cfAcc.allAccounts.length, siteAccount]);
   // Without the token on this device, an existing Cloudflare site publishes through the Studio's database (when it
   // keeps the token: Settings → Hostings → Hosting accounts → Publish from any device) as a signed-in owner.
   const [viaDb, setViaDb] = useState<Pages | null>(null);
@@ -132,7 +152,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     if (!host || host.kind !== "cloudflare" || host.account || foundAcc || !cfAcc.allAccounts.length) return;
     const want = (/\.([a-z0-9-]+)\.workers\.dev/i.exec(host.url || "") || /^https:\/\/picaffectz-db\.([a-z0-9-]+)\.workers\.dev/i.exec(host.cf?.api || "") || [])[1]?.toLowerCase(); if (!want) return;
     let live = true;
-    (async () => { for (const a of cfAcc.allAccounts) { const c = await cfAcc.clientFor(a.id).catch(() => null); const sub = c ? await c.cf.subdomainOf(a.id).catch(() => null) : null; if (!live) return; if (sub && sub.toLowerCase() === want) { setFoundAcc(a.id); setSiteAccount((cur) => cur || a.id); return; } } })();
+    (async () => { for (const a of cfAcc.allAccounts) { const c = await cfAcc.clientFor(a.id).catch(() => null); const sub = c ? await c.cf.subdomainOf(a.id).catch(() => null) : null; if (!live) return; if (sub && sub.toLowerCase() === want) { setFoundAcc(a.id); setSiteAccountRaw((cur) => cur || a.id); return; } } })();
     return () => { live = false; };
   }, [host?.url, cfAcc.allAccounts.length]);
   // The chosen account's workers.dev name, to tell a different account even when the site's own isn't connected here.
@@ -226,7 +246,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   const check = async () => { const ok = await isAdmin(cfg()); setAccess(ok ? "ok" : "no"); if (!ok) toast("Signed in, but this email isn't listed for this site yet. Run the setup SQL with this email.", "bad"); };
 
   // A database of its own for a new site (a D1 database just for it), on by default; an existing site can move to one.
-  const [siteOwn, setSiteOwn] = useState(true), [ownBound, setOwnBound] = useState(false);
+  const [siteOwnRaw, setSiteOwn] = useState(true), [ownBound, setOwnBound] = useState(false), siteOwn = siteOwnRaw || diySelf;
   const [sdb, setSdb] = useState<SiteDbState | null>(null);
   useEffect(() => { if (cfSite && cfAccess === "ok" && host?.cf) siteDbState(cfSite.api, cfSite.site).then(setSdb).catch(() => setSdb(null)); }, [cfSite?.api, cfSite?.site, cfAccess, cfSigned]);
   // Reached through the Studio's database (no sign-in of its own here): moving it needs one sign-in to the site's database.
@@ -506,7 +526,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
             </div>}
             {!cfSite ? <>
               <section aria-label="Cloudflare">{pagesKind !== "cloudflare" && cfAcc.ui}{pagesKind === "cloudflare" && !cfAcc.ready && <p className="mb-2 text-[13px] text-amber-200">Connect Cloudflare in section 1 first: the same account holds the database.</p>}{cfp.ui}</section>
-              <div className="flex flex-col gap-1 rounded-lg border border-ink-700 p-3"><Toggle id="site-own-db" checked={siteOwn} onChange={setSiteOwn} label="Give this site its own database" />
+              <div className="flex flex-col gap-1 rounded-lg border border-ink-700 p-3"><Toggle id="site-own-db" checked={siteOwn || diySelf} onChange={(v) => { if (!diySelf) setSiteOwn(v); }} label="Give this site its own database" />{diySelf && <span className="text-[12px] text-ink-400">Always on for DIY self-edit websites.</span>}
                 <span className="hint">{siteOwn ? <>A Cloudflare D1 database just for this site (<code className="font-mono">pcz-site-{sb.site.trim() || "…"}</code>): its content, photos, orders, customers and visits are kept apart from your other sites. Cloudflare's free plan allows 10 databases per account; Workers Paid allows 50,000.</> : "Kept in the Studio's shared database with your other sites."}</span></div>
               <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || !cfp.ready || !siteIdOk(sb.site) || !email.includes("@")} onClick={setupCf}>{busy === "cfsetup" ? (step?.detail || "Setting up") + "…" : "Set up on Cloudflare"}</button>
             </> : <>

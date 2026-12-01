@@ -75,9 +75,22 @@ export function DiyPaymentsCard() {
         <button type="button" className="btn btn-sm" disabled={!saved && !dirty} onClick={() => save(undefined)}>Standard prices</button>
         {bad && <span className="self-center text-[12.5px] text-red-300">Each price must be a whole number of rupees, ₹1 or more.</span>}
       </div>
+      <SelfAccLine />
       <div className="flex flex-wrap gap-2 border-t border-ink-700 pt-3" role="tablist" aria-label="Ways to pay">{(Object.keys(GATEWAYS) as Gateway[]).map((g) => <button key={g} type="button" role="tab" aria-selected={open === g} className={`btn btn-sm ${open === g ? "btn-pri" : ""}`} onClick={() => setOpen(open === g ? "" : g)}>{GATEWAYS[g].name}</button>)}</div>
       {open && <GatewayForm where={w} gw={open} />}
     </section>
+  );
+}
+
+/** Where DIY self-edit websites are hosted when published from the Studio (fixed there, with the Studio's email and a database of their own). */
+function SelfAccLine() {
+  const [a, setA] = useState(() => readDesignSettings().selfAcc || null);
+  const clear = () => { const n = { ...readDesignSettings() }; delete n.selfAcc; writeDesignSettings(n); pushPref({ design: n }); setA(null); };
+  return (
+    <p className="border-t border-ink-700 pt-3 text-[13px] text-ink-300">
+      <b className="text-ink-100">Self-edit websites' Cloudflare account:</b>{" "}
+      {a ? <>{a.name || a.id} <span className="text-ink-400">(always this one, with the Studio's email and a database of their own)</span> · <button type="button" className="text-brand-300 underline" onClick={clear}>Change</button></> : <span className="text-ink-400">not set yet. “Client Shared Picaffectz” is used when it's connected; otherwise the first account you pick in a self-edit project's Host to External Services.</span>}
+    </p>
   );
 }
 

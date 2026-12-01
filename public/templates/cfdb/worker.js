@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 150;
+var CFDB_VERSION = 151;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3822,6 +3822,8 @@ async function diyTrack(env, id, req) {
     plan: d.paidAt ? d.plan : null,
     paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
     released: d.releasedAt || null,
+    declined: d.declinedAt || null,
+    waived: !!d.payWaived && !d.paidAt,
     brief: briefOut(d),
     choiceAt: d.choiceAt || null,
     upgradedAt: d.upgradedAt || null,
@@ -3862,6 +3864,12 @@ async function diyPayStart(env, id, req) {
   const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
   if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t), up = q.plan === "upgrade", more = q.plan === "more";
+  if (d.declinedAt) return err(410, "This project has been declined.");
+  if (q.gw === "waived") {
+    if (!d.payWaived || d.paidAt || q.plan !== "self" && q.plan !== "studio") return err(409, "Choose a plan and pay with one of the ways shown.");
+    await diyStudioPaid(env, id, t, q.plan, "payment received");
+    return json({ ok: true, done: true });
+  }
   if (more) {
     if (!(d.paidAt && d.plan === "studio")) return err(409, "More change requests are for websites we edit for you.");
     const used = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first();
@@ -4099,6 +4107,7 @@ async function diyNote(env, id, req) {
   if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2e3);
   if (body.length < 3) return err(400, "Write what you'd like changed.");
+  if (d.declinedAt) return err(410, "This project has been declined.");
   const n = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first(), max = diyMax(d);
   if ((n?.n || 0) >= max) return err(409, `You've used all ${max} change requests. You can get ${DIY_MORE.requests} more on your tracking page.`);
   const got = diyFilesIn(q.files, 3);
@@ -4176,6 +4185,7 @@ async function diyBrief(env, id, req) {
   const d = diyData(t);
   if (!d.confirmedAt && !(d.paidAt && d.plan === "studio")) return err(409, "We haven't confirmed your design yet. You can send your details once we have.");
   if (d.plan === "self" || !d.plan && d.choice === "self") return err(409, "You're editing this website yourself, so there's nothing to send us.");
+  if (d.declinedAt) return err(410, "This project has been declined.");
   if (d.brief?.at) return err(409, "Your content is already with us and can't be changed. To send more documents, attach them to a change request.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2e4);
   const got = diyFilesIn(q.files, DIY_BRIEF.files);
@@ -4189,6 +4199,20 @@ async function diyBrief(env, id, req) {
   const code = diyCode(t.num);
   await diyMail(env, id, { subject: `${code}: sent their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) sent their content for the website: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f) => hesc(f.name)).join(", ")}). The files are kept for ${DIY_FILE_DAYS} days.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3e3))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }, null);
   return json({ ok: true, brief: briefOut({ brief: { at, body, files: meta } }) });
+}
+async function diyStudioPaid(env, sid, t, plan, by) {
+  const d0 = diyData(t), at = (/* @__PURE__ */ new Date()).toISOString();
+  const d = await diySet(env, sid, t.num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: 0, gw: "studio", by } }) || {};
+  if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {
+  });
+  await diyMarkProjectPaid(env, sid, t.num, d).catch(() => {
+  });
+  if (plan === "self") {
+    if (!d.deployedAt) await diySet(env, sid, t.num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
+    if (/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {
+    });
+  }
+  return d;
 }
 async function diyExtras(env, id, t, d) {
   const notes = ((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(id, t.num).all()).results || []).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
@@ -5788,7 +5812,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqWrite(env, id, req);
       }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid"].includes(p) && req.method === "POST") {
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2]);
         if (!id) return err(404, "Not found.");
         return dqSubmit(env, id, req, ctx);
@@ -6914,7 +6938,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run();
         return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env);
         const sid = scope.slice(7);
@@ -6960,19 +6984,17 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           const b2 = await req.json().catch(() => ({})), num3 = Math.floor(+b2.num || 0), plan = b2.plan === "self" ? "self" : "studio";
           const t = num3 ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
           if (!t) return err(404, "Not found.");
-          const d0 = diyData(t);
-          if (d0.paidAt) return err(409, "It's already paid.");
-          const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, sid, num3, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: 0, gw: "studio", by: email } }) || {};
-          if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {
-          });
-          await diyMarkProjectPaid(env, sid, num3, d).catch(() => {
-          });
-          if (plan === "self") {
-            if (!d.deployedAt) await diySet(env, sid, num3, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
-            if (/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {
-            });
-          }
+          if (diyData(t).paidAt) return err(409, "It's already paid.");
+          await diyStudioPaid(env, sid, t, plan, email);
           return json({ ok: true, plan });
+        }
+        if (p === "/dq/waive" || p === "/dq/decline") {
+          if (!await can("edit")) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
+          const b2 = await req.json().catch(() => ({})), num3 = Math.floor(+b2.num || 0), on = b2.on !== false;
+          const t = num3 ? await env.DB.prepare("select num from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
+          if (!t) return json({ ok: true, none: true });
+          await diySet(env, sid, num3, p === "/dq/waive" ? { payWaived: on ? { at: (/* @__PURE__ */ new Date()).toISOString(), by: email } : null } : { declinedAt: on ? (/* @__PURE__ */ new Date()).toISOString() : null });
+          return json({ ok: true, on });
         }
         if (p === "/dq/list") {
           await diyBackfill(env, sid).catch(() => {

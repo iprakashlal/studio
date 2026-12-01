@@ -1333,6 +1333,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     if (!host || !t || !pl) return; setPaying(gw); setPayErr("");
     try {
       const j = await diyPayStart(host, { num: t.num, k: t.k, plan: pl, gw, back: location.origin + location.pathname });
+      // Payment received by the Studio: Proceed starts the plan at once.
+      if (gw === "waived") { await look(host, { num: String(t.num), k: t.k }, true); setPaying(""); return; }
       if (gw === "rz") {
         await loadScript("https://checkout.razorpay.com/v1/checkout.js");
         await new Promise<void>((done) => {
@@ -1404,7 +1406,15 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         {t && <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>}
         <a className={`btn btn-ghost btn-sm ${t ? "" : "ml-auto"}`} href="#/design">Design a website</a>
       </header>
-      <main className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"}`}>
+      {t?.declined && <div className="fixed inset-0 z-30 grid place-items-center bg-ink-950/40 p-5 backdrop-blur-md" role="alertdialog" aria-modal="true" aria-labelledby="diy-declined">
+        <section className="card flex w-full max-w-md flex-col items-center gap-3 p-8 text-center">
+          <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-rose-500/15 text-2xl">✕</span>
+          <h1 id="diy-declined" className="font-display text-2xl font-extrabold">This project has been declined</h1>
+          <p className="text-sm text-ink-300">{t.studio || diyName()} has declined {t.code}{t.name ? ` (${t.name})` : ""}, so it isn't being built any more. If you have questions, reply to our email.</p>
+          <div className="flex flex-wrap justify-center gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button><a className="btn btn-pri btn-sm" href="#/design">Design a website</a></div>
+        </section>
+      </div>}
+      <main aria-hidden={t?.declined ? true : undefined} className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"} ${t?.declined ? "pointer-events-none select-none blur-sm" : ""}`}>
         {trackOff?.off && !trackPass ? <section style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center" role="status" aria-label="Under maintenance">
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-amber-400/15 text-2xl">🛠️</span>
           <h1 className="font-display text-2xl font-extrabold">Under maintenance</h1>
@@ -1482,7 +1492,10 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               ))}
             </div>
             {plan === "studio" && <p className="text-[13px] text-ink-300">Pay now and we start: send your content on this page, we build your website and you see it on a private preview first.</p>}
-            {plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
+            {plan && t.waived ? <div className="flex flex-col gap-2" aria-label="Proceed">
+              <p className="text-[13px] text-emerald-300">✓ Your payment has been received by {t.studio || diyName()}.</p>
+              <button type="button" className="btn btn-pri self-start" disabled={!!paying} onClick={() => pay("waived")}>{paying === "waived" ? "Starting…" : "Proceed"}</button>
+            </div> : plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
               <span className="label">Pay ₹{(plan === "self" ? t.prices.self : t.prices.studio).toLocaleString("en-IN")} with</span>
               <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
             </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}

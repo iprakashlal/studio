@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import type { HostCfg } from "../lib/supa";
 import type { ProjectMeta } from "../lib/studio";
-import { designHost, diyApprove, diyCode, diyGet, diyMarkPaid, diyReply, diySync, type DesignHost, type DiySite, type DiyState } from "../lib/designapi";
+import { designHost, diyApprove, diyCode, diyGet, diyMarkPaid, diyReply, diyWaive, diySync, type DesignHost, type DiySite, type DiyState } from "../lib/designapi";
 import { siteAddress } from "../lib/hosting";
 import { adminFile } from "../schema/common";
 import { DiyPill, Modal, SkelLines, Toggle, useToast } from "../ui/kit";
@@ -59,7 +59,7 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
           <span className={live ? "" : "pointer-events-none opacity-40"} title={live ? "" : "Publish the website first (Cloudflare, Netlify or GitHub Pages)"}><Toggle id="diy-approved" checked={approved} onChange={(v) => { if (!busy && live && !(paid && !v && d.plan === "self")) approve(v); }} label="Approved" /></span>
         </div>
         {!live ? <p className="hint">Off until the website is published (Cloudflare or another hosting service).</p> : paid && d.plan === "self" ? <p className="hint">Paid, so Approved stays on.</p> : null}
-        {!paid && <MarkPaid onMark={async (plan) => { if (!h) return; await diyMarkPaid(h, num, plan); setSt(await diyGet(h, num)); toast(`Marked paid (${plan === "self" ? "Self edit" : "Assist"}), with no online payment.`); }} def={(d as any).choice === "self" ? "self" : "studio"} />}
+        {!paid && <MarkPaid waived={!!(d as any).payWaived} onWaive={async (on) => { if (!h) return; await diyWaive(h, num, on); setSt(await diyGet(h, num)); toast(on ? "Payment received: their page shows Proceed instead of the ways to pay." : "Undone: their page shows the ways to pay again."); }} onMark={async (plan) => { if (!h) return; await diyMarkPaid(h, num, plan); setSt(await diyGet(h, num)); toast(`Marked paid (${plan === "self" ? "Self edit" : "Assist"}), with no online payment.`); }} def={(d as any).choice === "self" ? "self" : "studio"} />}
         {paid && <section className="rounded-lg border border-ink-700 p-3.5" aria-label="Plan and payment">
           <b className="text-ink-100">Plan and payment</b>
           {paid ? <p className="mt-1 text-[13px] text-ink-300"><b className="text-ink-100">{d.plan === "self" ? "Self edit" : "Assist"}</b> · {d.paid?.gw === "studio" && !d.paid?.amount ? "marked paid by the Studio (no online payment)" : <>₹{(d.paid?.amount || 0).toLocaleString("en-IN")} through {GW_NAME[d.paid?.gw || ""] || (d.paid?.gw === "studio" ? "the Studio" : d.paid?.gw)}</>} · {day(d.paidAt)}{d.paid?.pid ? <> · <span className="font-mono text-[12px]">{d.paid.pid}</span></> : null}<br />{d.plan === "self" ? <>The customer is an Administrator of the site's admin page{d.admin ? <> (<a className="text-brand-300 underline" href={d.admin} target="_blank" rel="noopener">{d.admin}</a>)</> : null}, signed in with {st.email}.</> : <>You make the changes. The customer can send up to 3 change requests from their tracking page.</>}</p>
@@ -75,12 +75,16 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
 }
 
 /** Bypasses the payment: marked paid from the Studio, and the plan starts as if the customer had paid online. */
-function MarkPaid({ onMark, def }: { onMark: (plan: "self" | "studio") => Promise<void>; def: "self" | "studio" }) {
+function MarkPaid({ onMark, def, waived, onWaive }: { onMark: (plan: "self" | "studio") => Promise<void>; def: "self" | "studio"; waived: boolean; onWaive: (on: boolean) => Promise<void> }) {
   const [plan, setPlan] = useState<"self" | "studio">(def), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-ink-700 p-3.5 text-[13px]" aria-label="Mark as paid">
       <b className="text-ink-100">Payment</b>
-      <p className="text-ink-400">Not paid online yet. Mark it paid to skip the payment: the plan starts at once.</p>
+      <p className="text-ink-400">Not paid online yet.</p>
+      {waived
+        ? <p className="text-emerald-300">✓ Payment received: their page shows <b>Proceed</b> for either plan. <button type="button" className="text-ink-300 underline" disabled={busy} onClick={async () => { setBusy(true); try { await onWaive(false); } catch (e: any) { setErr(e?.message || "Couldn't undo it."); } setBusy(false); }}>Undo</button></p>
+        : <div className="flex flex-wrap items-center gap-2"><button type="button" className="btn btn-sm btn-pri" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await onWaive(true); } catch (e: any) { setErr(e?.message || "Couldn't save it."); } setBusy(false); }}>Payment received</button><span className="text-[12px] text-ink-400">A special customer: they pick the plan and press Proceed.</span></div>}
+      <p className="text-ink-400">Or mark it paid with a plan you pick: it starts at once.</p>
       <div className="flex flex-wrap items-center gap-2">
         <select className="input h-9 w-auto py-1 text-[13px]" aria-label="Plan" value={plan} onChange={(e) => setPlan(e.target.value === "self" ? "self" : "studio")}><option value="studio">Assist</option><option value="self">Self edit</option></select>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await onMark(plan); } catch (e: any) { setErr(e?.message || "Couldn't mark it paid."); } setBusy(false); }}>{busy ? "Saving…" : "Mark as paid (no payment)"}</button>

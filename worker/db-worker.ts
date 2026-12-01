@@ -1968,6 +1968,9 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   if (!ok) await dqRate(env, "dqtf:" + ip, 1e9, 3600);
   // The same answer for a wrong number and a wrong email, so neither can be guessed.
   if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
+  // Declined (its project was deleted, and the submission with it): it can't be opened again by number and email; a page
+  // already open (it has the key) is told, so it can show the notice.
+  { const dd = diyData(t); if (dd.declinedAt) { if (email) return err(404, "We couldn't find that. Check the number and the email you used."); return json({ num, code: diyCode(num), k, declined: dd.declinedAt, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null }); } }
   const d = await diyExpire(env, id, num, diyData(t)), sub: any = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
   const pics: Record<string, string[]> = {};
   if (sub) for (const x of ((await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) as any[]) (pics[x.slot] ||= []).push(x.data);
@@ -2204,7 +2207,7 @@ async function diyChoose(env: Env, id: string, req: Request): Promise<Response> 
 async function diyNote(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
-  const d = diyData(t); if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
+  const d = diyData(t); if (d.declinedAt) return err(410, "This project has been declined."); if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2000); if (body.length < 3) return err(400, "Write what you'd like changed.");
   if (d.declinedAt) return err(410, "This project has been declined.");
   const n: any = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first(), max = diyMax(d);
@@ -4415,6 +4418,16 @@ export default {
           if (!(await can("edit"))) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
           const b2: any = await req.json().catch(() => ({})), num = Math.floor(+b2.num || 0), on = b2.on !== false;
           const t: any = num ? await env.DB.prepare("select num from diy_track where studio = ? and num = ?").bind(sid, num).first() : null; if (!t) return json({ ok: true, none: true });
+          if (p === "/dq/decline" && on) {
+            // The project was deleted: the DIY submission goes too (its answers, pictures, documents and requests). Only a
+            // marker stays, so a tracking page that's open shows the notice; the number and email no longer open it.
+            const row: any = await env.DB.prepare("select qid from diy_track where studio = ? and num = ?").bind(sid, num).first();
+            if (row?.qid) { await env.DB.prepare("delete from design_pics where studio = ? and ref = ?").bind(sid, row.qid).run().catch(() => {}); await env.DB.prepare("delete from design_queries where studio = ? and id = ?").bind(sid, row.qid).run().catch(() => {}); }
+            await env.DB.prepare("delete from diy_notes where studio = ? and num = ?").bind(sid, num).run().catch(() => {});
+            for (const pre of [`brief/${num}/`, `note/${num}/`]) await delPrefix(env, "diy:" + sid, pre).catch(() => {});
+            await env.DB.prepare("update diy_track set qid = 0, data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify({ declinedAt: new Date().toISOString() }), new Date().toISOString(), sid, num).run();
+            return json({ ok: true, on, deleted: true });
+          }
           await diySet(env, sid, num, p === "/dq/waive" ? { payWaived: on ? { at: new Date().toISOString(), by: email } : null } : { declinedAt: on ? new Date().toISOString() : null });
           return json({ ok: true, on });
         }

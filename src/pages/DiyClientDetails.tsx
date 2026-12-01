@@ -4,12 +4,17 @@ import { useEffect, useState } from "react";
 import { designHost, diyBriefFile, diyGet, type DesignHost, type DiyBrief } from "../lib/designapi";
 import { mdToHtml } from "../lib/richtext";
 import { fmtSize, saveBlob } from "../lib/diybrief";
+import { fileDoc } from "../lib/doctext";
+import { checkDoc, docText } from "../lib/projectdoc";
 import { Modal, SkelLines } from "../ui/kit";
 
 const day = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
 const icon = (n: string) => (/\.(docx?|odt|rtf)$/i.test(n) ? "W" : /\.(xlsx?|csv|ods)$/i.test(n) ? "X" : /\.pdf$/i.test(n) ? "PDF" : /\.(jpe?g|png|webp)$/i.test(n) ? "IMG" : /\.txt$/i.test(n) ? "TXT" : "FILE");
 
-export function ClientDetails({ num, compact = false }: { num: number; compact?: boolean }) {
+const SHEET_EXT = /\.(docx|xlsx|csv|txt)$/i;
+/** `kind` and `onFill`: a document that is the details sheet for this kind of website gets a button that fills the project from it. */
+export function ClientDetails({ num, compact = false, kind, onFill }: { num: number; compact?: boolean; kind?: string; onFill?: (f: File) => Promise<void> }) {
+  const [fit, setFit] = useState<Record<number, { ok: boolean; why: string }>>({}), [filling, setFilling] = useState(-1);
   const [h, setH] = useState<DesignHost | null>(null), [b, setB] = useState<DiyBrief | null | undefined>(undefined), [who, setWho] = useState(""), [err, setErr] = useState(""), [dl, setDl] = useState(-1);
   useEffect(() => {
     let live = true;
@@ -20,6 +25,14 @@ export function ClientDetails({ num, compact = false }: { num: number; compact?:
     });
     return () => { live = false; };
   }, [num]);
+  const fetchFile = async (i: number) => { const f = await diyBriefFile(h!, num, i), bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)); return new File([bytes], f.name, { type: f.type || "application/octet-stream" }); };
+  // Documents in a details sheet's format (Word, Excel, CSV or text) are read here to see whether they're this kind of website's sheet.
+  useEffect(() => {
+    if (!h || !b || !kind || !onFill) return; let live = true;
+    (async () => { for (let i = 0; i < b.files.length; i++) { if (!SHEET_EXT.test(b.files[i].name)) continue; try { const file = await fetchFile(i), doc = await fileDoc(file), c = checkDoc(kind, { name: file.name, doc, text: docText(doc) }); if (live) setFit((m) => ({ ...m, [i]: c.ok ? (c.sheet ? { ok: true, why: c.found.length ? "Has: " + c.found.join(", ") : "" } : { ok: false, why: "" }) : { ok: false, why: /details sheet/i.test(c.why) ? c.why : "" } })); } catch { /* not readable: no button */ } } })();
+    return () => { live = false; };
+  }, [h, b?.at, kind]);
+  const fill = async (i: number) => { if (!onFill) return; setFilling(i); try { await onFill(await fetchFile(i)); } catch (e: any) { setErr(e?.message || "Couldn't fill the project."); } setFilling(-1); };
   const get = async (i: number) => {
     if (!h) return; setDl(i);
     try { const f = await diyBriefFile(h, num, i), bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)); saveBlob(new Blob([bytes], { type: f.type || "application/octet-stream" }), f.name); }
@@ -38,9 +51,12 @@ export function ClientDetails({ num, compact = false }: { num: number; compact?:
             <span aria-hidden className="grid h-8 min-w-8 place-items-center rounded-md bg-brand-500/15 px-1 text-[10.5px] font-extrabold text-brand-200">{icon(f.name)}</span>
             <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-100">{f.name}</span><span className="text-[11.5px] text-ink-400">{fmtSize(f.size)}</span></span>
             <button type="button" className="btn btn-sm" disabled={dl >= 0} onClick={() => get(i)}>{dl === i ? "Downloading…" : "Download"}</button>
+            {fit[i]?.ok && <button type="button" className="btn btn-sm btn-pri" disabled={filling >= 0} title={fit[i].why} onClick={() => fill(i)}>{filling === i ? "Filling…" : "Fill the project"}</button>}
           </li>
         ))}
       </ul>}
+      {Object.values(fit).some((x) => x.ok) && <p className="text-[12px] text-ink-400">A document in this website type's details-sheet format can fill the project: its words, prices and pictures go into the site.</p>}
+      {Object.entries(fit).filter(([, x]) => !x.ok && x.why).map(([i, x]) => <p key={i} className="text-[12px] text-amber-200">{b.files[+i]?.name}: {x.why}</p>)}
       {b.body.trim()
         ? <div className={`rte-body rounded-lg border border-ink-700 bg-ink-950/60 px-3 py-2.5 text-[13.5px] leading-relaxed text-ink-100 ${compact ? "max-h-56 overflow-y-auto" : ""}`} aria-label="Their notes" dangerouslySetInnerHTML={{ __html: mdToHtml(b.body) }} />
         : <p className="text-ink-400">No notes, only documents.</p>}

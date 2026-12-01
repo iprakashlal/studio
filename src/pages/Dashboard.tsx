@@ -8,7 +8,8 @@ import { ThemeGallery } from "../themes/ThemeGallery";
 import { anyThemeById as themeById } from "../themes/codes";
 import { dashStats } from "../lib/dashstats";
 import { TEMPLATES, TEMPLATE_LIST } from "../schema";
-import { QuickOverview, QuickSetup } from "./QuickTiles";
+import { Head, QuickOverview, QuickSetup } from "./QuickTiles";
+import { FlipModal } from "../ui/FlipModal";
 import { CATEGORY_COLORS, type CategoryRec, type ProjectMeta, type Studio, type StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
 import { siteAddress, siteRepoFor } from "../lib/hosting";
@@ -185,7 +186,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
 
   const stats = dashStats(index.dash?.stats).map((d) => ({ n: d.count(index.projects), l: d.label }));
 
-  const [quick, setQuick] = useState<{ id: string; kind: "setup" | "overview"; tab?: "who" | "publish"; from: HTMLElement | null } | null>(null);
+  const [quick, setQuick] = useState<{ id: string; kind: "setup" | "overview" | "client"; tab?: "who" | "publish"; from: HTMLElement | null } | null>(null);
   /** The project card a button sits on: the window turns out of it. */
   const cardOf = (e: React.MouseEvent) => (e.currentTarget as HTMLElement).closest("article") as HTMLElement | null;
   const run = async (key: string, fn: () => Promise<StudioIndex>, ok: string) => {
@@ -195,24 +196,28 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   };
 
   // Client details: DIY projects whose customer has sent their content (the card shows the button, and flips to show it).
-  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number }>>({}), [flip, setFlip] = useState<Record<string, boolean>>({}), [turning, setTurning] = useState("");
+  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number }>>({});
   const hasDiy = index.projects.some((p) => p.diy);
   useEffect(() => { if (!hasDiy) return; let live = true; designHost().then((h) => h && diyBriefs(h)).then((l) => { if (live && l) setBriefs(Object.fromEntries(l.map((x) => [x.num, { at: x.at, files: x.files }]))); }).catch(() => {}); return () => { live = false; }; }, [hasDiy]);
-  /** Turns a card over: a quarter turn, the other side, and back. */
-  const turn = (id: string) => { if (turning) return; setTurning(id); setTimeout(() => { setFlip((f) => ({ ...f, [id]: !f[id] })); setTurning(""); }, 170); };
+  /** Client details: a details sheet the customer sent fills the project (its words, prices and pictures), as a new project's file does. */
+  const fillFrom = async (p: ProjectMeta, file: File) => {
+    if (!(await confirm(`Fill “${p.name}” from ${file.name}?`, "Its words, prices and pictures go into the project, replacing the matching parts (the rest stays as it is). Undo with the project's History if needed.", "Fill the project"))) return;
+    const doc = await fileDoc(file), pd: ProjectDoc = { name: file.name, doc, text: docText(doc) }, ck = checkDoc(p.template, pd);
+    if (!ck.ok) throw new Error(ck.why);
+    const content = await studio.loadContent(p.id); if (!content) throw new Error("The project's content couldn't be read.");
+    const rd = ck.rd, { per, rest } = pairPics(rd.items, doc.pics);
+    const keep = async (u: string, n: number): Promise<{ path: string } | { url: string } | null> => { if (!u) return null; if (!u.startsWith("data:")) return { url: u }; const bl = await (await fetch(u)).blob(); return studio.uploadAsset(p.id, new File([bl], `client-${n + 1}.jpg`, { type: bl.type || "image/jpeg" })); };
+    const pics: ({ path: string } | { url: string } | null)[] = []; for (let k = 0; k < rd.items.length; k++) pics.push(await keep(per[k] || rd.items[k].img || "", k).catch(() => null));
+    const top = rest[0] ? await keep(rest[0], 900).catch(() => null) : pics.find(Boolean) || null;
+    const out = fillFromDoc(p.template, content, rd, pics, top, ck.sheet ? "" : pd.text);
+    onIndex(await studio.saveContent(p.id, out.content, TEMPLATES[p.template]?.summary(out.content) || p.summary || ""));
+    toast(out.did.length ? `Filled from ${file.name}: ${out.did.join(", ")}.` : `Nothing in ${file.name} matched a part of this kind of website.`, out.did.length ? undefined : "bad");
+  };
   const card = (p: ProjectMeta) => {
             const c = catById(p.category), t = TEMPLATES[p.template], st = STATUS[p.status], last = p.exports[0], acc = /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF";
             return (
-              <article key={p.id} style={{ "--acc": acc, ...(turning === p.id ? { transform: "perspective(1200px) rotateY(90deg)" } : flip[p.id] || turning ? { transform: "perspective(1200px) rotateY(0deg)" } : {}), transition: "transform .17s ease-in, translate .2s, box-shadow .2s" } as unknown as React.CSSProperties} className="card group relative flex flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-ink-500 hover:shadow-[0_22px_44px_-22px_var(--acc)]">
+              <article key={p.id} style={{ "--acc": acc } as React.CSSProperties} className="card group relative flex flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-ink-500 hover:shadow-[0_22px_44px_-22px_var(--acc)]">
                 <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${acc}, ${acc}55)` }} />
-                {flip[p.id] && p.diy ? (
-                  <div className="flex flex-1 flex-col gap-3 p-5" aria-label={`Client details for ${p.name}`}>
-                    <div className="flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate font-display text-lg font-extrabold">Client details</h2><DiyPill code={diyCode(p.diy.num)} /></div>
-                    <p className="-mt-2 truncate text-[13px] text-ink-400">{p.name}</p>
-                    <div className="min-h-0 flex-1 overflow-y-auto"><ClientDetails num={p.diy.num} compact /></div>
-                    <div className="flex gap-2 border-t border-ink-700/70 pt-4"><button type="button" className="btn btn-pri btn-sm" onClick={() => turn(p.id)}>← Back</button><a href={`#/p/${p.id}`} className="btn btn-sm">Open project</a></div>
-                  </div>
-                ) : <>
                 {/* Live site, Duplicate and Delete: always visible at the top, in equal columns, each in its own colour. */}
                 <div className="relative z-20 grid auto-cols-fr grid-flow-col justify-center gap-2 px-5 pt-4">
                   {p.host ? <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={siteAddress(p.host)} target="_blank" rel="noopener">Live site ↗</a> : p.publish && <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={`https://${p.publish.owner}.github.io/${p.publish.repo === `${p.publish.owner}.github.io` ? "" : p.publish.repo + "/"}`} target="_blank" rel="noopener">Live site ↗</a>}
@@ -259,11 +264,10 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                     <a href={`#/p/${p.id}`} className="btn btn-pri btn-sm">Open</a>
                     <button type="button" className="btn btn-sm" onClick={(e) => setQuick({ id: p.id, kind: "setup", from: cardOf(e) })}>Quick Setup</button>
                     <button type="button" className="btn btn-sm" onClick={(e) => setQuick({ id: p.id, kind: "overview", from: cardOf(e) })}>Overview</button>
-                    {p.diy && briefs[p.diy.num] && <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`Sent ${timeAgo(briefs[p.diy.num].at)}`} onClick={() => turn(p.id)}>Client details</button>}
+                    {p.diy && briefs[p.diy.num] && <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`Sent ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: cardOf(e) })}>Client details</button>}
                     </div>
                     </div>
                 </div>
-                </>}
               </article>
             );
   };
@@ -366,7 +370,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
           if (r.failed.length) { toast("Some parts couldn't be removed, so the project was kept. Press Delete again to retry.", "bad"); return; }
           onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
         }} onClose={() => setTearDel(null)} />}
-      {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
+      {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "client" && qp.diy ? <FlipModal from={quick.from} title={`Client details · ${qp.name}`} onClose={() => setQuick(null)} head={<Head kicker="Client details" p={qp} />} footer={<a className="btn btn-pri btn-sm" href={`#/p/${qp.id}`} onClick={() => setQuick(null)}>Open project</a>}><ClientDetails num={qp.diy.num} kind={qp.template} onFill={(f) => fillFrom(qp, f)} /></FlipModal> : quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
     </main>
   );
 }

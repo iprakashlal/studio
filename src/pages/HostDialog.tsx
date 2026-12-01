@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readDesignSettings, writeDesignSettings } from "../lib/designs";
 import { pushPref } from "../lib/prefs";
 import { designHost, diyCode, diySync } from "../lib/designapi";
@@ -350,9 +350,23 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     await new Promise((ok) => setTimeout(ok, 5000));
     await cfSendCode(cfSite!.api, email.trim()); setCodeSent(true); toast("Email set up on the database. Code sent: check the inbox (and spam).");
   });
+  // A database on another account with no email yet: the Studio's own email is copied onto it (unless Project defaults email is off).
+  const onOther = !!cfSite && !!studioApi && cfSite.api.replace(/\/+$/, "") !== studioApi.replace(/\/+$/, "");
+  const mailCopied = useRef("");
+  const giveMail = async (): Promise<boolean> => {
+    if (!cfSite || !onOther || !cfp.usePd) return false;
+    const ok = await cfp.copyMail(cfSite.api, siteAcc, accName(siteAcc));
+    if (ok) { mailCopied.current = cfSite.api; await new Promise((r) => setTimeout(r, 6000)); } // the Worker takes a moment to pick up its new secrets
+    return ok;
+  };
+  useEffect(() => {
+    if (!cfSite || !onOther || !cfp.usePd || mailCopied.current === cfSite.api) return;
+    fetch(cfSite.api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((h) => { if (h && !h.mail && mailCopied.current !== cfSite.api) { mailCopied.current = cfSite.api; void giveMail(); } }).catch(() => {});
+  }, [cfSite?.api, onOther, cfp.usePd]);
   const cfSend = (to = email.trim()) => run("send", async () => {
     try { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("Code sent. Check the inbox (and spam)."); }
     catch (e: any) {
+      if (/Email isn't set up on this database/i.test(String(e?.message || "")) && (await giveMail())) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("This site's database now uses the Studio's email. Code sent: check the inbox (and spam)."); return; }
       if (/Email isn't set up on this database/i.test(String(e?.message || ""))) { setNeedMail(true); throw new Error("This site's database has no email set up yet, so it can't send the code. Add a Resend key below (once), then send the code again."); }
       if (/isn't a member here/i.test(String(e?.message || ""))) { if (await addSelf(to)) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast(`Added ${to.trim().toLowerCase()} as an owner. Code sent: check the inbox (and spam).`); } return; } const own = resendTestOnly(e?.message || ""); if (own && own !== to.toLowerCase()) { setTestOnly(own); throw new Error(`Resend can only email ${own} until you verify a domain there. Use that address, or change the email settings.`); } throw e; }
   });

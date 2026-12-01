@@ -91,7 +91,8 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
     const v = await cfAccountVault.load(studioToken), setup = v?.setup;
     if (!setup) return `${tab} Your Studio has no database on Cloudflare yet; once it has one, press Connect Cloudflare again and its token is kept there for your other devices.`;
     const info = await cfDeployInfo(setup.api), known = new Set(v!.inDb || []);
-    const need = list.filter((a) => (a.id === setup.account ? !(info.deploy && info.account === a.id) : !known.has(a.id)));
+    // Other accounts get a fresh long-lasting token on every Connect (a kept one may have been deleted or rolled since).
+    const need = list.filter((a) => (a.id === setup.account ? !(info.deploy && info.account === a.id) : true)); void known;
     if (!need.length) return `Its token is already kept on your Studio's database, so no new one was made. ${tab}`;
     // Writing to the database's Worker needs its own account: through this sign-in, else the token already on this device.
     const writer = list.some((a) => a.id === setup.account) ? viaSignIn : deviceToken ? new Cloudflare(relay, deviceToken) : null;
@@ -337,6 +338,12 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
   /** Creates or updates the database; returns it with what's needed to add members. */
   /** `forAccount`: a site's own account. When it isn't the account this device uses for the Studio's database, the
    *  database is made there (that site's own database) and kept beside the Studio's, which stays as it is. */
+  /** The Studio's Resend key and sender copied onto another account's database Worker, by the Studio's database (which keeps
+   *  that account's token and the key; this device never sees the key). True when done; the reason shows under the toggle when not. */
+  const copyMail = async (api: string, accountId: string, name = "that account"): Promise<boolean> => {
+    try { const br = await siteBridge({ api, site: "studio-mail" }, accountId); if (!br) throw new Error("turn on Publish from any device (Settings → Hostings) so the Studio's database keeps this account's token, then try again."); await br({ op: "mailcopy" }); setMailCopy(""); return true; }
+    catch (e: any) { setMailCopy(`The Studio's email couldn't be copied to ${name}: ${e?.message || "try again"}`); return false; }
+  };
   const ensure = async (step: (s: string) => void, over?: { mailFrom?: string; resendKey?: string; /** false: this key and sender, not Project defaults. */ mailPd?: boolean }, forAccount?: string) => {
     const usePd = over?.mailPd ?? (lockPd || usePdState);
     const v0 = persist ? await cfAccountVault.load(studioToken) : null;
@@ -352,11 +359,7 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
       if (persist) { const v = await cfAccountVault.load(studioToken); await cfAccountVault.save({ ...(v || { token: "" }), resendKey: key, mailFrom: from, setups: [...(v?.setups || []).filter((s) => s.account !== account.id), setup] }, studioToken); }
       // Its email: the Studio's own Resend key and sender, copied onto that account's database by the Studio's database (which
       // keeps the key; this device never sees it). Off only when "Use the Studio's Project defaults for email" is switched off.
-      if (usePd) {
-        step("Copying the Studio's email (Resend) to " + account.name);
-        try { const br = await siteBridge({ api: setup.api, site: "studio-mail" }, account.id); if (!br) throw new Error("Turn on Publish from any device (Settings → Hostings) so the Studio's database keeps this account's token, then publish again."); await br({ op: "mailcopy" }); setMailCopy(""); }
-        catch (e: any) { setMailCopy(`The Studio's email couldn't be copied to ${account.name}: ${e?.message || "try again"}`); }
-      }
+      if (usePd) { step("Copying the Studio's email (Resend) to " + account.name); await copyMail(setup.api, account.id, account.name); }
       return { setup, relay, token };
     }
     const { relay, account, token } = await acc.client(step);
@@ -383,5 +386,5 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
       {!usePd && <p className="text-ink-400"><a className="text-brand-300 underline" href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer">Create a Resend key ↗</a> (free: 3,000 emails a month). <b>onboarding@resend.dev</b> only delivers to your own Resend email; for clients' sign-in, use an address on a domain you verified in Resend.</p>}
     </div>
   );
-  return { ui, ready, ensure, busy: acc.busy, mail: { key: resendKey.trim(), from: mailFrom.trim() } };
+  return { ui, ready, ensure, busy: acc.busy, mail: { key: resendKey.trim(), from: mailFrom.trim() }, /** Sends with the Studio's Project defaults email. */ usePd: lockPd || usePdState, copyMail };
 }

@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 144;
+var CFDB_VERSION = 145;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -6315,7 +6315,19 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + a + path3, { ...init, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" } });
             const j = await r.json().catch(() => null);
             if (!r.ok || !j?.success) {
-              const e = new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
+              const code = +j?.errors?.[0]?.code || 0, msg = String(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
+              if (code === 1e4 || code === 9109 || /Authentication error|Invalid API Token/i.test(msg)) {
+                let n = "";
+                try {
+                  n = String(JSON.parse(env["CFX_" + a.replace(/-/g, "_")] || "null")?.n || "");
+                } catch {
+                }
+                const e2 = new Error(`Cloudflare refused the token the Studio keeps for ${n || "that account"} (it was deleted, rolled or has run out). Renew it: Settings \u2192 Hostings \u2192 Cloudflare connection \u2192 Connect another account, pick ${n || "that account"} and press Allow (or Replace token under Cloudflare accounts).`);
+                e2.cf = true;
+                e2.authGone = true;
+                throw e2;
+              }
+              const e = new Error(msg);
               e.cf = true;
               throw e;
             }
@@ -6325,8 +6337,12 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             const m = await withStudioMail(env);
             if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
             if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
-            for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults \u2192 Email (Resend), copied from the Studio's database"]])
-              await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
+            try {
+              for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults \u2192 Email (Resend), copied from the Studio's database"]])
+                await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
+            } catch (e) {
+              return err(e?.authGone ? 409 : 502, String(e?.message || e));
+            }
             return json({ ok: true });
           }
           let dbId = String(b.db || "");

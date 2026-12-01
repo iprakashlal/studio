@@ -20,7 +20,10 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, diyChoose, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { designHost, diyBriefSend, diyChoose, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { BRIEF_ACCEPT, BRIEF_LIMITS, fileB64, fmtSize } from "../lib/diybrief";
+import { RichEditor } from "../editor/RichEditor";
+import { mdToHtml } from "../lib/richtext";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -574,19 +577,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   /** A link pasted for the starting point: the Studio's database reads the page; if it can't, the link goes to the team. */
   /** At "upload or enter manually": the file or link is read for the kind of website already chosen. */
   /** The details sheet for the kind of website chosen, to fill in and upload. */
-  const getSheet = async (as: RefExt) => {
-    const k = (a.kind || "business") as Kind, own = readDesignSettings().refs?.[k]?.[as], save = (blob: Blob, name: string) => { const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
-    const builtIn = async () => save(as === "txt" ? new Blob([sheetTxt(k)], { type: "text/plain" }) : as === "xlsx" ? await sheetXlsx(k) : await sheetDocx(k), `${(SHEET_KIND[k] || "Website").replace(/é/g, "e").replace(/[^A-Za-z]+/g, "-").replace(/-$/, "")}-website-details.${as}`);
-    if (!own) return builtIn();
-    // The Studio owner's own sheet: from the Studio's database for a visitor, from the Studio's data when signed in.
-    try {
-      let blob: Blob | null = null;
-      if (studio) blob = await studio.refDocBlob(k, as);
-      else if (host) { const r = await fetch(`${host.api.replace(/\/$/, "")}/sd/${encodeURIComponent(host.studio)}/${k}.${as}?v=${readDesignSettings().refs?.[k]?.v || 0}`); if (r.ok) blob = await r.blob(); }
-      if (!blob) throw new Error("");
-      save(blob, own.replace(/\.(txt|xlsx|docx)$/i, "") + "." + as);
-    } catch { toast(`This website's own ${REF_NAME[as]} sheet couldn't be downloaded right now, so you got the standard one. It works the same way.`, "bad"); await builtIn(); }
-  };
+  const getSheet = (as: RefExt) => refSheet((a.kind || "business") as Kind, as, studio, host, toast);
   const fromFile = (f: File | undefined) => { if (f) void choose(stepOf("doc", a), f); };
   const fromLink = () => { if (qlink.trim()) void readLink(qlink).then(() => setQlink("")); };
   const readLink = async (raw: string) => {
@@ -1283,6 +1274,21 @@ const loadScript = (src: string) => new Promise<void>((ok, no) => { if (document
 /** The DIY page's own message colour and page background (Settings → DIY Studio → Page look), for the tracking page's cards and page. */
 const bubSt = (): React.CSSProperties | undefined => { const bot = readDesignSettings().chat?.bot; return bot ? ({ ...bubVars(bot), background: bot, color: onColour(bot), borderColor: "transparent", "--bub": bot } as React.CSSProperties) : undefined; };
 const pageBg = (): React.CSSProperties | undefined => { const ch = readDesignSettings().chat; return ch && (ch.page || ch.image) ? { ...(ch.page ? { backgroundColor: ch.page } : {}), ...(ch.image ? { backgroundImage: `${ch.dim ? `linear-gradient(rgba(0,0,0,${ch.dim / 100}),rgba(0,0,0,${ch.dim / 100})),` : ""}url(${JSON.stringify(ch.image)})`, backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed" } : {}) } : undefined; };
+/** The details sheet for a kind of website (the Studio owner's own, else the standard one), to fill in and upload. */
+async function refSheet(k: Kind, as: RefExt, studio: any, host: DesignHost | null | undefined, toast: (m: string, t?: any) => void) {
+    const own = readDesignSettings().refs?.[k]?.[as], save = (blob: Blob, name: string) => { const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+    const builtIn = async () => save(as === "txt" ? new Blob([sheetTxt(k)], { type: "text/plain" }) : as === "xlsx" ? await sheetXlsx(k) : await sheetDocx(k), `${(SHEET_KIND[k] || "Website").replace(/é/g, "e").replace(/[^A-Za-z]+/g, "-").replace(/-$/, "")}-website-details.${as}`);
+    if (!own) return builtIn();
+    // The Studio owner's own sheet: from the Studio's database for a visitor, from the Studio's data when signed in.
+    try {
+      let blob: Blob | null = null;
+      if (studio) blob = await studio.refDocBlob(k, as);
+      else if (host) { const r = await fetch(`${host.api.replace(/\/$/, "")}/sd/${encodeURIComponent(host.studio)}/${k}.${as}?v=${readDesignSettings().refs?.[k]?.v || 0}`); if (r.ok) blob = await r.blob(); }
+      if (!blob) throw new Error("");
+      save(blob, own.replace(/\.(txt|xlsx|docx)$/i, "") + "." + as);
+    } catch { toast(`This website's own ${REF_NAME[as]} sheet couldn't be downloaded right now, so you got the standard one. It works the same way.`, "bad"); await builtIn(); }
+  }
+
 function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: string }; studio: boolean }) {
   useDiyLook(useDiyBg(true));
   const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
@@ -1321,14 +1327,15 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     });
   }, []);
   /** Pays for the chosen plan: Razorpay opens over this page; the others go to their own page and come back here. */
-  const pay = async (gw: string) => {
-    if (!host || !t || !plan) return; setPaying(gw); setPayErr("");
+  const pay = async (gw: string, as?: "upgrade") => {
+    const pl = as || plan;
+    if (!host || !t || !pl) return; setPaying(gw); setPayErr("");
     try {
-      const j = await diyPayStart(host, { num: t.num, k: t.k, plan, gw, back: location.origin + location.pathname });
+      const j = await diyPayStart(host, { num: t.num, k: t.k, plan: pl, gw, back: location.origin + location.pathname });
       if (gw === "rz") {
         await loadScript("https://checkout.razorpay.com/v1/checkout.js");
         await new Promise<void>((done) => {
-          new (window as any).Razorpay({ key: j.key, order_id: j.order_id, amount: j.amount, currency: j.currency, name: j.name, description: `${t.code} · ${plan === "self" ? "Self edit" : "We edit it for you"}`, prefill: { email: mail || undefined },
+          new (window as any).Razorpay({ key: j.key, order_id: j.order_id, amount: j.amount, currency: j.currency, name: j.name, description: `${t.code} · ${pl === "upgrade" ? "Switch to Assist" : pl === "self" ? "Self edit" : "Assist"}`, prefill: { email: mail || undefined },
             handler: async (r: any) => { setPaying("check"); try { await diyPayDone(host, { num: t.num, k: t.k, ref: j.ref, rz_payment: r.razorpay_payment_id, rz_sig: r.razorpay_signature }); setPayOk("Payment received. Thank you!"); await look(host, { num: String(t.num), k: t.k }, true); } catch (e: any) { setPayErr(e?.message || "We couldn't confirm the payment."); } done(); },
             modal: { ondismiss: () => { setPayErr("The payment wasn't completed. You can try again."); done(); } } }).open();
         });
@@ -1363,12 +1370,23 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     try { const a = t.design.answers as Answers, d = await buildDesign(a, t.design.copy, { ...(t.design.logo ? { logo: t.design.logo } : {}), ...(t.design.pics ? { pics: t.design.pics } : {}) }); if (d) setPv({ design: d, a }); } catch { /* shown as unavailable */ }
     setOpening(false);
   };
+  const assist = `${t?.studio || diyName()} Assist`;
+  // The timeline: the same first steps for everyone, then the steps of the development style (chosen, or picked on the card).
+  const path = t ? t.plan || t.choice || plan || null : null;
   const steps = t ? [
     { id: "sent", title: "Design sent", at: t.at, todo: "" },
     { id: "confirmed", title: `Confirmed by ${t.studio || diyName()}`, at: t.confirmed, todo: "We're looking at your design and will confirm it soon." },
-    { id: "built", title: "Website built and online", at: t.deployed, todo: "We build your website from your design and put it online." },
-    { id: "approved", title: "Approved", at: t.approved, todo: "We check everything works, then approve it." },
-    { id: "plan", title: t.plan ? (t.plan === "self" ? "You edit it yourself" : `${t.studio || diyName()} edits it for you`) : "Choose how it's edited", at: t.paid?.at || null, todo: "Edit it yourself, or let us make the changes for you." },
+    { id: "style", title: "Choose your development style", at: t.plan ? t.choiceAt || t.paid?.at || null : t.choice ? t.choiceAt || t.confirmed : null, todo: `Edit it yourself, or let ${assist} build it and make your changes.` },
+    ...(path === "self" ? [
+      { id: "online", title: "Paid and online", at: t.plan === "self" ? t.deployed : null, todo: "Pay once and your website is put online by itself, in a few minutes." },
+      { id: "edit", title: "Edit it yourself", at: t.plan === "self" && t.deployed ? t.deployed : null, todo: "Change your text, photos and more from your own admin page, and connect your domain." },
+    ] : path === "studio" ? [
+      { id: "content", title: "Send your content", at: t.brief?.at || null, todo: "Upload your documents and notes, so we can build your website with them." },
+      { id: "approved", title: "In development", at: t.approved, todo: "We add your content, fine-tune the pages and test everything on phones and computers." },
+      { id: "plan", title: "Ready for release", at: t.upgradedAt || (t.plan === "studio" ? t.paid?.at || null : null), todo: t.plan === "studio" ? "Released: we make your changes from here." : "Your website is ready to go live: pay once to release it." },
+    ] : [
+      { id: "next", title: "Build and release", at: null, todo: "The steps here depend on the style you choose." },
+    ]),
   ] : [];
   const cur = steps.findIndex((x) => !x.at);
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
@@ -1443,12 +1461,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {steps[cur].todo && <p className="text-sm text-ink-300">{steps[cur].todo}</p>}
             {steps[cur + 1] && <p className="text-[13px] text-ink-400">Next: <b className="text-ink-200">{steps[cur + 1].title}</b></p>}
             <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
-            <button type="button" className="btn btn-ghost btn-sm self-start" onClick={async () => { if (!host) return; try { await diyChoose(host, { num: t.num, k: t.k, choice: "self" }); setPlan("self"); await look(host, { num: String(t.num), k: t.k }, true); } catch { /* stays */ } }}>I'd rather edit it myself</button>
           </section>}
+          {!!t.confirmed && t.plan !== "self" && !(!t.plan && t.choice === "self") && host && <BriefCard t={t} host={host} onSent={() => look(host, { num: String(t.num), k: t.k }, true)} />}
           {!t.plan && !(t.choice === "studio" && !t.approved) && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
-            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "How would you like to edit your website?"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : "Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or let us edit it: we build it, you approve it, then you pay."}</p></div>
+            <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: we build it, you approve it, then you pay.`}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
-              {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", `${t.studio || diyName()} edits it for me`, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
+              {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
                 <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`diy-chip flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
                   <span className="flex items-baseline gap-2"><b className="flex-1 text-[15px] text-ink-100">{title}</b><span className="font-display text-xl font-extrabold text-ink-100">₹{price.toLocaleString("en-IN")}</span></span>
                   <ul className="flex flex-col gap-1 text-[13px] text-ink-300">{pts.map((x) => <li key={x} className="flex gap-1.5"><span aria-hidden className="text-emerald-400">✓</span>{x}</li>)}</ul>
@@ -1467,6 +1485,10 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
             <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
+            {!!t.upgrade && <div className="flex flex-col gap-2 rounded-xl border border-brand-400/40 bg-brand-500/5 p-3" aria-label={`Switch to ${assist}`}>
+              <p className="text-[13.5px] text-ink-200"><b className="text-ink-100">Rather have us do it?</b> Switch to <b className="text-ink-100">{assist}</b>: tell us what to change and we do it (up to 3 change requests), with a private preview first. You pay only the difference: <b className="text-ink-100">₹{t.upgrade.toLocaleString("en-IN")}</b>.</p>
+              {t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => pay(g, "upgrade")}>{paying === g ? "Opening…" : `Pay ₹${t.upgrade!.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to switch.</p>}
+            </div>}
             <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
           </section>}
           {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} />}
@@ -1500,6 +1522,73 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   );
 }
 
+/** Once the design is confirmed (and they're not editing it themselves): the customer sends their content for the website,
+ *  their documents (a filled-in details sheet, a menu, photos…) and notes with text styles. Sending again replaces it. */
+function BriefCard({ t, host, onSent }: { t: Track; host: DesignHost; onSent: () => void }) {
+  const toast = useToast();
+  const sent = t.brief || null;
+  const [edit, setEdit] = useState(!sent), [body, setBody] = useState(sent?.body || ""), [files, setFiles] = useState<File[]>([]), [keep, setKeep] = useState(!!sent?.files.length);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const pick = useRef<HTMLInputElement>(null);
+  const kind = (TEMPLATES[t.kind] ? t.kind : "business") as Kind;
+  const add = (list: FileList | null) => {
+    if (!list) return; setErr("");
+    const next = [...files];
+    for (const f of Array.from(list)) {
+      if (next.length >= BRIEF_LIMITS.files) { setErr(`At most ${BRIEF_LIMITS.files} files.`); break; }
+      if (f.size > BRIEF_LIMITS.each) { setErr(`“${f.name}” is larger than ${BRIEF_LIMITS.each / 1e6} MB.`); continue; }
+      if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
+    }
+    if (next.reduce((n, f) => n + f.size, 0) > BRIEF_LIMITS.total) { setErr(`The files come to more than ${BRIEF_LIMITS.total / 1e6} MB together.`); return; }
+    setFiles(next); setKeep(false);
+  };
+  const send = async () => {
+    setBusy(true); setErr("");
+    try {
+      const enc = keep ? undefined : await Promise.all(files.map(async (f) => ({ name: f.name, type: f.type, data: await fileB64(f) })));
+      await diyBriefSend(host, { num: t.num, k: t.k, body: body.trim(), ...(keep ? { keep: true } : { files: enc }) });
+      toast(sent ? "Updated. We've been told." : "Sent. Thank you! We've been told."); setFiles([]); setEdit(false); onSent();
+    } catch (e: any) { setErr(e?.message || "Couldn't send it. Please try again."); }
+    setBusy(false);
+  };
+  const shown = keep ? (sent?.files || []).map((f) => ({ name: f.name, size: f.size, old: true })) : files.map((f) => ({ name: f.name, size: f.size, old: false }));
+  if (sent && !edit) return (
+    <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your content">
+      <div className="flex flex-wrap items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">Your content is with us</h2><span className="text-[12.5px] text-ink-400">Sent {fmtDay(sent.at)}</span></div>
+      {sent.files.length > 0 && <ul className="flex flex-wrap gap-2 text-[13px]">{sent.files.map((f, i) => <li key={i} className="rounded-lg border border-ink-700 px-2.5 py-1.5"><b className="font-semibold">{f.name}</b> <span className="text-ink-400">{fmtSize(f.size)}</span></li>)}</ul>}
+      {sent.body.trim() && <div className="rte-body max-h-48 overflow-y-auto rounded-lg border border-ink-700 px-3 py-2 text-[13.5px]" dangerouslySetInnerHTML={{ __html: mdToHtml(sent.body) }} />}
+      <button type="button" className="btn btn-sm diy-out self-start" onClick={() => { setBody(sent.body); setKeep(!!sent.files.length); setEdit(true); }}>Change what I sent</button>
+    </section>
+  );
+  return (
+    <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Send your content">
+      <div><h2 className="text-[17px] font-extrabold">Send us your content</h2><p className="mt-1 text-sm text-ink-300">Your design is confirmed. Upload your details (text, photos, menu, price list…) and tell us anything we should know. We build your website with it.</p></div>
+      <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3">
+        <span className="text-[13px] text-ink-300">Not sure what to send? Fill in the details sheet for a <b className="text-ink-100">{TEMPLATES[kind]?.name || "website"}</b> and upload it:</span>
+        <div className="flex flex-wrap gap-2">{REF_EXT.map((x) => <button key={x} type="button" className="btn btn-sm diy-out" onClick={() => void refSheet(kind, x, null, host, toast)}>↓ {REF_NAME[x]}</button>)}</div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="label">Your documents</span>
+        <input ref={pick} type="file" multiple accept={BRIEF_ACCEPT} className="sr-only" aria-label="Upload documents" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+        <div role="button" tabIndex={0} className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-ink-600 px-4 py-5 text-center text-[13px] text-ink-300 transition hover:border-brand-400" onClick={() => pick.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick.current?.click(); } }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}>
+          <b className="text-ink-100">Choose files, or drop them here</b>
+          <span className="text-ink-400">Word, Excel, text, PDF, PowerPoint or pictures · up to {BRIEF_LIMITS.files} files, {BRIEF_LIMITS.each / 1e6} MB each</span>
+        </div>
+        {shown.length > 0 && <ul className="flex flex-col gap-1.5">{shown.map((f, i) => <li key={i} className="flex items-center gap-2 rounded-lg border border-ink-700 px-2.5 py-1.5 text-[13px]"><span className="min-w-0 flex-1 truncate"><b className="font-semibold">{f.name}</b> <span className="text-ink-400">{fmtSize(f.size)}{f.old ? " · sent before" : ""}</span></span><button type="button" className="text-[12.5px] text-ink-400 underline" onClick={() => { if (f.old) setKeep(false); else setFiles(files.filter((_, k) => k !== i)); }}>Remove</button></li>)}</ul>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span className="label">Comments</span>
+        <RichEditor value={body} onChange={setBody} label="Comments" minRows={6} />
+      </div>
+      {err && <p role="alert" className="text-[13px] text-red-300">{err}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-pri" disabled={busy || (!body.trim() && !shown.length)} onClick={send}>{busy ? "Sending…" : sent ? "Send the changes" : "Send"}</button>
+        {sent && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setFiles([]); setErr(""); setEdit(false); }}>Cancel</button>}
+      </div>
+    </section>
+  );
+}
+
 /** "We edit it for you": the preview link of their website (changes show there before they're published) and up to
  *  DIY_NOTES_MAX change requests, with the Studio's replies: like Share for approval, kept short. */
 function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: () => void }) {
@@ -1515,7 +1604,7 @@ function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: 
   const when = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
   return (
     <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Changes">
-      <div><h2 className="text-[17px] font-extrabold">We edit it for you</h2><p className="mt-1 text-sm text-ink-300">{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of 3</b> change requests left.</p></div>
+      <div><h2 className="text-[17px] font-extrabold">{t.studio || diyName()} Assist</h2><p className="mt-1 text-sm text-ink-300">{t.upgradedAt ? "You switched to Assist: we make the changes now. " : ""}{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of 3</b> change requests left.</p></div>
       <div className="flex flex-wrap gap-2">
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
         {(t.url) && <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}

@@ -1,0 +1,57 @@
+// Client details: what a DIY customer sent for their website (their notes and documents), from their tracking page once the
+// design was confirmed. Shown on the back of the project's card and in the project (Publish & tools → Client details).
+import { useEffect, useState } from "react";
+import { designHost, diyBriefFile, diyGet, type DesignHost, type DiyBrief } from "../lib/designapi";
+import { mdToHtml } from "../lib/richtext";
+import { fmtSize, saveBlob } from "../lib/diybrief";
+import { Modal, SkelLines } from "../ui/kit";
+
+const day = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
+const icon = (n: string) => (/\.(docx?|odt|rtf)$/i.test(n) ? "W" : /\.(xlsx?|csv|ods)$/i.test(n) ? "X" : /\.pdf$/i.test(n) ? "PDF" : /\.(jpe?g|png|webp)$/i.test(n) ? "IMG" : /\.txt$/i.test(n) ? "TXT" : "FILE");
+
+export function ClientDetails({ num, compact = false }: { num: number; compact?: boolean }) {
+  const [h, setH] = useState<DesignHost | null>(null), [b, setB] = useState<DiyBrief | null | undefined>(undefined), [who, setWho] = useState(""), [err, setErr] = useState(""), [dl, setDl] = useState(-1);
+  useEffect(() => {
+    let live = true;
+    designHost().then(async (x) => {
+      if (!live) return; setH(x); if (!x) { setErr("The Studio's database isn't connected on this device."); return; }
+      try { const s = await diyGet(x, num); if (!live) return; const d: any = s.data || {}; setWho([s.name, s.email].filter(Boolean).join(" · ")); setB(d.brief?.at ? { at: d.brief.at, body: String(d.brief.body || ""), files: Array.isArray(d.brief.files) ? d.brief.files : [] } : null); }
+      catch (e: any) { if (live) setErr(e?.message || "Couldn't load it."); }
+    });
+    return () => { live = false; };
+  }, [num]);
+  const get = async (i: number) => {
+    if (!h) return; setDl(i);
+    try { const f = await diyBriefFile(h, num, i), bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)); saveBlob(new Blob([bytes], { type: f.type || "application/octet-stream" }), f.name); }
+    catch (e: any) { setErr(e?.message || "Couldn't download it."); }
+    setDl(-1);
+  };
+  if (err) return <p role="alert" className="text-[13px] text-red-300">{err}</p>;
+  if (b === undefined) return <SkelLines n={4} />;
+  if (!b) return <p className="text-[13px] text-ink-400">Nothing sent yet. Once you confirm the design, the customer is asked for their content on their tracking page; it shows here when they send it.</p>;
+  return (
+    <div className="flex min-w-0 flex-col gap-3 text-[13px]">
+      <p className="text-ink-400">{who && <><b className="text-ink-200">{who}</b> · </>}sent {day(b.at)}</p>
+      {b.files.length > 0 && <ul className="flex flex-col gap-1.5" aria-label="Documents">
+        {b.files.map((f, i) => (
+          <li key={i} className="flex items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900/60 px-2.5 py-2">
+            <span aria-hidden className="grid h-8 min-w-8 place-items-center rounded-md bg-brand-500/15 px-1 text-[10.5px] font-extrabold text-brand-200">{icon(f.name)}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-100">{f.name}</span><span className="text-[11.5px] text-ink-400">{fmtSize(f.size)}</span></span>
+            <button type="button" className="btn btn-sm" disabled={dl >= 0} onClick={() => get(i)}>{dl === i ? "Downloading…" : "Download"}</button>
+          </li>
+        ))}
+      </ul>}
+      {b.body.trim()
+        ? <div className={`rte-body rounded-lg border border-ink-700 bg-ink-950/60 px-3 py-2.5 text-[13.5px] leading-relaxed text-ink-100 ${compact ? "max-h-56 overflow-y-auto" : ""}`} aria-label="Their notes" dangerouslySetInnerHTML={{ __html: mdToHtml(b.body) }} />
+        : <p className="text-ink-400">No notes, only documents.</p>}
+    </div>
+  );
+}
+
+export function ClientDetailsDialog({ num, name, onClose }: { num: number; name: string; onClose: () => void }) {
+  return (
+    <Modal title={`Client details · ${name}`} onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
+      <ClientDetails num={num} />
+    </Modal>
+  );
+}

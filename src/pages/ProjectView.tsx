@@ -43,8 +43,9 @@ import { ApprovalDialog } from "./ApprovalDialog";
 import { DiyPill, Field, Modal, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
 import { diyCode } from "../lib/designapi";
 import { DiySettingsDialog } from "./DiySettingsDialog";
+import { ClientDetailsDialog } from "./DiyClientDetails";
 
-type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve" | "preview" | "diy";
+type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details" | "inbox" | "write" | "pamphlet" | "reviews" | "kit" | "approve" | "preview" | "diy" | "client";
 
 /** A project's name for the Studio's database when it counts a wall's lookups: lower-case letters, digits and dashes. */
 const wallSid = (id: string) => (String(id || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 60) || "site");
@@ -195,6 +196,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     { id: "publish", label: "Publish to GitHub", hint: "Publish (or update) a copy of the site on GitHub Pages." },
     ...(demo ? [] : [{ id: "preview" as Modal, label: "Preview link", hint: "A private link to the site as last saved, for clients and teammates: updated each time you save, never listed by search engines. Turn it on or off here." }]),
     // Made from a DIY submission and online on Cloudflare: Approved, and what the customer chose and paid.
+    ...(!demo && project.diy ? [{ id: "client" as Modal, label: "Client details", hint: "What the customer sent for the website from their tracking page: their documents and notes." }] : []),
     ...(!demo && project.diy && project.host?.kind === "cloudflare" ? [{ id: "diy" as Modal, label: "DIY settings", hint: "For this DIY submission: switch Approved when the website is ready. The customer is then asked to choose who edits it and pay; see what they chose here." }] : []),
     ...(demo ? [] : [{ id: "approve" as Modal, label: "Share for approval", hint: "Send your client a private preview link. They comment, ask for changes or approve before you publish." }]),
     { id: "kit", label: "Brand kit", hint: "A visiting card, QR standee, pamphlet and festival posts drawn from this site's theme and logo, ready to print or post." },
@@ -332,6 +334,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         if (await save(true)) { setV((n) => n + 1); setSavedV((n) => n + 1); } else bump();
       }} />}
       {modal === "publish" && mayTool("publish") && <PublishDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob, session }} onClose={() => setModal("")} />}
+      {modal === "client" && project.diy && <ClientDetailsDialog num={project.diy.num} name={project.name} onClose={() => setModal("")} />}
       {modal === "diy" && <DiySettingsDialog project={project} draft={draft} onClose={() => setModal("")} />}
       {modal === "preview" && <PreviewLinkDialog project={project} draft={draft} dirty={dirty} onState={setPv} onClose={() => setModal("")} />}
       {modal === "host" && mayTool("host") && <HostDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob, session }} onClose={() => setModal("")} />}

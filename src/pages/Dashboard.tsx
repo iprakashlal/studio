@@ -15,7 +15,8 @@ import { siteAddress, siteRepoFor } from "../lib/hosting";
 import { loadManifest, loadStarter, type Manifest } from "../lib/exporter";
 import { slugify, timeAgo } from "../lib/util";
 import { DiyPill, Empty, Field, Logo, Modal, useConfirm, useToast } from "../ui/kit";
-import { designHost, diyCode } from "../lib/designapi";
+import { designHost, diyBriefs, diyCode } from "../lib/designapi";
+import { ClientDetails } from "./DiyClientDetails";
 import { projectPlan, teardownProject } from "../lib/teardown";
 import { TeardownDialog } from "./TeardownDialog";
 import { BrandMark } from "../lib/brand";
@@ -193,11 +194,25 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
     setBusy("");
   };
 
+  // Client details: DIY projects whose customer has sent their content (the card shows the button, and flips to show it).
+  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number }>>({}), [flip, setFlip] = useState<Record<string, boolean>>({}), [turning, setTurning] = useState("");
+  const hasDiy = index.projects.some((p) => p.diy);
+  useEffect(() => { if (!hasDiy) return; let live = true; designHost().then((h) => h && diyBriefs(h)).then((l) => { if (live && l) setBriefs(Object.fromEntries(l.map((x) => [x.num, { at: x.at, files: x.files }]))); }).catch(() => {}); return () => { live = false; }; }, [hasDiy]);
+  /** Turns a card over: a quarter turn, the other side, and back. */
+  const turn = (id: string) => { if (turning) return; setTurning(id); setTimeout(() => { setFlip((f) => ({ ...f, [id]: !f[id] })); setTurning(""); }, 170); };
   const card = (p: ProjectMeta) => {
             const c = catById(p.category), t = TEMPLATES[p.template], st = STATUS[p.status], last = p.exports[0], acc = /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF";
             return (
-              <article key={p.id} style={{ "--acc": acc } as React.CSSProperties} className="card group relative flex flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-ink-500 hover:shadow-[0_22px_44px_-22px_var(--acc)]">
+              <article key={p.id} style={{ "--acc": acc, ...(turning === p.id ? { transform: "perspective(1200px) rotateY(90deg)" } : flip[p.id] || turning ? { transform: "perspective(1200px) rotateY(0deg)" } : {}), transition: "transform .17s ease-in, translate .2s, box-shadow .2s" } as unknown as React.CSSProperties} className="card group relative flex flex-col overflow-hidden rounded-3xl transition duration-200 hover:-translate-y-1 hover:border-ink-500 hover:shadow-[0_22px_44px_-22px_var(--acc)]">
                 <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${acc}, ${acc}55)` }} />
+                {flip[p.id] && p.diy ? (
+                  <div className="flex flex-1 flex-col gap-3 p-5" aria-label={`Client details for ${p.name}`}>
+                    <div className="flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate font-display text-lg font-extrabold">Client details</h2><DiyPill code={diyCode(p.diy.num)} /></div>
+                    <p className="-mt-2 truncate text-[13px] text-ink-400">{p.name}</p>
+                    <div className="min-h-0 flex-1 overflow-y-auto"><ClientDetails num={p.diy.num} compact /></div>
+                    <div className="flex gap-2 border-t border-ink-700/70 pt-4"><button type="button" className="btn btn-pri btn-sm" onClick={() => turn(p.id)}>← Back</button><a href={`#/p/${p.id}`} className="btn btn-sm">Open project</a></div>
+                  </div>
+                ) : <>
                 {/* Live site, Duplicate and Delete: always visible at the top, in equal columns, each in its own colour. */}
                 <div className="relative z-20 grid auto-cols-fr grid-flow-col justify-center gap-2 px-5 pt-4">
                   {p.host ? <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={siteAddress(p.host)} target="_blank" rel="noopener">Live site ↗</a> : p.publish && <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={`https://${p.publish.owner}.github.io/${p.publish.repo === `${p.publish.owner}.github.io` ? "" : p.publish.repo + "/"}`} target="_blank" rel="noopener">Live site ↗</a>}
@@ -244,9 +259,11 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                     <a href={`#/p/${p.id}`} className="btn btn-pri btn-sm">Open</a>
                     <button type="button" className="btn btn-sm" onClick={(e) => setQuick({ id: p.id, kind: "setup", from: cardOf(e) })}>Quick Setup</button>
                     <button type="button" className="btn btn-sm" onClick={(e) => setQuick({ id: p.id, kind: "overview", from: cardOf(e) })}>Overview</button>
+                    {p.diy && briefs[p.diy.num] && <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`Sent ${timeAgo(briefs[p.diy.num].at)}`} onClick={() => turn(p.id)}>Client details</button>}
                     </div>
                     </div>
                 </div>
+                </>}
               </article>
             );
   };

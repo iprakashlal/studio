@@ -31,7 +31,14 @@ export type Track = {
   design?: { answers: Record<string, string>; copy: Copy; logo?: string; pics?: Record<string, string[]> };
   /** What the customer chose before paying, and (self edit) how far putting it online by itself has got. */
   choice?: "self" | "studio" | null; auto?: { state: string; pct: number; step: string; err: string } | null;
+  /** What the customer sent for the website once it was confirmed (their notes, as text marks, and their files). */
+  brief?: DiyBrief | null;
+  /** When they chose, when a self edit switched to Assist, and (self edit, paid) what switching costs. */
+  choiceAt?: string | null; upgradedAt?: string | null; upgrade?: number;
 };
+export type DiyBrief = { at: string; body: string; files: { name: string; size: number; type: string }[] };
+/** The customer sends their content: notes (text marks) and files (base64), or keep: the files sent before stay. */
+export const diyBriefSend = (h: DesignHost, b: { num: number; k: string; body: string; files?: { name: string; type: string; data: string }[]; keep?: boolean }) => cfCall<{ ok: true; brief: DiyBrief }>(h.api, "/dqb/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Self edit, put online by itself: the steps the tracking page drives (see the database's /dqa). */
 export const diyAutoCall = <T = any>(h: DesignHost, b: Record<string, unknown>) => cfCall<T>(h.api, "/dqa/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** The customer's choice before it's built ("we edit it" is paid once it's approved). */
@@ -101,7 +108,7 @@ export async function stockPhotos(h: DesignHost, words: string, n: number): Prom
 export const stockPhotoUsed = (h: DesignHost, dl: string) => { if (dl) cfCall(h.api, "/dq/photo-used/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify({ dl }) }).catch(() => {}); };
 
 /** The customer pays for the plan they chose: starts the payment (what it costs is worked out by the database). */
-export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio"; gw: string; back: string }) =>
+export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade"; gw: string; back: string }) =>
   cfCall<{ ref: string; amount: number; currency: string; name: string; key?: string; order_id?: string; session?: string; mode?: string; go?: string }>(h.api, "/dqp/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Back from paying: the database asks the gateway (or checks Razorpay's signature) and turns the plan on. */
 export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: string; rz_payment?: string; rz_sig?: string }) =>
@@ -113,6 +120,9 @@ export type DiyState = { code: string; num: number; email: string; name: string;
   notes: { id: number; who: string; body: string; at: string }[] };
 /** Where the website is (sent with Approved, and after each publish to Cloudflare). */
 export type DiySite = { site?: string; service?: string; account?: string; url?: string; admin?: string };
+/** Client details: which DIY submissions have sent their content, and one of their files. */
+export const diyBriefs = (h: DesignHost) => cfCall<{ num: number; at: string; files: number }[]>(h.api, `/dq/briefs?${sc(h)}`);
+export const diyBriefFile = (h: DesignHost, num: number, i: number) => cfCall<{ name: string; type: string; data: string }>(h.api, `/dq/bfile?${sc(h)}&num=${num}&i=${i}`);
 export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);
 export const diySync = (h: DesignHost, num: number, where: DiySite) => cfCall<DiyState>(h.api, `/dq/sync?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, ...where }) });
 export const diyApprove = (h: DesignHost, num: number, on: boolean, where: DiySite) => cfCall<DiyState>(h.api, `/dq/approve?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on, origin: location.origin, ...where }) });

@@ -86,6 +86,9 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.xbg .xsway{animation:none}.xbg .xwrap,.xbg .xs-l{transition:none}}
 `;
 
+/** Is this DIY background the exploded website? It is kept as an animated background named "exploded" (so a database
+ *  that does not know the newer kind still keeps it), or as its own kind. */
+export const isExploded = (b?: { on?: boolean; kind?: string; anim?: string } | null) => !!b?.on && (b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded"));
 /** The exploded page behind the DIY chat. p: how far along (0–1); done: the design is finished. */
 export function ExplodedBg({ a, p, done, strength = 70, shade, dim = 0 }: { a: Answers; p: number; done?: boolean; strength?: number; shade?: "light" | ""; dim?: number }) {
   const kind = PAGES[a.kind || ""] ? a.kind! : "business", parts = PAGES[kind];

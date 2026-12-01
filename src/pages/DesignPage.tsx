@@ -11,7 +11,7 @@ import { Preview } from "../editor/Preview";
 import { Logo, Spinner, useToast } from "../ui/kit";
 import { packSections, readSections, sectionNames, unpackSections } from "../lib/docsections";
 import { relatedThemes } from "../lib/designer";
-import { ExplodedBg } from "./ExplodedBg";
+import { ExplodedBg, isExploded } from "./ExplodedBg";
 import { COLOUR_DOT, STEPS, STEP_LABEL, buildDesign, fromDoc, isOptional, nextStep, rowsFmt, requestText, stepAt, stepOf, sayAnswer, themeOf, themesFor, tweakTheme, writeCopy, type Answers, type Design, type DesignFiles, type Step } from "../lib/designer";
 import { TRACK_OFF_TEXT } from "../lib/designlook";
 import { maintEmails, maintHash } from "../lib/maintallow";
@@ -302,7 +302,7 @@ function useDiyBg(on: boolean): "" | "light" | "dark" {
     const mo = new MutationObserver(read); mo.observe(el, { attributes: true, attributeFilter: ["data-sbg-text"] });
     let dead = false;
     // @ts-ignore: a plain script that sets window.SiteFX
-    import("../fx/fx.js").then(() => { if (dead) return; (window as any).SiteFX?.bgs({ bgs: { diy: { ...bg, on: true, ...(bg.kind === "exploded" ? { kind: "" } : {}) } }, asset: (v: unknown) => (typeof v === "string" ? v : "") }, document.body); read(); }).catch(() => {});
+    import("../fx/fx.js").then(() => { if (dead) return; (window as any).SiteFX?.bgs({ bgs: { diy: { ...bg, on: true, ...(isExploded(bg) ? { kind: "" } : {}) } }, asset: (v: unknown) => (typeof v === "string" ? v : "") }, document.body); read(); }).catch(() => {});
     return () => { dead = true; mo.disconnect(); clear(); };
   }, [key, on]);
   return auto;
@@ -746,7 +746,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
 
   const showSteps = !!readDesignSettings().ui?.steps && !needMail;
   // Background "Dynamic animated background (exploded website)": the page comes together behind the chat as they answer.
-  const xbg = (() => { const b = readDesignSettings().bg; return b?.on && b.kind === "exploded" ? b : null; })();
+  const xbg = (() => { const b = readDesignSettings().bg; return isExploded(b) ? b! : null; })();
   return (
     <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : chatBg}>
       {xbg && <ExplodedBg a={a} p={total ? answered.length / total : 0} done={finished} strength={xbg.animStrength || 70} shade={xbg.shade === "light" ? "light" : ""} dim={xbg.dim || 0} />}
@@ -1409,7 +1409,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
   return (
     <div data-sec="diy" className="diy-page diy-track flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : pageBg()}>
-      {(() => { const b = readDesignSettings().bg; return b?.on && b.kind === "exploded" && t?.design?.answers ? <ExplodedBg a={{ ...(t.design.answers as Answers), name: (t.design.answers as Answers).name || t.name }} p={1} done strength={b.animStrength || 70} shade={b.shade === "light" ? "light" : ""} dim={b.dim || 0} /> : null; })()}
+      {(() => { const b = readDesignSettings().bg; return isExploded(b) && t?.design?.answers ? <ExplodedBg a={{ ...(t.design.answers as Answers), name: (t.design.answers as Answers).name || t.name }} p={1} done strength={b!.animStrength || 70} shade={b!.shade === "light" ? "light" : ""} dim={b!.dim || 0} /> : null; })()}
       {/* A theme's raised, light-edged shadows (Neumorphism's white glow, for one) are drawn for the page's own surface. On a card in your
           own message colour they look out of place, so the buttons and choices on such a card get a plain soft shadow instead. */}
       <style>{`.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri,.diy-chip){box-shadow:0 6px 16px -8px rgb(0 0 0/.45)!important}.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri):active{box-shadow:inset 0 2px 6px rgb(0 0 0/.3)!important}.diy-track .diy-bub[style*="--bub"] .diy-chip:not([aria-checked=true]){background:color-mix(in srgb,currentColor 7%,transparent)!important;border-color:color-mix(in srgb,currentColor 28%,transparent)!important;color:inherit!important}.diy-track .diy-bub[style*="--bub"] .diy-chip[aria-checked=true]{background:color-mix(in srgb,currentColor 14%,transparent)!important}.diy-track .diy-bub .diy-out.diy-out.diy-out{background:color-mix(in srgb,currentColor 8%,transparent)!important;color:inherit!important;opacity:1!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,currentColor 60%,transparent)!important}.diy-track .diy-bub .diy-out.diy-out.diy-out:hover{background:color-mix(in srgb,currentColor 16%,transparent)!important}`}</style>

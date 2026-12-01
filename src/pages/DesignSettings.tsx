@@ -515,10 +515,10 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
             <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={!!b.on} onChange={(e) => setBg({ on: e.target.checked })} /><span><b className="block">Give this page its own background and text</b></span></label>
             {b.on && <>
               <div className={G}>
-                {pick("Background", b.kind || "", (v) => setBg({ kind: v as any }), [["", "A colour"], ["image", "A picture or GIF"], ["slides", "A slideshow of pictures"], ["video", "A video"], ["anim", "An animated background"], ["pattern", "A pattern"], ["exploded", "Dynamic animated background (exploded website)"]])}
+                {pick("Background", b.kind === "anim" && b.anim === "exploded" ? "exploded" : b.kind || "", (v) => setBg(v === "exploded" ? { kind: "anim", anim: "exploded" } : { kind: v as any, ...(b.anim === "exploded" ? { anim: "" } : {}) }), [["", "A colour"], ["image", "A picture or GIF"], ["slides", "A slideshow of pictures"], ["video", "A video"], ["anim", "An animated background"], ["pattern", "A pattern"], ["exploded", "Dynamic animated background (exploded website)"]])}
                 {col(b.kind ? "Colour (behind it, and while it loads)" : "Colour", b.color, "#101622", (v) => setBg({ color: v }), "the page's own")}
-                {b.kind === "exploded" && rng("Strength", b.animStrength || 70, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
-                {b.kind === "anim" && <>
+                {(b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded")) && rng("Strength", b.animStrength || 70, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
+                {b.kind === "anim" && b.anim !== "exploded" && <>
                   {pick("Animated background", b.anim || "", (v) => setBg({ anim: v }), [["", "Choose one"], ...ANIM_BGS.map(([v, l]) => [v, l] as [string, string])])}
                   {pick("Speed", b.animSpeed || "", (v) => setBg({ animSpeed: (v || undefined) as any }), ANIM_SPEEDS.map((o) => [o.value, o.label] as [string, string]))}
                   {rng("Strength", b.animStrength || 60, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}

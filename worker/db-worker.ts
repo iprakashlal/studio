@@ -4562,7 +4562,10 @@ export default {
           await diyBackfill(env, sid).catch(() => {});
           // A submission made into a project leaves the list: the project has it (its tracking stays, in diy_track).
           const rows = (await env.DB.prepare("select id, name, kind, person, phone, email, note, answers, copy, status, mail, pdf_name, (logo != '') as has_logo, exists (select 1 from design_pics p where p.studio = design_queries.studio and p.ref = design_queries.id) as has_pics, (select num from diy_track t where t.studio = design_queries.studio and t.qid = design_queries.id) as num, created_at from design_queries where studio = ? and status != 'project' order by id desc limit 300").bind(sid).all()).results || [];
-          return json(rows.map((r: any) => ({ ...r, answers: JSON.parse(r.answers || "{}"), copy: JSON.parse(r.copy || "{}"), has_logo: !!r.has_logo, has_pics: !!r.has_pics })));
+          // Payment received (Proceed on their page) and paid, for the card's Payment received button.
+          const pay = new Map<number, { waived: boolean; paid: boolean }>();
+          for (const t of ((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) as any[]) { const d = diyData(t); pay.set(+t.num, { waived: !!d.payWaived, paid: !!d.paidAt }); }
+          return json(rows.map((r: any) => ({ ...r, answers: JSON.parse(r.answers || "{}"), copy: JSON.parse(r.copy || "{}"), has_logo: !!r.has_logo, has_pics: !!r.has_pics, ...(r.num ? pay.get(+r.num) || {} : {}) })));
         }
         const b: any = req.method === "POST" ? await req.json().catch(() => ({})) : {}, qid = Math.floor(+(b.id ?? u.searchParams.get("id")) || 0);
         if (!qid && p !== "/dq/track" && p !== "/dq/sync" && p !== "/dq/approve" && p !== "/dq/note") return err(400, "Which request?");

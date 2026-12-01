@@ -234,7 +234,7 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
     if (viaDb && id && (accounts || []).some((a) => a.id === id)) { const a = accounts!.find((x) => x.id === id)!, t = cfDbToken(dbWay!.api, dbWay!.scope, id); return { cf: new Cloudflare(null, t), relay: NO_HELPER, account: a, token: t }; }
     if (!other || (accounts || []).some((a) => a.id === id)) {
       if (!id || id === acc?.id) return client(step);
-      const a = (accounts || []).find((x) => x.id === id); if (!a) throw new Error("No Cloudflare token on this device can manage that account. Add it in Settings → Hostings → Sites and hosting accounts.");
+      const a = (accounts || []).find((x) => x.id === id); if (!a) throw new Error("No Cloudflare token on this device can manage that account. Add it in Settings → Hostings → Cloudflare connection → Connect another account.");
       const relay = await helper.get(step); return { cf: new Cloudflare(relay, tok.trim()), relay, account: a, token: tok.trim() };
     }
     const relay = await helper.get(step), a = other.accounts.find((x) => x.id === id)!;
@@ -296,7 +296,7 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
       </>}
       {ocNote && <p role="status" aria-label="Connect Cloudflare result" className="text-emerald-300">{ocNote}</p>}
       {err && <p role="alert" className="text-red-300">{err}</p>}
-      {manage && others}
+      {/* Settings lists every account once, in Sites and hosting → Cloudflare accounts. */}
     </div>
   );
   /** Swaps in a new token (e.g. one with more permissions), keeping the same account when it can see it. */

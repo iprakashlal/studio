@@ -37,7 +37,7 @@ export type DiyUi = {
 /** The page's own background and text: the same choices a website's section has (drawn by the same script, fx.js). Pictures are
  *  small data: URLs or https addresses; a video is a link (YouTube, Vimeo or a video file's address). */
 export type DiyBg = {
-  on?: boolean; kind?: "" | "image" | "slides" | "video" | "anim" | "pattern"; color?: string; image?: string; slides?: string[]; slideSecs?: number; slideFx?: "zoom" | "slide";
+  on?: boolean; kind?: "" | "image" | "slides" | "video" | "anim" | "pattern" | "exploded"; color?: string; image?: string; slides?: string[]; slideSecs?: number; slideFx?: "zoom" | "slide";
   videoUrl?: string; videoOnce?: boolean; videoControls?: boolean; anim?: string; animSpeed?: "slow" | "lively"; animStrength?: number; pattern?: string;
   blur?: number; shade?: "dark" | "light"; dim?: number; text?: "light" | "dark" | "custom"; textColor?: string; font?: string; fontFor?: "head"; fontStyle?: "bold" | "light" | "italic" | "bolditalic" | "upper" | "spaced";
 };

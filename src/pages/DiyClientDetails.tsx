@@ -1,7 +1,7 @@
 // Client details: what a DIY customer sent for their website (their notes and documents), from their tracking page once the
 // design was confirmed. Shown on the back of the project's card and in the project (Publish & tools → Client details).
 import { useEffect, useState } from "react";
-import { designHost, diyBriefFile, diyGet, diyMarkPaid, diyReply, type DesignHost, type DiyBrief, type DiyFile } from "../lib/designapi";
+import { designHost, diyBriefFile, diyGet, diyMarkPaid, diyReply, diyWaive, type DesignHost, type DiyBrief, type DiyFile } from "../lib/designapi";
 import { mdToHtml } from "../lib/richtext";
 import { fmtSize, saveBlob } from "../lib/diybrief";
 import { fileDoc } from "../lib/doctext";
@@ -15,6 +15,7 @@ const SHEET_EXT = /\.(docx|xlsx|csv|txt)$/i;
 /** `kind` and `onFill`: a document that is the details sheet for this kind of website gets a button that fills the project from it. */
 export function ClientDetails({ num, compact = false, kind, onFill, onReplied }: { num: number; compact?: boolean; kind?: string; onFill?: (f: File) => Promise<void>; /** After a reply or Re-submit (the card stops pulsing). */ onReplied?: () => void }) {
   const [fit, setFit] = useState<Record<number, { ok: boolean; why: string }>>({}), [filling, setFilling] = useState(-1);
+  const [waived, setWaived] = useState(false);
   const [pay, setPay] = useState<{ paid: boolean; note: string } | null>(null), [maxReq, setMaxReq] = useState(3), [plan, setPlan] = useState<"self" | "studio">("studio"), [marking, setMarking] = useState(false);
   const [notes, setNotes] = useState<{ id?: number; who: string; body: string; at: string; files?: DiyFile[] }[]>([]), [reply, setReply] = useState(""), [sending, setSending] = useState(false);
   const [h, setH] = useState<DesignHost | null>(null), [b, setB] = useState<DiyBrief | null | undefined>(undefined), [who, setWho] = useState(""), [err, setErr] = useState(""), [dl, setDl] = useState(-1);
@@ -22,7 +23,7 @@ export function ClientDetails({ num, compact = false, kind, onFill, onReplied }:
     let live = true;
     designHost().then(async (x) => {
       if (!live) return; setH(x); if (!x) { setErr("The Studio's database isn't connected on this device."); return; }
-      try { const s = await diyGet(x, num); if (!live) return; const d: any = s.data || {}; setWho([s.name, s.email].filter(Boolean).join(" · ")); setMaxReq(3 + (+d.extraReq || 0)); setPlan(d.choice === "self" ? "self" : "studio");
+      try { const s = await diyGet(x, num); if (!live) return; const d: any = s.data || {}; setWho([s.name, s.email].filter(Boolean).join(" · ")); setMaxReq(3 + (+d.extraReq || 0)); setWaived(!!d.payWaived); setPlan(d.choice === "self" ? "self" : "studio");
         setPay({ paid: !!d.paidAt, note: d.paidAt ? (d.paid?.gw === "studio" && !(+d.paid?.amount) ? `Marked paid by the Studio · ${d.plan === "self" ? "Self edit" : "Assist"}` : `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} · ${d.plan === "self" ? "Self edit" : "Assist"}`) : "" }); setNotes(Array.isArray(s.notes) ? s.notes : []); setB(d.brief?.at ? { at: d.brief.at, body: String(d.brief.body || ""), files: Array.isArray(d.brief.files) ? d.brief.files : [] } : null); }
       catch (e: any) { if (live) setErr(e?.message || "Couldn't load it."); }
     });
@@ -67,7 +68,11 @@ export function ClientDetails({ num, compact = false, kind, onFill, onReplied }:
     <section className="flex flex-col gap-2 border-t border-ink-700 pt-3" aria-label="Payment">
       <h3 className="text-[13.5px] font-extrabold text-ink-100">Payment</h3>
       {pay.paid ? <p className="text-emerald-300">✓ {pay.note}</p> : <>
-        <p className="text-ink-400">Not paid online yet. Mark it paid to skip the payment: the plan starts at once.</p>
+        <p className="text-ink-400">Not paid online yet.</p>
+        {waived
+          ? <p className="text-emerald-300">✓ Payment received: their page shows <b>Proceed</b> instead of the ways to pay, for either plan. <button type="button" className="text-ink-300 underline" disabled={marking} onClick={async () => { if (!h) return; setMarking(true); try { await diyWaive(h, num, false); setWaived(false); } catch (e: any) { setErr(e?.message || "Couldn't undo it."); } setMarking(false); }}>Undo</button></p>
+          : <div className="flex flex-wrap items-center gap-2"><button type="button" className="btn btn-sm btn-pri" disabled={marking} title="A special customer: their page shows Proceed instead of the ways to pay, and they pick the plan" onClick={async () => { if (!h) return; setMarking(true); try { await diyWaive(h, num, true); setWaived(true); } catch (e: any) { setErr(e?.message || "Couldn't save it."); } setMarking(false); }}>Payment received</button><span className="text-[12px] text-ink-400">The customer picks the plan and presses Proceed.</span></div>}
+        <p className="text-ink-400">Or mark it paid with a plan you pick: it starts at once.</p>
         <div className="flex flex-wrap items-center gap-2">
           <select className="input h-9 w-auto py-1 text-[13px]" aria-label="Plan" value={plan} onChange={(e) => setPlan(e.target.value === "self" ? "self" : "studio")}><option value="studio">Assist</option><option value="self">Self edit</option></select>
           <button type="button" className="btn btn-sm" disabled={marking} onClick={markPaid}>{marking ? "Saving…" : "Mark as paid (no payment)"}</button>

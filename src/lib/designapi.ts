@@ -36,6 +36,7 @@ export type Track = {
   brief?: DiyBrief | null;
   /** When they chose, when a self edit switched to Assist, and (self edit, paid) what switching costs. */
   choiceAt?: string | null; upgradedAt?: string | null; upgrade?: number;
+  /** Declined (the project was deleted), and payment received by the Studio (Proceed instead of paying). */ declined?: string | null; waived?: boolean;
   /** Assist: when the customer submitted it for release (after it was approved and paid). */ released?: string | null;
 };
 /** A document a customer sent: the details sheet or another document; kept until `exp`, then deleted (`gone`). */
@@ -127,6 +128,9 @@ export type DiySite = { site?: string; service?: string; account?: string; url?:
 /** Client details: which DIY submissions have sent their content, and one of their files. */
 export const diyBriefs = (h: DesignHost) => cfCall<{ num: number; at: string; files: number; requests: number; /** A request waiting for the Studio. */ pending: boolean }[]>(h.api, `/dq/briefs?${sc(h)}`);
 export const diyBriefFile = (h: DesignHost, num: number, i: number, note?: number) => cfCall<{ name: string; type: string; data: string }>(h.api, `/dq/bfile?${sc(h)}&num=${num}&i=${i}${note ? `&n=${note}` : ""}`);
+/** Payment received (a special customer: their page shows Proceed), and declined (the project was deleted). on: false undoes it. */
+export const diyWaive = (h: DesignHost, num: number, on = true) => cfCall<{ ok: true }>(h.api, `/dq/waive?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on }) });
+export const diyDecline = (h: DesignHost, num: number, on = true) => cfCall<{ ok: true }>(h.api, `/dq/decline?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, on }) });
 /** Marks a DIY submission paid from the Studio (no online payment): its plan starts as if the customer had paid. */
 export const diyMarkPaid = (h: DesignHost, num: number, plan: "self" | "studio") => cfCall<{ ok: true; plan: string }>(h.api, `/dq/markpaid?${sc(h)}`, { method: "POST", body: JSON.stringify({ num, plan }) });
 export const diyGet = (h: DesignHost, num: number) => cfCall<DiyState>(h.api, `/dq/track?${sc(h)}&num=${num}`);

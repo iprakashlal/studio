@@ -16,7 +16,7 @@ import { siteAddress, siteRepoFor } from "../lib/hosting";
 import { loadManifest, loadStarter, type Manifest } from "../lib/exporter";
 import { slugify, timeAgo } from "../lib/util";
 import { DiyPill, Empty, Field, Logo, Modal, useConfirm, useToast } from "../ui/kit";
-import { designHost, diyBriefs, diyCode } from "../lib/designapi";
+import { designHost, diyBriefs, diyCode, diyDecline } from "../lib/designapi";
 import { ClientDetails } from "./DiyClientDetails";
 import { projectPlan, teardownProject } from "../lib/teardown";
 import { TeardownDialog } from "./TeardownDialog";
@@ -215,6 +215,8 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
     onIndex(await studio.saveContent(p.id, out.content, TEMPLATES[p.template]?.summary(out.content) || p.summary || ""));
     toast(out.did.length ? `Filled from ${file.name}: ${out.did.join(", ")}.` : `Nothing in ${file.name} matched a part of this kind of website.`, out.did.length ? undefined : "bad");
   };
+  /** A DIY project being deleted: the customer's tracking page shows it as declined. */
+  const declineDiy = async (p: ProjectMeta) => { if (!p.diy) return; const h = await designHost().catch(() => null); if (h) await diyDecline(h, p.diy.num).catch(() => {}); };
   const card = (p: ProjectMeta) => {
             const c = catById(p.category), t = TEMPLATES[p.template], st = STATUS[p.status], last = p.exports[0], acc = /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF";
             return (
@@ -229,7 +231,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                     // A project with a live site: deleting it takes that site off everything it runs on (its Worker, its data and its
                     // own database on Cloudflare, helper Workers, its GitHub repository), then removes the project.
                     if (p.host || p.worker || p.inbox || p.publish) { setTearDel(p); return; }
-                    if (await confirm(`Delete “${p.name}”?`, "This removes the project, its images and export snapshots from the Studio.", "Delete", true)) run("del" + p.id, () => studio.remove(p.id), "Project deleted");
+                    if (await confirm(`Delete “${p.name}”?`, "This removes the project, its images and export snapshots from the Studio.", "Delete", true)) run("del" + p.id, async () => { await declineDiy(p); return studio.remove(p.id); }, "Project deleted");
                   }}>Delete</button>}
                 </div>
                 <div className="flex flex-1 flex-col gap-4 p-5">
@@ -371,7 +373,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
         run={async (step) => { const h = await designHost().catch(() => null); return teardownProject(tearDel, { studioToken: token, db: h ? { api: h.api, studio: h.studio } : null, step }); }}
         onDone={async (r) => {
           if (r.failed.length) { toast("Some parts couldn't be removed, so the project was kept. Press Delete again to retry.", "bad"); return; }
-          onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
+          await declineDiy(tearDel); onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
         }} onClose={() => setTearDel(null)} />}
       {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "client" && qp.diy ? <FlipModal from={quick.from} title={`Client details · ${qp.name}`} onClose={() => setQuick(null)} head={<Head kicker="Client details" p={qp} />} footer={<a className="btn btn-pri btn-sm" href={`#/p/${qp.id}`} onClick={() => setQuick(null)}>Open project</a>}><ClientDetails num={qp.diy.num} kind={qp.template} onFill={(f) => fillFrom(qp, f)} onReplied={() => setBriefsAt(Date.now())} /></FlipModal> : quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
     </main>

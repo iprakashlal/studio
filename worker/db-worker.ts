@@ -1981,7 +1981,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
     prices: { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }, gws,
     plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
-    released: d.releasedAt || null, brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
+    released: d.releasedAt || null, declined: d.declinedAt || null, waived: !!d.payWaived && !d.paidAt, brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
     // Self edit, paid: switching to Assist costs the difference.
     ...(d.paidAt && d.plan === "self" ? { upgrade: Math.max(0, stdPrice("studio", t.kind, own) - stdPrice("self", t.kind, own)) } : {}),
     choice: d.choice === "studio" || d.choice === "self" ? d.choice : null, auto: d.auto && typeof d.auto === "object" ? { state: String(d.auto.state || ""), pct: +d.auto.pct || 0, step: String(d.auto.step || "").slice(0, 120), err: String(d.auto.err || "").slice(0, 300) } : null,
@@ -2013,6 +2013,12 @@ async function diyPayStart(env: Env, id: string, req: Request): Promise<Response
   await ensure(env);
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t), up = q.plan === "upgrade", more = q.plan === "more";
+  if (d.declinedAt) return err(410, "This project has been declined.");
+  if (q.gw === "waived") {
+    if (!d.payWaived || d.paidAt || (q.plan !== "self" && q.plan !== "studio")) return err(409, "Choose a plan and pay with one of the ways shown.");
+    await diyStudioPaid(env, id, t, q.plan, "payment received");
+    return json({ ok: true, done: true });
+  }
   if (more) {
     if (!(d.paidAt && d.plan === "studio")) return err(409, "More change requests are for websites we edit for you.");
     const used: any = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first();
@@ -2200,6 +2206,7 @@ async function diyNote(env: Env, id: string, req: Request): Promise<Response> {
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t); if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2000); if (body.length < 3) return err(400, "Write what you'd like changed.");
+  if (d.declinedAt) return err(410, "This project has been declined.");
   const n: any = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first(), max = diyMax(d);
   if ((n?.n || 0) >= max) return err(409, `You've used all ${max} change requests. You can get ${DIY_MORE.requests} more on your tracking page.`);
   const got = diyFilesIn(q.files, 3); if (typeof got === "string") return err(400, got);
@@ -2262,6 +2269,7 @@ async function diyBrief(env: Env, id: string, req: Request): Promise<Response> {
   if (!d.confirmedAt && !(d.paidAt && d.plan === "studio")) return err(409, "We haven't confirmed your design yet. You can send your details once we have.");
   if (d.plan === "self" || (!d.plan && d.choice === "self")) return err(409, "You're editing this website yourself, so there's nothing to send us.");
   // Sent once: what was sent can't be changed. More documents go with a change request.
+  if (d.declinedAt) return err(410, "This project has been declined.");
   if (d.brief?.at) return err(409, "Your content is already with us and can't be changed. To send more documents, attach them to a change request.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 20000);
   const got = diyFilesIn(q.files, DIY_BRIEF.files); if (typeof got === "string") return err(400, got);
@@ -2274,6 +2282,18 @@ async function diyBrief(env: Env, id: string, req: Request): Promise<Response> {
   const code = diyCode(t.num);
   await diyMail(env, id, { subject: `${code}: sent their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) sent their content for the website: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f) => hesc(f.name)).join(", ")}). The files are kept for ${DIY_FILE_DAYS} days.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3000))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }, null);
   return json({ ok: true, brief: briefOut({ brief: { at, body, files: meta } }) });
+}
+/** Paid from the Studio's side (marked paid, or Payment received and the customer pressed Proceed): the plan starts as if paid online. */
+async function diyStudioPaid(env: Env, sid: string, t: any, plan: DiyPlan, by: string): Promise<any> {
+  const d0 = diyData(t), at = new Date().toISOString();
+  const d = (await diySet(env, sid, t.num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: 0, gw: "studio", by } })) || {};
+  if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {});
+  await diyMarkProjectPaid(env, sid, t.num, d).catch(() => {});
+  if (plan === "self") {
+    if (!d.deployedAt) await diySet(env, sid, t.num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
+    if (/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {});
+  }
+  return d;
 }
 /** The customer's notes and the Studio's replies, and the preview link of their project (when it's on). */
 async function diyExtras(env: Env, id: string, t: any, d: any) {
@@ -3440,7 +3460,7 @@ export default {
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); return diyTrack(env, id, req); }
       if (p.startsWith("/dq/draft/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqDraft(env, id, req); }
       if (p.startsWith("/dq/write/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqWrite(env, id, req); }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
 
       if (p.startsWith("/enquire/") && req.method === "POST") {
         const site = p.split("/")[2]; if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return err(404, "Not found.");
@@ -4342,7 +4362,7 @@ export default {
         const b: any = await req.json().catch(() => ({}));
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run(); return json({ ok: true });
       }
-      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid") {
+      if (p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env); const sid = scope.slice(7);
         // DIY projects paid before the Studio marked payments by itself (or paid while it couldn't): their cards show Paid.
@@ -4385,15 +4405,18 @@ export default {
           if (!(await can("edit"))) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
           const b2: any = await req.json().catch(() => ({})), num = Math.floor(+b2.num || 0), plan = b2.plan === "self" ? "self" : "studio";
           const t: any = num ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num).first() : null; if (!t) return err(404, "Not found.");
-          const d0 = diyData(t); if (d0.paidAt) return err(409, "It's already paid.");
-          const at = new Date().toISOString(), d = (await diySet(env, sid, num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: 0, gw: "studio", by: email } })) || {};
-          if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {});
-          await diyMarkProjectPaid(env, sid, num, d).catch(() => {});
-          if (plan === "self") {
-            if (!d.deployedAt) await diySet(env, sid, num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
-            if (/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {});
-          }
+          if (diyData(t).paidAt) return err(409, "It's already paid.");
+          await diyStudioPaid(env, sid, t, plan, email);
           return json({ ok: true, plan });
+        }
+        // Payment received (a special customer): their page shows Proceed instead of the ways to pay, for either plan.
+        // Declined: the project was deleted; their page is greyed out with a notice. Both can be undone (on: false).
+        if (p === "/dq/waive" || p === "/dq/decline") {
+          if (!(await can("edit"))) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
+          const b2: any = await req.json().catch(() => ({})), num = Math.floor(+b2.num || 0), on = b2.on !== false;
+          const t: any = num ? await env.DB.prepare("select num from diy_track where studio = ? and num = ?").bind(sid, num).first() : null; if (!t) return json({ ok: true, none: true });
+          await diySet(env, sid, num, p === "/dq/waive" ? { payWaived: on ? { at: new Date().toISOString(), by: email } : null } : { declinedAt: on ? new Date().toISOString() : null });
+          return json({ ok: true, on });
         }
         if (p === "/dq/list") {
           await diyBackfill(env, sid).catch(() => {});

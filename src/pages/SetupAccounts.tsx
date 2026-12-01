@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { Session } from "../lib/auth";
 import { cfVault, Cloudflare as CloudflareApi } from "../lib/cloudflare";
-import { cfAccountVault, cfSession, cfShortTokens, dbGitHub } from "../lib/cfdb";
+import { cfAccountVault, cfShortTokens } from "../lib/cfdb";
 import { cfOauthMint } from "../lib/cfoauth";
 import { netlifyToken } from "../lib/hosting";
 import { Netlify } from "../lib/netlify";
@@ -15,7 +15,7 @@ import type { Cloudflare } from "../lib/cloudflare";
 import type { StudioIndex } from "../lib/studio";
 import { brand } from "../lib/brand";
 import { useToast } from "../ui/kit";
-import { ghPublish, ghWhoAmI } from "../lib/ghpublish";
+import { ghPublish } from "../lib/ghpublish";
 import { isHosted } from "../lib/backend";
 
 /** One hosting account in Settings → Hostings: a heading that folds its box away. What is open is remembered on this device. */
@@ -81,6 +81,8 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
   const ghToken = ghPublish.token(session.token);
   const emailStudio = isHosted(session) ? session.cfg.repo : index.hosted?.backend === "cloudflare" ? index.hosted.studio : "";
   const ghProjects = index.projects.filter((p) => p.publish);
+  /** On, but something is still only on this device: the other accounts, or the GitHub token for the GitHub sites. */
+  const pending = (others > 0 && kept < others) || (!!ghToken && !!emailStudio && ghProjects.length > 0 && !gh);
   const cfProjects = index.projects.filter((p) => p.host?.kind === "cloudflare" && p.host.cf);
   const studioApp = index.hosted?.pages === "cloudflare" && index.hosted.backend === "cloudflare" && index.hosted.siteId ? index.hosted : null;
   useEffect(() => {
@@ -126,33 +128,6 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
       if (gh && emailStudio && ghProjects.length) await registerRepos(cf, v.setup, ghProjects.map((p) => ({ repo: `${p.publish!.owner}/${p.publish!.repo}`, scope: "studio:" + emailStudio })));
     })().catch(() => { /* quietly: tried again next session */ });
   }, [on, acc.account?.id, gh]);
-  const addGitHub = async () => {
-    setErr(""); setBusy("Keeping the GitHub token");
-    try {
-      const v = await cfAccountVault.load(session.token); if (!v?.setup) throw new Error("Press Turn on first.");
-      // The token on this device first: an expired one would only make every site's admin page fail later.
-      setBusy("Checking the GitHub token");
-      const who = await ghWhoAmI(ghToken);
-      const { cf } = await acc.client((x) => setBusy(x));
-      await cf.putSecret(v.setup.account, CFDB_WORKER, "GH_TOKEN", ghToken);
-      await registerRepos(cf, v.setup, ghProjects.map((p) => ({ repo: `${p.publish!.owner}/${p.publish!.repo}`, scope: "studio:" + emailStudio })));
-      setGh((await cfDeployInfo(v.setup.api)).gh || false);
-      // Then through the database, as a site's admin page will use it (a new secret can take a few seconds to apply).
-      let bad: string[] = [];
-      if (cfSession.load(v.setup.api)) {
-        setBusy("Checking each site's repository");
-        const via = dbGitHub(v.setup.api, "studio:" + emailStudio);
-        for (const p of ghProjects.slice(0, 30)) {
-          const repo = `${p.publish!.owner}/${p.publish!.repo}`;
-          let st = 0; for (let t = 0; t < 3; t++) { st = (await via(repo, "", { method: "GET" }, false).catch(() => null))?.status || 0; if (st !== 401) break; await new Promise((r) => setTimeout(r, 2500)); }
-          if (st === 401) bad.push(repo + " (token rejected)"); else if (st === 404 || st === 403) bad.push(repo + " (the token can't see it)");
-        }
-      }
-      if (bad.length) setErr(`The token (GitHub account ${who.login}) is kept, but GitHub refuses it for: ${bad.join(", ")}. Give the token access to those repositories (or All repositories) with Contents: Read and write, then press this again.`);
-      else toast(`GitHub sites updated: the database now uses the token of ${who.login}.`);
-    } catch (e: any) { setErr(e?.message || "Couldn't include the GitHub sites."); }
-    setBusy("");
-  };
   const turn = (enable: boolean) => async () => {
     setErr("");
     // Connected through the database, this device has no token of its own to hand over: turning on (or off) needs the real
@@ -199,7 +174,11 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
       <div className="flex flex-wrap items-center gap-2">
         <span className={`h-2 w-2 rounded-full ${on ? "bg-emerald-400" : "bg-ink-500"}`} />
         <b className="text-ink-100">Publish from any device</b><span className="text-ink-400">{on ? "on" : "off"}</span>
-        {acc.account && <button type="button" className={`btn btn-sm ml-auto ${on ? "" : "btn-pri"}`} disabled={!!busy} onClick={turn(!on)}>{busy ? busy + "…" : on ? "Turn off" : "Turn on"}</button>}
+        {/* One button: Turn on (everything: the main account, the other accounts, the GitHub token), Update when something
+            is still only on this device, Turn off otherwise. */}
+        {acc.account && (on && pending
+          ? <span className="ml-auto flex items-center gap-2"><button type="button" className="text-[12.5px] text-ink-400 underline" disabled={!!busy} onClick={turn(false)}>Turn off</button><button type="button" className="btn btn-sm btn-pri" disabled={!!busy} onClick={turn(true)}>{busy ? busy + "…" : "Update"}</button></span>
+          : <button type="button" className={`btn btn-sm ml-auto ${on ? "" : "btn-pri"}`} disabled={!!busy} onClick={turn(!on)}>{busy ? busy + "…" : on ? "Turn off" : "Turn on"}</button>)}
       </div>
       <p className="text-[12.5px] text-ink-400">{on
         ? "Your database Worker keeps the Cloudflare token as a secret on your account. Any device where you've signed in with your email code can publish and push updates to your Cloudflare sites (only the sites that email can edit), with no token on that device. Domains and new sites still need the token."
@@ -210,11 +189,9 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
           : "Off. To turn it on, connect Cloudflare on this device (just above), then press Turn on: the Studio finds or sets up its database by itself."}</p>
 
       {on && acc.account && others > 0 && <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-400" aria-label="Other accounts on all devices">
-        <span>Other Cloudflare accounts ({others}): {kept >= others ? "kept here too, so any signed-in device can publish their sites." : "only on this device so far."}</span>
-        <button type="button" className={`btn btn-sm ${kept >= others ? "" : "btn-pri"}`} disabled={!!busy} onClick={turn(true)}>{kept >= others ? "Update" : "Keep them for all devices"}</button>
+        <span>Other Cloudflare accounts ({others}): {kept >= others ? "kept here too, so any signed-in device can publish their sites." : "only on this device so far: press Update."}</span>
       </div>}
-      {on && acc.account && emailStudio && ghProjects.length > 0 && ghToken && !gh && <button type="button" className="btn btn-sm self-start" disabled={!!busy} onClick={addGitHub}>{gh ? "Update GitHub sites (token and list)" : "Include GitHub sites"}</button>}
-      {emailStudio && ghProjects.length > 0 && <p className="text-[12.5px] text-ink-400">GitHub Pages sites ({ghProjects.length}): {gh ? "on, so the Studio that signs in by email checks, publishes and pushes updates to them with the kept GitHub token." : ghToken ? "turned on with the same button (the GitHub token on this device is kept as a secret too)." : "add a GitHub token in GitHub (publishing) above, then press Turn on (or Turn off and on again) to include them."}</p>}
+      {emailStudio && ghProjects.length > 0 && <p className="text-[12.5px] text-ink-400">GitHub Pages sites ({ghProjects.length}): {gh ? "on, so the Studio that signs in by email checks, publishes and pushes updates to them with the kept GitHub token." : ghToken ? (on ? "press Update to include them (the GitHub token on this device is kept as a secret)." : "included when you press Turn on.") : "add a GitHub token in GitHub (publishing) above, then press " + (on ? "Update." : "Turn on.")}</p>}
       {err && <p role="alert" className="text-[12.5px] text-red-300">{err}</p>}
     </div>
   );

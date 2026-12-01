@@ -16,7 +16,7 @@ export type CfAccountHook = ReturnType<typeof useCfAccount>;
 /** `manage`: also shows the list of other Cloudflare accounts with Add and Remove (Studio Settings only; elsewhere only the connected account's name shows). */
 /** `site`: this dialog is about one site. The account box then shows and changes that site's own account (kept with
  *  the project), not the account this device uses by default. */
-export function useCfAccount(studioToken: string, nf: Netlify | null | undefined, persist = true, manage = false, site?: { id: string; set: (id: string) => void }) {
+export function useCfAccount(studioToken: string, nf: Netlify | null | undefined, persist = true, manage = false, site?: { id: string; set: (id: string) => void; /** Why the account can't be changed here (it is fixed). */ lock?: string }) {
   const helper = useHelper(studioToken, nf, "Cloudflare");
   const [tok, setTok] = useState(""), [accounts, setAccounts] = useState<CfAccount[] | null>(null), [account, setAccount] = useState("");
   const [busy, setBusy] = useState(""), [err, setErr] = useState("");
@@ -283,11 +283,11 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
         const cur = site.id || acc.id, known = allAccounts.some((a) => a.id === cur);
         return <>
           {(allAccounts.length > 1 || !known) && <label className="flex flex-col gap-1"><span className="label">Cloudflare account for this site</span>
-            <select className="input" aria-label="Cloudflare account for this site" value={cur} onChange={(e) => site.set(e.target.value)}>
+            <select className="input" aria-label="Cloudflare account for this site" value={cur} disabled={!!site.lock} onChange={(e) => site.set(e.target.value)}>
               {!known && <option value={cur}>The site's account (no token for it on this device yet)</option>}
               {allAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select></label>}
-          <p className={known ? "text-emerald-300" : "text-amber-200"}>{known ? `Connected to ${allAccounts.find((a) => a.id === cur)!.name}.` : "This site is on a Cloudflare account this device has no token for. Press Connect another account (under Cloudflare connection) and pick it."} <span className="text-ink-400">This site's own account, saved with this project only.</span></p>
+          <p className={known ? "text-emerald-300" : "text-amber-200"}>{known ? `Connected to ${allAccounts.find((a) => a.id === cur)!.name}.` : "This site is on a Cloudflare account this device has no token for. Press Connect another account (under Cloudflare connection) and pick it."} <span className="text-ink-400">{site.lock || "This site's own account, saved with this project only."}</span></p>
           {others}
         </>;
       })() : <>
@@ -314,14 +314,15 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
 
 /** The Studio's database on Cloudflare. Pass `shared` to use a Cloudflare account picked elsewhere on the page
  *  (its token box is then not shown again here). */
-export function useCloudflarePicker(studioToken: string, nf: Netlify | null | undefined, persist = true, defaultName = "Picaffectz Studio", shared?: CfAccountHook) {
+/** `lockPd`: always sends with the Studio's Project defaults email (DIY self-edit websites). */
+export function useCloudflarePicker(studioToken: string, nf: Netlify | null | undefined, persist = true, defaultName = "Picaffectz Studio", shared?: CfAccountHook, lockPd = false) {
   const own = useCfAccount(studioToken, nf, persist);
   const acc = shared || own;
   const [resendKey, setResendKey] = useState(""), [mailFrom, setMailFrom] = useState(`${defaultName} <onboarding@resend.dev>`);
   const [prev, setPrev] = useState<CfDbSetup | null>(null);
   // Send with Settings → Project defaults → Email (Resend) instead of a key typed here. On unless this device already
   // keeps a key of its own; a database already set up says which it uses.
-  const [usePdState, setUsePd] = useState(true), pdId = useId(), usePd = usePdState;
+  const [usePdState, setUsePd] = useState(true), pdId = useId(), usePd = lockPd || usePdState;
   useEffect(() => {
     if (!persist) { setResendKey(""); setPrev(null); return; }
     cfAccountVault.load(studioToken).then(async (v) => {
@@ -336,7 +337,7 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
   /** `forAccount`: a site's own account. When it isn't the account this device uses for the Studio's database, the
    *  database is made there (that site's own database) and kept beside the Studio's, which stays as it is. */
   const ensure = async (step: (s: string) => void, over?: { mailFrom?: string; resendKey?: string; /** false: this key and sender, not Project defaults. */ mailPd?: boolean }, forAccount?: string) => {
-    const usePd = over?.mailPd ?? usePdState;
+    const usePd = over?.mailPd ?? (lockPd || usePdState);
     const v0 = persist ? await cfAccountVault.load(studioToken) : null;
     // A site's own account is treated as the Studio's main one only when this device knows that is where the Studio's
     // database is; otherwise this device's record of the Studio's database is never replaced by the site's.
@@ -364,7 +365,7 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
       {!shared && own.ui}
       {acc.account && <p className="text-ink-300">{prev && prev.account === acc.account.id ? "The Studio's database is already on this account; it'll be updated." : "A free D1 database and Worker will be created on this account."}</p>}
       <div className="flex flex-col gap-1.5 rounded-xl border border-ink-700 p-2">
-        <Toggle id={pdId} checked={usePd} onChange={setUsePd} label="Use the Studio's Project defaults for email (Resend)" />
+        <Toggle id={pdId} checked={usePd} onChange={(v) => { if (!lockPd) setUsePd(v); }} label="Use the Studio's Project defaults for email (Resend)" />{lockPd && <span className="px-1 text-[12px] text-ink-400">Always on for DIY self-edit websites.</span>}
         <span className="px-1 text-ink-400">{usePd ? "Sign-in codes and the Studio's emails go out through the Resend key and sender set in Settings → Project defaults → Email (Resend), so there's nothing to type here. Until that's filled in, no codes are emailed." : "This database uses its own Resend key and sender, below."}</span>
       </div>
       {!usePd && <div className="grid gap-2 sm:grid-cols-2">

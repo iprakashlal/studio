@@ -29,6 +29,7 @@ export function cleanDesignSettings(x: any): DesignSettings {
   const ga = cleanGallery(x.gallery); if (ga) o.gallery = ga;
   const rf = cleanRefs(x.refs); if (rf) o.refs = rf;
   const pr = cleanDiyPrices(x.prices); if (pr) o.prices = pr;
+  if (x.selfAcc && /^[\w-]{1,64}$/.test(String(x.selfAcc.id || ""))) o.selfAcc = { id: String(x.selfAcc.id), name: String(x.selfAcc.name || "").slice(0, 80) };
   if (x.help === false) o.help = false;
   if (x.phoneNotice === false) o.phoneNotice = false;
   const th = cleanThemes(x.themes); if (Object.keys(th).length) o.themes = th;

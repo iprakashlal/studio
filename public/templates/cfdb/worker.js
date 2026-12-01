@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 140;
+var CFDB_VERSION = 141;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3955,6 +3955,7 @@ async function diyMarkProjectPaid(env, id, num3, d) {
   const p = idx.projects.find((x) => d.project && x.id === d.project || x?.diy?.num === num3);
   if (!p) return;
   p.pay = diyPayNote(d);
+  p.diy = { ...p.diy || { num: num3 }, plan: d.plan };
   p.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
   await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
 }
@@ -4041,7 +4042,7 @@ async function diyAuto(env, id, req) {
     const idx = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
+      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
       if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
       idx.projects = [meta, ...Array.isArray(idx.projects) ? idx.projects : []];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
@@ -6845,8 +6846,9 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             const d = diyData(r);
             if (!d.paidAt) continue;
             const pr = idx.projects.find((x) => d.project && x.id === d.project || x?.diy?.num === +r.num);
-            if (!pr || pr.pay?.diy) continue;
+            if (!pr || pr.pay?.diy && pr.diy?.plan === d.plan) continue;
             pr.pay = diyPayNote(d);
+            pr.diy = { ...pr.diy || { num: +r.num }, plan: d.plan };
             n++;
           }
           if (n) await writeFile(env, "studio:" + sid, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));

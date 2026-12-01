@@ -197,7 +197,7 @@ function cleanDiyLook(x) {
   if (x.bg && typeof x.bg === "object") {
     const s = x.bg, b = {}, pic = (v) => typeof v === "string" && v.length <= 14e4 && PIC.test(v) ? v : "";
     if (s.on === true) b.on = true;
-    if (["image", "slides", "video", "anim", "pattern"].includes(s.kind)) b.kind = s.kind;
+    if (["image", "slides", "video", "anim", "pattern", "exploded"].includes(s.kind)) b.kind = s.kind;
     if (typeof s.color === "string" && HEX.test(s.color)) b.color = s.color.toLowerCase();
     if (pic(s.image)) b.image = pic(s.image);
     if (Array.isArray(s.slides)) {

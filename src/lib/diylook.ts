@@ -80,7 +80,7 @@ export function cleanDiyLook(x: any): DiyLook {
   if (x.bg && typeof x.bg === "object") {
     const s = x.bg, b: DiyBg = {}, pic = (v: unknown) => (typeof v === "string" && v.length <= 140_000 && PIC.test(v) ? v : "");
     if (s.on === true) b.on = true;
-    if (["image", "slides", "video", "anim", "pattern"].includes(s.kind)) b.kind = s.kind;
+    if (["image", "slides", "video", "anim", "pattern", "exploded"].includes(s.kind)) b.kind = s.kind;
     if (typeof s.color === "string" && HEX.test(s.color)) b.color = s.color.toLowerCase();
     if (pic(s.image)) b.image = pic(s.image);
     if (Array.isArray(s.slides)) { const l = (s.slides as unknown[]).map(pic).filter(Boolean).slice(0, 4); if (l.length) b.slides = l; }

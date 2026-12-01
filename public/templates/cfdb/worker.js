@@ -173,6 +173,7 @@ function cleanDiyLook(x) {
     if (s.radius === "sharp" || s.radius === "round") u.radius = s.radius;
     if (typeof s.preset === "string" && /^[a-z]{2,20}$/.test(s.preset)) u.preset = s.preset;
     if (s.width === "narrow" || s.width === "wide") u.width = s.width;
+    if (s.flow === "focus") u.flow = "focus";
     if (typeof s.logo === "string" && s.logo.length <= 14e4 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s.logo)) u.logo = s.logo;
     if (tx(s.name, 40)) u.name = tx(s.name, 40);
     if (tx(s.tag, 60)) u.tag = tx(s.tag, 60);

@@ -5,10 +5,11 @@
 // No two themes share the same mix. The styles match public/templates/events/assets/evt.css.
 import { type Axis, type Theme } from "./catalog";
 import { BIZ_AXES, BIZ_BASE_THEMES as BIZ_THEMES, businessThemeValues } from "./business";
-import { LOOK_TAGS, lookTheme } from "./looks";
+import { LOOK_AXIS, LOOK_TAGS, lookTheme } from "./looks";
 
 export const EVT_AXES: Record<string, Axis> = {
   ...BIZ_AXES,
+  look: LOOK_AXIS,
   sched: { key: "sched", label: "Schedule style", options: [["timeline", "Timeline with dots"], ["rows", "Ruled rows"], ["cards", "Cards"], ["big", "Big times"], ["pills", "Rounded strips"], ["dark", "Dark board"], ["side", "Accent edge, time on the right"]] },
   lineup: { key: "lineup", label: "Line-up style", options: [["grid", "Portrait grid"], ["circles", "Round photos"], ["list", "Rows with small photos"], ["tall", "Tall cards, name over the photo"], ["framed", "Framed cards"], ["mono", "Black and white, colour on hover"], ["tilt", "Tilted prints"]] },
   tix: { key: "tix", label: "Tickets style", options: [["cards", "Cards"], ["stubs", "Ticket stubs"], ["rows", "Rows"], ["centre", "Centred, big price"], ["dark", "Dark highlight"], ["band", "Colour band on top"], ["glow", "Raised highlight"]] },

@@ -251,6 +251,10 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
 .diy-fq-ans .diy-chip:not(.card){font-size:15px;padding:11px 18px}.diy-fq-ans .diy-chip.card{position:relative;padding-right:44px}.diy-fq-ans .diy-chip.card .diy-key{position:absolute;right:12px;top:12px}
 .diy-key{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;border:1.5px solid currentColor;font-size:11px;font-weight:800;line-height:1;opacity:.65;font-family:inherit}
 .diy-fq-ans .input.h-10{height:60px!important;font-size:19px!important;padding:0 16px!important}.diy-fq-ans .btn-sm{min-height:42px;padding-inline:20px;font-size:15px}.diy-fq-ans [role=radiogroup] button,.diy-fq-ans [role=group] button{font-size:15px!important;padding:10px 18px!important}
+.diy-fq-ans .diy-field:not(.diy-join){padding:8px 8px 8px 20px;border-radius:16px}.diy-fq-ans .diy-field:not(.diy-join) input{font-size:20px!important;min-height:48px}.diy-fq-ans .diy-field:not(.diy-join) .btn{min-height:48px;font-size:16px;padding-inline:24px}
+.diy-deck-stage{position:relative;flex:1;display:grid;align-items:center;min-height:420px;margin:12px 0}
+.diy-deck-card{grid-area:1/1;display:flex;flex-direction:column;gap:14px;border-radius:22px;border:1px solid rgb(var(--ink-100,230 235 245) / .12);background:rgb(var(--ink-900,15 20 29));padding:28px 30px;box-shadow:0 30px 60px -30px rgb(0 0 0 / .7);transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .5s,filter .5s;transform-origin:50% 0}
+.diy-skip{background:none;border:0;padding:6px 10px;font-size:14px;font-weight:600;color:rgb(var(--ink-300,170 180 195));cursor:pointer;text-underline-offset:4px;text-decoration-thickness:1.5px}.diy-skip:hover,.diy-skip:focus-visible{text-decoration:underline;color:rgb(var(--ink-100,230 235 245))}.diy-skip:disabled{opacity:.5;cursor:default;text-decoration:none}
 @media(prefers-reduced-motion:reduce){.diy-fq{animation:none}}`,
       `.diy-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 0;margin:0;padding:0;order:9;flex-basis:100%}.diy-page>header.diy-hs{flex-wrap:wrap}@media(min-width:1100px){.diy-page>header.diy-hs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.diy-page>header.diy-hs .diy-steps{order:0;flex-wrap:nowrap}.diy-page>header.diy-hs>.diy-hr{justify-self:end}}.diy-steps li{list-style:none;position:relative;padding:7px 20px 7px 26px;font-size:12.5px;font-weight:600;line-height:1.2;color:rgb(var(--ink-400,120 132 152));background:rgb(var(--ink-100,230 235 245)/.1);clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%,11px 50%);margin-left:-6px;white-space:nowrap}.diy-steps li:first-child{margin-left:0;padding-left:18px;border-radius:999px 0 0 999px;clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%)}.diy-steps li:last-child{border-radius:0 999px 999px 0;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,11px 50%);padding-right:18px}`,
       `.diy-steps li[data-s=done]{background:rgb(var(--brand-600,63 95 224));color:#fff}.diy-steps li[data-s=now]{background:linear-gradient(90deg,rgb(var(--brand-500,91 124 255)),rgb(var(--brand-400,128 153 255)));color:#fff;filter:drop-shadow(0 0 8px rgb(var(--brand-500,91 124 255)/.55))}`,
@@ -682,13 +686,11 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const cardBar = !cur || cur.type === "choice" ? null : cur.id === "logo" ? (
     <div className="flex flex-col gap-3">
       <LogoMaker key={a.name || ""} name={a.name || ""} color={/^#[0-9a-f]{6}$/i.test(COLOUR_DOT[a.colour || ""] || "") ? COLOUR_DOT[a.colour!] : undefined} disabled={reading} onUse={(f) => choose(cur, f)} />
-      <button type="button" className="btn btn-ghost self-start" onClick={() => answer(cur, "")}>{word("skipBtn")}</button>
+      <div className="flex justify-center"><button type="button" className="diy-skip" onClick={() => answer(cur, "")}>{word("skipBtn")}</button></div>
     </div>
   ) : (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Your answer">
       {PIC_STEPS.includes(cur.id) && <AiDraw count={2} disabled={reading} onUse={(f) => choose(cur, f)} />}
-      {/* Skip sits above the answer, in the middle, so it is never mistaken for the field's own button. */}
-      {isOptional(cur, a) && <div className="flex justify-center"><button type="button" className="btn btn-ghost btn-sm diy-skip px-5" disabled={reading} onClick={() => answer(cur, "")}>{word("skipBtn")}</button></div>}
       {cur.type === "long" && cur.cols
         ? <RowsField key={cur.id + (a.kind || "")} step={cur} value={text} onChange={setText} label={cur.ask(a)} />
         : cur.type === "long"
@@ -717,6 +719,8 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
         {cur.type === "many" && <button type="submit" className="btn btn-pri" disabled={!many.length}>Done</button>}
         {field$ && (cur.type === "long" || cur.input === "time" || cur.input === "date") && <button type="submit" className="btn btn-pri" disabled={!text.trim() || reading}>{cur.id === "doc" ? "Read my link" : "Next"}</button>}
       </div>
+      {/* Skip sits under the answer, in the middle: a plain link, so it is never mistaken for the field's own button. */}
+      {isOptional(cur, a) && <div className="flex justify-center"><button type="button" className="diy-skip" disabled={reading} onClick={() => answer(cur, "")}>{word("skipBtn")}</button></div>}
       {answered.length >= 6 && isOptional(cur, a) && !reading && <button type="button" className="self-start text-xs text-ink-400 underline underline-offset-2 hover:text-ink-200" onClick={skipRest}>Skip the remaining optional questions and see my preview</button>}
     </form>
   );
@@ -730,7 +734,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
       <div className="grid gap-2 sm:grid-cols-2">{opts.map((o, i) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>
     );
     return (
-      <div className="flex flex-wrap gap-2" role={s.type === "many" ? "group" : undefined}>
+      <><div className="flex flex-wrap gap-2" role={s.type === "many" ? "group" : undefined}>
         {opts.map((o, i) => {
           const on = many.includes(o.v);
           return (
@@ -742,8 +746,9 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
             </button>
           );
         })}
-        {s.type === "choice" && isOptional(s, a) && <button type="button" className="inline-flex items-center rounded-full border border-dashed border-ink-600 px-4 py-2 text-sm font-semibold text-ink-400 transition hover:border-brand-400" onClick={() => answer(s, "")}>{word("skipBtn")}</button>}
       </div>
+      {s.type === "choice" && isOptional(s, a) && <div className="mt-3 flex justify-center"><button type="button" className="diy-skip" onClick={() => answer(s, "")}>{word("skipBtn")}</button></div>}
+      </>
     );
   };
 
@@ -761,7 +766,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   // "One big question at a time" (Settings → DIY Studio → Layout and effects → Questions): one question fills the page in
   // large type, Enter moves on with a short slide, a ring shows how far they've got, and Back reviews earlier answers
   // without clearing the ones after them. When every question is answered, the page shows the whole conversation again.
-  const focusOn = readDesignSettings().ui?.flow === "focus" && !needMail;
+  const focusFlow = readDesignSettings().ui?.flow === "focus", focusOn = focusFlow && !needMail;
   const [back, setBack] = useState<string | null>(null);
   useEffect(() => { setBack(null); }, [cur?.id]);
   const backStep = back ? shown.find((x) => x.id === back) || null : null;
@@ -779,9 +784,38 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
     };
     addEventListener("keydown", f); return () => removeEventListener("keydown", f);
   }, [focusOn, back, cur, a, answer]);
+  // When every question is answered (big-question layout): the answers become a stack of cards; scrolling, the arrow
+  // keys or a swipe move through them, and the last card is "Your preview is ready".
+  const [deckAt, setDeckAt] = useState(-1), [deckEdit, setDeckEdit] = useState<string | null>(null);
+  const deckN = answered.length + 1, deckI = deckAt < 0 || deckAt >= deckN ? deckN - 1 : deckAt;
+  useEffect(() => { if (!finished) { setDeckAt(-1); setDeckEdit(null); } }, [finished]);
+  useEffect(() => {
+    if (!focusOn || !finished || deckEdit) return;
+    let lock = 0, y0 = 0;
+    const go = (d: number) => { const now = Date.now(); if (now < lock) return; lock = now + 420; setDeckAt((i) => Math.max(0, Math.min(deckN - 1, (i < 0 ? deckN - 1 : i) + d))); };
+    const wheel = (e: WheelEvent) => { if ((e.target as HTMLElement)?.closest?.("[role=dialog],.pv-wrap")) return; if (Math.abs(e.deltaY) < 8) return; e.preventDefault(); go(e.deltaY > 0 ? 1 : -1); };
+    const key = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (/^(input|textarea|select)$/i.test(t?.tagName || "")) return; if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); go(-1); } if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); go(1); } };
+    const ts = (e: TouchEvent) => { y0 = e.touches[0]?.clientY || 0; }, te = (e: TouchEvent) => { const d = y0 - (e.changedTouches[0]?.clientY || 0); if (Math.abs(d) > 40) go(d > 0 ? 1 : -1); };
+    addEventListener("wheel", wheel, { passive: false }); addEventListener("keydown", key); addEventListener("touchstart", ts, { passive: true }); addEventListener("touchend", te);
+    return () => { removeEventListener("wheel", wheel); removeEventListener("keydown", key); removeEventListener("touchstart", ts); removeEventListener("touchend", te); };
+  }, [focusOn, finished, deckEdit, deckN]);
   const keyOf = (i: number) => (focusOn && i < 26 ? <kbd className="diy-key" aria-hidden>{String.fromCharCode(65 + i)}</kbd> : null);
   // Background "Dynamic animated background (exploded website)": the page comes together behind the chat as they answer.
   const xbg = (() => { const b = readDesignSettings().bg; return isExploded(b) ? b! : null; })();
+  const readyBody = (
+              <section className="flex flex-col gap-4" aria-live="polite">
+                <div className="flex flex-col gap-2">
+                  <h2 className="font-display text-xl font-extrabold tracking-tight">{word("readyTitle")}</h2>
+                  <p className="text-sm leading-relaxed text-ink-300">{design ? <>A <b className="text-ink-100">{TEMPLATES[design.kind].name}</b> in the <b className="text-ink-100">{design.themeName}</b> look (theme ID <b className="font-mono text-ink-100">{themeCode({ id: design.themeId })}</b>). </> : ""}{word("readyText")}</p>
+                </div>
+                <div className="grid gap-2 sm:flex sm:flex-wrap">
+                  <button type="button" className="btn btn-pri justify-center" onClick={() => setShowPreview(true)}>{word("viewBtn")}</button>
+                  <button type="button" className="btn justify-center" onClick={(e) => openConnect(e.currentTarget.getBoundingClientRect())}>{sent ? "Request sent ✓" : word("connectBtn")}</button>
+                  <button type="button" className="btn btn-ghost justify-center" onClick={restart}>{word("anotherBtn")}</button>
+                </div>
+                <p className="text-xs text-ink-500">{word("footnote")}</p>
+              </section>
+  );
   const answerArea = cur ? (
             <>
               {!chatStarted ? <>{chips(cur)}
@@ -834,6 +868,53 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-3 pb-4 sm:px-6">
+        {focusFlow && needMail && (
+          <section className="diy-focus" aria-label="Your email">
+            <div className="diy-fq-top"><div className="diy-ring text-brand-500" aria-hidden style={{ ["--p" as any]: 0 }}><span>0%</span></div></div>
+            <div className="diy-fq">
+              <p className="m-0 text-[15px] leading-relaxed text-ink-300">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b className="text-ink-100">Welcome 👋</b> Answer a few quick questions and your website takes shape as you go.</>}</p>
+              <p className="diy-fq-kick text-brand-400">Before we start</p>
+              <h1 className="diy-fq-q" aria-live="polite">{mailChat.title}</h1>
+              <p className="diy-fq-help text-ink-400">{mailChat.help}</p>
+              <div className="diy-fq-ans flex flex-col gap-4">{mailChat.composer}</div>
+              <p className="diy-fq-hint text-ink-500">{mailChat.busy || <>Press <b>Enter ↵</b> to go on</>}</p>
+            </div>
+          </section>
+        )}
+        {focusOn && finished && (() => {
+          const cards = [...answered.map((x) => ({ x })), { x: null as Step | null }];
+          return (
+            <section className="diy-focus diy-deck" aria-label="Your answers">
+              <div className="diy-fq-top">
+                <span className="text-[13px] font-semibold text-ink-400">{deckI < deckN - 1 ? `Answer ${deckI + 1} of ${answered.length}` : "All done"}</span>
+                {deckI < deckN - 1 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDeckEdit(null); setDeckAt(deckN - 1); }}>Go to the end ↓</button>}
+                <div className="diy-ring text-brand-500" aria-hidden style={{ ["--p" as any]: 100 }}><span>100%</span></div>
+              </div>
+              <div className="diy-deck-stage">
+                {cards.map((c, i) => {
+                  const d = i - deckI; if (d > 1 || d < -3) return null;
+                  const st: React.CSSProperties = d === 0 ? {} : d > 0 ? { transform: "translateY(110%) scale(.96)", opacity: 0, pointerEvents: "none" } : { transform: `translateY(${d * 22}px) scale(${1 + d * 0.05})`, opacity: 1 + d * 0.22, pointerEvents: "none", filter: "saturate(.7)" };
+                  return (
+                    <article key={c.x ? c.x.id : "ready"} className="diy-deck-card" aria-hidden={d !== 0} style={{ ...st, zIndex: 10 + i }}>
+                      {c.x ? <>
+                        <p className="diy-fq-kick text-brand-400">{i + 1} → {STEP_LABEL[c.x.id] || "Answer"}</p>
+                        <h2 className="m-0 text-[clamp(20px,2.4vw,28px)] font-extrabold leading-snug tracking-tight">{c.x.ask(a)}</h2>
+                        {deckEdit === c.x.id && c.x.type !== "file"
+                          ? <div className="diy-fq-ans"><AnswerEdit s={c.x} a={a} onSave={(id, v) => { saveAnswer(id, v); setDeckEdit(null); }} onCancel={() => setDeckEdit(null)} /></div>
+                          : <p className="m-0 whitespace-pre-line text-[18px] leading-relaxed text-ink-100">{a[c.x.id] ? sayAnswer(c.x, a) : <i className="text-ink-500">Skipped</i>}</p>}
+                        {deckEdit !== c.x.id && <div><button type="button" className="btn btn-sm" onClick={() => (c.x!.type === "file" ? rewind(c.x!.id) : setDeckEdit(c.x!.id))}>✎ Change this answer</button></div>}
+                      </> : <>
+                        {writing && <WaitPct label={word("writing")} />}
+                        {ready && readyBody}
+                      </>}
+                    </article>
+                  );
+                })}
+              </div>
+              <p className="diy-fq-hint text-center text-ink-500">Scroll, swipe or use ↑ ↓ to look through your answers</p>
+            </section>
+          );
+        })()}
         {focusOn && cur && (() => {
           const live = STEPS.filter((x) => (x.when ? x.when(a) : true)), num = (x: Step) => live.indexOf(x) + 1, pct = total ? Math.round((answered.length / total) * 100) : 0;
           const pv = prevOf(back);
@@ -865,7 +946,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
             </section>
           );
         })()}
-        <div role="log" aria-label="Conversation" className={`diy-col mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 pb-8 pt-8 ${focusOn && cur ? "hidden" : ""}`}>
+        <div role="log" aria-label="Conversation" className={`diy-col mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 pb-8 pt-8 ${(focusOn && (cur || finished)) || (focusFlow && needMail) ? "hidden" : ""}`}>
           <ChatBot><p className="m-0 text-[15px] leading-relaxed">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b>Welcome 👋</b> I'm the {readDesignSettings().ui?.name || brand.name} design assistant. Answer a few quick questions and your website takes shape as we go. It's only a preview.</>}</p></ChatBot>
           {needMail && mailChat.thread}
           {!needMail && !chatStarted && cur && <ChatBot stack><section aria-live="polite"><h2 className="m-0 text-[15px] font-semibold leading-snug">{cur.ask(a)}</h2>{cur.help && cur.help(a) && <p className="mb-0 mt-1 text-[13px] leading-relaxed text-ink-400">{cur.help(a)}</p>}</section></ChatBot>}
@@ -879,20 +960,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           ))}
           {!needMail && chatStarted && cur && <ChatBot><section aria-live="polite"><h2 className="m-0 text-[15px] font-semibold leading-snug">{cur.ask(a)}</h2>{cur.help && cur.help(a) && <p className="mb-0 mt-1 text-[13px] leading-relaxed text-ink-400">{cur.help(a)}</p>}{reading && <p className="mb-0 mt-2 inline-flex items-center gap-2 text-sm text-ink-300"><Spinner />Reading it…</p>}</section></ChatBot>}
           {finished && writing && <ChatBot><WaitPct label={word("writing")} /></ChatBot>}
-          {ready && (<ChatBot>
-              <section className="flex flex-col gap-4" aria-live="polite">
-                <div className="flex flex-col gap-2">
-                  <h2 className="font-display text-xl font-extrabold tracking-tight">{word("readyTitle")}</h2>
-                  <p className="text-sm leading-relaxed text-ink-300">{design ? <>A <b className="text-ink-100">{TEMPLATES[design.kind].name}</b> in the <b className="text-ink-100">{design.themeName}</b> look (theme ID <b className="font-mono text-ink-100">{themeCode({ id: design.themeId })}</b>). </> : ""}{word("readyText")}</p>
-                </div>
-                <div className="grid gap-2 sm:flex sm:flex-wrap">
-                  <button type="button" className="btn btn-pri justify-center" onClick={() => setShowPreview(true)}>{word("viewBtn")}</button>
-                  <button type="button" className="btn justify-center" onClick={(e) => openConnect(e.currentTarget.getBoundingClientRect())}>{sent ? "Request sent ✓" : word("connectBtn")}</button>
-                  <button type="button" className="btn btn-ghost justify-center" onClick={restart}>{word("anotherBtn")}</button>
-                </div>
-                <p className="text-xs text-ink-500">{word("footnote")}</p>
-              </section>
-            </ChatBot>)}
+          {ready && <ChatBot>{readyBody}</ChatBot>}
           <div ref={endRef} />
         </div>
         {!needMail && cur && !focusOn && (
@@ -903,7 +971,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
             </div></div>
           </div>
         )}
-        {needMail && <div className="sticky bottom-0 -mx-3 border-t border-ink-800 bg-ink-950/95 px-3 pb-4 pt-4 backdrop-blur sm:-mx-6 sm:px-6"><div className="diy-col mx-auto max-w-5xl">{mailChat.composer}</div></div>}
+        {needMail && !focusFlow && <div className="sticky bottom-0 -mx-3 border-t border-ink-800 bg-ink-950/95 px-3 pb-4 pt-4 backdrop-blur sm:-mx-6 sm:px-6"><div className="diy-col mx-auto max-w-5xl">{mailChat.composer}</div></div>}
         <div ref={dockRef} aria-hidden />
       </main>
       <StudioPageLinksHere where="design" />
@@ -1255,7 +1323,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
 }
 
 /** DIY Studio starts here: the visitor's email, confirmed with a code, before any question. */
-function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thread: React.ReactNode; composer: React.ReactNode } {
+function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thread: React.ReactNode; composer: React.ReactNode; title: string; help: string; busy: string } {
   const toast = useToast();
   const [email, setEmail] = useState(""), [code, setCode] = useState(""), [asked, setAsked] = useState(false), [wait, setWait] = useState(0), [busy, setBusy] = useState(false);
   const mail = email.trim().toLowerCase();
@@ -1300,7 +1368,10 @@ function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thr
       </div>}
     </form>
   );
-  return { thread, composer };
+  // For "One big question at a time": the same step as one large question.
+  const title = asked ? "Type the 6-digit code we emailed you" : "First, what's your email?";
+  const help = asked ? `We sent it to ${mail}. Check your spam folder too.` : "We'll send you a code to confirm it. We use it only to keep your design and to get back to you.";
+  return { thread, composer, title, help, busy: busy ? (asked ? "Checking…" : "Sending…") : "" };
 }
 
 /** A message from the designer assistant (left), with the brand's mark as its avatar. `typing` adds animated dots. */

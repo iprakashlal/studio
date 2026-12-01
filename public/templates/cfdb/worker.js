@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 141;
+var CFDB_VERSION = 142;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3817,7 +3817,7 @@ async function diyTrack(env, id, req) {
     studio: oneLine(String(E2?.name || idx?.brand?.name || "")),
     confirmed: d.confirmedAt || null,
     deployed: d.deployedAt || null,
-    approved: d.approvedAt || null,
+    approved: d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt)) ? d.approvedAt : null,
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
     prices: { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) },
     gws,
@@ -3930,7 +3930,7 @@ async function diyPayDone(env, id, req) {
     pid = got.id.slice(0, 60);
   }
   await env.DB.prepare("update payments set status = 'paid' where rz_order = ?").bind(ref).run();
-  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
+  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
   });
   await diyMarkProjectPaid(env, id, t.num, d).catch(() => {
@@ -6856,9 +6856,11 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         }
         if (p === "/dq/briefs") {
           const out = [];
+          const asks = /* @__PURE__ */ new Map();
+          for (const r of (await env.DB.prepare("select num, count(*) n, max(at) at from diy_notes where studio = ? and who = 'customer' group by num").bind(sid).all()).results || []) asks.set(+r.num, { n: +r.n, at: String(r.at) });
           for (const r of (await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) {
-            const b2 = briefOut(diyData(r));
-            if (b2) out.push({ num: +r.num, at: b2.at, files: b2.files.length });
+            const b2 = briefOut(diyData(r)), q = asks.get(+r.num);
+            if (b2 || q) out.push({ num: +r.num, at: [b2?.at || "", q?.at || ""].sort().pop() || "", files: b2?.files.length || 0, requests: q?.n || 0 });
           }
           return json(out);
         }
@@ -6901,7 +6903,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             if (on && b.tell !== false) {
               const origin = String(d.origin || (/^https:\/\/[a-z0-9.-]+$/i.test(String(b.origin || "")) ? b.origin : "")), link = origin ? diyLink(origin, num3, await diyKey(env, sid, num3, String(t.email))) : "";
               const E2 = await studioMails(env, sid).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio";
-              await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num3)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p><p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Choose and finish</a></p>` : ""}`) });
+              await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num3)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p>${d.paidAt ? `<p style="margin:0 0 12px">It's released: ${hesc(sn)} Assist makes your changes from here. Send a change request from your tracking page.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`}${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${d.paidAt ? "Open your tracking page" : "Choose and finish"}</a></p>` : ""}`) });
             }
           }
           const notes = (await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || [];

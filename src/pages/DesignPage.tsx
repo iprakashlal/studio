@@ -1383,7 +1383,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     ] : path === "studio" ? [
       { id: "content", title: "Send your content", at: t.brief?.at || null, todo: "Upload your documents and notes, so we can build your website with them." },
       { id: "approved", title: "In development", at: t.approved, todo: "We add your content, fine-tune the pages and test everything on phones and computers." },
-      { id: "plan", title: "Ready for release", at: t.upgradedAt || (t.plan === "studio" ? t.paid?.at || null : null), todo: t.plan === "studio" ? "Released: we make your changes from here." : "Your website is ready to go live: pay once to release it." },
+      { id: "plan", title: "Ready for release", at: t.plan === "studio" && t.approved && t.paid ? [t.approved, t.upgradedAt || t.paid.at].sort().pop()! : null, todo: t.plan === "studio" ? "We release it once it's built and checked; then we make your changes from here." : "Your website is ready to go live: pay once to release it." },
     ] : [
       { id: "next", title: "Build and release", at: null, todo: "The steps here depend on the style you choose." },
     ]),
@@ -1607,7 +1607,7 @@ function StudioEdits({ t, host, onSent }: { t: Track; host: DesignHost; onSent: 
       <div><h2 className="text-[17px] font-extrabold">{t.studio || diyName()} Assist</h2><p className="mt-1 text-sm text-ink-300">{t.upgradedAt ? "You switched to Assist: we make the changes now. " : ""}{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of 3</b> change requests left.</p></div>
       <div className="flex flex-wrap gap-2">
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
-        {(t.url) && <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
+        {t.url && (t.approved ? <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a> : <button type="button" className="btn" disabled title="Available once your website is released">View my website ↗</button>)}
       </div>
       {notes.length > 0 && <ol className="flex flex-col gap-2" aria-label="Requests and replies">{notes.map((n, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] ${n.who === "customer" ? "self-end bg-brand-500/15 text-ink-100" : "self-start border border-ink-700 bg-ink-900 text-ink-200"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "You" : t.studio || diyName()} · {when(n.at)}</span><span className="whitespace-pre-line">{n.body}</span></li>)}</ol>}
       {left > 0 ? <form onSubmit={send} className="flex flex-col gap-2" aria-label="Ask for a change">

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useUpdateStatus } from "../lib/autodb";
 import type { Session } from "../lib/auth";
 import type { ProjectMeta, Studio, StudioIndex } from "../lib/studio";
-import { CFDB_WORKER, CF_DB_TOKEN_PAGE, setupCfDb, cfAccountVault, cfDeployInfo, cfSignedIn, cfxDelete, cfxList, cfxPut, cfxSite, siteMembers } from "../lib/cfdb";
+import { CFDB_WORKER, setupCfDb, cfAccountVault, cfDeployInfo, cfSignedIn, cfxDelete, cfxList, cfxPut, cfxSite, siteMembers } from "../lib/cfdb";
 import { loadHostConfig } from "../lib/studiohost";
 import { pagesForHost, PAGES_LABEL } from "../lib/pages";
 import { liveTargets, pushTarget } from "../lib/pushupdates";
@@ -51,7 +51,7 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
   const [mailKey, setMailKey] = useState(""), [mailFrom, setMailFrom] = useState(""), [mailPd, setMailPd] = useState<boolean | null>(null);
   useEffect(() => { cfAccountVault.load(session.token).then((v) => { if (v?.mailFrom) setMailFrom((x) => x || v.mailFrom!); }).catch(() => {}); }, [session.token]);
   const [tear, setTear] = useState<ProjectMeta | null>(null);
-  const [addTok, setAddTok] = useState(""), [replaceFor, setReplaceFor] = useState<string | null>(null);
+  const [replaceFor, setReplaceFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
   /** Each list of sites (On Cloudflare, On Netlify, On GitHub Pages): what is searched for, and the page shown. */
   const [find, setFind] = useState<Record<string, string>>({}), [pageOf, setPageOf] = useState<Record<string, number>>({});
@@ -125,7 +125,7 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
       toast(`Kept on your Studio's database: ${others.map((a) => a.name).join(", ")}.`);
     }
     await registerAll();
-    setAddTok(""); setReplaceFor(null); await load();
+    setReplaceFor(null); await load();
   });
   const forget = (a: Acc) => run("forget:" + a.id, async () => {
     const used = sites.filter((p) => p.host?.kind === "cloudflare" && p.host.account === a.id);
@@ -283,13 +283,7 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
                 );
               })}
             </ul>
-            <details className="rounded-lg border border-ink-700/70 px-3 py-2" open={!!addTok}>
-              <summary className="cursor-pointer font-semibold text-brand-300">+ Add a Cloudflare account</summary>
-              <div className="mt-2 flex flex-col gap-2">
-                <span className="text-ink-400">For a site on another Cloudflare account (an old one, or a client's): sign in to it on dash.cloudflare.com, <a className="text-brand-300 underline" href={CF_DB_TOKEN_PAGE} target="_blank" rel="noopener noreferrer">create its token ↗</a> (permissions already ticked) and paste it. An account you connect under Hosting accounts above is added here by itself.</span>
-                <TokenInput label="Another Cloudflare account's token" busy={busy === "keep"} value={addTok} onChange={setAddTok} onSave={keep} button="Add account" />
-              </div>
-            </details>
+            <p className="text-ink-400">To add one, press <b className="text-ink-200">Connect another account</b> under Cloudflare connection (in Hostings, above) and pick it in Cloudflare. It shows up here by itself.</p>
           </div>
           {sites.length === 0 && <p className="rounded-lg border border-ink-700 p-3 text-[13px] text-ink-400">No live sites yet.</p>}
           {([["cloudflare", "On Cloudflare"], ["netlify", "On Netlify"], ["github", "On GitHub Pages"]] as const).map(([kind, heading]) => {

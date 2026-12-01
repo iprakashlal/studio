@@ -35,6 +35,7 @@ export type Track = {
   brief?: DiyBrief | null;
   /** When they chose, when a self edit switched to Assist, and (self edit, paid) what switching costs. */
   choiceAt?: string | null; upgradedAt?: string | null; upgrade?: number;
+  /** Assist: when the customer submitted it for release (after it was approved and paid). */ released?: string | null;
 };
 export type DiyBrief = { at: string; body: string; files: { name: string; size: number; type: string }[] };
 /** The customer sends their content: notes (text marks) and files (base64), or keep: the files sent before stay. */
@@ -42,7 +43,7 @@ export const diyBriefSend = (h: DesignHost, b: { num: number; k: string; body: s
 /** Self edit, put online by itself: the steps the tracking page drives (see the database's /dqa). */
 export const diyAutoCall = <T = any>(h: DesignHost, b: Record<string, unknown>) => cfCall<T>(h.api, "/dqa/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** The customer's choice before it's built ("we edit it" is paid once it's approved). */
-export const diyChoose = (h: DesignHost, b: { num: number; k: string; choice: "self" | "studio" }) => cfCall<{ ok: true }>(h.api, "/dqc/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+export const diyChoose = (h: DesignHost, b: { num: number; k: string; choice?: "self" | "studio"; op?: "release" }) => cfCall<{ ok: true }>(h.api, "/dqc/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Opens a submission's tracking: its number with the email it was sent with, or with the key from the emailed link. */
 export const openTrack = (h: DesignHost, q: { num: number | string; email?: string; k?: string }) => cfCall<Track>(h.api, "/dqt/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(q) });
 

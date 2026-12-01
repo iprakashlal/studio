@@ -1380,23 +1380,26 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const assist = `${t?.studio || diyName()} Assist`;
   // The timeline: the same first steps for everyone, then the steps of the development style (chosen, or picked on the card).
   const path = t ? t.plan || t.choice || plan || null : null;
+  // The same five steps for both styles; what ticks each one off depends on the style.
+  //  Assist: content sent on the upload card → in development once the Studio publishes it → ready once the Studio approves it.
+  //  Self edit: the build's own progress bar ticks content (saved, 40%) and development (pages online on Cloudflare, 94%);
+  //  ready once it is all online.
+  const self = path === "self", pct = Math.max(autoPct, t?.auto?.pct || 0), dated = t ? t.choiceAt || t.paid?.at || t.at : null;
   const steps = t ? [
-    { id: "sent", title: "Design sent", at: t.at, todo: "" },
-    { id: "confirmed", title: `Confirmed by ${t.studio || diyName()}`, at: t.confirmed, todo: "We're looking at your design and will confirm it soon." },
-    { id: "style", title: "Choose your development style", at: t.plan ? t.choiceAt || t.paid?.at || null : t.choice ? t.choiceAt || t.confirmed : null, todo: `Edit it yourself, or let ${assist} build it and make your changes.` },
-    ...(path === "self" ? [
-      { id: "online", title: "Paid and online", at: t.plan === "self" ? t.deployed : null, todo: "Pay once and your website is put online by itself, in a few minutes." },
-      { id: "edit", title: "Edit it yourself", at: t.plan === "self" && t.deployed ? t.deployed : null, todo: "Change your text, photos and more from your own admin page, and connect your domain." },
-    ] : path === "studio" ? [
-      { id: "content", title: "Send your content", at: t.brief?.at || null, todo: "Upload your documents and notes, so we can build your website with them." },
-      { id: "approved", title: "In development", at: t.approved, todo: "We add your content, fine-tune the pages and test everything on phones and computers." },
-      { id: "plan", title: "Ready for release", at: t.approved || null, todo: "Once it's built, published and checked, we release it and your website link opens." },
-    ] : [
-      { id: "next", title: "Build and release", at: null, todo: "The steps here depend on the style you choose." },
-    ]),
+    { id: "sent", title: "Design confirmed", at: t.at, todo: "" },
+    { id: "style", title: "Choose your development style", at: t.plan ? t.choiceAt || t.paid?.at || t.at : null, todo: `Edit it yourself, or let ${assist} build it for you. Choose and pay below.` },
+    { id: "content", title: "Send your content",
+      at: self ? (t.plan === "self" && (t.deployed || pct >= 40) ? t.deployed || dated : null) : t.plan === "studio" ? t.brief?.at || null : null,
+      todo: self ? "Your design's words and photos are saved into your new website." : "Upload your documents and notes, so we can build your website with them." },
+    { id: "dev", title: "In development",
+      at: self ? (t.plan === "self" && (t.deployed || pct >= 94) ? t.deployed || dated : null) : t.plan === "studio" && t.brief?.at ? t.deployed || null : null,
+      todo: self ? "Your pages are built and put online on Cloudflare." : "We add your content, fine-tune the pages and test everything on phones and computers." },
+    { id: "ready", title: "Ready for release",
+      at: self ? (t.plan === "self" ? t.deployed || null : null) : t.plan === "studio" ? t.approved || null : null,
+      todo: self ? "Your website is online. Edit it from your own admin page and connect your domain." : "Once it's built, published and checked, we release it and your website link opens." },
   ] : [];
-  // Approved (and not their own self edit): released, so every step shows as done.
-  if (t?.approved && path !== "self") for (const x of steps) if (!x.at) x.at = t.approved;
+  // Approved by the Studio (Assist): released, so every step before it shows as done too.
+  if (t?.approved && !self) for (const x of steps) if (!x.at) x.at = t.approved;
   const cur = steps.findIndex((x) => !x.at);
   const tpl = t ? TEMPLATES[t.kind] : null, themeId = t?.design?.answers?.themeid || t?.design?.answers?.theme || "";
   return (

@@ -83,6 +83,8 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
   const ghProjects = index.projects.filter((p) => p.publish);
   /** On, but something is still only on this device: the other accounts, or the GitHub token for the GitHub sites. */
   const pending = (others > 0 && kept < others) || (!!ghToken && !!emailStudio && ghProjects.length > 0 && !gh);
+  // Off while this device works through the database: turning it on needs a pasted token, so that box is shown.
+  useEffect(() => { if (on === false && acc.account && acc.viaDb) dispatchEvent(new Event("studio:cf-need-token")); }, [on, acc.viaDb, !!acc.account]);
   const cfProjects = index.projects.filter((p) => p.host?.kind === "cloudflare" && p.host.cf);
   const studioApp = index.hosted?.pages === "cloudflare" && index.hosted.backend === "cloudflare" && index.hosted.siteId ? index.hosted : null;
   useEffect(() => {
@@ -132,7 +134,7 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
     setErr("");
     // Connected through the database, this device has no token of its own to hand over: turning on (or off) needs the real
     // token once, so nothing is set up on the wrong account or with a stand-in token.
-    if (acc.viaDb) { setErr("This device is connected through the database, so it has no Cloudflare token to hand over. Open Cloudflare connection (above) → Paste a token instead, paste a token for this account once, then press this again."); return; }
+    if (acc.viaDb) { dispatchEvent(new Event("studio:cf-need-token")); setErr("This device is connected through the database, so it has no Cloudflare token to hand over. Paste a token for this account once in Cloudflare connection (above, now open), then press this again."); return; }
     setBusy(enable ? "Turning on" : "Turning off");
     try {
       const v = await cfAccountVault.load(session.token);
@@ -144,7 +146,7 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
         if (cfShortTokens.has(token)) {
           setBusy("Making the Studio's own token");
           const m = await cfOauthMint(cf, [account], async (t) => { try { return (await new CloudflareApi(relay, t).accounts()).length > 0; } catch { return false; } });
-          if (!m?.[account.id]) throw new Error("Cloudflare didn't let the Studio make a long-lasting token from your sign-in, and the database needs one to publish from other devices. Open Cloudflare connection → Paste a token instead, paste a token once, then press Turn on.");
+          if (!m?.[account.id]) { dispatchEvent(new Event("studio:cf-need-token")); throw new Error("Cloudflare didn't let the Studio make a long-lasting token from your sign-in, and the database needs one to publish from other devices. Paste a token once in Cloudflare connection (above, now open), then press Turn on."); }
           dep = m[account.id];
         }
         const setup = await setupCfDb(relay, token, { account, resendKey: "", mailFrom: v?.mailFrom || "", name: brand().name, existing: v?.setup && v.setup.account === account.id ? v.setup : null, deployToken: dep, requireMail: false }, (x) => setBusy(x));
@@ -183,7 +185,7 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
       <p className="text-[12.5px] text-ink-400">{on
         ? "Your database Worker keeps the Cloudflare token as a secret on your account. Any device where you've signed in with your email code can publish and push updates to your Cloudflare sites (only the sites that email can edit), with no token on that device. Domains and new sites still need the token."
         : acc.account && acc.viaDb
-          ? "Off for this account: the database answers for it here, but doesn't keep its main token, so new sites, the Studio's own updates and other devices can't use it. To turn it on, paste the account's Cloudflare token once under Cloudflare connection (above) → Paste a token instead, then press Turn on."
+          ? "Off for this account: the database answers for it here, but doesn't keep its main token, so new sites, the Studio's own updates and other devices can't use it. To turn it on, paste the account's Cloudflare token once under Cloudflare connection (above) → Paste a token, then press Turn on."
           : acc.account
           ? "Turn on to let any device where you've signed in with your email code publish and push updates to your Cloudflare sites. The token is stored once as a secret on your own database Worker, never in the Studio's data or on GitHub."
           : "Off. To turn it on, connect Cloudflare on this device (just above), then press Turn on: the Studio finds or sets up its database by itself."}</p>

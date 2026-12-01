@@ -1,4 +1,5 @@
 import { AnalyticsPage } from "./AnalyticsPage";
+import { DbManagement } from "./DbManagement";
 import { GUIDES, guide } from "../lib/guides";
 import { Explorer, ExplorerCard } from "../ui/Explorer";
 import { prefSync, applyPrefs } from "../lib/prefs";
@@ -231,8 +232,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     const showDesign = !hid("design") && sharedOk, showThemes = !hid("themes") && sharedOk;
     const tab = (want === "customize" && !showCustomize) || (want === "hostings" && !showHostings) || (want === "design" && !showDesign) || (want === "themes" && !showThemes) ? "general" : want;
     // "social" and "login" are parts of General: they are listed under it, set in a little
-    const adminTab = (k: string) => !role.managed || role.admin || !["social", "login", "hostings", "update", "migration", "roles", "pdefs"].includes(k);
-    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    const adminTab = (k: string) => !role.managed || role.admin || !["social", "login", "hostings", "update", "migration", "roles", "pdefs", "dbm"].includes(k);
+    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && role.admin ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -271,6 +272,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       {session.cfg.owner === "cloudflare" ? <StudioPeopleCard /> : <section className="card flex flex-col gap-2 p-5" aria-label="People and PIN"><h3 className="text-[15px] font-extrabold">Sign in with a PIN, and who can sign in</h3><p className="text-sm text-ink-300">These are for a Studio hosted on Cloudflare (Settings → Hostings). This Studio signs in with its GitHub account.</p></section>}
     </FoldCards></>);
     // Role Management: people, their roles, and what each role can do (kept in the Studio's database).
+    // Database Management: every record in the Studio's database, by kind (Studio, DIY, client projects).
+    if (here === "dbm" && role.api) return shell(<DbManagement api={role.api} scope={role.scope} projects={index?.projects || []} />);
     if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
     if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} lead={<><DesignPageCard /><DiyPaymentsCard /></>} />);
     if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
@@ -369,6 +372,7 @@ const SET_ICONS: Record<string, string> = {
   general: "M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14.2 3h-4.4l-.4 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2l.4 2.6h4.4l.4-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z",
   customize: "M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3",
   hostings: "M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01",
+  dbm: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
   design: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z",
   themes: "M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z",
   update: "M20 12a8 8 0 01-14.3 4.9M4 12a8 8 0 0114.3-4.9M18.5 3.5v4h-4M5.5 20.5v-4h4",
@@ -381,6 +385,7 @@ function SetIcon({ k, on }: { k: string; on: boolean }) {
 /** Every settings section, for the find box: its tab, its title, other words people look for it by, and (when the title alone
  *  is not what the card says) the word that picks its card out on that tab. */
 const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = [
+  ["dbm", "Database Management", "database records rows tables search delete update add remove expiry expire cloudflare d1 diy submissions tracking requests client projects sites members files settings enquiries customers orders payments reviews stock analytics"],
   ["pdefs", "Project defaults", "defaults every project email templates resend whatsapp sms privacy policy terms of use cookie consent wording india international payment upi razorpay gateway shipping returns refunds cancellation shop policies form consent spam footer credit powered by gst invoice tax checkout abandoned cart"],
   ["ai", "AI engine", "ai openai gemini groq openrouter cloudflare api key model translate write provider chatgpt"],
   ["ai", "AI for DIY Studio", "diy ai writes text reads pdf engine"],

@@ -24,7 +24,7 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
   const toast = useToast();
   const [h, setH] = useState<DesignHost | null | undefined>(undefined);
   const [st, setSt] = useState<DiyState | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const num = project.diy?.num || 0, where = diySite(project.host, draft);
+  const num = project.diy?.num || 0, where = { ...diySite(project.host, draft), ...(project.host && project.host.kind !== "cloudflare" ? { url: siteAddress(project.host) } : !project.host && project.publish ? { url: `https://${project.publish.owner.toLowerCase()}.github.io/${project.publish.repo}/` } : {}) };
   useEffect(() => {
     designHost().then(async (x) => {
       setH(x); if (!x || !num) return;
@@ -39,7 +39,9 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
     catch (e: any) { setErr(e?.message || "That didn't work. Try again."); }
     setBusy(false);
   };
-  const d = st?.data || {}, approved = !!d.approvedAt, paid = !!d.paidAt;
+  const d = st?.data || {}, approved = !!d.approvedAt && !((d as any).upgradedAt && String(d.approvedAt) <= String((d as any).upgradedAt)), paid = !!d.paidAt;
+  // Approved can be switched on once the website is published somewhere (Cloudflare, Netlify or GitHub Pages).
+  const live = !!d.deployedAt || !!project.host || !!project.publish;
   const Row = ({ ok, title, sub }: { ok: boolean; title: string; sub: string }) => (
     <li className="flex items-start gap-2.5"><span aria-hidden className={`mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full text-[11px] font-extrabold ${ok ? "bg-emerald-500 text-white" : "border border-ink-600 text-ink-500"}`}>{ok ? "✓" : ""}</span><div className="min-w-0"><b className={ok ? "text-ink-100" : "text-ink-400"}>{title}</b><p className="break-words text-[12.5px] text-ink-400">{sub}</p></div></li>
   );
@@ -54,9 +56,9 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
         </ul>
         <div className="card flex items-center gap-3 p-3.5">
           <div className="min-w-0 flex-1"><b className="text-ink-100">Approved</b><p className="text-[12.5px] text-ink-400">{approved ? `Since ${day(d.approvedAt)}. The customer can now choose a plan and pay.` : "When the website is ready, approve it: the customer is emailed to choose who edits it from now on and pay."}</p></div>
-          <Toggle id="diy-approved" checked={approved} onChange={(v) => { if (!busy && !paid) approve(v); }} label="Approved" />
+          <span className={live ? "" : "pointer-events-none opacity-40"} title={live ? "" : "Publish the website first (Cloudflare, Netlify or GitHub Pages)"}><Toggle id="diy-approved" checked={approved} onChange={(v) => { if (!busy && live && !(paid && !v && d.plan === "self")) approve(v); }} label="Approved" /></span>
         </div>
-        {paid && <p className="hint">Paid, so Approved stays on.</p>}
+        {!live ? <p className="hint">Off until the website is published (Cloudflare or another hosting service).</p> : paid && d.plan === "self" ? <p className="hint">Paid, so Approved stays on.</p> : <p className="hint">On: the customer's View my website opens and the last step on their tracking page (Ready for release) is ticked.</p>}
         <section className="rounded-lg border border-ink-700 p-3.5" aria-label="Plan and payment">
           <b className="text-ink-100">Plan and payment</b>
           {paid ? <p className="mt-1 text-[13px] text-ink-300"><b className="text-ink-100">{d.plan === "self" ? "Self edit" : "We edit"}</b> · ₹{(d.paid?.amount || 0).toLocaleString("en-IN")} through {GW_NAME[d.paid?.gw || ""] || d.paid?.gw} · {day(d.paidAt)}{d.paid?.pid ? <> · <span className="font-mono text-[12px]">{d.paid.pid}</span></> : null}<br />{d.plan === "self" ? <>The customer is an Administrator of the site's admin page{d.admin ? <> (<a className="text-brand-300 underline" href={d.admin} target="_blank" rel="noopener">{d.admin}</a>)</> : null}, signed in with {st.email}.</> : <>You make the changes. The customer can send up to 3 change requests from their tracking page.</>}</p>

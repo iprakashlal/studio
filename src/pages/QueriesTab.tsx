@@ -2,7 +2,7 @@ import { themeCode } from "../themes/codes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TEMPLATES } from "../schema";
 import { buildDesign, type Design } from "../lib/designer";
-import { deleteQuery, designHost, diyCode, linkQuery, listQueries, queryFiles, setQueryStatus, type DesignHost, type Query } from "../lib/designapi";
+import { deleteQuery, designHost, diyCode, diyWaive, linkQuery, listQueries, queryFiles, setQueryStatus, type DesignHost, type Query } from "../lib/designapi";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
 import { Empty, SkelRows, useConfirm, useToast } from "../ui/kit";
@@ -100,6 +100,9 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
                       try { await linkQuery(host, q.id, id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); } catch { await mark(q, "done").catch(() => {}); toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
                       toast(q.num ? `Project created. ${diyCode(q.num)} shows as confirmed on the customer's tracking page.` : "Project created"); location.hash = `#/p/${id}`;
                     })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>
+                    {!!q.num && !(q as any).paid && ((q as any).waived
+                      ? <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200" disabled={!!busy} title="Their tracking page shows Proceed instead of the ways to pay. Press to undo." onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, false); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: false } as any : x))); toast("Undone: their page shows the ways to pay again."); })}>✓ Payment received</button>
+                      : <button type="button" className="btn btn-sm" disabled={!!busy} title="A special customer: their tracking page shows Proceed instead of the ways to pay, for either plan" onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, true); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: true } as any : x))); toast(`Payment received: ${diyCode(q.num!)}'s tracking page shows Proceed instead of the ways to pay.`); })}>{busy === "pr" + q.id ? "Saving…" : "Payment received"}</button>)}
                     {q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>}
                     <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>
                   </div>

@@ -196,9 +196,9 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   };
 
   // Client details: DIY projects whose customer has sent their content (the card shows the button, and flips to show it).
-  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number }>>({});
+  const [briefs, setBriefs] = useState<Record<number, { at: string; files: number; requests: number }>>({});
   const hasDiy = index.projects.some((p) => p.diy);
-  useEffect(() => { if (!hasDiy) return; let live = true; designHost().then((h) => h && diyBriefs(h)).then((l) => { if (live && l) setBriefs(Object.fromEntries(l.map((x) => [x.num, { at: x.at, files: x.files }]))); }).catch(() => {}); return () => { live = false; }; }, [hasDiy]);
+  useEffect(() => { if (!hasDiy) return; let live = true; designHost().then((h) => h && diyBriefs(h)).then((l) => { if (live && l) setBriefs(Object.fromEntries(l.map((x) => [x.num, { at: x.at, files: x.files, requests: x.requests || 0 }]))); }).catch(() => {}); return () => { live = false; }; }, [hasDiy]);
   /** Client details: a details sheet the customer sent fills the project (its words, prices and pictures), as a new project's file does. */
   const fillFrom = async (p: ProjectMeta, file: File) => {
     if (!(await confirm(`Fill “${p.name}” from ${file.name}?`, "Its words, prices and pictures go into the project, replacing the matching parts (the rest stays as it is). Undo with the project's History if needed.", "Fill the project"))) return;
@@ -264,7 +264,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                     <a href={`#/p/${p.id}`} className="btn btn-pri btn-sm">Open</a>
                     <button type="button" className="btn btn-sm" onClick={(e) => setQuick({ id: p.id, kind: "setup", from: cardOf(e) })}>Quick Setup</button>
                     <button type="button" className="btn btn-sm" onClick={(e) => setQuick({ id: p.id, kind: "overview", from: cardOf(e) })}>Overview</button>
-                    {p.diy && briefs[p.diy.num] && <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`Sent ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: cardOf(e) })}>Client details</button>}
+                    {p.diy && briefs[p.diy.num] && <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`${briefs[p.diy.num].files ? `${briefs[p.diy.num].files} document(s)` : "No documents"}${briefs[p.diy.num].requests ? ` · ${briefs[p.diy.num].requests} request(s)` : ""} · last ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: cardOf(e) })}>Client details</button>}
                     </div>
                     </div>
                 </div>

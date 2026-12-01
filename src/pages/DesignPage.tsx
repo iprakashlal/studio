@@ -12,7 +12,6 @@ import { Logo, Spinner, useToast } from "../ui/kit";
 import { packSections, readSections, sectionNames, unpackSections } from "../lib/docsections";
 import { relatedThemes } from "../lib/designer";
 import { ExplodedBg, isExploded, underExploded } from "./ExplodedBg";
-import { CHAPTER_CSS, ChapterBreak, ChapterMap, chapterLine, chapterOf } from "./DiyChapters";
 import { COLOUR_DOT, STEPS, STEP_LABEL, buildDesign, fromDoc, isOptional, nextStep, rowsFmt, requestText, stepAt, stepOf, sayAnswer, themeOf, themesFor, tweakTheme, writeCopy, type Answers, type Design, type DesignFiles, type Step } from "../lib/designer";
 import { TRACK_OFF_TEXT } from "../lib/designlook";
 import { maintEmails, maintHash } from "../lib/maintallow";
@@ -241,7 +240,6 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
       `:root[data-diy-gb] .diy-bub,:root[data-diy-gf] .diy-field{border-color:transparent!important}`,
       `@media(prefers-reduced-motion:reduce){.diy-bub::before,.diy-field::before,.btn-pri::before{animation:none!important}}`,
       // the strip of stages above the chat
-      CHAPTER_CSS + `.diy-page>header.diy-hc{flex-wrap:wrap;row-gap:6px}`,
       `.diy-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 0;margin:0;padding:0;order:9;flex-basis:100%}.diy-page>header.diy-hs{flex-wrap:wrap}@media(min-width:1100px){.diy-page>header.diy-hs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.diy-page>header.diy-hs .diy-steps{order:0;flex-wrap:nowrap}.diy-page>header.diy-hs>.diy-hr{justify-self:end}}.diy-steps li{list-style:none;position:relative;padding:7px 20px 7px 26px;font-size:12.5px;font-weight:600;line-height:1.2;color:rgb(var(--ink-400,120 132 152));background:rgb(var(--ink-100,230 235 245)/.1);clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%,11px 50%);margin-left:-6px;white-space:nowrap}.diy-steps li:first-child{margin-left:0;padding-left:18px;border-radius:999px 0 0 999px;clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%)}.diy-steps li:last-child{border-radius:0 999px 999px 0;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,11px 50%);padding-right:18px}`,
       `.diy-steps li[data-s=done]{background:rgb(var(--brand-600,63 95 224));color:#fff}.diy-steps li[data-s=now]{background:linear-gradient(90deg,rgb(var(--brand-500,91 124 255)),rgb(var(--brand-400,128 153 255)));color:#fff;filter:drop-shadow(0 0 8px rgb(var(--brand-500,91 124 255)/.55))}`,
       // the shapes of the chat's messages
@@ -747,15 +745,13 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   // (On a phone, the notice is decided once, by DesignPage below the Settings toggle; nothing here swaps the page for it.)
 
   const showSteps = !!readDesignSettings().ui?.steps && !needMail;
-  // The chapter map (on unless turned off in Settings → DIY Studio): five short chapters instead of a long list of questions.
-  const chaptersOn = !readDesignSettings().ui?.nochap;
   // Background "Dynamic animated background (exploded website)": the page comes together behind the chat as they answer.
   const xbg = (() => { const b = readDesignSettings().bg; return isExploded(b) ? b! : null; })();
   return (
     <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : chatBg}>
       {xbg && <ExplodedBg a={a} p={total ? answered.length / total : 0} done={finished} strength={xbg.kind === "anim" && xbg.anim !== "exploded" ? 90 : xbg.animStrength || 90} shade={xbg.shade === "light" ? "light" : ""} dim={xbg.dim || 0} over={!!underExploded(xbg).kind} />}
       <DevtoolsGuard /><LoadVeil title="Loading DIY Studio" steps={["Loading the designer", "Reading the Studio's settings"]} done={(fontsOk ? 1 : 0) + (hostDone ? 1 : 0)} />
-      <header className={`sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6 ${chaptersOn && chatStarted && !needMail ? "diy-hc" : showSteps ? "diy-hs" : ""}`}>
+      <header className={`sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6 ${showSteps ? "diy-hs" : ""}`}>
         <div className="flex min-w-0 items-center gap-3">
           {/* The Studio's name is a link only for someone signed in: it goes to their projects. */}
           {studio
@@ -763,11 +759,9 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
             : <span className="flex min-w-0 items-center gap-2 font-extrabold"><DiyMark /><span className="truncate max-sm:hidden">{diyName()}</span></span>}
           <span className="text-ink-600 max-sm:hidden" aria-hidden>|</span><span className="truncate font-semibold text-ink-300 max-sm:hidden">{readDesignSettings().ui?.tag || "DIY your web"}</span>
         </div>
-        {chaptersOn && chatStarted && !needMail ? <ChapterMap a={a} cur={cur} finished={finished} /> : showSteps && <DiySteps a={a} cur={cur} finished={finished} />}
+        {showSteps && <DiySteps a={a} cur={cur} finished={finished} />}
         <span className="diy-hr ml-auto flex shrink-0 items-center gap-2">
-          {cur && chatStarted && !needMail && (chaptersOn
-            ? <span data-tour="diy-progress" className="mr-1 text-xs font-semibold text-ink-400 max-md:hidden">{chapterLine(a, cur, finished)}</span>
-            : <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>)}
+          {cur && chatStarted && !needMail && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
           {design && a.name && <button type="button" className="btn btn-sm" onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
           {chatStarted && <button type="button" className="btn btn-ghost btn-sm" onClick={restart}>{word("restartBtn")}</button>}
           {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my site</a>}
@@ -781,16 +775,14 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           <ChatBot><p className="m-0 text-[15px] leading-relaxed">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b>Welcome 👋</b> I'm the {readDesignSettings().ui?.name || brand.name} design assistant. Answer a few quick questions and your website takes shape as we go. It's only a preview.</>}</p></ChatBot>
           {needMail && mailChat.thread}
           {!needMail && !chatStarted && cur && <ChatBot stack><section aria-live="polite"><h2 className="m-0 text-[15px] font-semibold leading-snug">{cur.ask(a)}</h2>{cur.help && cur.help(a) && <p className="mb-0 mt-1 text-[13px] leading-relaxed text-ink-400">{cur.help(a)}</p>}</section></ChatBot>}
-          {!needMail && chatStarted && shown.map((s, k) => (
+          {!needMail && chatStarted && shown.map((s) => (
             <div key={s.id} id={"answer-" + s.id} className="flex flex-col gap-4">
-              {chaptersOn && (k === 0 || chapterOf(shown[k - 1]) !== chapterOf(s)) && <ChapterBreak a={a} from={k ? chapterOf(shown[k - 1]) : null} to={chapterOf(s)} />}
               <ChatBot><p className="m-0 text-[14px] leading-snug text-ink-200">{s.ask(a)}</p></ChatBot>
               {editId === s.id
                 ? <div className="chat-in pl-[42px]"><AnswerEdit s={s} a={a} onSave={saveAnswer} onCancel={() => setEditId(null)} /></div>
                 : <ChatYou {...(s.id === "kind" && a.how === "file" && a.doc ? { locked: "Set by the file you uploaded. To make another kind of website, press Start again." } : { onEdit: () => startEdit(s) })} label={STEP_LABEL[s.id] || s.id}>{a[s.id] ? sayAnswer(s, a).replace(/\s*\(from your document\)$/, "") : <i className="opacity-80">Skipped</i>}</ChatYou>}
             </div>
           ))}
-          {!needMail && chatStarted && cur && chaptersOn && shown.length > 0 && chapterOf(shown[shown.length - 1]) !== chapterOf(cur) && <ChapterBreak a={a} from={chapterOf(shown[shown.length - 1])} to={chapterOf(cur)} />}
           {!needMail && chatStarted && cur && <ChatBot><section aria-live="polite"><h2 className="m-0 text-[15px] font-semibold leading-snug">{cur.ask(a)}</h2>{cur.help && cur.help(a) && <p className="mb-0 mt-1 text-[13px] leading-relaxed text-ink-400">{cur.help(a)}</p>}{reading && <p className="mb-0 mt-2 inline-flex items-center gap-2 text-sm text-ink-300"><Spinner />Reading it…</p>}</section></ChatBot>}
           {finished && writing && <ChatBot><WaitPct label={word("writing")} /></ChatBot>}
           {ready && (<ChatBot>

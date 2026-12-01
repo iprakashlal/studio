@@ -165,7 +165,7 @@ function cleanDiyLook(x) {
     if (typeof s.field === "string" && HEX.test(s.field)) u.field = s.field.toLowerCase();
     if (typeof s.chip === "string" && HEX.test(s.chip)) u.chip = s.chip.toLowerCase();
     if (DIY_BUBBLES.some(([k]) => k && k === s.bubble)) u.bubble = s.bubble;
-    for (const k of ["frame", "steps", "aura", "glowBub", "glowField", "glowBtn", "nochap"]) if (s[k] === true) u[k] = true;
+    for (const k of ["frame", "steps", "aura", "glowBub", "glowField", "glowBtn"]) if (s[k] === true) u[k] = true;
     if (typeof s.glow2 === "string" && HEX.test(s.glow2)) u.glow2 = s.glow2.toLowerCase();
     if (s.glowSpeed === "slow" || s.glowSpeed === "fast") u.glowSpeed = s.glowSpeed;
     if (DIY_FONTS.includes(s.font)) u.font = s.font;

@@ -13,7 +13,7 @@ const icon = (n: string) => (/\.(docx?|odt|rtf)$/i.test(n) ? "W" : /\.(xlsx?|csv
 
 const SHEET_EXT = /\.(docx|xlsx|csv|txt)$/i;
 /** `kind` and `onFill`: a document that is the details sheet for this kind of website gets a button that fills the project from it. */
-export function ClientDetails({ num, compact = false, kind, onFill }: { num: number; compact?: boolean; kind?: string; onFill?: (f: File) => Promise<void> }) {
+export function ClientDetails({ num, compact = false, kind, onFill, onReplied }: { num: number; compact?: boolean; kind?: string; onFill?: (f: File) => Promise<void>; /** After a reply or Re-submit (the card stops pulsing). */ onReplied?: () => void }) {
   const [fit, setFit] = useState<Record<number, { ok: boolean; why: string }>>({}), [filling, setFilling] = useState(-1);
   const [notes, setNotes] = useState<{ who: string; body: string; at: string }[]>([]), [reply, setReply] = useState(""), [sending, setSending] = useState(false);
   const [h, setH] = useState<DesignHost | null>(null), [b, setB] = useState<DiyBrief | null | undefined>(undefined), [who, setWho] = useState(""), [err, setErr] = useState(""), [dl, setDl] = useState(-1);
@@ -42,18 +42,29 @@ export function ClientDetails({ num, compact = false, kind, onFill }: { num: num
   };
   const send = async () => {
     if (!h || reply.trim().length < 2) return; setSending(true);
-    try { const r = await diyReply(h, num, reply.trim()); setNotes(r.notes || []); setReply(""); } catch (e: any) { setErr(e?.message || "Couldn't send the reply."); }
+    try { const r = await diyReply(h, num, reply.trim()); setNotes(r.notes || []); setReply(""); onReplied?.(); } catch (e: any) { setErr(e?.message || "Couldn't send the reply."); }
+    setSending(false);
+  };
+  /** The request is done: the customer is told to look at the preview (with your note, if written) and can send the next one. */
+  const resubmit = async () => {
+    if (!h) return; setSending(true);
+    const used = notes.filter((n) => n.who === "customer").length;
+    const body = reply.trim() || `Request ${used} of 3 is done. Please check your preview link${used < 3 ? ", and send your next request if you'd like anything else changed" : ""}.`;
+    try { const r = await diyReply(h, num, body); setNotes(r.notes || []); setReply(""); onReplied?.(); } catch (e: any) { setErr(e?.message || "Couldn't re-submit."); }
     setSending(false);
   };
   if (err && b === undefined) return <p role="alert" className="text-[13px] text-red-300">{err}</p>;
   if (b === undefined) return <SkelLines n={4} />;
-  const asks = notes.filter((n) => n.who === "customer").length;
+  const asks = notes.filter((n) => n.who === "customer").length, waiting = notes.length > 0 && notes[notes.length - 1].who === "customer";
   const requests = notes.length > 0 && (
     <section className="flex flex-col gap-2 border-t border-ink-700 pt-3" aria-label="Client requests">
-      <h3 className="text-[13.5px] font-extrabold text-ink-100">Client requests <span className="font-normal text-ink-400">· {asks} of 3 used</span></h3>
+      <h3 className="flex flex-wrap items-center gap-2 text-[13.5px] font-extrabold text-ink-100">Client requests <span className="font-normal text-ink-400">· {asks} of 3 used</span>{waiting && <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-bold text-amber-200">Waiting for you</span>}</h3>
       <ol className="flex flex-col gap-2">{notes.map((n, i) => <li key={i} className={`max-w-[90%] rounded-2xl px-3 py-2 ${n.who === "customer" ? "self-start border border-ink-700 bg-ink-900" : "self-end bg-brand-500/15"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "Client" : "You"} · {day(n.at)}</span><span className="whitespace-pre-line text-ink-100">{n.body}</span></li>)}</ol>
       <div className="flex flex-col gap-1.5"><textarea className="input min-h-[4rem] text-[13px]" aria-label="Reply to the client" maxLength={2000} placeholder="Reply (emailed to the client and shown on their tracking page)" value={reply} onChange={(e) => setReply(e.target.value)} />
-        <button type="button" className="btn btn-sm btn-pri self-start" disabled={sending || reply.trim().length < 2} onClick={send}>{sending ? "Sending…" : "Send reply"}</button></div>
+        <div className="flex flex-wrap gap-2">
+          {waiting && <button type="button" className="btn btn-sm btn-pri" disabled={sending} title="The changes for this request are made: the customer is told to check the preview (with your note above, if written) and can send the next one." onClick={resubmit}>{sending ? "Sending…" : `Re-submit (request ${asks} of 3 done)`}</button>}
+          <button type="button" className={`btn btn-sm ${waiting ? "" : "btn-pri"}`} disabled={sending || reply.trim().length < 2} onClick={send}>{sending ? "Sending…" : "Send reply"}</button>
+        </div></div>
     </section>
   );
   if (!b) return <div className="flex min-w-0 flex-col gap-3 text-[13px]">{err && <p role="alert" className="text-red-300">{err}</p>}<p className="text-ink-400">{who && <><b className="text-ink-200">{who}</b> · </>}No content sent yet. Once you confirm the design, the customer is asked for it on their tracking page; it shows here when they send it.</p>{requests}</div>;

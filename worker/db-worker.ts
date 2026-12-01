@@ -4321,12 +4321,14 @@ export default {
         }
         // Client details: which DIY submissions have sent their content (for the project cards), and one of their files.
         if (p === "/dq/briefs") {
-          const out: { num: number; at: string; files: number; requests: number }[] = [];
-          const asks = new Map<number, { n: number; at: string }>();
+          const out: { num: number; at: string; files: number; requests: number; pending: boolean }[] = [];
+          const asks = new Map<number, { n: number; at: string }>(), last = new Map<number, string>();
           for (const r of ((await env.DB.prepare("select num, count(*) n, max(at) at from diy_notes where studio = ? and who = 'customer' group by num").bind(sid).all()).results || []) as any[]) asks.set(+r.num, { n: +r.n, at: String(r.at) });
+          // Who wrote last on each: a customer's request with no answer yet is waiting for the Studio.
+          for (const r of ((await env.DB.prepare("select num, who from diy_notes n where studio = ? and id = (select max(id) from diy_notes m where m.studio = n.studio and m.num = n.num)").bind(sid).all()).results || []) as any[]) last.set(+r.num, String(r.who));
           for (const r of ((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) as any[]) {
             const b = briefOut(diyData(r)), q = asks.get(+r.num);
-            if (b || q) out.push({ num: +r.num, at: [b?.at || "", q?.at || ""].sort().pop() || "", files: b?.files.length || 0, requests: q?.n || 0 });
+            if (b || q) out.push({ num: +r.num, at: [b?.at || "", q?.at || ""].sort().pop() || "", files: b?.files.length || 0, requests: q?.n || 0, pending: last.get(+r.num) === "customer" });
           }
           return json(out);
         }

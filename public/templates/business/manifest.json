@@ -17,6 +17,7 @@
     "assets/fx.js",
     "assets/looks.js",
     "assets/uistyles.js",
+    "assets/world3d.js",
     "assets/slides.js",
     "assets/motifs.js",
     "assets/warranty.js",
@@ -57,6 +58,9 @@
     ],
     "assets/sell.js": [
       "shop.on"
+    ],
+    "assets/three.min.js": [
+      "theme.world"
     ]
   }
 }

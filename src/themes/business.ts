@@ -5,8 +5,14 @@ import { type Axis, type Theme, BODY_FONTS, DISPLAY_FONTS, FX_KEYS, onColor } fr
 import { LOOK_AXIS_UI, LOOK_TAGS, lookOk, lookTheme } from "./looks";
 import { UI_STYLES, UI_TAGS, contrast, hsl, hueOf, spin, uiKindSpec } from "./uistyles";
 
+/** The 3D worlds of assets/world3d.js: a place behind the page, at a time of day (content.theme.world, "city-dusk"). */
+export const WORLD_SCENES: [string, string][] = [["city", "City street"], ["interior", "Home interior"], ["cafe", "Café"], ["nature", "Hills and river"], ["ocean", "Beach and sea"], ["mountains", "Mountains"], ["studio", "Studio desk"], ["tech", "Digital grid"], ["workshop", "Workshop floor"], ["shop", "Shop aisles"], ["gym", "Gym"], ["clinic", "Clinic"], ["library", "Library"], ["stage", "Stage and lights"], ["garden", "Flower garden"], ["space", "Outer space"]];
+export const WORLD_TIMES: [string, string][] = [["day", "day"], ["dusk", "dusk"], ["night", "night"]];
+const WORLD_AXIS: Axis = { key: "world", label: "3D world", hint: "With the 3D world page style: the place behind the page, which the camera travels through as visitors scroll.", options: [["", "None"], ...WORLD_SCENES.flatMap(([k, n]) => WORLD_TIMES.map(([t, tn]) => [`${k}-${t}`, `${n} · ${tn}`] as [string, string]))] };
+const worldOk = (v: unknown) => (WORLD_AXIS.options.some(([k]) => k && k === v) ? (v as string) : "");
 export const BIZ_AXES: Record<string, Axis> = {
-  look: LOOK_AXIS_UI,
+  look: { ...LOOK_AXIS_UI, options: [...LOOK_AXIS_UI.options, ["world", "3D world"]] },
+  world: WORLD_AXIS,
   layout: { key: "layout", label: "Hero layout", options: [["split", "Text left, picture right"], ["center", "Centred, picture below"], ["editorial", "Editorial: big headline, wide picture"], ["panel", "Dark panel"], ["full", "Full-width photo behind the text"], ["pile", "Words on top, wide picture below"], ["flip", "Picture left, words right"], ["overlap", "Words on a card over the picture"], ["colour", "Solid colour band"], ["aurora", "Aurora glow, centred"], ["typeonly", "Big type only"], ["centretype", "Big type only, centred"], ["cinema", "Wide picture first, words below in two columns"], ["tall", "Tall picture, rounded"], ["boxed", "Hero in a soft box"], ["duo", "Half words, half picture to the edge"], ["poster", "Poster: big headline over a wide picture"], ["diagonal", "Picture cut on a slant, to the edge"], ["bleed", "Picture bleeding off the screen edge"], ["stagger", "Stepped: picture dropped, on a colour block"]] },
   heroArt: { key: "heroArt", label: "Hero picture frame", options: [["default", "Plain"], ["frame", "Thin frame"], ["offset", "Offset shadow"], ["arch", "Arch"], ["disc", "Circle"], ["organic", "Soft blob"], ["askew", "Tilted print"], ["round", "Extra-round corners"], ["polaroid", "Instant photo"], ["double", "Double frame"], ["cut", "Cut corners"], ["leaf", "Leaf"], ["glow", "Accent glow"], ["layers", "Stacked sheets"], ["window", "Browser window"], ["hex", "Hexagon"], ["coupon", "Dashed border"]] },
   nav: { key: "nav", label: "Menu", options: [["bar", "Clean bar"], ["float", "Floating panel"], ["line", "Underlined bar"], ["dark", "Dark bar"], ["center", "Links in the centre"], ["pills", "Pill links"], ["glass", "Frosted glass"], ["raised", "Raised bar with shadow"], ["topline", "Accent line on top"], ["caps", "Small capitals"], ["accent", "Accent-colour bar"], ["boxed", "Boxed links"], ["island", "Links in a floating island"], ["tabs", "Tabs"], ["dots", "Dot under the link"]] },
@@ -150,7 +156,7 @@ const lumHex = (h: string) => {
 const ROWS: Row[] = [...BASE_ROWS, ...HEALTH_ROWS, ...TYPE_ROWS];
 const NO_FX = Object.fromEntries(FX_KEYS.map((k) => [k, "none"])) as Theme["fx"];
 
-export type BizTheme = Theme & { biz: { bands: string } };
+export type BizTheme = Theme & { biz: { bands: string }; world?: string };
 /** The themes from the rows above (the events catalogue builds on these). */
 export const BIZ_BASE_THEMES: BizTheme[] = ROWS.map(([slug, name, tags, cols, display, body, radius, style, blurb, extra]) => {
   const c = cols.split(" "), s = style.split(" ");
@@ -217,7 +223,52 @@ const UI_THEMES: BizTheme[] = (() => {
   });
   return out;
 })();
-export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES];
+/** Two 3D world themes for every kind of business: a place that suits it (a café for a café, a stage for events), each at
+ *  its own time of day. The page floats over the world as glass panels; the colours are the kind's own accent on a light
+ *  (day) or dark (dusk, night) glass. They come last, so the older codes never move. */
+const WORLD_OF: Record<string, string> = {
+  Restaurant: "cafe-night city-dusk", "Café": "cafe-day garden-dusk", Bakery: "cafe-dusk interior-day", Catering: "garden-night stage-dusk", Hotel: "ocean-dusk mountains-night",
+  Retail: "shop-day city-night", Boutique: "shop-dusk interior-night", Grocery: "shop-night nature-day", Pharmacy: "clinic-day city-day", Jewellery: "space-night interior-dusk",
+  Electronics: "tech-night shop-day", Furniture: "interior-day workshop-dusk", Salon: "interior-dusk garden-day", Spa: "nature-dusk ocean-day", Gym: "gym-night city-day",
+  Clinic: "clinic-day garden-dusk", Hospital: "clinic-night city-day", Dental: "clinic-dusk interior-day", School: "library-day nature-day", Coaching: "library-dusk stage-day",
+  Tutoring: "library-night studio-day", Consulting: "city-day studio-dusk", Legal: "library-dusk city-night", Accounting: "studio-day city-dusk", Marketing: "tech-day stage-night",
+  Agency: "studio-night city-night", Design: "studio-dusk space-night", Photography: "studio-night mountains-dusk", Studio: "stage-night studio-day", Events: "stage-night garden-night",
+  Wedding: "garden-dusk ocean-dusk", Travel: "mountains-day ocean-day", Logistics: "city-night workshop-day", Transport: "city-dusk mountains-day", RealEstate: "city-day interior-dusk",
+  Construction: "workshop-day city-dusk", Interiors: "interior-day interior-night", Manufacturing: "workshop-night tech-day", Textile: "workshop-dusk shop-day", Handicrafts: "workshop-day garden-dusk",
+  Agriculture: "nature-day mountains-dusk", Dairy: "nature-dusk garden-day", Software: "tech-night space-night", SaaS: "tech-day space-dusk", IT: "tech-dusk city-night",
+  Insurance: "city-day nature-day", Finance: "city-night tech-day", Automobile: "workshop-night city-night", Repair: "workshop-dusk tech-night", Cleaning: "interior-day clinic-day",
+  Laundry: "interior-dusk shop-day", Printing: "studio-day workshop-dusk", Florist: "garden-day garden-night", Petcare: "nature-day garden-dusk", NGO: "nature-dusk city-day",
+  Freelancer: "studio-dusk ocean-dusk", Blogger: "studio-night library-day", Creator: "stage-dusk space-night", Gaming: "space-night tech-night", Music: "stage-night studio-dusk",
+};
+const WORLD_THEMES: BizTheme[] = (() => {
+  const used = new Set<string>(), out: BizTheme[] = [], sceneName = Object.fromEntries(WORLD_SCENES);
+  BIZ_TYPES.forEach((kind, ki) => {
+    const mine = BIZ_BASE_THEMES.filter((t) => t.tags.includes(kind)), bases = mine.length ? mine : BIZ_BASE_THEMES;
+    (WORLD_OF[kind] || "city-dusk nature-day").split(" ").forEach((w, wi) => {
+      const [scene, tod] = w.split("-"), base = bases[(ki + wi * 2) % bases.length], dark = tod !== "day";
+      // no two world themes share a scene, time and accent
+      let [h, sat] = hueOf(base.colors.c1); for (let n = 0; used.has(`${w}:${Math.round(h / 10)}`) && n < 36; n++) h = (h + 10 * (n % 2 ? -n : n) + 720) % 360;
+      used.add(`${w}:${Math.round(h / 10)}`);
+      const S = Math.round(Math.max(55, Math.min(88, sat * 90)));
+      const colors = dark
+        ? { bg: hsl(h, 30, 7), surface: hsl(h, 28, 12), deep: hsl(h, 35, 4), text: "#F3F5FA", soft: "#B7BECD", line: hsl(h, 20, 24), c1: hsl(h, S, 62), c2: hsl(h + 38, S - 8, 64), c3: hsl(h - 50, S - 12, 60) }
+        : { bg: hsl(h, 30, 96), surface: "#FFFFFF", deep: hsl(h, 40, 12), text: hsl(h, 30, 10), soft: hsl(h, 12, 38), line: hsl(h, 18, 86), c1: hsl(h, S, 40), c2: hsl(h + 38, S - 8, 42), c3: hsl(h - 50, S - 12, 44) };
+      const display = DISPLAY_FONTS.includes(base.display) ? base.display : "Plus Jakarta Sans", body = BODY_FONTS.includes(base.body) ? base.body : "Inter";
+      const place = sceneName[scene], time = tod === "day" ? "by day" : tod === "dusk" ? "at dusk" : "at night";
+      out.push({
+        id: `biz-world-${slugOf(kind)}-${wi + 1}`, name: `${kind} · 3D ${place}`, tags: [kind, "3D world", "Immersive", "Modern", dark ? "Dark" : "Light"], dark,
+        blurb: `${kind}: a real-time 3D ${place.toLowerCase()} ${time} behind the page. The camera travels through it as visitors scroll, it leans with the pointer, and labelled spots in the world jump to each section.`,
+        colors, display, body, radius: 18,
+        style: { layout: "split", nav: "glass", cards: "glass", buttons: "pill", heading: base.style.heading === "serif" ? "serif" : "normal", shead: "label", pattern: "none", heroArt: "default", motionStyle: "fade", width: "normal" } as BizTheme["style"],
+        portfolio: { about: "bento", skills: "cube", work: "deck", glow: false, network: false, three: false, ticker: false },
+        store: { grid: "auto", product: "classic" }, fx: { cursor: "none", loader: "none", textfx: "words", hoverfx: "lift", scrollfx: "none", overlay: "none" } as unknown as BizTheme["fx"],
+        motif: base.motif, kit: "classic", look: "world", world: w, biz: { bands: "none" },
+      } as BizTheme);
+    });
+  });
+  return out;
+})();
+export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES];
 
 /** Stable IDs for business themes: B-01 … in the order above. Add new themes at the end only. */
 export const BIZ_CODES: Record<string, string> = Object.fromEntries(BIZ_THEMES.map((t, i) => [t.id, "B-" + String(i + 1).padStart(2, "0")]));
@@ -229,7 +280,7 @@ export function businessThemeValues(t: Theme): Record<string, unknown> {
   return {
     bg: c.bg, surface: c.surface, deep: c.deep, text: c.text, soft: c.soft, line: c.line, c1: c.c1, c2: c.c2, c3: c.c3,
     fontDisplay: t.display, fontBody: t.body, radius: t.radius, preset: t.id,
-    look: lookOk(t.look, true), layout: BIZ_AXES.layout.options.some(([v]) => v === s.layout) ? s.layout : "split",
+    look: t.look === "world" ? "world" : lookOk(t.look, true), world: t.look === "world" ? worldOk((t as { world?: string }).world) || "city-dusk" : "", layout: BIZ_AXES.layout.options.some(([v]) => v === s.layout) ? s.layout : "split",
     heroArt: BIZ_AXES.heroArt.options.some(([v]) => v === s.heroArt) ? s.heroArt : "default", nav: BIZ_AXES.nav.options.some(([v]) => v === s.nav) ? s.nav : "bar",
     cards: BIZ_AXES.cards.options.some(([v]) => v === s.cards) ? s.cards : "outline",
     buttons: BIZ_AXES.buttons.options.some(([v]) => v === s.buttons) ? s.buttons : "rounded",

@@ -53,17 +53,19 @@ function partHTML(p: Part, a: Answers, acc: string): string {
   return "";
 }
 
+/** The page's sections in turn: sunny yellow, sky blue, fresh green and white, all with black text. */
+const PAL = ["#FFFFFF", "#FFD43B", "#4DABF7", "#51CF66", "#FFF3BF", "#74C0FC", "#8CE99A"];
 const CSS = `
 .xbg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;perspective:3200px}
 .xbg .xwrap{position:absolute;left:50%;top:50%;width:760px;transform-style:preserve-3d;transition:transform 1.6s cubic-bezier(.2,.8,.2,1)}
 .xbg .xsway{transform-style:preserve-3d;animation:xSway 18s ease-in-out infinite alternate}
 @keyframes xSway{from{transform:rotateZ(-1.5deg) translateY(-8px)}to{transform:rotateZ(1.5deg) translateY(8px)}}
-.xbg .xs-l{position:relative;background:#fff;color:#1d2321;border-radius:12px;overflow:hidden;box-shadow:0 30px 50px -30px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.06);
+.xbg .xs-l{position:relative;background:var(--xc,#fff);color:#111;border-radius:14px;overflow:hidden;box-shadow:0 34px 60px -28px rgba(0,0,0,.6),0 0 0 2.5px #111;
   transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity .9s,filter .9s;transform-style:preserve-3d;font:12px/1.4 Inter,system-ui,sans-serif}
-.xbg .xs-l.ghost{background:rgba(255,255,255,.14);box-shadow:0 0 0 1.5px rgba(255,255,255,.35) inset;backdrop-filter:blur(2px)}
+.xbg .xs-l.ghost{background:color-mix(in srgb,var(--xc,#fff) 22%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--xc,#fff) 80%,transparent) inset;backdrop-filter:blur(2px)}
 .xbg .xs-l.ghost>*{opacity:0}.xbg .xs-l>*{transition:opacity .9s}
 .xbg .xs-l.fresh{box-shadow:0 0 0 3px var(--xacc),0 30px 60px -24px var(--xacc)}
-.xbg b,.xbg h1,.xbg h2{color:#141a18}.xbg h1{font-size:34px;line-height:1.05;margin:6px 0 8px;letter-spacing:-.02em}.xbg h2{font-size:20px;margin:0 0 10px}
+.xbg b,.xbg h1,.xbg h2{color:#111}.xbg .xs{color:#222!important}.xbg .xb{background:rgba(0,0,0,.22)!important}.xbg .xc,.xbg .xq,.xbg .xform .xb{background:#fff!important;border:2px solid #111!important}.xbg .xe{color:#111!important}.xbg h1{font-size:34px;line-height:1.05;margin:6px 0 8px;letter-spacing:-.02em}.xbg h2{font-size:20px;margin:0 0 10px}
 .xbg p{margin:0}.xbg .xe{font-size:9px;font-weight:800;letter-spacing:.14em}.xbg .xs{color:#5b6461;margin-top:4px}
 .xbg .xb{display:block;height:7px;border-radius:9px;background:#d9dfdc;margin:5px 0}
 .xbg .xbtn{display:inline-block;height:24px;border-radius:999px;margin-right:6px}.xbg .xbtn.o{width:76px;border:2px solid;background:transparent}
@@ -81,16 +83,19 @@ const CSS = `
 .xbg .xchips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;height:70px}.xbg .xchips span{border:1.5px solid;border-radius:999px;padding:5px 12px;font-weight:700;font-size:11px}
 .xbg .xcta{margin:16px 20px;border-radius:12px;padding:20px;display:flex;align-items:center;gap:12px;height:58px}.xbg .xcta b{color:#fff;flex:1;font-size:17px}
 .xbg .xcontact{display:grid;grid-template-columns:1fr 1.1fr;gap:16px}.xbg .xform .xb{height:22px;border-radius:7px}
-.xbg .xfoot{display:flex;align-items:center;gap:9px;padding:14px 20px;background:#151b19;height:70px}.xbg .xfoot b{color:#eef2f0}.xbg .xfoot span{margin-left:auto;width:120px}
+.xbg .xfoot{display:flex;align-items:center;gap:9px;padding:14px 20px;background:#111;height:70px}.xbg .xfoot b{color:#FFD43B}.xbg .xfoot span{margin-left:auto;width:120px}
 .xbg .xveil{position:absolute;inset:0}
+.diy-page>.sbg{z-index:-2!important}
 @media (prefers-reduced-motion:reduce){.xbg .xsway{animation:none}.xbg .xwrap,.xbg .xs-l{transition:none}}
 `;
 
 /** Is this DIY background the exploded website? It is kept as an animated background named "exploded" (so a database
  *  that does not know the newer kind still keeps it), or as its own kind. */
-export const isExploded = (b?: { on?: boolean; kind?: string; anim?: string } | null) => !!b?.on && (b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded"));
+export const isExploded = (b?: { on?: boolean; kind?: string; anim?: string; pattern?: string } | null) => !!b?.on && (b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded") || (b.kind !== "pattern" && b.pattern === "exploded"));
+/** The background drawn behind the exploded website: an animation or picture of its own, or just the colour. */
+export const underExploded = <T extends { kind?: string; anim?: string; pattern?: string }>(b: T): T => (b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded") ? { ...b, kind: "" } : b);
 /** The exploded page behind the DIY chat. p: how far along (0–1); done: the design is finished. */
-export function ExplodedBg({ a, p, done, strength = 70, shade, dim = 0 }: { a: Answers; p: number; done?: boolean; strength?: number; shade?: "light" | ""; dim?: number }) {
+export function ExplodedBg({ a, p, done, strength = 70, shade, dim = 0, over }: { a: Answers; p: number; done?: boolean; strength?: number; shade?: "light" | ""; dim?: number; over?: boolean }) {
   const kind = PAGES[a.kind || ""] ? a.kind! : "business", parts = PAGES[kind];
   const acc = /^#/.test(COLOUR_DOT[a.colour || ""] || "") ? COLOUR_DOT[a.colour!] : a.colour === "any" ? "#8b5cf6" : "#6b7c86";
   const prog = done ? 1 : Math.max(0, Math.min(1, p));
@@ -108,23 +113,24 @@ export function ExplodedBg({ a, p, done, strength = 70, shade, dim = 0 }: { a: A
   const span = total + (parts.length - 1) * gap * 0.75, tiltR = ((52 - 10 * prog) * Math.PI) / 180, spinR = ((32 - 6 * prog) * Math.PI) / 180;
   // the height the tilted, turned page takes on screen, so it always fits the window with a margin
   const proj = span * Math.cos(tiltR) * Math.cos(spinR) + 760 * Math.sin(spinR) * Math.cos(tiltR) + gap * 0.6;
-  const scale = Math.max(0.16, Math.min(0.5, (vh * 0.6) / proj));
+  const scale = Math.max(0.22, Math.min(0.72, (vh * 0.8) / proj));
   const tilt = 52 - 10 * prog, spin = -32 + 6 * prog;
   const html = useMemo(() => parts.map((x) => partHTML(x, a, acc)), [kind, acc, a.name, a.tagline, a.logo, a.items, a.cats, a.about, a.story, a.btype, a.etype, a.email, a.phone, a.city, a.evenue, a.cta]); // eslint-disable-line react-hooks/exhaustive-deps
   let y = 0;
   return (
     <div className="xbg" aria-hidden style={{ opacity: Math.max(0.2, Math.min(1, strength / 100)), ["--xacc" as any]: acc }}>
       <style>{CSS}</style>
-      <div className="xwrap" style={{ height: span, transform: `translate(-50%,-50%) translateX(17vw) translateY(${-2 - 9 * prog}vh) scale(${scale}) rotateX(${tilt}deg) rotateZ(${spin}deg)` }}>
+      <div className="xwrap" style={{ height: span, transform: `translate(-50%,-50%) translateY(${4 - 6 * prog}vh) scale(${scale}) rotateX(${tilt}deg) rotateZ(${spin}deg)` }}>
         <div className="xsway">
           {parts.map((x, i) => {
             const top = y; y += x.h;
             const z = (parts.length - i) * gap * 0.35, side = (1 - prog) * (i % 2 ? 26 : -26), lift = i * gap * 0.75;
-            return <div key={i} className={`xs-l ${filled[i] ? "" : "ghost"} ${fresh.includes(i) ? "fresh" : ""}`} style={{ position: "absolute", left: 0, width: 760, top, height: x.h, transform: `translate3d(${side}px,${lift}px,${z}px)` }} dangerouslySetInnerHTML={{ __html: html[i] }} />;
+            const xc = x.k === "footer" ? "#111" : PAL[i % PAL.length];
+            return <div key={i} className={`xs-l ${filled[i] ? "" : "ghost"} ${fresh.includes(i) ? "fresh" : ""}`} style={{ ["--xc" as any]: xc, position: "absolute", left: 0, width: 760, top, height: x.h, transform: `translate3d(${side}px,${lift}px,${z}px)` }} dangerouslySetInnerHTML={{ __html: html[i] }} />;
           })}
         </div>
       </div>
-      {dim > 0 && <div className="xveil" style={{ background: shade === "light" ? `rgba(255,255,255,${dim / 100})` : `rgba(8,10,14,${dim / 100})`, backdropFilter: `blur(${Math.round(dim / 12)}px)` }} />}
+      {dim > 0 && !over && <div className="xveil" style={{ background: shade === "light" ? `rgba(255,255,255,${dim / 100})` : `rgba(8,10,14,${dim / 100})`, backdropFilter: `blur(${Math.round(dim / 12)}px)` }} />}
     </div>
   );
 }

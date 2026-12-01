@@ -99,7 +99,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 146;
+var CFDB_VERSION = 147;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -6933,7 +6933,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           if (p === "/dq/approve") {
             const on = !!b.on;
             if (on && !site && !d.site && !d.deployedAt && !url) return err(400, "Publish the website first.");
-            d = await diySet(env, sid, num3, { ...where, ...!site && url && !d.url ? { url } : {}, ...(site || url) && !d.deployedAt ? { deployedAt: (/* @__PURE__ */ new Date()).toISOString() } : {}, approvedAt: on ? d.approvedAt || (/* @__PURE__ */ new Date()).toISOString() : null, approvedBy: on ? email : null }) || d;
+            d = await diySet(env, sid, num3, { ...where, ...!site && url && !d.url ? { url } : {}, ...(site || url) && !d.deployedAt ? { deployedAt: (/* @__PURE__ */ new Date()).toISOString() } : {}, approvedAt: on ? d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt)) ? d.approvedAt : (/* @__PURE__ */ new Date()).toISOString() : null, approvedBy: on ? email : null }) || d;
             if (on && b.tell !== false) {
               const origin = String(d.origin || (/^https:\/\/[a-z0-9.-]+$/i.test(String(b.origin || "")) ? b.origin : "")), link = origin ? diyLink(origin, num3, await diyKey(env, sid, num3, String(t.email))) : "";
               const E2 = await studioMails(env, sid).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio";

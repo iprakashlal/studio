@@ -35,7 +35,7 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
   }, []);
   const approve = async (on: boolean) => {
     if (!h) return; setBusy(true); setErr("");
-    try { const s = await diyApprove(h, num, on, where); setSt(s); toast(on ? `Approved. ${s.email} is emailed to choose a plan and pay.` : "Not approved any more. The customer's page goes back to waiting."); }
+    try { const s = await diyApprove(h, num, on, where); setSt(s); toast(on ? "Approved and saved. Their tracking page now opens View my website, with every step done." : "Not approved any more: View my website is closed again on their tracking page."); }
     catch (e: any) { setErr(e?.message || "That didn't work. Try again."); }
     setBusy(false);
   };
@@ -55,15 +55,15 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
           <Row ok={!!d.deployedAt} title="Website online" sub={d.url ? d.url : "Publish it to Cloudflare first."} />
         </ul>
         <div className="card flex items-center gap-3 p-3.5">
-          <div className="min-w-0 flex-1"><b className="text-ink-100">Approved</b><p className="text-[12.5px] text-ink-400">{approved ? `Since ${day(d.approvedAt)}. The customer can now choose a plan and pay.` : "When the website is ready, approve it: the customer is emailed to choose who edits it from now on and pay."}</p></div>
+          <div className="min-w-0 flex-1"><b className="text-ink-100">Approved</b><p className="text-[12.5px] text-ink-400">{approved ? `Since ${day(d.approvedAt)}. Their tracking page opens View my website, with every step done.` : "Switch on when the website is ready: their tracking page then opens View my website and ticks every step."}</p></div>
           <span className={live ? "" : "pointer-events-none opacity-40"} title={live ? "" : "Publish the website first (Cloudflare, Netlify or GitHub Pages)"}><Toggle id="diy-approved" checked={approved} onChange={(v) => { if (!busy && live && !(paid && !v && d.plan === "self")) approve(v); }} label="Approved" /></span>
         </div>
-        {!live ? <p className="hint">Off until the website is published (Cloudflare or another hosting service).</p> : paid && d.plan === "self" ? <p className="hint">Paid, so Approved stays on.</p> : <p className="hint">On: the customer's View my website opens and the last step on their tracking page (Ready for release) is ticked.</p>}
-        <section className="rounded-lg border border-ink-700 p-3.5" aria-label="Plan and payment">
+        {!live ? <p className="hint">Off until the website is published (Cloudflare or another hosting service).</p> : paid && d.plan === "self" ? <p className="hint">Paid, so Approved stays on.</p> : null}
+        {paid && <section className="rounded-lg border border-ink-700 p-3.5" aria-label="Plan and payment">
           <b className="text-ink-100">Plan and payment</b>
           {paid ? <p className="mt-1 text-[13px] text-ink-300"><b className="text-ink-100">{d.plan === "self" ? "Self edit" : "We edit"}</b> · ₹{(d.paid?.amount || 0).toLocaleString("en-IN")} through {GW_NAME[d.paid?.gw || ""] || d.paid?.gw} · {day(d.paidAt)}{d.paid?.pid ? <> · <span className="font-mono text-[12px]">{d.paid.pid}</span></> : null}<br />{d.plan === "self" ? <>The customer is an Administrator of the site's admin page{d.admin ? <> (<a className="text-brand-300 underline" href={d.admin} target="_blank" rel="noopener">{d.admin}</a>)</> : null}, signed in with {st.email}.</> : <>You make the changes. The customer can send up to 3 change requests from their tracking page.</>}</p>
             : <p className="mt-1 text-[13px] text-ink-400">{approved ? "Waiting for the customer to choose and pay." : "Not yet: the customer chooses after you approve."} Self edit ₹{st.prices.self.toLocaleString("en-IN")} · We edit ₹{st.prices.studio.toLocaleString("en-IN")}. The ways to pay are set in Settings → DIY Studio → Payments.</p>}
-        </section>
+        </section>}
         {paid && d.plan === "self" && <section className="rounded-lg border border-ink-700 p-3.5 text-[13px]" aria-label="Customer's domain"><b className="text-ink-100">Customer's domain</b>
           <p className="mt-1 text-ink-300">{d.domain?.status === "connected" ? <>Connected: <a className="text-brand-300 underline" href={`https://www.${d.domain.name}/`} target="_blank" rel="noopener">{d.domain.name}</a> (and www). To keep the Studio in step, set the same domain in Publish to Cloudflare → Domain.</> : d.domain?.status === "pending" ? <>{d.domain.name}: waiting for the customer to switch its nameservers.</> : "None yet. The customer connects it from their admin page (Settings → Your domain)."}</p></section>}
         {paid && d.plan === "studio" && <Notes st={st} h={h!} onNotes={(notes) => setSt({ ...st, notes })} />}

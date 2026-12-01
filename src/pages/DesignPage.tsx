@@ -240,6 +240,18 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
       `:root[data-diy-gb] .diy-bub,:root[data-diy-gf] .diy-field{border-color:transparent!important}`,
       `@media(prefers-reduced-motion:reduce){.diy-bub::before,.diy-field::before,.btn-pri::before{animation:none!important}}`,
       // the strip of stages above the chat
+      `.diy-focus{display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto;min-height:calc(100svh - 96px);padding:20px 0 48px}.diy-fq-top{display:flex;align-items:center;gap:8px;min-height:56px}
+.diy-ring{margin-left:auto;flex:none;width:56px;height:56px;border-radius:50%;background:conic-gradient(currentColor calc(var(--p) * 1%),rgb(var(--ink-100,230 235 245) / .1) 0);display:grid;place-items:center;transition:background .5s}
+.diy-ring span{width:44px;height:44px;border-radius:50%;background:rgb(var(--ink-950,11 15 23));display:grid;place-items:center;font-size:12px;font-weight:800;color:rgb(var(--ink-100,230 235 245))}
+.diy-fq{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;width:100%;padding:24px 0;animation:fqIn .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes fqIn{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:none}}
+.diy-fq-kick{margin:0;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.diy-fq-q{margin:0;font-size:clamp(26px,3.2vw,40px);line-height:1.15;font-weight:800;letter-spacing:-.02em}
+.diy-fq-help{margin:-4px 0 4px;font-size:16px;line-height:1.5}.diy-fq-hint{margin:0;font-size:12.5px}.diy-fq-hint b{font-weight:800}
+.diy-fq-ans .diy-join input{min-height:64px!important;font-size:20px!important}.diy-fq-ans .diy-join .btn{font-size:16px;padding-inline:28px}.diy-fq-ans textarea.input{font-size:17px}
+.diy-fq-ans .diy-chip:not(.card){font-size:15px;padding:11px 18px}.diy-fq-ans .diy-chip.card{position:relative;padding-right:44px}.diy-fq-ans .diy-chip.card .diy-key{position:absolute;right:12px;top:12px}
+.diy-key{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;border:1.5px solid currentColor;font-size:11px;font-weight:800;line-height:1;opacity:.65;font-family:inherit}
+.diy-fq-ans .input.h-10{height:60px!important;font-size:19px!important;padding:0 16px!important}.diy-fq-ans .btn-sm{min-height:42px;padding-inline:20px;font-size:15px}.diy-fq-ans [role=radiogroup] button,.diy-fq-ans [role=group] button{font-size:15px!important;padding:10px 18px!important}
+@media(prefers-reduced-motion:reduce){.diy-fq{animation:none}}`,
       `.diy-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 0;margin:0;padding:0;order:9;flex-basis:100%}.diy-page>header.diy-hs{flex-wrap:wrap}@media(min-width:1100px){.diy-page>header.diy-hs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.diy-page>header.diy-hs .diy-steps{order:0;flex-wrap:nowrap}.diy-page>header.diy-hs>.diy-hr{justify-self:end}}.diy-steps li{list-style:none;position:relative;padding:7px 20px 7px 26px;font-size:12.5px;font-weight:600;line-height:1.2;color:rgb(var(--ink-400,120 132 152));background:rgb(var(--ink-100,230 235 245)/.1);clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%,11px 50%);margin-left:-6px;white-space:nowrap}.diy-steps li:first-child{margin-left:0;padding-left:18px;border-radius:999px 0 0 999px;clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%)}.diy-steps li:last-child{border-radius:0 999px 999px 0;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,11px 50%);padding-right:18px}`,
       `.diy-steps li[data-s=done]{background:rgb(var(--brand-600,63 95 224));color:#fff}.diy-steps li[data-s=now]{background:linear-gradient(90deg,rgb(var(--brand-500,91 124 255)),rgb(var(--brand-400,128 153 255)));color:#fff;filter:drop-shadow(0 0 8px rgb(var(--brand-500,91 124 255)/.55))}`,
       // the shapes of the chat's messages
@@ -712,18 +724,19 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const chips = (s: Step) => {
     const opts = s.options?.(a) || [];
     if (s.id === "kind") return (
-      <div className="grid gap-2 sm:grid-cols-2">{opts.map((o) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}><b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>
+      <div className="grid gap-2 sm:grid-cols-2">{opts.map((o, i) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>
     );
     if (s.id === "pages") return (
-      <div className="grid gap-2 sm:grid-cols-2">{opts.map((o) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}><b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>
+      <div className="grid gap-2 sm:grid-cols-2">{opts.map((o, i) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>
     );
     return (
       <div className="flex flex-wrap gap-2" role={s.type === "many" ? "group" : undefined}>
-        {opts.map((o) => {
+        {opts.map((o, i) => {
           const on = many.includes(o.v);
           return (
             <button key={o.v} type="button" aria-pressed={s.type === "many" ? on : undefined} className={`diy-chip inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition ${on ? "border-brand-400 bg-brand-500/20 text-ink-100" : "border-ink-600 bg-ink-900 text-ink-200 hover:border-brand-400"}`}
               onClick={() => (s.type === "many" ? setMany((m) => (m.includes(o.v) ? m.filter((x) => x !== o.v) : [...m, o.v])) : answer(s, o.v))}>
+              {keyOf(i)}
               {s.id === "colour" && <span aria-hidden className="h-4 w-4 rounded-full border border-white/20" style={{ background: COLOUR_DOT[o.v] }} />}
               {o.label}
             </button>
@@ -745,8 +758,58 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   // (On a phone, the notice is decided once, by DesignPage below the Settings toggle; nothing here swaps the page for it.)
 
   const showSteps = !!readDesignSettings().ui?.steps && !needMail;
+  // "One big question at a time" (Settings → DIY Studio → Layout and effects → Questions): one question fills the page in
+  // large type, Enter moves on with a short slide, a ring shows how far they've got, and Back reviews earlier answers
+  // without clearing the ones after them. When every question is answered, the page shows the whole conversation again.
+  const focusOn = readDesignSettings().ui?.flow === "focus" && !needMail;
+  const [back, setBack] = useState<string | null>(null);
+  useEffect(() => { setBack(null); }, [cur?.id]);
+  const backStep = back ? shown.find((x) => x.id === back) || null : null;
+  const prevOf = (id: string | null) => { const k = id ? shown.findIndex((x) => x.id === id) : shown.length; return k > 0 ? shown[k - 1].id : null; };
+  const nextOf = (id: string) => { const k = shown.findIndex((x) => x.id === id); return k >= 0 && k + 1 < shown.length ? shown[k + 1].id : null; };
+  // Choice questions: a letter key picks an option (A, B, C …), as the letter badges on the options show.
+  useEffect(() => {
+    if (!focusOn || back || !cur || cur.id === "how" || (cur.type !== "choice" && cur.type !== "many")) return;
+    const opts = cur.options?.(a) || [];
+    const f = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement; if (e.ctrlKey || e.metaKey || e.altKey || /^(input|textarea|select)$/i.test(t?.tagName || "") || t?.isContentEditable) return;
+      const k = e.key.length === 1 ? e.key.toUpperCase().charCodeAt(0) - 65 : -1; const o = opts[k]; if (!o) return;
+      e.preventDefault();
+      if (cur.type === "many") setMany((m) => (m.includes(o.v) ? m.filter((x) => x !== o.v) : [...m, o.v])); else answer(cur, o.v);
+    };
+    addEventListener("keydown", f); return () => removeEventListener("keydown", f);
+  }, [focusOn, back, cur, a, answer]);
+  const keyOf = (i: number) => (focusOn && i < 26 ? <kbd className="diy-key" aria-hidden>{String.fromCharCode(65 + i)}</kbd> : null);
   // Background "Dynamic animated background (exploded website)": the page comes together behind the chat as they answer.
   const xbg = (() => { const b = readDesignSettings().bg; return isExploded(b) ? b! : null; })();
+  const answerArea = cur ? (
+            <>
+              {!chatStarted ? <>{chips(cur)}
+                <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />{word("typeOwn")}<span className="h-px flex-1 bg-ink-800" /></div>{bar}</> : cur.id === "how" ? <>
+                {/* After the kind of website: a file or a link fills the answers, or the person types them. */}
+                <section aria-label="Start from a file or a link" className="mx-auto flex w-full max-w-5xl flex-col gap-3 rounded-2xl border border-dashed border-ink-700 bg-ink-900/40 p-4"
+                  onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) fromFile(f); }}>
+                  <div>
+                    <p className="text-[15px] font-bold text-ink-100">Already have your details? Upload them and skip the questions.</p>
+                    <p className="mt-0.5 text-[13px] text-ink-400 max-sm:hidden">Choose a {DOC_KINDS} file (up to {DOC_MAX_MB} MB), or paste your current website's link. We read it in whatever order it is written (your details, hours, and your products, dishes or services with their descriptions, prices and pictures), and fill it all in. You then choose your type and look, and your preview opens. The file is read on your device.</p>
+                    {/* The details sheets for this kind of website (the owner's own, or the Studio's), and the owner's help line. */}
+                    <p data-tour="diy-sheets" className="mt-2 text-[13px] text-ink-300">{readDesignSettings().refs?.[(a.kind || "business") as Kind]?.note || REF_NOTE}{" "}
+                      {REF_EXT.map((k2, i2) => <span key={k2}>{i2 ? " · " : ""}<button type="button" className="font-semibold text-brand-400 underline-offset-2 hover:underline" onClick={() => void getSheet(k2)}>{REF_NAME[k2]}</button></span>)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-stretch gap-2">
+                    <input ref={qpick} type="file" accept={DOC_ACCEPT} className="sr-only" aria-label="Upload a file with your details" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = ""; }} />
+                    <button type="button" data-tour="diy-upload" className="btn btn-pri" disabled={reading} onClick={() => qpick.current?.click()}>{reading ? "Reading…" : "Upload a file"}</button>
+                    <div data-tour="diy-link" className="diy-field diy-join flex min-w-[16rem] flex-1 items-stretch rounded-xl border border-ink-700 bg-ink-900 focus-within:border-brand-400">
+                      <input className="input min-w-0 flex-1" inputMode="url" aria-label="Your website link" placeholder="or paste your website link, e.g. www.mybusiness.com" disabled={reading} value={qlink} onChange={(e) => setQlink(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); fromLink(); } }} />
+                      <button type="button" className="btn btn-pri shrink-0 px-5" disabled={reading || !qlink.trim()} onClick={() => fromLink()}>Read my site</button>
+                    </div>
+                  </div>
+                  {docErr && <p role="alert" className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">{docErr}</p>}
+                </section>
+                <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />or<span className="h-px flex-1 bg-ink-800" /></div>
+                <button type="button" data-tour="diy-manual" className="diy-chip card mx-auto w-full max-w-5xl rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" disabled={reading} onClick={() => answer(cur, "type")}><b className="text-[14.5px] text-ink-100">Enter manually</b><span className="block text-[12.5px] leading-snug text-ink-400">Answer a few short questions instead.</span></button>{cardBar}</> : <>{(cur.type === "choice" || cur.type === "many") && chips(cur)}{cardBar}</>}
+            </>
+  ) : null;
   return (
     <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : chatBg}>
       {xbg && <ExplodedBg a={a} p={total ? answered.length / total : 0} done={finished} strength={xbg.kind === "anim" && xbg.anim !== "exploded" ? 90 : xbg.animStrength || 90} shade={xbg.shade === "light" ? "light" : ""} dim={xbg.dim || 0} over={!!underExploded(xbg).kind} />}
@@ -761,7 +824,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
         </div>
         {showSteps && <DiySteps a={a} cur={cur} finished={finished} />}
         <span className="diy-hr ml-auto flex shrink-0 items-center gap-2">
-          {cur && chatStarted && !needMail && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
+          {cur && chatStarted && !needMail && !focusOn && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
           {design && a.name && <button type="button" className="btn btn-sm" onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
           {chatStarted && <button type="button" className="btn btn-ghost btn-sm" onClick={restart}>{word("restartBtn")}</button>}
           {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my site</a>}
@@ -771,7 +834,38 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-3 pb-4 sm:px-6">
-        <div role="log" aria-label="Conversation" className="diy-col mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 pb-8 pt-8">
+        {focusOn && cur && (() => {
+          const live = STEPS.filter((x) => (x.when ? x.when(a) : true)), num = (x: Step) => live.indexOf(x) + 1, pct = total ? Math.round((answered.length / total) * 100) : 0;
+          const pv = prevOf(back);
+          return (
+            <section className="diy-focus" aria-label="Question">
+              <div className="diy-fq-top">
+                <button type="button" className="btn btn-ghost btn-sm" disabled={!pv} onClick={() => setBack(pv)}>↑ Back</button>
+                {back && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBack(null)}>Return to question {num(cur)} ↓</button>}
+                <div data-tour="diy-progress" className="diy-ring text-brand-500" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ ["--p" as any]: pct }}><span>{pct}%</span></div>
+              </div>
+              <div key={back || cur.id} className="diy-fq">
+                {backStep ? <>
+                  <p className="diy-fq-kick text-brand-400">{num(backStep)} → {STEP_LABEL[backStep.id] || "Your answer"} · reviewing</p>
+                  <h1 className="diy-fq-q">{backStep.ask(a)}</h1>
+                  {backStep.type === "file"
+                    ? <div className="flex flex-col items-start gap-3"><p className="text-[16px] text-ink-300">Your answer: <b className="text-ink-100">{a[backStep.id] ? sayAnswer(backStep, a) : "Skipped"}</b></p>
+                      <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri" onClick={() => setBack(nextOf(backStep.id))}>Keep it ↓</button><button type="button" className="btn" onClick={() => rewind(backStep.id)}>Change it (the answers after it are asked again)</button></div></div>
+                    : <div className="diy-fq-ans"><AnswerEdit s={backStep} a={a} onSave={(id, v) => { saveAnswer(id, v); setBack(nextOf(id)); }} onCancel={() => setBack(nextOf(backStep.id))} /></div>}
+                </> : <>
+                  {!chatStarted && <p className="m-0 text-[15px] leading-relaxed text-ink-300">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b className="text-ink-100">Welcome 👋</b> Answer a few quick questions and your website takes shape as you go.</>}</p>}
+                  <p className="diy-fq-kick text-brand-400">{num(cur)} → {STEP_LABEL[cur.id] || "Question"}</p>
+                  <h1 className="diy-fq-q" aria-live="polite">{cur.ask(a)}</h1>
+                  {cur.help && cur.help(a) && <p className="diy-fq-help text-ink-400">{cur.help(a)}</p>}
+                  {reading && <p className="inline-flex items-center gap-2 text-sm text-ink-300"><Spinner />Reading it…</p>}
+                  <div className="diy-fq-ans flex flex-col gap-4">{answerArea}</div>
+                  <p className="diy-fq-hint text-ink-500">{(cur.type === "choice" || cur.type === "many") && cur.id !== "how" ? <>Press a letter key, or tap your answer</> : cur.type === "text" && !cur.input ? <>Press <b>Enter ↵</b> to go on</> : null}</p>
+                </>}
+              </div>
+            </section>
+          );
+        })()}
+        <div role="log" aria-label="Conversation" className={`diy-col mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 pb-8 pt-8 ${focusOn && cur ? "hidden" : ""}`}>
           <ChatBot><p className="m-0 text-[15px] leading-relaxed">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b>Welcome 👋</b> I'm the {readDesignSettings().ui?.name || brand.name} design assistant. Answer a few quick questions and your website takes shape as we go. It's only a preview.</>}</p></ChatBot>
           {needMail && mailChat.thread}
           {!needMail && !chatStarted && cur && <ChatBot stack><section aria-live="polite"><h2 className="m-0 text-[15px] font-semibold leading-snug">{cur.ask(a)}</h2>{cur.help && cur.help(a) && <p className="mb-0 mt-1 text-[13px] leading-relaxed text-ink-400">{cur.help(a)}</p>}</section></ChatBot>}
@@ -801,34 +895,11 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
             </ChatBot>)}
           <div ref={endRef} />
         </div>
-        {!needMail && cur && (
+        {!needMail && cur && !focusOn && (
           <div data-tour="diy-answer" className="sticky bottom-0 -mx-3 border-t border-ink-800 bg-ink-950/95 px-3 pb-4 pt-4 backdrop-blur sm:-mx-6 sm:px-6">
             {/* The list scrolls when it is long; the room around it (taken back with negative margins) keeps the cards' shadows from being cut off square at its edges. */}
             <div className="diy-col mx-auto max-w-5xl"><div className="-mx-6 -my-4 flex max-h-[calc(62vh+2rem)] flex-col gap-4 overflow-y-auto px-6 py-4">
-              {!chatStarted ? <>{chips(cur)}
-                <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />{word("typeOwn")}<span className="h-px flex-1 bg-ink-800" /></div>{bar}</> : cur.id === "how" ? <>
-                {/* After the kind of website: a file or a link fills the answers, or the person types them. */}
-                <section aria-label="Start from a file or a link" className="mx-auto flex w-full max-w-5xl flex-col gap-3 rounded-2xl border border-dashed border-ink-700 bg-ink-900/40 p-4"
-                  onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) fromFile(f); }}>
-                  <div>
-                    <p className="text-[15px] font-bold text-ink-100">Already have your details? Upload them and skip the questions.</p>
-                    <p className="mt-0.5 text-[13px] text-ink-400 max-sm:hidden">Choose a {DOC_KINDS} file (up to {DOC_MAX_MB} MB), or paste your current website's link. We read it in whatever order it is written (your details, hours, and your products, dishes or services with their descriptions, prices and pictures), and fill it all in. You then choose your type and look, and your preview opens. The file is read on your device.</p>
-                    {/* The details sheets for this kind of website (the owner's own, or the Studio's), and the owner's help line. */}
-                    <p data-tour="diy-sheets" className="mt-2 text-[13px] text-ink-300">{readDesignSettings().refs?.[(a.kind || "business") as Kind]?.note || REF_NOTE}{" "}
-                      {REF_EXT.map((k2, i2) => <span key={k2}>{i2 ? " · " : ""}<button type="button" className="font-semibold text-brand-400 underline-offset-2 hover:underline" onClick={() => void getSheet(k2)}>{REF_NAME[k2]}</button></span>)}</p>
-                  </div>
-                  <div className="flex flex-wrap items-stretch gap-2">
-                    <input ref={qpick} type="file" accept={DOC_ACCEPT} className="sr-only" aria-label="Upload a file with your details" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = ""; }} />
-                    <button type="button" data-tour="diy-upload" className="btn btn-pri" disabled={reading} onClick={() => qpick.current?.click()}>{reading ? "Reading…" : "Upload a file"}</button>
-                    <div data-tour="diy-link" className="diy-field diy-join flex min-w-[16rem] flex-1 items-stretch rounded-xl border border-ink-700 bg-ink-900 focus-within:border-brand-400">
-                      <input className="input min-w-0 flex-1" inputMode="url" aria-label="Your website link" placeholder="or paste your website link, e.g. www.mybusiness.com" disabled={reading} value={qlink} onChange={(e) => setQlink(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); fromLink(); } }} />
-                      <button type="button" className="btn btn-pri shrink-0 px-5" disabled={reading || !qlink.trim()} onClick={() => fromLink()}>Read my site</button>
-                    </div>
-                  </div>
-                  {docErr && <p role="alert" className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">{docErr}</p>}
-                </section>
-                <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />or<span className="h-px flex-1 bg-ink-800" /></div>
-                <button type="button" data-tour="diy-manual" className="diy-chip card mx-auto w-full max-w-5xl rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" disabled={reading} onClick={() => answer(cur, "type")}><b className="text-[14.5px] text-ink-100">Enter manually</b><span className="block text-[12.5px] leading-snug text-ink-400">Answer a few short questions instead.</span></button>{cardBar}</> : <>{(cur.type === "choice" || cur.type === "many") && chips(cur)}{cardBar}</>}
+              {answerArea}
             </div></div>
           </div>
         )}

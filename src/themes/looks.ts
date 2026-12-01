@@ -3,6 +3,7 @@
 // Also: the ready-made Neumorphism and Spatial UI themes each catalogue adds, one pair per kind of business / event /
 // restaurant, built from that kind's own theme so the accent colours and fonts still suit it.
 import type { Axis, Theme } from "./catalog";
+import { UI_STYLES, uiOk } from "./uistyles";
 
 export const LOOK_AXIS: Axis = {
   key: "look", label: "Page style",
@@ -10,7 +11,14 @@ export const LOOK_AXIS: Axis = {
   options: [["classic", "Classic"], ["neu", "Neumorphism"], ["spatial", "Spatial UI"]],
 };
 export const LOOK_TAGS = ["Neumorphism", "Spatial UI"];
-export const lookOk = (v: unknown) => (v === "neu" || v === "spatial" ? v : "classic");
+/** The page style axis with the twenty UI styles of assets/uistyles.js as well (templates that load that file). */
+export const LOOK_AXIS_UI: Axis = {
+  ...LOOK_AXIS,
+  hint: "A whole-page layout and experience over the theme: how the hero, sections and cards are built, and how the page moves.",
+  options: [...LOOK_AXIS.options, ...UI_STYLES.map((s) => [s.key, s.name] as [string, string])],
+};
+/** A page style key: classic, neu or spatial; with ui, also the twenty UI styles. */
+export const lookOk = (v: unknown, ui = false) => (v === "neu" || v === "spatial" ? v : ui && uiOk(v) ? (v as string) : "classic");
 export const lookName = (l: string) => (l === "neu" ? "Neumorphism" : "Spatial UI");
 
 const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };

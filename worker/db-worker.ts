@@ -2286,6 +2286,129 @@ async function diyBrief(env: Env, id: string, req: Request): Promise<Response> {
   await diyMail(env, id, { subject: `${code}: sent their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) sent their content for the website: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f) => hesc(f.name)).join(", ")}). The files are kept for ${DIY_FILE_DAYS} days.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3000))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }, null);
   return json({ ok: true, brief: briefOut({ brief: { at, body, files: meta } }) });
 }
+/* ---- Database Management (Settings → Database Management): the Studio's records, its DIY records and each client site's
+   records, listed by kind with search, multi-select delete, edit of the main fields, add (for some) and an expiry date on
+   any record. Rows only: whole databases are never removed here. Administrators of the Studio only. ---- */
+type DbmCol = { id: string; label: string; table: string; where: string; arg: "studio" | "diy" | "studioId" | "site" | "siteScope"; cols: string[]; search: string[]; edit?: string[]; add?: string[]; order: string; files?: boolean; long?: string[] };
+const DBM: Record<"studio" | "diy" | "site", DbmCol[]> = {
+  studio: [
+    { id: "members", label: "People", table: "members", where: "scope = ?", arg: "studio", cols: ["email", "role", "added_at"], search: ["email", "role"], edit: ["role"], add: ["email", "role"], order: "added_at desc" },
+    { id: "owners", label: "Project owners", table: "project_owners", where: "scope = ?", arg: "studio", cols: ["project", "email", "at"], search: ["project", "email"], edit: ["email"], order: "at desc" },
+    { id: "roles", label: "Roles", table: "role_mgmt", where: "scope = ?", arg: "studio", cols: ["role", "updated_at", "updated_by"], search: ["role"], order: "updated_at desc" },
+    { id: "files", label: "Files", table: "files", where: "scope = ?", arg: "studio", cols: ["path", "size", "type", "updated_at"], search: ["path", "type"], order: "updated_at desc", files: true },
+    { id: "settings", label: "Settings", table: "settings", where: "scope = ?", arg: "studio", cols: ["name", "value", "updated_at"], search: ["name"], edit: ["value"], add: ["name", "value"], order: "updated_at desc", long: ["value"] },
+    { id: "approvals", label: "Approvals", table: "approvals", where: "scope = ?", arg: "studio", cols: ["name", "project", "status", "note", "created_at"], search: ["name", "project", "status"], edit: ["status", "note"], order: "created_at desc" },
+    { id: "previews", label: "Preview links", table: "previews", where: "scope = ?", arg: "studio", cols: ["name", "project", "live", "updated_at"], search: ["name", "project"], edit: ["live"], order: "updated_at desc" },
+  ],
+  diy: [
+    { id: "submissions", label: "Submissions", table: "design_queries", where: "studio = ?", arg: "studioId", cols: ["id", "name", "kind", "person", "email", "phone", "status", "created_at"], search: ["name", "kind", "person", "email", "phone"], edit: ["name", "person", "email", "phone", "status"], order: "id desc" },
+    { id: "tracking", label: "Tracking (DIY numbers)", table: "diy_track", where: "studio = ?", arg: "studioId", cols: ["num", "name", "email", "kind", "data", "updated_at"], search: ["name", "email", "kind"], edit: ["name", "email"], order: "num desc", long: ["data"] },
+    { id: "requests", label: "Change requests", table: "diy_notes", where: "studio = ?", arg: "studioId", cols: ["num", "who", "body", "at"], search: ["body", "who"], edit: ["body"], order: "id desc" },
+    { id: "drafts", label: "Drafts", table: "design_drafts", where: "studio = ?", arg: "studioId", cols: ["name", "email", "kind", "theme_name", "created_at"], search: ["name", "email", "kind"], order: "created_at desc" },
+    { id: "pictures", label: "Pictures", table: "design_pics", where: "studio = ?", arg: "studioId", cols: ["ref", "slot", "idx"], search: ["slot"], order: "ref desc" },
+    { id: "documents", label: "Documents", table: "files", where: "scope = ?", arg: "diy", cols: ["path", "size", "type", "updated_at"], search: ["path"], order: "updated_at desc", files: true },
+    { id: "payments", label: "Payments", table: "payments", where: "site = ?", arg: "diy", cols: ["order_no", "amount", "status", "created_at"], search: ["order_no", "status"], edit: ["status"], order: "created_at desc" },
+  ],
+  site: [
+    { id: "members", label: "People", table: "members", where: "scope = ?", arg: "siteScope", cols: ["email", "role", "added_at"], search: ["email", "role"], edit: ["role"], add: ["email", "role"], order: "added_at desc" },
+    { id: "enquiries", label: "Enquiries", table: "enquiries", where: "site = ?", arg: "site", cols: ["id", "status", "page", "data", "created_at"], search: ["data", "status", "page"], edit: ["status"], order: "id desc", long: ["data"] },
+    { id: "customers", label: "Customers", table: "customers", where: "site = ?", arg: "site", cols: ["name", "email", "phone", "orders", "spent", "points", "last_at"], search: ["name", "email", "phone"], edit: ["name", "email", "phone"], order: "last_at desc" },
+    { id: "carts", label: "Orders & carts", table: "carts", where: "site = ?", arg: "site", cols: ["name", "email", "phone", "total", "status"], search: ["name", "email", "phone", "status"], edit: ["status"], order: "rowid desc" },
+    { id: "payments", label: "Payments", table: "payments", where: "site = ?", arg: "site", cols: ["order_no", "amount", "status", "created_at"], search: ["order_no", "status"], edit: ["status"], order: "created_at desc" },
+    { id: "reviews", label: "Reviews", table: "reviews", where: "site = ?", arg: "site", cols: ["item", "name", "rating", "title", "body", "status"], search: ["item", "name", "title", "body"], edit: ["status", "reply"], order: "id desc" },
+    { id: "stock", label: "Stock", table: "stock", where: "site = ?", arg: "site", cols: ["item", "qty", "low", "updated_at"], search: ["item"], edit: ["qty", "low"], add: ["item", "qty", "low"], order: "item" },
+    { id: "points", label: "Points", table: "points", where: "site = ?", arg: "site", cols: ["ckey", "delta", "why", "order_no", "at"], search: ["why", "order_no"], order: "id desc" },
+    { id: "files", label: "Files & photos", table: "files", where: "scope = ?", arg: "siteScope", cols: ["path", "size", "type", "updated_at"], search: ["path", "type"], order: "updated_at desc", files: true },
+    { id: "settings", label: "Settings", table: "settings", where: "scope = ?", arg: "siteScope", cols: ["name", "value", "updated_at"], search: ["name"], edit: ["value"], add: ["name", "value"], order: "updated_at desc", long: ["value"] },
+    { id: "hits", label: "Visits (analytics)", table: "hits", where: "site = ?", arg: "site", cols: ["day", "path", "ref", "src", "dev", "cc"], search: ["path", "ref", "src", "day"], order: "ts desc" },
+    { id: "events", label: "Events (analytics)", table: "events", where: "site = ?", arg: "site", cols: ["day", "kind", "key"], search: ["kind", "key", "day"], order: "ts desc" },
+  ],
+};
+const dbmArg = (c: DbmCol, sid: string, site: string) => (c.arg === "studio" ? "studio:" + sid : c.arg === "diy" ? "diy:" + sid : c.arg === "studioId" ? sid : c.arg === "site" ? site : "site:" + site);
+/** Deletes rows (by rowid, inside the collection), with a file's chunks, and their expiry entries. */
+async function dbmDelete(env: Env, grp: string, c: DbmCol, sid: string, site: string, rids: number[]) {
+  const a = dbmArg(c, sid, site); let n = 0;
+  for (const rid of rids) {
+    if (c.files) { const f: any = await env.DB.prepare(`select scope, path from files where rowid = ? and ${c.where}`).bind(rid, a).first(); if (f) await env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(f.scope, f.path).run(); }
+    const r: any = await env.DB.prepare(`delete from ${c.table} where rowid = ? and ${c.where}`).bind(rid, a).run(); n += +r?.meta?.changes || 0;
+    await env.RAW.prepare("delete from db_expiry where grp = ? and col = ? and site = ? and rid = ?").bind(grp, c.id, site, rid).run().catch(() => {});
+  }
+  return n;
+}
+/** Records whose expiry date has passed are deleted (looked at whenever Database Management is used). */
+async function dbmSweep(env: Env, sid: string) {
+  const due = ((await env.RAW.prepare("select grp, col, site, rid from db_expiry where sid = ? and exp <= ? limit 200").bind(sid, new Date().toISOString()).all().catch(() => ({ results: [] }))).results || []) as any[];
+  for (const e of due) { const c = (DBM as any)[e.grp]?.find((x: DbmCol) => x.id === e.col); if (c) await dbmDelete(env, e.grp, c, sid, e.site, [+e.rid]).catch(() => {}); else await env.RAW.prepare("delete from db_expiry where grp = ? and col = ? and site = ? and rid = ?").bind(e.grp, e.col, e.site, e.rid).run(); }
+  return due.length;
+}
+async function dbManage(env: Env, sid: string, email: string, b: any): Promise<Response> {
+  await ensure(env);
+  const swept = await dbmSweep(env, sid);
+  const grp = String(b.grp || "") as "studio" | "diy" | "site";
+  if (!DBM[grp]) return err(400, "Which part?");
+  const site = grp === "site" ? String(b.site || "") : "";
+  if (grp === "site") {
+    if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return err(400, "Which site?");
+    const mine = (await studioOwnsSite(env, email, site)) || !!(await env.DB.prepare("select 1 from members where scope = ? and email = ? and role in ('owner', 'partner')").bind("site:" + site, email).first());
+    if (!mine) return err(403, "That site isn't one this Studio publishes.");
+  }
+  const op = String(b.op || "");
+  if (op === "counts") {
+    const out: Record<string, number> = {};
+    for (const c of DBM[grp]) { const r: any = await env.DB.prepare(`select count(*) n from ${c.table} where ${c.where}`).bind(dbmArg(c, sid, site)).first().catch(() => null); out[c.id] = r ? +r.n : -1; }
+    return json({ counts: out, swept, cols: DBM[grp].map((c) => ({ id: c.id, label: c.label, cols: c.cols, edit: c.edit || [], add: c.add || [], long: c.long || [] })) });
+  }
+  const c = DBM[grp].find((x) => x.id === String(b.col || "")); if (!c) return err(400, "Which kind of record?");
+  const a = dbmArg(c, sid, site), rids = (Array.isArray(b.rids) ? b.rids : []).map((x: any) => Math.floor(+x)).filter((x: number) => x > 0).slice(0, 500);
+  if (op === "list") {
+    const qs = String(b.q || "").trim().slice(0, 100), off = Math.max(0, Math.floor(+b.offset || 0));
+    const sw = qs ? " and (" + c.search.map((x) => `cast(${x} as text) like ?`).join(" or ") + ")" : "", sa = qs ? c.search.map(() => `%${qs}%`) : [];
+    const total: any = await env.DB.prepare(`select count(*) n from ${c.table} where ${c.where}${sw}`).bind(a, ...sa).first();
+    const rows = ((await env.DB.prepare(`select rowid as _rid, ${c.cols.join(", ")} from ${c.table} where ${c.where}${sw} order by ${c.order} limit 50 offset ?`).bind(a, ...sa, off).all()).results || []) as any[];
+    const ex = new Map<number, string>();
+    if (rows.length) for (const e of ((await env.RAW.prepare(`select rid, exp from db_expiry where grp = ? and col = ? and site = ? and rid in (${rows.map(() => "?").join(",")})`).bind(grp, c.id, site, ...rows.map((r) => r._rid)).all().catch(() => ({ results: [] }))).results || []) as any[]) ex.set(+e.rid, String(e.exp));
+    return json({ total: +total?.n || 0, rows: rows.map((r) => { const o: any = { _rid: r._rid, _exp: ex.get(+r._rid) || null }; for (const k of c.cols) { const v = r[k]; o[k] = typeof v === "string" && v.length > 400 ? v.slice(0, 400) + "…" : v; } return o; }) });
+  }
+  // One record's editable fields in full (the list shortens long values).
+  if (op === "get") {
+    const r: any = rids[0] && (c.edit || []).length ? await env.DB.prepare(`select ${(c.edit || []).join(", ")} from ${c.table} where rowid = ? and ${c.where}`).bind(rids[0], a).first() : null;
+    return r ? json({ row: r }) : err(404, "That record isn't there any more.");
+  }
+  if (op === "delete") {
+    if (!rids.length) return err(400, "Choose what to delete.");
+    if (c.table === "members") { const me: any[] = ((await env.DB.prepare(`select rowid r from members where ${c.where} and email = ?`).bind(a, email).all()).results || []) as any[]; if (me.some((m) => rids.includes(+m.r))) return err(409, "You can't remove yourself here."); }
+    return json({ ok: true, deleted: await dbmDelete(env, grp, c, sid, site, rids) });
+  }
+  if (op === "update") {
+    const rid = rids[0], set = b.set && typeof b.set === "object" ? b.set : {}, keys = Object.keys(set).filter((k) => (c.edit || []).includes(k));
+    if (!rid || !keys.length) return err(400, "Nothing to change.");
+    if (c.table === "members" && keys.includes("role") && !/^[a-z][a-z0-9_-]{1,30}$/.test(String(set.role))) return err(400, "That isn't a role.");
+    const r: any = await env.DB.prepare(`update ${c.table} set ${keys.map((k) => `${k} = ?`).join(", ")} where rowid = ? and ${c.where}`).bind(...keys.map((k) => (typeof set[k] === "number" ? set[k] : String(set[k] ?? "").slice(0, 100_000))), rid, a).run();
+    return json({ ok: true, changed: +r?.meta?.changes || 0 });
+  }
+  if (op === "add") {
+    const v = b.values && typeof b.values === "object" ? b.values : {}, keys = (c.add || []).filter((k) => String(v[k] ?? "").trim() !== "");
+    if (!c.add?.length) return err(400, "Records of this kind can't be added here.");
+    if (keys.length !== c.add.length) return err(400, `Fill in ${c.add.join(", ")}.`);
+    const now = new Date().toISOString(), scopeCol = c.where.split(" ")[0];
+    const extra: Record<string, any> = c.table === "settings" || c.table === "stock" ? { updated_at: now } : c.table === "members" ? {} : {};
+    if (c.table === "members") v.email = String(v.email).trim().toLowerCase();
+    const cols = [scopeCol, ...keys, ...Object.keys(extra)], vals = [a, ...keys.map((k) => (["qty", "low"].includes(k) ? Math.floor(+v[k] || 0) : String(v[k]).slice(0, 100_000))), ...Object.values(extra)];
+    await env.DB.prepare(`insert or replace into ${c.table} (${cols.join(", ")}) values (${cols.map(() => "?").join(", ")})`).bind(...vals).run();
+    return json({ ok: true });
+  }
+  if (op === "expire") {
+    if (!rids.length) return err(400, "Choose the records.");
+    const exp = b.exp ? new Date(String(b.exp)) : null; if (exp && isNaN(+exp)) return err(400, "That isn't a date.");
+    for (const rid of rids) {
+      if (exp) await env.RAW.prepare("insert or replace into db_expiry (grp, col, site, rid, exp, sid) values (?, ?, ?, ?, ?, ?)").bind(grp, c.id, site, rid, exp.toISOString(), sid).run();
+      else await env.RAW.prepare("delete from db_expiry where grp = ? and col = ? and site = ? and rid = ?").bind(grp, c.id, site, rid).run();
+    }
+    return json({ ok: true });
+  }
+  return err(400, "Unknown action.");
+}
+
 /** Paid from the Studio's side (marked paid, or Payment received and the customer pressed Proceed): the plan starts as if paid online. */
 async function diyStudioPaid(env: Env, sid: string, t: any, plan: DiyPlan, by: string): Promise<any> {
   const d0 = diyData(t), at = new Date().toISOString();
@@ -3622,6 +3745,10 @@ export default {
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
       let privCache: Record<string, boolean> | null = null;
       const can = async (k: string) => admin || !!(privCache ||= await privsFor(env, scope, role))[k];
+      if (p === "/dbm" && req.method === "POST") {
+        if (!inStudio || !admin) return err(403, "Only the Studio's Administrators can manage the database.");
+        return dbManage(env, scope.slice(7), email, await req.json().catch(() => ({})));
+      }
       if (p === "/roles" && req.method === "GET") {
         const rows = admin ? ((await env.DB.prepare("select role, privs, updated_at, updated_by from role_mgmt where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [];
         const saved: any = {}; for (const r of rows as any[]) { try { saved[r.role] = JSON.parse(r.privs); } catch { /* standard */ } }

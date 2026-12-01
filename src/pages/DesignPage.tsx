@@ -675,6 +675,8 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   ) : (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Your answer">
       {PIC_STEPS.includes(cur.id) && <AiDraw count={2} disabled={reading} onUse={(f) => choose(cur, f)} />}
+      {/* Skip sits above the answer, in the middle, so it is never mistaken for the field's own button. */}
+      {isOptional(cur, a) && <div className="flex justify-center"><button type="button" className="btn btn-ghost btn-sm diy-skip px-5" disabled={reading} onClick={() => answer(cur, "")}>{word("skipBtn")}</button></div>}
       {cur.type === "long" && cur.cols
         ? <RowsField key={cur.id + (a.kind || "")} step={cur} value={text} onChange={setText} label={cur.ask(a)} />
         : cur.type === "long"
@@ -684,7 +686,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
         : field$ ? (
           // One control: the answer box with its button built into the right end (the button fills the top, bottom and right edge).
           <div className="diy-field diy-join flex items-stretch rounded-xl border border-ink-700 bg-ink-900 focus-within:border-brand-400">
-            <input ref={field} aria-label={cur.ask(a)} className="input min-w-0 flex-1" disabled={reading} placeholder={reading ? "Reading…" : cur.ph?.(a)} value={text} onChange={(e) => setText(e.target.value)} />
+            <input ref={field} aria-label={cur.ask(a)} className="input min-h-[60px] min-w-0 flex-1 text-[16px]" disabled={reading} placeholder={reading ? "Reading…" : cur.ph?.(a)} value={text} onChange={(e) => setText(e.target.value)} />
             <button type="submit" className="btn btn-pri shrink-0 px-5" disabled={!text.trim() || reading}>{cur.id === "doc" ? "Read my link" : "Next"}</button>
           </div>
         ) : null}
@@ -696,7 +698,6 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
       <div className="flex flex-wrap items-center gap-2">
         {cur.type === "long" && !cur.cols && <span className="mr-auto text-xs text-ink-500">Enter = new line · Ctrl + Enter = send</span>}
         {(cur.type !== "long" || cur.cols) && <span className="mr-auto" />}
-        {isOptional(cur, a) && <button type="button" className="btn btn-ghost" disabled={reading} onClick={() => answer(cur, "")}>{word("skipBtn")}</button>}
         {cur.type === "file" && !NO_UPLOAD.includes(cur.id) && <>
           <input ref={pick} type="file" accept={cur.accept} multiple={cur.id === "photos" || cur.id === "banner"} className="sr-only" aria-label={cur.ask(a)} onChange={(e) => choose(cur, e.target.files?.[0], Array.from(e.target.files || []).slice(1))} />
           <button type="button" className={`btn ${field$ ? "" : "btn-pri"}`} disabled={reading} onClick={() => pick.current?.click()}>{PIC_STEPS.includes(cur.id) ? (cur.id === "photos" || cur.id === "banner" ? "Choose pictures" : "Choose a picture") : cur.id === "logo" ? "Choose logo" : cur.id === "doc" ? "Upload a file" : "Choose PDF"}</button>

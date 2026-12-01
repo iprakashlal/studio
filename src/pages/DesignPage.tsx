@@ -372,8 +372,6 @@ export const TRACK_HASH = "#/design?track";
 function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: StudioIndex | null; onIndex?: (i: StudioIndex) => void }) {
   const toast = useToast();
   const brand = useBrand();
-  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches);
-  useEffect(() => { if (typeof matchMedia !== "function") return; const m = matchMedia("(max-width: 767px)"), f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const first = useMemo(readDraft, []);
   const [a, setA] = useState<Answers>(first.a);
   const [copy, setCopy] = useState<Copy | null>(first.copy);
@@ -382,7 +380,8 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const [design, setDesign] = useState<Design | null>(null);
   const [ver, setVer] = useState(1);
   const [setsVer, setSetsVer] = useState(0);
-  useDiyLook(useDiyBg(!(phone && !studio)));
+  // The background (colour, picture, video or animation) shows on phones too.
+  useDiyLook(useDiyBg(true));
   useEffect(() => { const f = () => setSetsVer((v) => v + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
   const [writing, setWriting] = useState(false);
   const [showPreview, setShowPreview] = useState(false);

@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 import type { Relay } from "../lib/relay";
 import { Netlify } from "../lib/netlify";
 import { Cloudflare, CfError, cfDbToken, isCfDbToken, type CfAccount } from "../lib/cloudflare";
-import { CF_DB_TOKEN_PAGE, CFDB_WORKER, cfAccountVault, cfDeployInfo, cfMemTokens, cfShortTokens, setupCfDb, studioDbWay, type CfDbSetup, type CfMoreToken } from "../lib/cfdb";
+import { siteBridge, CF_DB_TOKEN_PAGE, CFDB_WORKER, cfAccountVault, cfDeployInfo, cfMemTokens, cfShortTokens, setupCfDb, studioDbWay, type CfDbSetup, type CfMoreToken } from "../lib/cfdb";
 import { useHelper } from "./HelperBox";
 import { CF_OAUTH_SCOPES, CF_OAUTH_SETUP_TOKEN_PAGE, cfMem, cfOauthCfg, cfOauthMint, cfOauthOpen, cfOauthRedirect, cfOauthSetup } from "../lib/cfoauth";
 import { brand } from "../lib/brand";
@@ -322,6 +322,7 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
   const [prev, setPrev] = useState<CfDbSetup | null>(null);
   // Send with Settings → Project defaults → Email (Resend) instead of a key typed here. On unless this device already
   // keeps a key of its own; a database already set up says which it uses.
+  const [mailCopy, setMailCopy] = useState("");
   const [usePdState, setUsePd] = useState(true), pdId = useId(), usePd = lockPd || usePdState;
   useEffect(() => {
     if (!persist) { setResendKey(""); setPrev(null); return; }
@@ -349,6 +350,13 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
       if (over?.resendKey) setResendKey(key);
       const setup = await setupCfDb(relay, token, { account, resendKey: usePd ? "" : key, mailFrom: from, name: defaultName, existing: (v0?.setups || []).find((s) => s.account === account.id) || null, mailPd: usePd, ...(usePd ? { requireMail: false } : {}) }, step);
       if (persist) { const v = await cfAccountVault.load(studioToken); await cfAccountVault.save({ ...(v || { token: "" }), resendKey: key, mailFrom: from, setups: [...(v?.setups || []).filter((s) => s.account !== account.id), setup] }, studioToken); }
+      // Its email: the Studio's own Resend key and sender, copied onto that account's database by the Studio's database (which
+      // keeps the key; this device never sees it). Off only when "Use the Studio's Project defaults for email" is switched off.
+      if (usePd) {
+        step("Copying the Studio's email (Resend) to " + account.name);
+        try { const br = await siteBridge({ api: setup.api, site: "studio-mail" }, account.id); if (!br) throw new Error("Turn on Publish from any device (Settings → Hostings) so the Studio's database keeps this account's token, then publish again."); await br({ op: "mailcopy" }); setMailCopy(""); }
+        catch (e: any) { setMailCopy(`The Studio's email couldn't be copied to ${account.name}: ${e?.message || "try again"}`); }
+      }
       return { setup, relay, token };
     }
     const { relay, account, token } = await acc.client(step);
@@ -365,7 +373,7 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
       {!shared && own.ui}
       {acc.account && <p className="text-ink-300">{prev && prev.account === acc.account.id ? "The Studio's database is already on this account; it'll be updated." : "A free D1 database and Worker will be created on this account."}</p>}
       <div className="flex flex-col gap-1.5 rounded-xl border border-ink-700 p-2">
-        <Toggle id={pdId} checked={usePd} onChange={(v) => { if (!lockPd) setUsePd(v); }} label="Use the Studio's Project defaults for email (Resend)" />{lockPd && <span className="px-1 text-[12px] text-ink-400">Always on for DIY self-edit websites.</span>}
+        <Toggle id={pdId} checked={usePd} onChange={(v) => { if (!lockPd) setUsePd(v); }} label="Use the Studio's Project defaults for email (Resend)" />{lockPd && <span className="px-1 text-[12px] text-ink-400">Always on for DIY self-edit websites.</span>}{mailCopy && <span role="alert" className="px-1 text-[12px] text-amber-200">{mailCopy}</span>}
         <span className="px-1 text-ink-400">{usePd ? "Sign-in codes and the Studio's emails go out through the Resend key and sender set in Settings → Project defaults → Email (Resend), so there's nothing to type here. Until that's filled in, no codes are emailed." : "This database uses its own Resend key and sender, below."}</span>
       </div>
       {!usePd && <div className="grid gap-2 sm:grid-cols-2">

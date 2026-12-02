@@ -104,7 +104,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 164;
+var CFDB_VERSION = 165;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -521,7 +521,7 @@ var MAIL_KINDS = {
     vars: [["person", "the customer's name"], ["name", "the website's name"], ["code", "the request number, like DIY_0012"], ["num", "the request number's digits"], ["type", "the kind of website"], ["studio", "your Studio's name"], ["link", "the tracking page's address"]],
     blocks: [["track", "a \u201CTrack my website\u201D button"]],
     subject: "Your website request {code}: {name}",
-    std: "Hi {person},\n\nThank you for designing **{name}** with {studio}. We have your request.\n\nYour request number: **{code}**\n\n{track}\n\n{muted:You can also open the DIY page, press Track my site and enter {num} with this email address. You'll see your design and where it has got to.}",
+    std: "Hi {person},\n\nThank you for designing **{name}** with {studio}. We have your request.\n\nYour request number: **{code}**\n\n{track}\n\n{muted:You can also open the DIY page, press Track my web and enter {num} with this email address. You'll see your design and where it has got to.}",
     sample: { person: "Asha Verma", name: "Asha's Bakery", code: "DIY_0012", num: "12", type: "Restaurant & caf\xE9", studio: "Picaffectz", link: "https://example.com/track", track: "Track my website" }
   },
   diyPaid: {
@@ -636,7 +636,7 @@ ${parts.join("\n")}
 </table></td></tr></table></body></html>`;
 var DIY_LAYOUT = {
   diyCode: dFrame("Confirm your email", dP("Enter this code to confirm this email address for <b>{studio}</b>:"), dPill("{code}"), dM("It works for 10 minutes. If you didn't ask for it, ignore this email.")),
-  diyReceipt: dFrame("We have your request", dP("Hi {person}, thank you for designing <b>{name}</b> with {studio}. We have your request."), dM("Your request number"), dPill("{code}", 34, 4), "{track}", dM("You can also open the DIY page, press Track my site and enter {num} with this email address. You'll see your design and where it has got to.")),
+  diyReceipt: dFrame("We have your request", dP("Hi {person}, thank you for designing <b>{name}</b> with {studio}. We have your request."), dM("Your request number"), dPill("{code}", 34, 4), "{track}", dM("You can also open the DIY page, press Track my web and enter {num} with this email address. You'll see your design and where it has got to.")),
   diyPaid: dFrame("Payment received", dP("Thank you! We received <b>{amount}</b> for <b>{name}</b> ({code}). From now on {what}."), "{admin}", "{track}"),
   diyOnline: dFrame("Your website is online", dP('<b>{name}</b> is online at <a href="{url}" style="color:#2b5fae">{url}</a>.'), "{adminnote}", dM("\u2014 {studio}")),
   diyApproved: dFrame("Your website is approved", dP("Good news: <b>{name}</b> is built and approved ({url})."), "{next}", "{track}"),
@@ -5172,7 +5172,7 @@ async function dqSubmit(env, id, req, ctx) {
       const E2 = await studioMails(env, id), sn = oneLine(String(E2?.name || "")) || "our studio", code = diyCode(num3), link = origin ? diyLink(origin, num3, tk) : "";
       const M = studioMail(E2, "diyReceipt", { person, name, code, num: String(num3), link, studio: sn, type: DQ_LABEL[kind] || kind }, { track: dlink(link, "Track my website") }, {
         subject: `Your website request ${code}: ${name}`.slice(0, 150),
-        html: WRAP(`<p style="margin:0 0 12px">Hi ${hesc(person)},</p><p style="margin:0 0 12px">Thank you for designing <b>${hesc(name)}</b> with ${hesc(sn)}. We have your request.</p><p style="margin:0 0 6px;color:#555">Your request number</p><p style="margin:0 0 16px;font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.04em">${code}</p>` + (link ? `<p style="margin:0 0 16px"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Track my website</a></p>` : "") + `<p style="margin:0 0 12px;color:#555">You can also open the DIY page, press <b>Track my site</b> and enter ${num3} with this email address. You'll see your design and where it has got to.</p>`)
+        html: WRAP(`<p style="margin:0 0 12px">Hi ${hesc(person)},</p><p style="margin:0 0 12px">Thank you for designing <b>${hesc(name)}</b> with ${hesc(sn)}. We have your request.</p><p style="margin:0 0 6px;color:#555">Your request number</p><p style="margin:0 0 16px;font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.04em">${code}</p>` + (link ? `<p style="margin:0 0 16px"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Track my website</a></p>` : "") + `<p style="margin:0 0 12px;color:#555">You can also open the DIY page, press <b>Track my web</b> and enter ${num3} with this email address. You'll see your design and where it has got to.</p>`)
       });
       await sendMail(env, email, M.subject, M.html, void 0, M.from);
     } catch {

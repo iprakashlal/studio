@@ -1847,7 +1847,7 @@ async function dqDesignPub(d: any) {
   if (d.images && typeof d.images === "object") { const im: any = {}; if (d.images.on === true) im.on = true; if (["photo", "illustration", "3d", "flat"].includes(d.images.style)) im.style = d.images.style; if (d.images.source === "engine" || d.images.source === "unsplash") im.source = d.images.source; if (Object.keys(im).length) out.images = im; }
   if (d.help === false) out.help = false;
   if (d.phoneNotice === false) out.phoneNotice = false;   // phones get the page itself   // the page's help tour turned off
-  // Track my site under maintenance, with the owner's message.
+  // Track my web under maintenance, with the owner's message.
   if (d.track && typeof d.track === "object" && d.track.off === true) out.track = { off: true, ...(typeof d.track.text === "string" && d.track.text.trim() ? { text: d.track.text.replace(/[<>]/g, "").trim().slice(0, 400) } : {}), ...(maintEmails(d.track.allow).length ? { allowH: await Promise.all(maintEmails(d.track.allow).map(maintHash)) } : {}) };
   // The owner's details sheets per type: their names and the help line (the files themselves are fetched from /sd/…).
   if (d.refs && typeof d.refs === "object") {
@@ -2947,7 +2947,7 @@ async function dqSubmit(env: Env, id: string, req: Request, ctx?: { waitUntil(p:
         html: WRAP(`<p style="margin:0 0 12px">Hi ${hesc(person)},</p><p style="margin:0 0 12px">Thank you for designing <b>${hesc(name)}</b> with ${hesc(sn)}. We have your request.</p>`
           + `<p style="margin:0 0 6px;color:#555">Your request number</p><p style="margin:0 0 16px;font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.04em">${code}</p>`
           + (link ? `<p style="margin:0 0 16px"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Track my website</a></p>` : "")
-          + `<p style="margin:0 0 12px;color:#555">You can also open the DIY page, press <b>Track my site</b> and enter ${num} with this email address. You'll see your design and where it has got to.</p>`),
+          + `<p style="margin:0 0 12px;color:#555">You can also open the DIY page, press <b>Track my web</b> and enter ${num} with this email address. You'll see your design and where it has got to.</p>`),
       });
       await sendMail(env, email, M.subject, M.html, undefined, M.from);
     } catch { /* the request is kept and tracked either way */ }

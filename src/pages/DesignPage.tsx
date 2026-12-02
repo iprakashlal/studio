@@ -861,7 +861,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           {cur && chatStarted && !needMail && !focusOn && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
           {design && a.name && <button type="button" className="btn btn-sm" onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
           {chatStarted && <button type="button" className="btn btn-ghost btn-sm" onClick={restart}>{word("restartBtn")}</button>}
-          {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my site</a>}
+          {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my web</a>}
           {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon />Help</button>}
         </span>
         <div className="absolute inset-x-0 bottom-0 h-0.5 bg-ink-900" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered.length}><div className="h-full bg-brand-500 transition-all duration-500" style={{ width: `${chatStarted && !needMail ? Math.round((answered.length / total) * 100) : 0}%` }} /></div>
@@ -1291,7 +1291,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
             <p className="mt-1 text-[13px] text-ink-400">It's in the email we just sent you too. Use it with your email address to follow your website, any time.</p>
           </div>}
           <div className="flex flex-wrap gap-2">
-            {num && <a className="btn btn-pri" href={`${TRACK_HASH}=${String(num.n).padStart(4, "0")}${num.k ? "&k=" + num.k : ""}`} onClick={onClose}>Track my site and choose</a>}
+            {num && <a className="btn btn-pri" href={`${TRACK_HASH}=${String(num.n).padStart(4, "0")}${num.k ? "&k=" + num.k : ""}`} onClick={onClose}>Track my web and choose</a>}
             <button type="button" className={`btn ${num ? "" : "btn-pri"} self-start`} onClick={onClose}>Close</button>
           </div>
         </> : <>
@@ -1458,7 +1458,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     } catch (e: any) { if (!quiet) { setErr(e?.message || "Couldn't open it. Please try again."); setT(null); } }
     if (!quiet) setBusy(false);
   };
-  // Settings → DIY Studio → Track my site: under maintenance.
+  // Settings → DIY Studio → Track my web: under maintenance.
   const [, setSetsSeen] = useState(0);
   useEffect(() => { const f = () => setSetsSeen((n) => n + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
   const trackOff = readDesignSettings().track;
@@ -1559,7 +1559,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
       <style>{`.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri,.diy-chip){box-shadow:0 6px 16px -8px rgb(0 0 0/.45)!important}.diy-track .diy-bub[style*="--bub"] :is(.btn,.btn-pri):active{box-shadow:inset 0 2px 6px rgb(0 0 0/.3)!important}.diy-track .diy-bub[style*="--bub"] .diy-chip:not([aria-checked=true]){background:color-mix(in srgb,currentColor 7%,transparent)!important;border-color:color-mix(in srgb,currentColor 28%,transparent)!important;color:inherit!important}.diy-track .diy-bub[style*="--bub"] .diy-chip[aria-checked=true]{background:color-mix(in srgb,currentColor 14%,transparent)!important}.diy-track .diy-bub .diy-out.diy-out.diy-out{background:color-mix(in srgb,currentColor 8%,transparent)!important;color:inherit!important;opacity:1!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,currentColor 60%,transparent)!important}.diy-track .diy-bub .diy-out.diy-out.diy-out:hover{background:color-mix(in srgb,currentColor 16%,transparent)!important}`}</style>
       <header className="sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6">
         <a href={studio ? "#/" : "#/design"} className="flex min-w-0 items-center gap-2 font-extrabold"><DiyMark /><span className="truncate max-sm:hidden">{diyName()}</span></a>
-        <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my site</span>
+        <span className="text-ink-600" aria-hidden>|</span><span className="truncate font-semibold text-ink-300">Track my web</span>
         {t && <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => { setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button>}
         <a className={`btn btn-ghost btn-sm ${t ? "" : "ml-auto"}`} href="#/design">Design a website</a>
       </header>
@@ -1666,6 +1666,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               {t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => pay(g, "upgrade")}>{paying === g ? "Opening…" : `Pay ₹${t.upgrade!.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to switch.</p>}
             </div>}
             <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
+            {!!t.deployed && !!t.admin && <p className="text-[12.5px] leading-relaxed text-ink-400">To sign in to your admin page, use the email address you gave us for this website{/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim()) ? <> (<b className="text-ink-200">{mail.trim()}</b>)</> : ""}. We email a one-time code (OTP) to it; enter that code to get in.</p>}
           </section>}
           {(t.plan === "studio" || t.plan === "self") && <StudioEdits self={t.plan === "self"} t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} buy={(g) => pay(g, "more")} paying={paying} />}
           </div>

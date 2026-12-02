@@ -1,4 +1,5 @@
 import { StudioPageLinksHere } from "./StudioPage";
+import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
 import { themeCode } from "../themes/codes";
@@ -1514,7 +1515,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     let live = true;
     import("../lib/diyauto").then(({ diyAutoBuild }) => diyAutoBuild(host, t, (step, pct) => { if (live) { setAutoStep(step); setAutoPct((p) => Math.max(p, pct)); } }))
       .then((r) => { if (r === "done" && live) look(host, { num: String(t.num), k: t.k }, true); })
-      .catch((e: any) => { if (live) setAutoErr(e?.message || "Something went wrong."); });
+      .catch((e: any) => { if (isStaleChunk(e) && reloadForUpdate()) return; if (live) setAutoErr(isStaleChunk(e) ? "This page is from before an update. Press Try again to refresh it." : e?.message || "Something went wrong."); });
     return () => { live = false; };
   }, [host, t?.num, t?.plan, t?.deployed, autoGo]);
   const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
@@ -1616,7 +1617,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{autoErr || t.auto?.state === "failed" ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
             <div className="h-2.5 overflow-hidden rounded-full bg-ink-800/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(autoPct)}><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${autoPct}%` }} /></div>
             <p className="text-[13px] text-ink-300">{autoErr || (t.auto?.state === "failed" ? t.auto.err : autoStep || t.auto?.step || "Starting…")}</p>
-            {(autoErr || t.auto?.state === "failed") ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
+            {(autoErr || t.auto?.state === "failed") ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { if (/from before an update/.test(autoErr)) { reloadForUpdate(true); return; } setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
               : <p className="text-[12.5px] text-ink-400">It takes a few minutes. Keep this page open until it reaches 100%; if you close it, it carries on when you open it again.</p>}
           </section>}
           {/* Wide screens: what to do now on the left, the timeline beside it. */}

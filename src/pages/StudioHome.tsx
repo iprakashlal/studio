@@ -15,9 +15,9 @@ const DAY = 86_400_000;
 const TYPE_COL: Record<string, string> = { portfolio: "#a78bfa", store: "#60a5fa", business: "#34d399", restaurant: "#fbbf24", events: "#f472b6" };
 const hello = () => { const h = new Date().getHours(); return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 
-function Card({ title, action, children, className = "" }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+function Card({ title, action, children, className = "", compact }: { title: string; action?: ReactNode; children: ReactNode; className?: string; /** Tighter, for a card stacked under another. */ compact?: boolean }) {
   return (
-    <section className={`card flex min-w-0 flex-col gap-4 rounded-2xl p-5 ${className}`} aria-label={title}>
+    <section className={`card flex min-w-0 flex-col rounded-2xl ${compact ? "gap-3 p-4" : "gap-4 p-5"} ${className}`} aria-label={title}>
       <div className="flex min-h-7 items-center gap-3"><h2 className="text-[15px] font-extrabold">{title}</h2>{action && <div className="ml-auto">{action}</div>}</div>
       {children}
     </section>
@@ -39,8 +39,60 @@ function Bar({ label, n, of, color, href }: { label: string; n: number; of: numb
     <span className="h-2 overflow-hidden rounded-full bg-ink-800"><span className="block h-full rounded-full" style={{ width: `${of ? Math.max(n ? 3 : 0, (n / of) * 100) : 0}%`, background: color }} /></span>
     <span className="text-right text-[13.5px] font-bold tabular-nums text-ink-100">{n}</span>
   </>;
-  const cls = "grid grid-cols-[9.5rem_1fr_2.5rem] items-center gap-3 rounded-lg px-1 py-1";
+  const cls = "grid grid-cols-[8.5rem_1fr_2rem] items-center gap-3 rounded-lg px-1 py-0.5";
   return href ? <a href={href} className={`${cls} hover:bg-ink-800/60`}>{body}</a> : <div className={cls}>{body}</div>;
+}
+
+/* Visits: the last 30 days across the live sites, from what Analytics last read on this device (Home sends no requests).
+   Analytics keeps those numbers per period under "studio-analytics:d30"; opening Analytics refreshes them. */
+type Day = { day: string; v: number; u: number };
+function visits30(ps: ProjectMeta[]): { days: Day[]; views: number; visitors: number; prev: number; sites: number; at: number } | null {
+  try {
+    const j = JSON.parse(localStorage.getItem("studio-analytics:d30") || "null"); if (!j?.rows) return null;
+    const ids = new Set(ps.map((p) => p.id)), by = new Map<string, Day>(); let views = 0, visitors = 0, prev = 0, sites = 0;
+    for (const [id, r] of Object.entries<any>(j.rows)) {
+      const st = r?.stats; if (!st || (!ids.has(id) && !id.startsWith("diy:"))) continue;
+      sites++; views += st.views || 0; visitors += st.visitors || 0; prev += st.prevViews || 0;
+      for (const d of st.daily || []) { const o = by.get(d.day) || { day: d.day, v: 0, u: 0 }; o.v += d.v || 0; o.u += d.u || 0; by.set(d.day, o); }
+    }
+    if (!sites) return null;
+    // Every one of the 30 days, so quiet days show as zero rather than vanishing from the line.
+    const days: Day[] = []; for (let k = 29; k >= 0; k--) { const day = new Date(Date.now() - k * DAY).toISOString().slice(0, 10); days.push(by.get(day) || { day, v: 0, u: 0 }); }
+    return { days, views, visitors, prev, sites, at: +j.at || 0 };
+  } catch { return null; }
+}
+const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
+function VisitsCard({ ps }: { ps: ProjectMeta[] }) {
+  const d = useMemo(() => visits30(ps), [ps]);
+  const W = 640, H = 170, P = 6;
+  const link = <a href="#/analytics" className="text-[13px] font-semibold text-brand-200 hover:underline">Analytics →</a>;
+  if (!d) return (
+    <Card title="Visits, last 30 days" className="lg:col-span-2" action={link}>
+      <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-ink-700 p-8 text-center">
+        <div className="flex flex-col items-center gap-3"><p className="max-w-sm text-sm text-ink-400">Open Analytics once on this device and the visits graph for all your live sites shows here.</p><a href="#/analytics" className="btn btn-sm">Open Analytics</a></div>
+      </div>
+    </Card>
+  );
+  const max = Math.max(1, ...d.days.map((x) => x.v)), x = (i: number) => P + (i * (W - 2 * P)) / (d.days.length - 1), y = (v: number) => H - P - (v / max) * (H - 2 * P - 10);
+  const line = (k: "v" | "u") => d.days.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
+  const change = d.prev ? Math.round(((d.views - d.prev) / d.prev) * 100) : null;
+  return (
+    <Card title="Visits, last 30 days" className="lg:col-span-2" action={link}>
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+        <div><div className="font-display text-3xl font-extrabold tabular-nums">{short(d.views)}</div><div className="flex items-center gap-1.5 text-[12.5px] text-ink-400"><span className="h-0.5 w-3 rounded bg-brand-400" />Page views{change != null && <b className={change >= 0 ? "text-emerald-300" : "text-rose-300"}>{change >= 0 ? "+" : ""}{change}%</b>}</div></div>
+        <div><div className="font-display text-3xl font-extrabold tabular-nums">{short(d.visitors)}</div><div className="flex items-center gap-1.5 text-[12.5px] text-ink-400"><span className="h-0.5 w-3 rounded bg-emerald-400" />Visitors</div></div>
+        <p className="ml-auto text-[12px] text-ink-500">{d.sites} {d.sites === 1 ? "site" : "sites"}{d.at > 0 ? ` · read ${timeAgo(new Date(d.at).toISOString())}` : ""}</p>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-44 w-full" role="img" aria-label={`Page views per day over the last 30 days, ${d.views} in all`}>
+        <defs><linearGradient id="hv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style={{ stopColor: "rgb(var(--brand-400, 128 153 255))", stopOpacity: 0.35 }} /><stop offset="1" style={{ stopColor: "rgb(var(--brand-400, 128 153 255))", stopOpacity: 0 }} /></linearGradient></defs>
+        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={P} x2={W - P} y1={P + f * (H - 2 * P)} y2={P + f * (H - 2 * P)} stroke="currentColor" className="text-ink-800" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+        <path d={`${line("v")}L${x(d.days.length - 1)},${H - P}L${x(0)},${H - P}Z`} fill="url(#hv)" />
+        <path d={line("v")} fill="none" className="stroke-brand-400" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        <path d={line("u")} fill="none" className="stroke-emerald-400" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeDasharray="4 3" />
+      </svg>
+      <div className="-mt-2 flex justify-between text-[11.5px] tabular-nums text-ink-500"><span>{new Date(d.days[0].day).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span><span>{new Date(d.days[14].day).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span><span>Today</span></div>
+    </Card>
+  );
 }
 
 export function StudioHome({ studio, index, user, canNew = true }: { studio: Studio; index: StudioIndex; user: string; canNew?: boolean }) {
@@ -90,15 +142,7 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Projects by website type" className="lg:col-span-2" action={<a href="#/projects" className="text-[13px] font-semibold text-brand-200 hover:underline">All projects →</a>}>
-          <div className="flex flex-col gap-1">
-            {TEMPLATE_LIST.map((t) => <Bar key={t.id} label={t.name} n={ps.filter((p) => p.template === t.id).length} of={maxType} color={TYPE_COL[t.id] || "#8b5cf6"} href={`#/type/${t.id}`} />)}
-          </div>
-          <div className="mt-auto flex flex-wrap gap-x-5 gap-y-1 border-t border-ink-700 pt-3 text-[12.5px] text-ink-400">
-            <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ background: DIY_EDGE }} />{d.diy.length} DIY websites</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ background: STUDIO_EDGE }} />{n - d.diy.length} Studio projects</span>
-          </div>
-        </Card>
+        <VisitsCard ps={ps} />
         <Card title="Status and hosting">
           <div>
             <div className="flex h-3 overflow-hidden rounded-full bg-ink-800" aria-hidden>{status.map(([l, c, col]) => c ? <span key={l} style={{ width: `${(c / Math.max(1, n)) * 100}%`, background: col }} /> : null)}</div>
@@ -125,11 +169,22 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
             ); })}
           </ul> : <p className="text-sm text-ink-400">Projects you edit show here.</p>}
         </Card>
-        <Card title="Needs your attention">
-          {todo.length ? <ul className="flex flex-col gap-2">
-            {todo.map((x) => <li key={x.text}><a href={x.href} className="grid grid-cols-[2.5rem_1fr] items-center gap-3 rounded-xl border border-ink-700 p-3 hover:border-ink-500"><b className="font-display text-xl tabular-nums" style={{ color: x.tone }}>{x.n}</b><span className="text-[13.5px] leading-snug text-ink-200">{x.text}</span></a></li>)}
+        <div className="flex min-w-0 flex-col gap-4">
+        <Card title="Projects by website type" action={<a href="#/projects" className="text-[13px] font-semibold text-brand-200 hover:underline">All projects →</a>}>
+          <div className="flex flex-col gap-1">
+            {TEMPLATE_LIST.map((t) => <Bar key={t.id} label={t.name} n={ps.filter((p) => p.template === t.id).length} of={maxType} color={TYPE_COL[t.id] || "#8b5cf6"} href={`#/type/${t.id}`} />)}
+          </div>
+          <div className="mt-auto flex flex-wrap gap-x-5 gap-y-1 border-t border-ink-700 pt-3 text-[12.5px] text-ink-400">
+            <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ background: DIY_EDGE }} />{d.diy.length} DIY websites</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ background: STUDIO_EDGE }} />{n - d.diy.length} Studio projects</span>
+          </div>
+        </Card>
+        <Card title="Needs your attention" compact>
+          {todo.length ? <ul className="flex flex-col gap-1.5">
+            {todo.map((x) => <li key={x.text}><a href={x.href} className="grid grid-cols-[2.5rem_1fr] items-center gap-3 rounded-xl border border-ink-700 px-3 py-2 hover:border-ink-500"><b className="font-display text-lg tabular-nums" style={{ color: x.tone }}>{x.n}</b><span className="text-[13.5px] leading-snug text-ink-200">{x.text}</span></a></li>)}
           </ul> : <p className="text-sm text-ink-400">Nothing waiting. Every project is up to date.</p>}
         </Card>
+        </div>
       </div>
     </main>
   );

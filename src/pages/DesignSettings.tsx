@@ -2,7 +2,7 @@ import { themeCode } from "../themes/codes";
 import { GATEWAYS, GatewayForm, studioWhere, type Gateway, type Where } from "./Connections";
 import { DIY_KINDS, DIY_PRICES, cleanDiyPrices, diyPrice, type DiyPlan, type DiyPrices } from "../lib/diyplans";
 import { ReservedThemes } from "./ReservedThemes";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushPref, savePrefNow } from "../lib/prefs";
 import { cleanDesignSettings, readDesignSettings, writeDesignSettings, type DesignSettings } from "../lib/designs";
 import { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, NOTICE_TEXT, TRACK_OFF_TEXT, GROUPS, KINDS, LOOK_AXES, REF_EXT, REF_NAME, REF_NOTE, cleanRefs, type DiyWord, type Gallery, type Kind, type LookRule, type RefExt } from "../lib/designlook";
@@ -28,6 +28,14 @@ import type { Session } from "../lib/auth";
 import type { Studio, StudioIndex } from "../lib/studio";
 
 /** Settings → General: the "DIY Studio" page (a link on the Themes page): on or off. */
+/** One-line wording box that grows to show all of its text (and of the standard text shown in grey), so a long question is never cut off on a narrower screen. */
+function GrowText({ className, value, placeholder, onChange, ...rest }: { className: string; value: string; placeholder: string; onChange: (v: string) => void } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "className" | "placeholder">) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => { const el = ref.current; if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; };
+  useLayoutEffect(() => { fit(); const ro = new ResizeObserver(fit); if (ref.current) ro.observe(ref.current); return () => ro.disconnect(); }, [value, placeholder]);
+  return <textarea ref={ref} rows={1} className={className + " resize-none overflow-hidden leading-snug"} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))} {...rest} />;
+}
+
 export function DesignPageCard() { return <DesignOnCard />; }
 
 function DesignOnCard() {
@@ -388,8 +396,8 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
                       <span><b className="block">{q.label}</b><span className="text-[11px] text-ink-500">{q.soon ? "Needs picture upload: coming next" : q.type === "file" ? "File upload" : q.type === "choice" ? "Tap one" : q.type === "many" ? "Tap several" : q.type === "long" ? "One per line" : "One line"}{q.when && !q.soon ? " · only when it applies" : ""}</span></span>
                     </label>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                      <input className="input h-9 py-0 text-[13px]" aria-label={`Wording: ${q.label}`} disabled={q.soon} placeholder={def} value={r.t || ""} onChange={(e) => setQ(g.id, q.id, { t: e.target.value })} />
-                      {(defHelp || r.p) && <input className="input h-8 py-0 text-[12px]" aria-label={`Help line: ${q.label}`} disabled={q.soon} placeholder={defHelp} value={r.p || ""} onChange={(e) => setQ(g.id, q.id, { p: e.target.value })} />}
+                      <GrowText className="input min-h-9 py-1.5 text-[13px]" aria-label={`Wording: ${q.label}`} disabled={q.soon} placeholder={def} value={r.t || ""} onChange={(v) => setQ(g.id, q.id, { t: v })} />
+                      {(defHelp || r.p) && <GrowText className="input min-h-8 py-1 text-[12px]" aria-label={`Help line: ${q.label}`} disabled={q.soon} placeholder={defHelp} value={r.p || ""} onChange={(v) => setQ(g.id, q.id, { p: v })} />}
                     </div>
                   </div>
                 );
@@ -405,7 +413,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
           const setC = (p: Partial<NonNullable<typeof d.chat>>) => { const n: any = { ...c, ...p }; for (const k of Object.keys(n)) if (n[k] === undefined || n[k] === "" || n[k] === 0) delete n[k]; upd({ chat: Object.keys(n).length ? n : undefined }); };
           /** One colour: its name, the swatch, and a way back to the standard one. All the same size, so they line up. */
           const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void) => (
-            <label key={label} className={lab}><span className="truncate">{label}</span>
+            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
               <span className="input flex h-[46px] items-center gap-2 py-0">
                 <input type="color" aria-label={label} className="h-6 w-8 flex-none cursor-pointer rounded border-0 bg-transparent p-0" value={value || def} onChange={(e) => set(e.target.value)} />
                 <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-normal text-ink-400">{value || "standard"}</span>
@@ -436,7 +444,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
                 {d.bg?.on && <span className="mt-1 block text-amber-200">Background and text (below) is on, so its background is used instead of the theme's. Turn it off to see the theme's own background.</span>}</span>
               </div> : <span className="text-[12.5px] text-ink-400">A theme is a whole look to start from: the page, the top bar, the messages, the answer box, the choices and the buttons. Anything you set below is put on over it.</span>}
             </div>
-            <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="fit-cols gap-x-3 gap-y-3">
               <label className={lab}>Light or dark<select className={sel} value={u.mode || ""} onChange={(e) => setUi({ mode: (e.target.value || undefined) as any })}><option value="">{u.preset ? "The theme's own" : "The Studio's own"}</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
               <label className={lab}>Corners<select className={sel} value={u.radius || ""} onChange={(e) => setUi({ radius: (e.target.value || undefined) as any })}><option value="">Soft (standard)</option><option value="sharp">Square</option><option value="round">Very round</option></select></label>
               <label className={lab}>Chat width<select className={sel} value={u.width || ""} onChange={(e) => setUi({ width: (e.target.value || undefined) as any })}><option value="">Standard</option><option value="narrow">Narrow column</option><option value="wide">Full width</option></select></label>
@@ -444,7 +452,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
               <label className={lab}>Text font<select className={sel} value={u.font || ""} onChange={(e) => setUi({ font: e.target.value || undefined })}><option value="">The Studio's own (Manrope)</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
               <label className={lab}>Heading font<select className={sel} value={u.head || ""} onChange={(e) => setUi({ head: e.target.value || undefined })}><option value="">Same as the text</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
             </div>
-            <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="fit-cols gap-x-3 gap-y-3">
               {col("Accent (progress, links)", u.accent, "#5b7cff", (v) => setUi({ accent: v }))}
               {col("Buttons", u.btn, u.accent || "#5b7cff", (v) => setUi({ btn: v }))}
               {col("Top bar", u.header, "#101622", (v) => setUi({ header: v }))}
@@ -457,19 +465,19 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
             <div className="flex flex-col gap-2">
               <span className="text-[12.5px] font-semibold">Layout and effects</span>
               <label className={lab + " sm:w-80"}>Questions<select className={sel} value={u.flow || ""} onChange={(e) => setUi({ flow: (e.target.value || undefined) as any })}><option value="">As a chat</option><option value="focus">One big question at a time</option></select></label>
-              <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="fit-cols gap-x-3 gap-y-2">
                 {([["frame", "Chat in a framed panel"], ["steps", "Strip of stages above the chat"], ["aura", "Soft glows of colour behind the page"], ["glowBub", "Glowing border on messages"], ["glowField", "Glowing border on the answer box"], ["glowBtn", "Glowing border on main buttons"]] as const).map(([k, l]) => (
-                  <label key={k} className="input flex h-[46px] cursor-pointer items-center gap-2.5 py-0 text-[13px] font-normal"><input type="checkbox" className="flex-none" checked={!!u[k]} onChange={(e) => setUi({ [k]: e.target.checked || undefined })} /><span className="truncate">{l}</span></label>
+                  <label key={k} className="input flex min-h-[46px] cursor-pointer items-center gap-2.5 py-1.5 text-[13px] font-normal leading-snug"><input type="checkbox" className="flex-none" checked={!!u[k]} onChange={(e) => setUi({ [k]: e.target.checked || undefined })} /><span className="min-w-0">{l}</span></label>
                 ))}
               </div>
-              {(u.glowBub || u.glowField || u.glowBtn || u.aura) && <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(u.glowBub || u.glowField || u.glowBtn || u.aura) && <div className="fit-cols gap-x-3 gap-y-3">
                 {col("Glow: second colour", u.glow2, u.accent || "#80a0ff", (v) => setUi({ glow2: v }))}
                 <label className={lab}>Glow speed<select className={sel} value={u.glowSpeed || ""} onChange={(e) => setUi({ glowSpeed: (e.target.value || undefined) as any })}><option value="">Calm</option><option value="slow">Slow</option><option value="fast">Fast</option></select></label>
                 <span className="self-end pb-3 text-[11.5px] text-ink-500">The glow's first colour is the accent. It stays still for visitors who ask for less motion.</span>
               </div>}
               {u.steps && <span className="text-[11.5px] text-ink-500">The stages' names are under Wording (Steps strip).</span>}
             </div>
-            <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="fit-cols gap-x-3 gap-y-3">
               <div className={lab}><span>Logo</span>
                 <span className="flex h-[46px] items-center gap-2">{u.logo && <img src={u.logo} alt="" className="h-9 w-9 flex-none rounded-md border border-ink-600 object-contain" />}
                   <label className="btn btn-sm cursor-pointer">{u.logo ? "Replace" : "Choose"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} /></label>
@@ -493,15 +501,15 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
 
       <Block title="Background and text" note="A background of any kind for the page (colour, picture or GIF, slideshow, video, animated, pattern), like a website section's. The text turns light or dark by itself to suit it.">
         {(() => {
-          const b = d.bg || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold", G = "grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3";
+          const b = d.bg || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold", G = "fit-cols gap-x-3 gap-y-3";
           const addPic = async (f: File | undefined, slide?: boolean) => { if (!f) return; try { const u = await fitBackdrop(f); if (slide) setBg({ slides: [...(b.slides || []), u].slice(0, 4) }); else setBg({ image: u }); } catch (e: any) { alert(e?.message || "Couldn't use that picture."); } };
           const media = b.kind === "image" || b.kind === "slides" || b.kind === "video";
           // The same controls as Page look: a label over a box of one height (a dropdown, a colour, or a slider with its value).
           const pick = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
-            <label key={label} className={lab}><span className="truncate">{label}</span><select className={sel} value={value} onChange={(e) => set(e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span><select className={sel} value={value} onChange={(e) => set(e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           );
           const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void, none = "standard") => (
-            <label key={label} className={lab}><span className="truncate">{label}</span>
+            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
               <span className="input flex h-[46px] items-center gap-2 py-0">
                 <input type="color" aria-label={label} className="h-6 w-8 flex-none cursor-pointer rounded border-0 bg-transparent p-0" value={value || def} onChange={(e) => set(e.target.value)} />
                 <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-normal text-ink-400">{value || none}</span>
@@ -509,7 +517,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
               </span></label>
           );
           const rng = (label: string, value: number, min: number, max: number, step: number, unit: string, set: (v: number) => void) => (
-            <label key={label} className={lab}><span className="truncate">{label}</span>
+            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
               <span className="input flex h-[46px] items-center gap-3 py-0"><input type="range" aria-label={label} className="min-w-0 flex-1" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /><span className="w-12 flex-none text-right font-mono text-[12px] font-normal text-ink-300">{value}{unit}</span></span></label>
           );
           return <>
@@ -544,7 +552,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
                 <div className="flex flex-wrap items-center gap-2">{(b.slides || []).map((u, i) => <span key={i} className="relative"><img src={u} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" /><button type="button" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink-700 text-[11px]" aria-label={`Remove picture ${i + 1}`} onClick={() => setBg({ slides: (b.slides || []).filter((_, j) => j !== i) })}>×</button></span>)}
                   {(b.slides || []).length < 4 && <label className="btn btn-sm cursor-pointer">Add a picture<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0], true); e.target.value = ""; }} /></label>}</div></div>}
               {b.kind === "video" && <div className="flex flex-col gap-2"><label className={lab}><span>Video link</span><input className="input text-[13px] font-normal" placeholder="https://youtu.be/…  or  https://vimeo.com/…  or  https://…/film.mp4" value={b.videoUrl || ""} onChange={(e) => setBg({ videoUrl: e.target.value })} /></label>
-                <div className={G}>{([["videoOnce", "Play once (do not loop)"], ["videoControls", "Show pause and sound buttons"]] as const).map(([k, l]) => <label key={k} className="input flex h-[46px] cursor-pointer items-center gap-2.5 py-0 text-[13px] font-normal"><input type="checkbox" className="flex-none" checked={!!b[k]} onChange={(e) => setBg({ [k]: e.target.checked })} /><span className="truncate">{l}</span></label>)}</div>
+                <div className={G}>{([["videoOnce", "Play once (do not loop)"], ["videoControls", "Show pause and sound buttons"]] as const).map(([k, l]) => <label key={k} className="input flex min-h-[46px] cursor-pointer items-center gap-2.5 py-1.5 text-[13px] font-normal leading-snug"><input type="checkbox" className="flex-none" checked={!!b[k]} onChange={(e) => setBg({ [k]: e.target.checked })} /><span className="min-w-0">{l}</span></label>)}</div>
                 <span className="text-[11.5px] text-ink-500">A YouTube or Vimeo link, or the address of a video file. It starts by itself, without sound, and loops unless you turn that off. A video can't be uploaded here: the page's settings are kept small so every visitor gets them at once.</span></div>}
               {media && <div className={G}>
                 {rng("Blur the picture or video", b.blur || 0, 0, 30, 1, "px", (v) => setBg({ blur: v }))}

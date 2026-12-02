@@ -53,7 +53,7 @@ export const CFDB_TABLES: string[] = [
   "create table if not exists dq_rate (k text primary key, n integer not null, exp integer not null)",
   "create table if not exists payments (rz_order text primary key, site text not null, order_no text not null, amount integer not null, status text not null default 'created', created_at text not null)",
   "create index if not exists payments_site on payments (site, created_at)",
-  // Settings → Customer Payment Record: the Studio's note on a customer's payment, whether it is taken off the list, and its refund (JSON: id, amount, status, at, by).
+  // Customer Insights: the Studio's note on a customer's payment, whether it is taken off the list, and its refund (JSON: id, amount, status, at, by).
   "create table if not exists pay_records (studio text not null, ref text not null, note text not null default '', hidden integer not null default 0, refund text not null default '', updated_at text not null, updated_by text not null default '', primary key (studio, ref))",
   // Role Management: what each role may do in a Studio or on a site's admin page (privs: JSON of switches; a role with no row has its standard privileges),
   // and whose each project is (a project with no row belongs to the Studio's Administrators).

@@ -44,7 +44,7 @@ export const PRIVS: { key: string; label: string; group: string; where: "studio"
   { key: "migration", label: "Migration", group: "Settings", where: "studio", hint: "Settings → Migration: moving the Studio and its sites between accounts." },
   { key: "dbm", label: "Database Management", group: "Settings", where: "studio", hint: "Settings → Database Management: every record in the Studio's database, including deleting records." },
   { key: "roles", label: "Role Management", group: "Settings", where: "studio", hint: "Add and remove people and change what roles can do. Never makes or changes Administrators, or changes its own role." },
-  { key: "payments", label: "Customer Payment Record", group: "Settings", where: "studio", hint: "Settings → Customer Payment Record: see customers' payments, add notes, take finished ones off the list, and refund." },
+  { key: "payments", label: "Customer Insights", group: "Settings", where: "studio", hint: "The Customer Insights menu in the header: see customers' payments, add notes, take finished ones off the list, and refund." },
   { key: "edit", label: "Edit and save the site's content", group: "This site", where: "site" },
   { key: "orders", label: "Orders, enquiries and customers", group: "This site", where: "site" },
   { key: "settings", label: "Backup and advanced setup panels", group: "This site", where: "site" },

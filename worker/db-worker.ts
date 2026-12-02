@@ -202,7 +202,7 @@ function studioMail(E: any, key: string, vars: Record<string, string>, blocks: R
   const subject = T.subject ? oneLine(fill(String(T.subject), vars)).slice(0, 150) || std.subject : std.subject;
   // A DIY email without a saved template goes out in the standard card layout (the one its editor opens with).
   const withLogo = { logo: E?.logo && E.__id && ORIGIN ? logoImg(`${ORIGIN}/brandlogo?s=${E.__id}`) : "", ...blocks }, K = MAIL_KINDS[key];
-  return { subject, html: tp ? mailEmail(tp, vars, withLogo, WRAP) : K?.diy ? mailEmail(K.std, vars, withLogo, WRAP) : std.html, from: cleanFrom(T.from) };
+  return { subject, html: tp ? mailEmail(tp, vars, withLogo, WRAP) : K?.diy ? mailEmail(K.std, vars, withLogo, WRAP) : std.html, from: cleanFrom(T.from) || cleanFrom(E?.fromDefault) };
 }
 /** One of the Studio's DIY emails (Settings → Project defaults → DIY): its own wording and From when saved, else the standard ones given. */
 async function dmail(env: Env, id: string, key: string, vars: Record<string, string>, blocks: Record<string, string>, std: { subject: string; html: string }) {
@@ -3122,7 +3122,7 @@ export default {
           let E: any = null; try { const f = await readFile(env, "studio:" + forStudio, "public/emails.json"); if (f) E = JSON.parse(new TextDecoder().decode(f.bytes)); } catch { /* standard wording */ }
           const T = E?.signin;
           if (T && typeof T === "object") {
-            fromAs = cleanFrom(T.from);
+            fromAs = cleanFrom(T.from) || cleanFrom(E.fromDefault);
             const nm = oneLine(String(E.name || env.NAME || "the Studio")).slice(0, 80), vars = { studio: nm, site: nm, email };
             if (T.subject) { subject = oneLine(fill(String(T.subject), vars)).slice(0, 150) || subject; heading = subject; }
             if (T.intro) intro = fill(String(T.intro), vars);

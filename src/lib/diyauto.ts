@@ -3,7 +3,7 @@
 // self-edit websites' Cloudflare account (normally Client Shared Picaffectz) with the token it keeps for it. The page reports how far it has got (the percentage on the tracking
 // page), and at the end the website becomes a project in the Studio, linked to the live site.
 import { buildDesign, type Answers } from "./designer";
-import { cfSession, dbCloudflare } from "./cfdb";
+import { cfSession, dbCloudflare, relays } from "./cfdb";
 import { cloudflarePages } from "./pages";
 import { publishHosted } from "./hosting";
 import { TEMPLATES } from "../schema";
@@ -17,7 +17,7 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
   const base = { num: t.num, k: t.k };
   let last = 0;
   const report = (step: string, pct: number) => { say(step, pct); if (Date.now() - last > 1500 || pct >= 99) { last = Date.now(); diyAutoCall(h, { ...base, op: "progress", step, pct }).catch(() => {}); } };
-  let restore: (() => void) | null = null;
+  let restore: (() => void) | null = null, relayKey = "";
   try {
     report("Getting your website ready", 3);
     const s = await diyAutoCall<{ site: string; worker: string; account: string; api: string; email: string; token: string }>(h, { ...base, op: "start" });
@@ -26,11 +26,20 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     // Its own database on the Studio's account (always, for a website made this way). If Cloudflare won't make it, the
     // website keeps its rows in the account's database and still goes online.
     report("Making your website's own database", 5);
+    let ownApi = "";
     try {
-      const db = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "db" });
+      const db = await diyAutoCall<{ bound: boolean; api?: string }>(h, { ...base, op: "db" });
       let seen = db.bound ? 3 : 0;
       for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's own database", Math.min(7, 5 + i / 10)); }
-      if (seen >= 3) { await diyAutoCall(h, { ...base, op: "dbready" }); report("Switching to your website's own database", 7); await new Promise((ok) => setTimeout(ok, 16000)); }
+      if (seen >= 3) {
+        await diyAutoCall(h, { ...base, op: "dbready" }); report("Switching to your website's own database", 7); await new Promise((ok) => setTimeout(ok, 16000));
+        // On another account (Client Shared Picaffectz): the website's files go to the database there, through the Studio's database.
+        if (db.api) {
+          let dbId = "";
+          relayKey = "site:" + s.site; relays.set(relayKey, async (b) => { const r = await diyAutoCall<any>(h, { ...base, op: "bridge", b: { ...b, ...(dbId ? { db: dbId } : {}) } }); if (r?.db) dbId = r.db; return r; });
+          ownApi = db.api;
+        }
+      }
     } catch { /* stays on the shared database */ }
     report("Building your pages from your design", 8);
     if (!t.design) throw new Error("Your design couldn't be read.");
@@ -40,7 +49,7 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     const cf = dbCloudflare(s.api, "site:" + s.site), pages = cloudflarePages(cf, s.account);
     await pages.init();
     const site = await pages.create(s.worker);
-    const host: HostCfg = { kind: "cloudflare", siteId: site.siteId, siteName: site.siteName, url: site.url, account: s.account, cf: { api: s.api, site: s.site } };
+    const host: HostCfg = { kind: "cloudflare", siteId: site.siteId, siteName: site.siteName, url: site.url, account: s.account, cf: { api: ownApi || s.api, site: s.site } };
     // publishing's four steps (photos, content, pages, done) spread over 10–96%
     const span: [number, number][] = [[10, 25], [25, 40], [40, 94], [94, 96]], names = ["Uploading your photos", "Saving your content", "Putting your pages online", "Finishing"];
     const r = await publishHosted({ diy: diyCode(t.num), pages, host, tpl, draft: d.content, name: t.name, version: 1, withContent: true, getBlob: async () => null, note: "DIY self edit", step: (i, detail) => {
@@ -57,5 +66,5 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     const msg = String(e?.message || e).slice(0, 300);
     await diyAutoCall(h, { ...base, op: "fail", err: msg }).catch(() => {});
     throw e;
-  } finally { restore?.(); running = false; }
+  } finally { if (relayKey) relays.delete(relayKey); restore?.(); running = false; }
 }

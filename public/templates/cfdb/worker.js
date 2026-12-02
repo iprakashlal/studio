@@ -104,7 +104,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 161;
+var CFDB_VERSION = 162;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4309,6 +4309,302 @@ async function diySelfAccount(env, id, d) {
   const t = tok(pick.id);
   return t ? { acct: pick.id, token: t, main: pick.id === env.CF_ACCOUNT, name: pick.name } : null;
 }
+async function cfxDbCall(env, b) {
+  const site = String(b.site || ""), op = String(b.op || "");
+  let a = String(b.account || "");
+  const wantSub = /^https:\/\/picaffectz-db\.([a-z0-9-]+)\.workers\.dev/i.exec(String(b.api || ""))?.[1]?.toLowerCase();
+  if (wantSub) {
+    const kept = [...new Set([a, ...otherAccounts(env).map((x) => x.id), ...env.CF_TOKEN && env.CF_ACCOUNT ? [env.CF_ACCOUNT] : []].filter((x) => /^[\w-]{1,64}$/.test(x)))];
+    for (const acc of kept) {
+      const tk = otherToken(env, acc) || (acc === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+      if (!tk) continue;
+      let sub = cfxSubs.get(acc);
+      if (sub === void 0) {
+        try {
+          const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + acc + "/workers/subdomain", { headers: { Authorization: "Bearer " + tk } });
+          sub = String((await r.json().catch(() => null))?.result?.subdomain || "").toLowerCase();
+        } catch {
+          sub = "";
+        }
+        cfxSubs.set(acc, sub);
+      }
+      if (sub === wantSub) {
+        a = acc;
+        break;
+      }
+    }
+  }
+  if (!/^[\w-]{1,64}$/.test(a) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(site)) return err(400, "Which site?");
+  const tok = otherToken(env, a) || (a === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  if (!tok) return err(409, "That Cloudflare account isn't kept here yet: add it in Settings \u2192 Sites and hosting accounts.");
+  const cfa = async (path2, init = {}) => {
+    const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + a + path2, { ...init, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.success) {
+      const code = +j?.errors?.[0]?.code || 0, msg = String(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
+      if (code === 1e4 || code === 9109 || /Authentication error|Invalid API Token/i.test(msg)) {
+        let n = "";
+        try {
+          n = String(JSON.parse(env["CFX_" + a.replace(/-/g, "_")] || "null")?.n || "");
+        } catch {
+        }
+        const e2 = new Error(`Cloudflare refused the token the Studio keeps for ${n || "that account"} (it was deleted, rolled or has run out). Renew it: Settings \u2192 Hostings \u2192 Cloudflare connection \u2192 Connect another account, pick ${n || "that account"} and press Allow (or Replace token under Cloudflare accounts).`);
+        e2.cf = true;
+        e2.authGone = true;
+        throw e2;
+      }
+      const e = new Error(msg);
+      e.cf = true;
+      throw e;
+    }
+    return j.result;
+  };
+  if (op === "mailcopy") {
+    const m = await withStudioMail(env);
+    if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
+    if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
+    try {
+      for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults \u2192 Email (Resend), copied from the Studio's database"]])
+        await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
+    } catch (e) {
+      return err(e?.authGone ? 409 : 502, String(e?.message || e));
+    }
+    return json({ ok: true });
+  }
+  let dbId = String(b.db || "");
+  const rq = remoteQ(cfa, site), q = (sql, params = []) => rq(dbId, sql, params);
+  const bytesOf = (v) => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
+  const hex4 = (u) => {
+    let s = "";
+    for (let i = 0; i < u.length; i++) s += (u[i] < 16 ? "0" : "") + u[i].toString(16);
+    return s;
+  };
+  const b64 = (u) => {
+    let s = "";
+    for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+    return btoa(s);
+  };
+  const S2 = "site:" + site, path = String(b.path || "");
+  try {
+    if (!/^[\w-]{1,64}$/.test(dbId)) {
+      const list = await cfa(`/d1/database?name=${encodeURIComponent(CFDB_WORKER_NAME)}`) || [];
+      dbId = String(list.find((d) => d.name === CFDB_WORKER_NAME)?.uuid || "");
+      if (!dbId) return err(404, "No Studio database on that Cloudflare account.");
+    }
+    if (op === "list") {
+      const pre = String(b.prefix || "");
+      return json({ db: dbId, paths: (await q("select path from files where scope = ? and substr(path, 1, ?) = ? order by path", [S2, pre.length, pre])).map((r) => r.path) });
+    }
+    if (op === "meta") return json({ db: dbId, meta: (await q("select sha, updated_at from files where scope = ? and path = ?", [S2, path]))[0] || null });
+    if (op === "get") {
+      if (!pathOk(path)) return err(400, "Bad file name.");
+      const f = (await q("select sha, size, type, updated_at from files where scope = ? and path = ?", [S2, path]))[0];
+      if (!f) return json({ db: dbId, file: null });
+      const parts = (await q("select data from chunks where scope = ? and path = ? order by n", [S2, path])).map((r) => bytesOf(r.data));
+      const all = new Uint8Array(parts.reduce((x, y) => x + y.length, 0));
+      let o = 0;
+      for (const x of parts) {
+        all.set(x, o);
+        o += x.length;
+      }
+      return json({ db: dbId, file: { b64: b64(all), sha: f.sha, type: f.type, updated_at: f.updated_at } });
+    }
+    if (op === "put") {
+      if (!pathOk(path)) return err(400, "Bad file name.");
+      const bytes = bytesOf(String(b.b64 || ""));
+      if (b.sha) {
+        const cur = (await q("select sha from files where scope = ? and path = ?", [S2, path]))[0];
+        if (cur && cur.sha !== String(b.sha)) return err(409, "The file changed since it was loaded.");
+      }
+      const s = "c" + await sha1(bytes);
+      let size = 7e5, n = Math.max(1, Math.ceil(bytes.length / size)), lit = false;
+      const putChunk = async (i) => {
+        const part = bytes.slice(i * size, (i + 1) * size);
+        if (lit) await q(`insert into chunks (scope, path, n, data) values (?, ?, ?, X'${hex4(part)}') on conflict (scope, path, n) do update set data = excluded.data`, [S2, path, i]);
+        else await q("insert into chunks (scope, path, n, data) values (?, ?, ?, unhex(?)) on conflict (scope, path, n) do update set data = excluded.data", [S2, path, i, hex4(part)]);
+      };
+      try {
+        for (let i = 0; i < n; i++) await putChunk(i);
+      } catch (e) {
+        if (!/unhex|no such function/i.test(String(e?.message))) throw e;
+        lit = true;
+        size = 4e4;
+        n = Math.max(1, Math.ceil(bytes.length / size));
+        for (let i = 0; i < n; i++) await putChunk(i);
+      }
+      await q("insert into files (scope, path, sha, size, parts, type, updated_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (scope, path) do update set sha = excluded.sha, size = excluded.size, parts = excluded.parts, type = excluded.type, updated_at = excluded.updated_at", [S2, path, s, bytes.length, n, typeOf(path), (/* @__PURE__ */ new Date()).toISOString()]);
+      await q("delete from chunks where scope = ? and path = ? and n >= ?", [S2, path, n]);
+      return json({ db: dbId, sha: s });
+    }
+    if (op === "enq") {
+      const sub = String(b.sub || "list");
+      if (sub === "list") return json({ db: dbId, rows: (await q("select id, site, data, page, status, created_at from enquiries where site = ? order by created_at desc limit 500", [site])).map((r) => {
+        let d = {};
+        try {
+          d = JSON.parse(r.data);
+        } catch {
+        }
+        return { ...r, data: d };
+      }) });
+      const id = Number(b.id);
+      if (!Number.isInteger(id)) return err(400, "Which enquiry?");
+      if (sub === "paid") {
+        const rw = (await q("select data from enquiries where id = ? and site = ?", [id, site]))[0];
+        if (!rw) return err(404, "Not found.");
+        const d = JSON.parse(rw.data);
+        if (!d.order_no) return err(400, "That isn't an order.");
+        if (b.paid) d._paid = "yes";
+        else delete d._paid;
+        await q("update enquiries set data = ? where id = ? and site = ?", [JSON.stringify(d), id, site]);
+        return json({ db: dbId, ok: true });
+      }
+      if (sub === "status") {
+        const st = String(b.status || "");
+        if (!["new", "read", "replied", "archived", "accepted", "preparing", "ready", "out", "done", "cancelled"].includes(st)) return err(400, "Unknown status.");
+        await q("update enquiries set status = ? where id = ? and site = ?", [st, id, site]);
+        return json({ db: dbId, ok: true });
+      }
+      if (sub === "delete") {
+        await q("delete from enquiries where id = ? and site = ?", [id, site]);
+        return json({ db: dbId, ok: true });
+      }
+      return err(400, "Unknown operation.");
+    }
+    if (op === "stats") return json({ db: dbId, stats: await siteStats(q, site, { days: +b.days || 30, from: b.from, to: b.to, tz: +b.tz || 0, top: +b.top || 15 }) });
+    if (op === "mem") {
+      const sub = String(b.sub || "list");
+      if (sub === "list") return json({ db: dbId, rows: await q("select email, role from members where scope = ? order by email", [S2]) });
+      const e = String(b.email || "").trim().toLowerCase();
+      if (!emailOk(e)) return err(400, "Enter a valid email.");
+      if (sub === "add") {
+        await q("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing", [S2, e]);
+        return json({ db: dbId, ok: true });
+      }
+      if (sub === "remove") {
+        await q("delete from members where scope = ? and email = ?", [S2, e]);
+        return json({ db: dbId, ok: true });
+      }
+      return err(400, "Unknown operation.");
+    }
+    if (op === "mail") {
+      if (!/^re_\S{8,}$/.test(String(b.key || ""))) return err(400, "That doesn't look like a Resend API key (it starts with re_).");
+      const from = String(b.from || "").trim();
+      if (!/^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$|<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/.test(from)) return err(400, "Enter a sender like Name <hello@your-domain.com>.");
+      await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
+      await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: String(b.key), from }), (/* @__PURE__ */ new Date()).toISOString()]);
+      return json({ db: dbId, ok: true });
+    }
+    if (op === "pdmail") {
+      const m = await withStudioMail(env);
+      if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
+      await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
+      const own = (await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length > 0, copied = (await q("select 1 from settings where scope = ? and name = 'mail!copied'", [S2])).length > 0;
+      if (own && !copied) return json({ db: dbId, ok: true, had: true });
+      await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM, copied: true }), (/* @__PURE__ */ new Date()).toISOString()]);
+      await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!copied', '1', ?) on conflict (scope, name) do update set updated_at = excluded.updated_at", [S2, (/* @__PURE__ */ new Date()).toISOString()]);
+      return json({ db: dbId, ok: true });
+    }
+    if (op === "sdb") {
+      const st = String(b.state || "");
+      await q("create table if not exists site_dbs (site text primary key, state text not null, at text not null)");
+      if (st === "ready") await q("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, (/* @__PURE__ */ new Date()).toISOString()]);
+      return json({ db: dbId, ok: true, state: (await q("select state from site_dbs where site = ?", [site]))[0]?.state || "" });
+    }
+    if (op === "purge") {
+      const n = {};
+      const run = async (qq, t, col) => {
+        try {
+          await qq(`delete from ${t} where ${col} = ?`, [col === "scope" ? S2 : site]);
+          n[t] = (n[t] || 0) + 1;
+        } catch {
+        }
+      };
+      for (const [t, col] of Object.entries(SITE_TABLES)) await run(q, t, col);
+      for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await run(q, t, "scope");
+      for (const t of ["site_repos", "site_dbs"]) await run(q, t, "site");
+      const rq2 = remoteQ(cfa, site), q2 = (sql, params = []) => rq2(dbId, sql, params);
+      for (const [t, col] of Object.entries(SITE_TABLES)) await run(q2, t, col);
+      return json({ db: dbId, ok: true, tables: n });
+    }
+    if (op === "delete") {
+      const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);
+      for (const x of list) {
+        await q("delete from chunks where scope = ? and path = ?", [S2, x]);
+        await q("delete from files where scope = ? and path = ?", [S2, x]);
+      }
+      return json({ db: dbId, n: list.length });
+    }
+    return err(400, "Unknown operation.");
+  } catch (e) {
+    return err(502, "Couldn't reach the site's database on its Cloudflare account: " + (e?.message || e));
+  }
+}
+async function diyAcctDb(env, id, t, d, A) {
+  const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site);
+  const cfa = async (path, init = {}) => {
+    const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + A.acct + path, { ...init, headers: { Authorization: "Bearer " + A.token, ...init.headers || {} } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
+    return j.result;
+  };
+  try {
+    const sub = String((await cfa("/workers/subdomain"))?.subdomain || "").toLowerCase();
+    if (!sub) throw new Error("that account has no workers.dev address");
+    const api = `https://${CFDB_WORKER_NAME}.${sub}.workers.dev`;
+    const st = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`).catch(() => null);
+    if (!st) throw new Error("the Studio's database isn't set up on that account yet (Settings \u2192 Hostings \u2192 Update the database, for that account)");
+    const list = await cfa("/d1/database?per_page=100") || [];
+    const main = list.find((x) => x.name === CFDB_WORKER_NAME);
+    if (!main) throw new Error("the Studio's database isn't on that account");
+    let own = list.find((x) => x.name === name);
+    if (!own) {
+      try {
+        own = await cfa("/d1/database", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      } catch (e) {
+        throw new Error(/limit|maximum|exceed/i.test(String(e?.message)) ? "that Cloudflare account can't hold another database (the free plan allows 10)" : String(e?.message || e));
+      }
+    }
+    const have = Array.isArray(st?.bindings) ? st.bindings : [];
+    let need = have.filter((b) => /^SITE_/.test(String(b?.name))).length;
+    if (!have.some((b) => b?.name === bind)) {
+      const keep = have.map((b) => b?.type === "secret_text" || b?.type === "secret_key" ? { type: "inherit", name: b.name } : b);
+      const fd = new FormData();
+      fd.append("settings", new Blob([JSON.stringify({ bindings: [...keep, { type: "d1", name: bind, id: own.uuid }] })], { type: "application/json" }));
+      await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`, { method: "PATCH", body: fd });
+      need++;
+    }
+    const run = (sql, params = []) => cfa(`/d1/database/${own.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params }) });
+    for (const q of CFDB_TABLES) await run(q).catch(() => {
+    });
+    for (const u of CFDB_UPGRADES) {
+      let ok = true;
+      try {
+        await run(u.probe);
+      } catch {
+        ok = false;
+      }
+      if (!ok) for (const q of u.steps) await run(q).catch(() => {
+      });
+    }
+    const call = async (b) => {
+      const r = await cfxDbCall(env, { account: A.acct, site, api, ...b });
+      if (!r.ok) throw new Error(String((await r.json().catch(() => null))?.error || "answered " + r.status));
+    };
+    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
+    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {
+    });
+    await call({ op: "pdmail" }).catch(() => {
+    });
+    await call({ op: "sdb", state: "ready" });
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, ownDb: String(own.uuid), api, need, dbNote: "" } });
+    return json({ ok: true, bound: false, api, account: A.acct });
+  } catch (e) {
+    const why = String(e?.message || e).slice(0, 240);
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, dbNote: "The website's own database couldn't be made on " + A.acct + ": " + why } }).catch(() => {
+    });
+    return err(502, "The website's own database couldn't be made: " + why);
+  }
+}
 async function diyAuto(env, id, req) {
   await ensure(env);
   const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
@@ -4347,7 +4643,7 @@ async function diyAuto(env, id, req) {
   if (op === "db") {
     const site = String(d.auto?.site || "");
     if (!site) return err(409, "Start first.");
-    if (!A.main) return err(409, "Its own database is only made on the Studio's account.");
+    if (!A.main) return diyAcctDb(env, id, t, d, A);
     const cfx = async (path, init = {}) => {
       const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CF_ACCOUNT + path, { ...init, headers: { Authorization: "Bearer " + env.CF_TOKEN, ...init.headers || {} } });
       const j = await r.json().catch(() => null);
@@ -4370,8 +4666,26 @@ async function diyAuto(env, id, req) {
       return err(502, "The website's own database couldn't be made: " + String(e?.message || e).slice(0, 200));
     }
   }
-  if (op === "dbstate") return json({ bound: !!env[siteDbBinding(String(d.auto?.site || ""))] });
+  if (op === "dbstate") {
+    if (!A.main) {
+      const api2 = String(d.auto?.api || ""), need = +d.auto?.need || 0;
+      if (!api2) return json({ bound: false });
+      const h = await fetch(api2 + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      return json({ bound: (+h?.sites || 0) >= need });
+    }
+    return json({ bound: !!env[siteDbBinding(String(d.auto?.site || ""))] });
+  }
+  if (op === "bridge") {
+    const site = String(d.auto?.site || ""), b = q.b && typeof q.b === "object" ? q.b : {};
+    if (A.main || !site || !d.auto?.api) return err(409, "Not on another account.");
+    if (!["list", "meta", "get", "put", "delete"].includes(String(b.op))) return err(403, "Not allowed.");
+    return cfxDbCall(env, { ...b, account: A.acct, site, api: String(d.auto.api) });
+  }
   if (op === "dbready") {
+    if (!A.main) {
+      await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "own" } });
+      return json({ ok: true });
+    }
     const site = String(d.auto?.site || "");
     if (!site || !env[siteDbBinding(site)]) return err(409, "Not connected yet.");
     await siteDbOf(env, site);
@@ -4397,7 +4711,7 @@ async function diyAuto(env, id, req) {
     const idx = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api, site } }, pay: diyPayNote(d) };
+      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api: !A.main && d.auto?.ownDb && d.auto?.api && d.auto?.db === "own" ? String(d.auto.api) : api, site } }, pay: diyPayNote(d) };
       if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
       idx.projects = [meta, ...Array.isArray(idx.projects) ? idx.projects : []];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
@@ -6269,7 +6583,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const id = studioId(p.split("/")[2] || "");
         if (!id) return err(404, "Not found.");
         const ip = req.headers.get("cf-connecting-ip") || "x";
-        if (!await dqRate(env, "dqa:" + ip, 400, 3600)) return err(429, "Too many tries just now. Please wait a little.");
+        if (!await dqRate(env, "dqa:" + ip, p.startsWith("/dqa/") ? 3e3 : 400, 3600)) return err(429, "Too many tries just now. Please wait a little.");
         return p.startsWith("/dqa/") ? diyAuto(env, id, req) : diyChoose(env, id, req);
       }
       if (/^\/dqp\/[a-z0-9-]+(\/done)?$/.test(p) && req.method === "POST") {
@@ -6853,234 +7167,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           return json({ ok: true });
         }
         if (p === "/cfx/db" && req.method === "POST") {
-          const b = await req.json(), site = String(b.site || ""), op = String(b.op || "");
-          let a = String(b.account || "");
-          const wantSub = /^https:\/\/picaffectz-db\.([a-z0-9-]+)\.workers\.dev/i.exec(String(b.api || ""))?.[1]?.toLowerCase();
-          if (wantSub) {
-            const kept = [...new Set([a, ...otherAccounts(env).map((x) => x.id), ...env.CF_TOKEN && env.CF_ACCOUNT ? [env.CF_ACCOUNT] : []].filter((x) => /^[\w-]{1,64}$/.test(x)))];
-            for (const acc of kept) {
-              const tk = otherToken(env, acc) || (acc === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
-              if (!tk) continue;
-              let sub = cfxSubs.get(acc);
-              if (sub === void 0) {
-                try {
-                  const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + acc + "/workers/subdomain", { headers: { Authorization: "Bearer " + tk } });
-                  sub = String((await r.json().catch(() => null))?.result?.subdomain || "").toLowerCase();
-                } catch {
-                  sub = "";
-                }
-                cfxSubs.set(acc, sub);
-              }
-              if (sub === wantSub) {
-                a = acc;
-                break;
-              }
-            }
-          }
-          if (!/^[\w-]{1,64}$/.test(a) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(site)) return err(400, "Which site?");
-          const tok = otherToken(env, a) || (a === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
-          if (!tok) return err(409, "That Cloudflare account isn't kept here yet: add it in Settings \u2192 Sites and hosting accounts.");
-          const cfa = async (path3, init = {}) => {
-            const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + a + path3, { ...init, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" } });
-            const j = await r.json().catch(() => null);
-            if (!r.ok || !j?.success) {
-              const code = +j?.errors?.[0]?.code || 0, msg = String(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
-              if (code === 1e4 || code === 9109 || /Authentication error|Invalid API Token/i.test(msg)) {
-                let n = "";
-                try {
-                  n = String(JSON.parse(env["CFX_" + a.replace(/-/g, "_")] || "null")?.n || "");
-                } catch {
-                }
-                const e2 = new Error(`Cloudflare refused the token the Studio keeps for ${n || "that account"} (it was deleted, rolled or has run out). Renew it: Settings \u2192 Hostings \u2192 Cloudflare connection \u2192 Connect another account, pick ${n || "that account"} and press Allow (or Replace token under Cloudflare accounts).`);
-                e2.cf = true;
-                e2.authGone = true;
-                throw e2;
-              }
-              const e = new Error(msg);
-              e.cf = true;
-              throw e;
-            }
-            return j.result;
-          };
-          if (op === "mailcopy") {
-            const m = await withStudioMail(env);
-            if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
-            if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
-            try {
-              for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults \u2192 Email (Resend), copied from the Studio's database"]])
-                await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
-            } catch (e) {
-              return err(e?.authGone ? 409 : 502, String(e?.message || e));
-            }
-            return json({ ok: true });
-          }
-          let dbId = String(b.db || "");
-          const rq = remoteQ(cfa, site), q = (sql, params = []) => rq(dbId, sql, params);
-          const bytesOf = (v) => Array.isArray(v) ? new Uint8Array(v) : typeof v === "string" ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : v && Array.isArray(v.data) ? new Uint8Array(v.data) : new Uint8Array(0);
-          const hex4 = (u2) => {
-            let s = "";
-            for (let i = 0; i < u2.length; i++) s += (u2[i] < 16 ? "0" : "") + u2[i].toString(16);
-            return s;
-          };
-          const b64 = (u2) => {
-            let s = "";
-            for (let i = 0; i < u2.length; i += 32768) s += String.fromCharCode(...u2.subarray(i, i + 32768));
-            return btoa(s);
-          };
-          const S2 = "site:" + site, path2 = String(b.path || "");
-          try {
-            if (!/^[\w-]{1,64}$/.test(dbId)) {
-              const list = await cfa(`/d1/database?name=${encodeURIComponent(CFDB_WORKER_NAME)}`) || [];
-              dbId = String(list.find((d) => d.name === CFDB_WORKER_NAME)?.uuid || "");
-              if (!dbId) return err(404, "No Studio database on that Cloudflare account.");
-            }
-            if (op === "list") {
-              const pre = String(b.prefix || "");
-              return json({ db: dbId, paths: (await q("select path from files where scope = ? and substr(path, 1, ?) = ? order by path", [S2, pre.length, pre])).map((r) => r.path) });
-            }
-            if (op === "meta") return json({ db: dbId, meta: (await q("select sha, updated_at from files where scope = ? and path = ?", [S2, path2]))[0] || null });
-            if (op === "get") {
-              if (!pathOk(path2)) return err(400, "Bad file name.");
-              const f = (await q("select sha, size, type, updated_at from files where scope = ? and path = ?", [S2, path2]))[0];
-              if (!f) return json({ db: dbId, file: null });
-              const parts = (await q("select data from chunks where scope = ? and path = ? order by n", [S2, path2])).map((r) => bytesOf(r.data));
-              const all = new Uint8Array(parts.reduce((x, y) => x + y.length, 0));
-              let o = 0;
-              for (const x of parts) {
-                all.set(x, o);
-                o += x.length;
-              }
-              return json({ db: dbId, file: { b64: b64(all), sha: f.sha, type: f.type, updated_at: f.updated_at } });
-            }
-            if (op === "put") {
-              if (!pathOk(path2)) return err(400, "Bad file name.");
-              const bytes = bytesOf(String(b.b64 || ""));
-              if (b.sha) {
-                const cur = (await q("select sha from files where scope = ? and path = ?", [S2, path2]))[0];
-                if (cur && cur.sha !== String(b.sha)) return err(409, "The file changed since it was loaded.");
-              }
-              const s = "c" + await sha1(bytes);
-              let size = 7e5, n = Math.max(1, Math.ceil(bytes.length / size)), lit = false;
-              const putChunk = async (i) => {
-                const part = bytes.slice(i * size, (i + 1) * size);
-                if (lit) await q(`insert into chunks (scope, path, n, data) values (?, ?, ?, X'${hex4(part)}') on conflict (scope, path, n) do update set data = excluded.data`, [S2, path2, i]);
-                else await q("insert into chunks (scope, path, n, data) values (?, ?, ?, unhex(?)) on conflict (scope, path, n) do update set data = excluded.data", [S2, path2, i, hex4(part)]);
-              };
-              try {
-                for (let i = 0; i < n; i++) await putChunk(i);
-              } catch (e) {
-                if (!/unhex|no such function/i.test(String(e?.message))) throw e;
-                lit = true;
-                size = 4e4;
-                n = Math.max(1, Math.ceil(bytes.length / size));
-                for (let i = 0; i < n; i++) await putChunk(i);
-              }
-              await q("insert into files (scope, path, sha, size, parts, type, updated_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (scope, path) do update set sha = excluded.sha, size = excluded.size, parts = excluded.parts, type = excluded.type, updated_at = excluded.updated_at", [S2, path2, s, bytes.length, n, typeOf(path2), (/* @__PURE__ */ new Date()).toISOString()]);
-              await q("delete from chunks where scope = ? and path = ? and n >= ?", [S2, path2, n]);
-              return json({ db: dbId, sha: s });
-            }
-            if (op === "enq") {
-              const sub = String(b.sub || "list");
-              if (sub === "list") return json({ db: dbId, rows: (await q("select id, site, data, page, status, created_at from enquiries where site = ? order by created_at desc limit 500", [site])).map((r) => {
-                let d = {};
-                try {
-                  d = JSON.parse(r.data);
-                } catch {
-                }
-                return { ...r, data: d };
-              }) });
-              const id = Number(b.id);
-              if (!Number.isInteger(id)) return err(400, "Which enquiry?");
-              if (sub === "paid") {
-                const rw = (await q("select data from enquiries where id = ? and site = ?", [id, site]))[0];
-                if (!rw) return err(404, "Not found.");
-                const d = JSON.parse(rw.data);
-                if (!d.order_no) return err(400, "That isn't an order.");
-                if (b.paid) d._paid = "yes";
-                else delete d._paid;
-                await q("update enquiries set data = ? where id = ? and site = ?", [JSON.stringify(d), id, site]);
-                return json({ db: dbId, ok: true });
-              }
-              if (sub === "status") {
-                const st = String(b.status || "");
-                if (!["new", "read", "replied", "archived", "accepted", "preparing", "ready", "out", "done", "cancelled"].includes(st)) return err(400, "Unknown status.");
-                await q("update enquiries set status = ? where id = ? and site = ?", [st, id, site]);
-                return json({ db: dbId, ok: true });
-              }
-              if (sub === "delete") {
-                await q("delete from enquiries where id = ? and site = ?", [id, site]);
-                return json({ db: dbId, ok: true });
-              }
-              return err(400, "Unknown operation.");
-            }
-            if (op === "stats") return json({ db: dbId, stats: await siteStats(q, site, { days: +b.days || 30, from: b.from, to: b.to, tz: +b.tz || 0, top: +b.top || 15 }) });
-            if (op === "mem") {
-              const sub = String(b.sub || "list");
-              if (sub === "list") return json({ db: dbId, rows: await q("select email, role from members where scope = ? order by email", [S2]) });
-              const e = String(b.email || "").trim().toLowerCase();
-              if (!emailOk(e)) return err(400, "Enter a valid email.");
-              if (sub === "add") {
-                await q("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing", [S2, e]);
-                return json({ db: dbId, ok: true });
-              }
-              if (sub === "remove") {
-                await q("delete from members where scope = ? and email = ?", [S2, e]);
-                return json({ db: dbId, ok: true });
-              }
-              return err(400, "Unknown operation.");
-            }
-            if (op === "mail") {
-              if (!/^re_\S{8,}$/.test(String(b.key || ""))) return err(400, "That doesn't look like a Resend API key (it starts with re_).");
-              const from = String(b.from || "").trim();
-              if (!/^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$|<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/.test(from)) return err(400, "Enter a sender like Name <hello@your-domain.com>.");
-              await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
-              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: String(b.key), from }), (/* @__PURE__ */ new Date()).toISOString()]);
-              return json({ db: dbId, ok: true });
-            }
-            if (op === "pdmail") {
-              const m = await withStudioMail(env);
-              if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
-              await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
-              const own = (await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length > 0, copied = (await q("select 1 from settings where scope = ? and name = 'mail!copied'", [S2])).length > 0;
-              if (own && !copied) return json({ db: dbId, ok: true, had: true });
-              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM, copied: true }), (/* @__PURE__ */ new Date()).toISOString()]);
-              await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!copied', '1', ?) on conflict (scope, name) do update set updated_at = excluded.updated_at", [S2, (/* @__PURE__ */ new Date()).toISOString()]);
-              return json({ db: dbId, ok: true });
-            }
-            if (op === "sdb") {
-              const st = String(b.state || "");
-              await q("create table if not exists site_dbs (site text primary key, state text not null, at text not null)");
-              if (st === "ready") await q("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, (/* @__PURE__ */ new Date()).toISOString()]);
-              return json({ db: dbId, ok: true, state: (await q("select state from site_dbs where site = ?", [site]))[0]?.state || "" });
-            }
-            if (op === "purge") {
-              const n = {};
-              const run = async (qq, t, col) => {
-                try {
-                  await qq(`delete from ${t} where ${col} = ?`, [col === "scope" ? S2 : site]);
-                  n[t] = (n[t] || 0) + 1;
-                } catch {
-                }
-              };
-              for (const [t, col] of Object.entries(SITE_TABLES)) await run(q, t, col);
-              for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await run(q, t, "scope");
-              for (const t of ["site_repos", "site_dbs"]) await run(q, t, "site");
-              const rq2 = remoteQ(cfa, site), q2 = (sql, params = []) => rq2(dbId, sql, params);
-              for (const [t, col] of Object.entries(SITE_TABLES)) await run(q2, t, col);
-              return json({ db: dbId, ok: true, tables: n });
-            }
-            if (op === "delete") {
-              const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);
-              for (const x of list) {
-                await q("delete from chunks where scope = ? and path = ?", [S2, x]);
-                await q("delete from files where scope = ? and path = ?", [S2, x]);
-              }
-              return json({ db: dbId, n: list.length });
-            }
-            return err(400, "Unknown operation.");
-          } catch (e) {
-            return err(502, "Couldn't reach the site's database on its Cloudflare account: " + (e?.message || e));
-          }
+          return cfxDbCall(env, await req.json());
         }
         if (p === "/cfx/import" && req.method === "POST") {
           const b = await req.json(), a = String(b.account || ""), site = String(b.site || ""), step = String(b.step || "start");

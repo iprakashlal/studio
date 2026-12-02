@@ -166,6 +166,8 @@ const b64Bytes = (b: string) => Uint8Array.from(atob(String(b).replace(/\s/g, ""
 // to the Studio reaches it. The site's data stays in its own database.
 let linkCache: Promise<{ api: string; studio: string } | null> | null = null;
 const dbIds = new Map<string, string>();
+/** A site's files reached by another way than a sign-in (a DIY website's build, through the Studio's database), by scope. */
+export const relays = new Map<string, (b: any) => Promise<any>>();
 async function studioLink(siteApi: string): Promise<{ api: string; studio: string } | null> {
   // Remembered once found; a "no Studio link" answer is only remembered for a few seconds (the config may just not have loaded).
   linkCache ||= import("./studiohost").then((m) => m.loadHostConfig()).then((c) => (c?.kind === "cloudflare" ? { api: c.api, studio: c.studio } : null)).catch(() => null)
@@ -180,6 +182,7 @@ export class CfRepo implements Repo {
   constructor(private api: string, readonly scope: string, private opts: { account?: string } = {}) { this.cfg = { owner: "cloudflare", repo: scope.replace(/^\w+:/, ""), branch: "main" }; }
   /** Through the Studio's database, when this browser has no session for the site's own database (or it expired). */
   private async bridge(): Promise<((b: any) => Promise<any>) | null> {
+    const o = relays.get(this.scope); if (o) return o;
     if (!this.opts.account || !this.scope.startsWith("site:") || cfSession.load(this.api)) return null;
     const l = await studioLink(this.api); if (!l) return null;
     const account = this.opts.account, site = this.scope.slice(5);

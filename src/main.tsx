@@ -4,6 +4,9 @@ import "./index.css";
 import { App } from "./pages/App";
 import { ConfirmHost, ToastHost } from "./ui/kit";
 import { startAutoContrast } from "./lib/autocontrast";
+import { watchStaleChunks } from "./lib/staleChunk";
+
+watchStaleChunks();
 
 // Dark text on a dark panel (or light on light) is switched to a readable colour by itself.
 startAutoContrast();

@@ -25,14 +25,14 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     if (!cfSession.load(s.api)) { cfSession.save(s.api, { email: s.email, token: s.token } as any); restore = () => cfSession.clear(s.api); }
     // Its own database on the Studio's account (always, for a website made this way). If Cloudflare won't make it, the
     // website keeps its rows in the account's database and still goes online.
-    report("Making your website's own database", 5);
+    report("Setting up your website's storage", 5);
     let ownApi = "";
     try {
       const db = await diyAutoCall<{ bound: boolean; api?: string }>(h, { ...base, op: "db" });
       let seen = db.bound ? 3 : 0;
-      for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's own database", Math.min(7, 5 + i / 10)); }
+      for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
       if (seen >= 3) {
-        await diyAutoCall(h, { ...base, op: "dbready" }); report("Switching to your website's own database", 7); await new Promise((ok) => setTimeout(ok, 16000));
+        await diyAutoCall(h, { ...base, op: "dbready" }); report("Finishing your website's storage", 7); await new Promise((ok) => setTimeout(ok, 16000));
         // On another account (Client Shared Picaffectz): the website's files go to the database there, through the Studio's database.
         if (db.api) {
           let dbId = "";

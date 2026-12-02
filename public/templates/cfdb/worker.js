@@ -104,7 +104,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 162;
+var CFDB_VERSION = 163;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4614,7 +4614,7 @@ async function diyAuto(env, id, req) {
   const A = await diySelfAccount(env, id, d);
   if (!A) {
     if (d.auto?.state !== "waiting") {
-      await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "waiting", err: "No Cloudflare token for the self-edit websites' account (Client Shared Picaffectz) is kept in the Studio's database. Keep it in Settings \u2192 Hostings \u2192 Publish from any device." } });
+      await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "waiting", err: "We're finishing your website's setup. It will go online shortly." } });
       await diyMail(env, id, await dmail(env, id, "diyWaiting", { name: String(t.name), code: diyCode(t.num) }, {}, { subject: `${diyCode(t.num)} is waiting: self-edit account not connected`, html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}) is paid for self edit, but it can't be put online by itself: the Studio's database keeps no token for the self-edit websites' Cloudflare account (Client Shared Picaffectz). Keep that account's token in Settings \u2192 Hostings \u2192 Publish from any device; the customer's tracking page then finishes it.</p>`) }), null);
     }
     return err(409, "Your website is paid and queued. We're finishing its setup and it will go online shortly.");

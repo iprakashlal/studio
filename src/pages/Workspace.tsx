@@ -204,7 +204,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
           {(index?.prefs?.links || []).filter((l, i, all) => { const k = l.label.trim().toLowerCase(); return !["projects", "settings"].includes(k) && all.findIndex((x) => x.label.trim().toLowerCase() === k) === i; }).map((l) => <a key={l.label + l.url} href={l.url} {...(l.url.startsWith("https://") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="btn btn-ghost btn-sm text-ink-400">{l.label}</a>)}
           {!repo.demo && client === false && !customLabel("partners") && <a href="#/partners" className={`btn btn-ghost btn-sm ${route.startsWith("partners") ? "text-ink-100" : "text-ink-400"}`}>Partners</a>}
           {!repo.demo && <a href="#/settings" className={`btn btn-ghost btn-sm ${route.startsWith("settings") ? "text-ink-100" : "text-ink-400"}`}>Settings</a>}
-          <span className="hidden px-2 text-sm text-ink-400 sm:inline">{session.username}</span>
+          <span className="hidden max-w-[14rem] truncate px-2 text-sm text-ink-400 sm:inline" title={role.name ? session.username : undefined}>{role.name || session.username}</span>
           <button type="button" className="btn btn-sm" onClick={onSignOut}>{repo.demo ? "Exit demo" : "Sign out"}</button>
         </nav>
       </div>
@@ -337,7 +337,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   }
 
   // Home: the Studio's overview.
-  if (isHome) return <>{header}<StudioHome studio={studio} index={index} user={session.username} canNew={!hid("new")} /></>;
+  if (isHome) return <>{header}<StudioHome studio={studio} index={index} user={role.name ? role.name.split(" ")[0] : session.username} canNew={!hid("new")} /></>;
   const only = /^type\/([a-z]+)$/.exec(route)?.[1];
   return <>{header}<Dashboard under={role.managed ? <WhoseProjects role={role} viewAs={viewAs} onPick={lookAt} /> : undefined} key={(only || "all") + (route === "designs" ? "-d" : route === "design-queries" ? "-q" : "")} designsTab={hid("design") ? "" : route === "designs" ? "previews" : route === "design-queries" ? "queries" : ""} studio={studio} index={index} onIndex={setIndex} token={session.token} hid={hid} max={limits.max} only={only && TEMPLATES[only] ? only : undefined} /><footer className="py-6"><StudioPageLinks host={null} repo={repo} where="footer" /></footer></>;
 }

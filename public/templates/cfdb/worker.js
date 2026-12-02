@@ -106,7 +106,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 166;
+var CFDB_VERSION = 167;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -6859,7 +6859,15 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           }
         }
         const ready = !!await env.DB.prepare("select 1 from sqlite_master where type = 'table' and name = 'role_mgmt'").first().catch(() => null);
-        return json({ me: { email, role, ...myLabel ? { label: myLabel } : {}, key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...rolesMgr ? { roles, custom, members: (await env.DB.prepare(`select email, role, added_at${await upgradedTo(env, "members.name") ? ", name" : ""} from members where scope = ? order by email`).bind(scope).all()).results || [], owners: inStudio ? (await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] }))).results || [] : [] } : {} });
+        let myName = "";
+        if (await upgradedTo(env, "members.name")) {
+          try {
+            const r = await env.DB.prepare("select name from members where scope = ? and email = ?").bind(scope, email).first();
+            myName = String(r?.name || "");
+          } catch {
+          }
+        }
+        return json({ me: { email, role, ...myLabel ? { label: myLabel } : {}, ...myName ? { name: myName } : {}, key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...rolesMgr ? { roles, custom, members: (await env.DB.prepare(`select email, role, added_at${await upgradedTo(env, "members.name") ? ", name" : ""} from members where scope = ? order by email`).bind(scope).all()).results || [], owners: inStudio ? (await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] }))).results || [] : [] } : {} });
       }
       if (p === "/roles" && req.method === "POST") {
         if (role !== "owner" && !rolesMgr) return err(403, "Only an Administrator can change Role Management.");

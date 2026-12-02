@@ -25,7 +25,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
-import { Studio, type StudioIndex } from "../lib/studio";
+import { StudioHome } from "./StudioHome";
+import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
 import { siteRepoFor } from "../lib/hosting";
 import { AccountPanel } from "../ui/gate";
 import { NetlifyAccount } from "./HostDialog";
@@ -193,6 +194,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         {repo.demo && <span className="chip border-amber-400/50 text-amber-200">Demo · nothing is saved</span>}
         {!repo.demo && !isHosted(session) && olderData() && <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a>}
         <nav className="ml-auto flex items-center gap-1" aria-label="Studio">
+          <a href="#/home" className={`btn btn-ghost btn-sm ${route === "home" ? "text-ink-100" : "text-ink-400"}`}>Home</a>
           <a href="#/" className={`btn btn-ghost btn-sm ${!route || route === "/" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
           {!repo.demo && role.api && (!role.managed || role.admin || !!role.privs.payments) && <a href="#/insights" className={`btn btn-ghost btn-sm ${route.startsWith("insights") ? "text-ink-100" : "text-ink-400"}`}>Customer Insights</a>}
           {!hid("analytics") && !customLabel("analytics") && <a href="#/analytics" className={`btn btn-ghost btn-sm ${route.startsWith("analytics") ? "text-ink-100" : "text-ink-400"}`}>Analytics</a>}
@@ -300,6 +302,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
             {!hid("brand") && <BrandCard studio={studio} onIndex={setIndex} />}
             <ExplorerCard />
             {!hid("menus") && <MenusCard studio={studio} menus={index.menus || {}} onIndex={setIndex} />}
+            <ProjectViewCard studio={studio} index={index} onIndex={setIndex} />
           </> : tab === "hostings" ? <>
             <section className="card flex flex-col gap-3 p-5" aria-label="Hosting accounts">
             <h3 className="text-[15px] font-extrabold">Hosting accounts</h3>
@@ -325,6 +328,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     </>);
   }
 
+  // Home: the Studio's overview.
+  if (route === "home") return <>{header}<StudioHome studio={studio} index={index} user={session.username} canNew={!hid("new")} /></>;
   const only = /^type\/([a-z]+)$/.exec(route)?.[1];
   return <>{header}<Dashboard under={role.managed ? <WhoseProjects role={role} viewAs={viewAs} onPick={lookAt} /> : undefined} key={(only || "all") + (route === "designs" ? "-d" : route === "design-queries" ? "-q" : "")} designsTab={hid("design") ? "" : route === "designs" ? "previews" : route === "design-queries" ? "queries" : ""} studio={studio} index={index} onIndex={setIndex} token={session.token} hid={hid} max={limits.max} only={only && TEMPLATES[only] ? only : undefined} /><footer className="py-6"><StudioPageLinks host={null} repo={repo} where="footer" /></footer></>;
 }
@@ -504,7 +509,7 @@ function DashNumbersCard({ studio, index, onIndex }: { studio: Studio; index: St
     const next = chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key];
     if (!next.length) return toast("Keep at least one number, or they all hide.", "bad");
     setBusy(true);
-    try { onIndex(await studio.updateIndex((i) => { i.dash = { stats: DASH_STATS.map((d) => d.key).filter((k) => next.includes(k)) }; }, "Choose the dashboard's numbers")); }
+    try { onIndex(await studio.updateIndex((i) => { i.dash = { ...i.dash, stats: DASH_STATS.map((d) => d.key).filter((k) => next.includes(k)) }; }, "Choose the dashboard's numbers")); }
     catch (e) { toast(explain(e), "bad"); }
     setBusy(false);
   };
@@ -515,6 +520,33 @@ function DashNumbersCard({ studio, index, onIndex }: { studio: Studio; index: St
       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
         {DASH_STATS.map((d) => <label key={d.key} className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-500" checked={chosen.includes(d.key)} disabled={busy} onChange={() => toggle(d.key)} /><span className="flex-1">{d.label}</span><span className="font-display text-base font-extrabold tabular-nums text-ink-200">{d.count(index.projects)}</span></label>)}
       </div>
+    </section>
+  );
+}
+
+/** Settings → Customize → Project / DIY view style: how the Projects page lists projects (DIY ones included). */
+function ProjectViewCard({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const cur = index.dash?.view || "cards";
+  const pick = async (v: ViewStyle) => {
+    if (v === cur) return; setBusy(true);
+    try { onIndex(await studio.updateIndex((i) => { i.dash = { ...i.dash, view: v }; }, "Choose the Projects page layout")); toast("Projects page layout saved"); }
+    catch (e) { toast(explain(e), "bad"); }
+    setBusy(false);
+  };
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-label="Project and DIY view style">
+      <h3 className="text-[15px] font-extrabold">Project / DIY view style</h3>
+      <p className="text-sm text-ink-300">How the Projects page lists your projects, DIY websites included. Every device signed in to this Studio uses the same style.</p>
+      <label className="flex flex-col gap-1.5"><span className="label">Layout</span>
+        <select className="input" value={cur} disabled={busy} onChange={(e) => pick(e.target.value as ViewStyle)}>
+          <option value="cards">Current card layout</option>
+          <option value="bento">Bento layout</option>
+          <option value="table">Pro table layout (dense, sortable)</option>
+        </select>
+      </label>
+      <p className="text-[12.5px] leading-relaxed text-ink-400">{cur === "table" ? "A tab for All and for each website type: up to 20 rows a page on All and 10 on each type, with pages to move through the rest. A coloured edge marks DIY websites (blue) and Studio projects (turquoise)." : cur === "bento" ? "Each website type gets a bento grid: the most recently edited project large, the next ones as smaller tiles." : "The cards as they are today: the three most recent of each type, with View all."}</p>
     </section>
   );
 }

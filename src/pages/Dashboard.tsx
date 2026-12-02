@@ -23,6 +23,7 @@ import { TeardownDialog } from "./TeardownDialog";
 import { BrandMark } from "../lib/brand";
 import { SandIntro } from "../ui/SandIntro";
 import { PayNote } from "./PayNote";
+import { BentoGroup, ProTable } from "./ProjectViews";
 import { loadHostConfig } from "../lib/studiohost";
 import { rvSummary, type RvSummary } from "../lib/approvals";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics } from "../lib/doctext";
@@ -41,7 +42,7 @@ const STATUS: Record<ProjectMeta["status"], { label: string; cls: string }> = {
 /** What the client said on the project's review link, in two lines: the decision, then their latest words. Opens the replies. */
 /** The project's logo (or icon) in the card's housing, when one was uploaded; otherwise its initials. */
 const markCache = new Map<string, string>();
-function ProjectMark({ studio, p, acc }: { studio: Studio; p: ProjectMeta; acc: string }) {
+export function ProjectMark({ studio, p, acc, cls = "h-11 w-11 rounded-2xl text-[15px]" }: { studio: Studio; p: ProjectMeta; acc: string; /** Size, corners and letter size. */ cls?: string }) {
   const key = p.id + "|" + (p.contentAt || p.updatedAt), [src, setSrc] = useState<string>(markCache.get(key) ?? "");
   useEffect(() => {
     if (markCache.has(key)) { setSrc(markCache.get(key)!); return; }
@@ -64,8 +65,8 @@ function ProjectMark({ studio, p, acc }: { studio: Studio; p: ProjectMeta; acc: 
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const initials = (p.name.trim().match(/\b[\p{L}\p{N}]/gu) || ["•"]).slice(0, 2).join("").toUpperCase();
   return src
-    ? <span aria-hidden className="block h-11 w-11 flex-none overflow-hidden rounded-2xl border border-ink-700 bg-ink-800"><img src={src} alt="" className="h-full w-full object-cover" onError={() => setSrc("")} /></span>
-    : <span aria-hidden className="grid h-11 w-11 flex-none place-items-center rounded-2xl font-display text-[15px] font-extrabold" style={{ background: `${acc}26`, color: acc }}>{initials}</span>;
+    ? <span aria-hidden className={`block flex-none overflow-hidden border border-ink-700 bg-ink-800 ${cls}`}><img src={src} alt="" className="h-full w-full object-cover" onError={() => setSrc("")} /></span>
+    : <span aria-hidden className={`grid flex-none place-items-center font-display font-extrabold ${cls}`} style={{ background: `${acc}26`, color: acc }}>{initials}</span>;
 }
 /** A project that isn't published anywhere yet says what to do next. */
 function NextStep({ p, onPublish }: { p: ProjectMeta; onPublish: (e?: React.MouseEvent) => void }) {
@@ -217,6 +218,11 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   };
   /** A DIY project being deleted: the customer's tracking page shows it as declined. */
   const declineDiy = async (p: ProjectMeta) => { if (!p.diy) return; const h = await designHost().catch(() => null); if (h) await diyDecline(h, p.diy.num).catch(() => {}); };
+  // Settings → Customize → Project / DIY view style.
+  const view = index.dash?.view || "cards";
+  const accOf = (p: ProjectMeta) => { const c = catById(p.category); return /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF"; };
+  const mark = (p: ProjectMeta, cls?: string) => <ProjectMark studio={studio} p={p} acc={accOf(p)} cls={cls} />;
+  const quickFrom = (p: ProjectMeta, e: React.MouseEvent) => setQuick({ id: p.id, kind: "setup", from: (e.currentTarget as HTMLElement).closest("article, tr") as HTMLElement | null });
   const card = (p: ProjectMeta) => {
             const c = catById(p.category), t = TEMPLATES[p.template], st = STATUS[p.status], last = p.exports[0], acc = /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF";
             return (
@@ -340,7 +346,27 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
       ) : !list.length ? (
         <Empty title="No projects match" body="Try another category, template or search." />
       ) : (
-        only || tpl ? (
+        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} />
+        : view === "bento" ? (only || tpl ? (
+          <section className="flex flex-col gap-3" aria-label={TEMPLATES[only || tpl]?.name || "Projects"}>
+            {only && <h2 className="font-display text-2xl font-extrabold">{TEMPLATES[only]?.name || only} <span className="text-base font-semibold text-ink-400">· {list.length}</span></h2>}
+            <BentoGroup items={list} all mark={mark} onQuick={quickFrom} acc={accOf} />
+          </section>
+        ) : (
+          <div className="flex flex-col gap-8">
+            {TEMPLATE_LIST.map((t) => ({ t, items: list.filter((p) => p.template === t.id) })).filter((g) => g.items.length).map(({ t, items }) => (
+              <section key={t.id} className="flex flex-col gap-3" aria-label={t.name}>
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <h2 className="font-display text-xl font-extrabold">{t.name}</h2>
+                  <span className="text-sm text-ink-400">{items.length} {items.length === 1 ? "site" : "sites"}</span>
+                  {items.length > 5 && <a href={`#/type/${t.id}`} className="btn btn-ghost btn-sm ml-auto text-brand-200">View all {items.length} →</a>}
+                </div>
+                <BentoGroup items={items} mark={mark} onQuick={quickFrom} acc={accOf} />
+              </section>
+            ))}
+          </div>
+        ))
+        : only || tpl ? (
           <section className="flex flex-col gap-3" aria-label={TEMPLATES[only || tpl]?.name || "Projects"}>
             {only && <h2 className="font-display text-2xl font-extrabold">{TEMPLATES[only]?.name || only} <span className="text-base font-semibold text-ink-400">· {list.length}</span></h2>}
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{list.map(card)}</div>

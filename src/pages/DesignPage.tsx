@@ -1641,7 +1641,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           {!t.plan && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
             <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: we start on your project as soon as the payment is completed.`}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
-              {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
+              {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "Up to 3 change requests you can send us", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
                 <button key={k} type="button" role="radio" aria-checked={plan === k} onClick={() => setPlan(k)} className={`diy-chip flex flex-col gap-2 rounded-2xl border-2 p-4 text-left transition ${plan === k ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
                   <span className="flex items-baseline gap-2"><b className="flex-1 text-[15px] text-ink-100">{title}</b><span className="font-display text-xl font-extrabold text-ink-100">₹{price.toLocaleString("en-IN")}</span></span>
                   <ul className="flex flex-col gap-1 text-[13px] text-ink-300">{pts.map((x) => <li key={x} className="flex gap-1.5"><span aria-hidden className="text-emerald-400">✓</span>{x}</li>)}</ul>
@@ -1662,12 +1662,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
             {!!t.upgrade && <div className="flex flex-col gap-2 rounded-xl border border-brand-400/40 bg-brand-500/5 p-3" aria-label={`Switch to ${assist}`}>
-              <p className="text-[13.5px] text-ink-200"><b className="text-ink-100">Rather have us do it?</b> Switch to <b className="text-ink-100">{assist}</b>: tell us what to change and we do it (up to 3 change requests), with a private preview first. You pay only the difference: <b className="text-ink-100">₹{t.upgrade.toLocaleString("en-IN")}</b>.</p>
+              <p className="text-[13.5px] text-ink-200"><b className="text-ink-100">Rather have us do it?</b> Switch to <b className="text-ink-100">{assist}</b>: we make all the changes for you, with a private preview first. You pay only the difference: <b className="text-ink-100">₹{t.upgrade.toLocaleString("en-IN")}</b>.</p>
               {t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => pay(g, "upgrade")}>{paying === g ? "Opening…" : `Pay ₹${t.upgrade!.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to switch.</p>}
             </div>}
             <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
           </section>}
-          {t.plan === "studio" && <StudioEdits t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} buy={(g) => pay(g, "more")} paying={paying} />}
+          {(t.plan === "studio" || t.plan === "self") && <StudioEdits self={t.plan === "self"} t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} buy={(g) => pay(g, "more")} paying={paying} />}
           </div>
           <div className="lg:sticky lg:top-6 [&>*]:!my-0">
           <section style={bubSt()} className="diy-bub diy-bot card p-6" aria-label="Progress">
@@ -1781,7 +1781,7 @@ function BriefCard({ t, host, onSent }: { t: Track; host: DesignHost; onSent: ()
 
 /** "We edit it for you": the preview link of their website (changes show there before they're published) and up to
  *  DIY_NOTES_MAX change requests, with the Studio's replies: like Share for approval, kept short. */
-function StudioEdits({ t, host, onSent, buy, paying }: { t: Track; host: DesignHost; onSent: () => void; /** Buys 3 more change requests with this way to pay. */ buy: (gw: string) => void; paying: string }) {
+function StudioEdits({ t, host, onSent, buy, paying, self }: { /** Self edit: they edit it themselves, and may also send us change requests. */ self?: boolean; t: Track; host: DesignHost; onSent: () => void; /** Buys 3 more change requests with this way to pay. */ buy: (gw: string) => void; paying: string }) {
   const toast = useToast();
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [att, setAtt] = useState<File[]>([]);
   const pick = useRef<HTMLInputElement>(null);
@@ -1796,8 +1796,8 @@ function StudioEdits({ t, host, onSent, buy, paying }: { t: Track; host: DesignH
   const when = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
   return (
     <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Changes">
-      <div><h2 className="text-[17px] font-extrabold">{t.studio || diyName()} Assist</h2><p className="mt-1 text-sm text-ink-300">{t.upgradedAt ? "You switched to Assist: we make the changes now. " : ""}{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of 3</b> change requests left.</p></div>
-      <div className="flex flex-wrap gap-2">
+      <div><h2 className="text-[17px] font-extrabold">{self ? "Need us to change something?" : `${t.studio || diyName()} Assist`}</h2><p className="mt-1 text-sm text-ink-300">{self ? <>You can edit your website yourself any time. If you'd rather have {t.studio || diyName()} make a change, send a request: you have <b className="text-ink-100">{left} of {t.max ?? 3}</b> change requests left.</> : <>{t.upgradedAt ? "You switched to Assist: we make the changes now. " : ""}{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of {t.max ?? 3}</b> change requests left.</>}</p></div>
+      {!self && <div className="flex flex-wrap gap-2">
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
         {t.url && (t.approved ? <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a> : <button type="button" className="btn" disabled title="Available once your website is released">View my website ↗</button>)}
       </div>

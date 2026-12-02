@@ -32,17 +32,21 @@ type Quick = (p: ProjectMeta, e: React.MouseEvent) => void;
 
 const StatusChip = ({ s }: { s: ProjectMeta["status"] }) => <span className={`chip gap-1.5 whitespace-nowrap ${STATUS[s].cls}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{STATUS[s].label}</span>;
 
-type Col = "name" | "type" | "status" | "client" | "updated" | "export";
-const COLS: [Col, string, string][] = [["name", "Project", "min-w-[15rem]"], ["type", "Website type", "w-[10.5rem]"], ["status", "Status", "w-[8.5rem]"], ["client", "Client", "w-[10rem]"], ["updated", "Edited", "w-[7rem]"], ["export", "Last export", "w-[8rem]"]];
+type Col = "name" | "type" | "status" | "client" | "updated";
+const COLS: [Col, string, string][] = [["name", "Project", "min-w-[15rem]"], ["type", "Website type", "w-[10rem]"], ["status", "Status", "w-[8rem]"], ["client", "Client", "w-[8.5rem]"], ["updated", "Edited", "w-[6.5rem]"]];
+/** DIY content waiting to be looked at: the row's edge pulses yellow, as the card's top bar does. */
+export const PENDING_EDGE = "#facc15";
 
-export function ProTable({ list, only, mark, onQuick }: { list: ProjectMeta[]; only?: string; mark: Mark; onQuick: Quick }) {
+export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: ProjectMeta[]; only?: string; mark: Mark; onQuick: Quick;
+  /** Buttons before Quick Setup (the payment pill and Client details). */ extra?: (p: ProjectMeta) => ReactNode;
+  /** DIY content sent and waiting: the edge pulses yellow. */ pending?: (p: ProjectMeta) => boolean }) {
   const [tab, setTab] = useState(only || ""), [page, setPage] = useState(0);
   const [sort, setSort] = useState<{ c: Col; up: boolean }>({ c: "updated", up: false });
   const types = TEMPLATE_LIST.filter((t) => list.some((p) => p.template === t.id));
   const cur = only || (types.some((t) => t.id === tab) ? tab : "");
   const size = cur ? 10 : 20;
   const rows = useMemo(() => {
-    const key = (p: ProjectMeta): string => sort.c === "name" ? p.name.toLowerCase() : sort.c === "type" ? (TEMPLATES[p.template]?.name || p.template) : sort.c === "status" ? String(["draft", "exported", "published"].indexOf(p.status)) : sort.c === "client" ? p.client.trim().toLowerCase() || "￿" : sort.c === "export" ? p.exports[0]?.at || "" : p.updatedAt;
+    const key = (p: ProjectMeta): string => sort.c === "name" ? p.name.toLowerCase() : sort.c === "type" ? (TEMPLATES[p.template]?.name || p.template) : sort.c === "status" ? String(["draft", "exported", "published"].indexOf(p.status)) : sort.c === "client" ? p.client.trim().toLowerCase() || "￿" : p.updatedAt;
     const l = list.filter((p) => !cur || p.template === cur);
     return [...l].sort((a, b) => { const x = key(a), y = key(b); const r = x < y ? -1 : x > y ? 1 : 0; return sort.up ? r : -r; });
   }, [list, cur, sort]);
@@ -61,10 +65,11 @@ export function ProTable({ list, only, mark, onQuick }: { list: ProjectMeta[]; o
         <div className="ml-auto flex items-center gap-4 text-[12.5px] text-ink-400" aria-label="Row colours">
           <span className="flex items-center gap-1.5"><span className="h-3.5 w-1 rounded-full" style={{ background: DIY_EDGE }} />DIY website</span>
           <span className="flex items-center gap-1.5"><span className="h-3.5 w-1 rounded-full" style={{ background: STUDIO_EDGE }} />Studio project</span>
+          {list.some((p) => pending?.(p)) && <span className="flex items-center gap-1.5"><span className="diy-pulse h-3.5 w-1 rounded-full" style={{ background: PENDING_EDGE }} />Content waiting</span>}
         </div>
       </div>
       <div className="scroll-thin overflow-x-auto rounded-2xl border border-ink-700 bg-ink-900">
-        <table className="w-full min-w-[60rem] border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-[64rem] border-collapse text-left text-[13.5px]">
           <thead>
             <tr className="border-b border-ink-700 text-[11.5px] font-bold uppercase tracking-wider text-ink-400">
               <th className="w-1 p-0" aria-hidden />
@@ -73,16 +78,24 @@ export function ProTable({ list, only, mark, onQuick }: { list: ProjectMeta[]; o
                   <button type="button" onClick={() => by(c)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink-100 ${sort.c === c ? "text-ink-100" : ""}`}>{l}<span aria-hidden className="text-[10px]">{sort.c === c ? (sort.up ? "▲" : "▼") : "↕"}</span></button>
                 </th>
               ))}
-              <th className="w-[12.5rem] px-3 py-2.5 text-right font-bold">Actions</th>
+              <th className="w-[22rem] px-3 py-2.5 text-right font-bold">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {shown.map((p) => { const t = TEMPLATES[p.template], url = liveUrl(p), last = p.exports[0]; return (
+            {shown.map((p) => { const t = TEMPLATES[p.template], url = liveUrl(p), wait = !!pending?.(p); return (
               <tr key={p.id} className="border-b border-ink-800 last:border-0 hover:bg-ink-800/60">
-                <td className="w-1 p-0" style={{ boxShadow: `inset 4px 0 0 ${p.diy ? DIY_EDGE : STUDIO_EDGE}` }} title={p.diy ? "DIY website" : "Studio project"}><span className="sr-only">{p.diy ? "DIY website" : "Studio project"}</span></td>
+                <td className="relative w-1 p-0" title={wait ? "The customer sent content: see Client details" : p.diy ? "DIY website" : "Studio project"}>
+                  <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${wait ? "diy-pulse" : ""}`} style={{ background: wait ? PENDING_EDGE : p.diy ? DIY_EDGE : STUDIO_EDGE }} />
+                  <span className="sr-only">{p.diy ? "DIY website" : "Studio project"}{wait ? ", content waiting" : ""}</span>
+                </td>
                 <td className="px-3 py-2.5">
                   <div className="flex min-w-0 items-center gap-3">
-                    {mark(p, "h-9 w-9 rounded-xl")}
+                    <span className="group/dp relative flex-none">
+                      {mark(p, "h-9 w-9 rounded-xl")}
+                      {url && <a href={url} target="_blank" rel="noopener" aria-label={`Open ${p.name}'s live site`} title="Live site" className="absolute inset-0 grid place-items-center rounded-xl bg-ink-950/75 text-emerald-300 opacity-0 transition focus-visible:opacity-100 group-hover/dp:opacity-100">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9Z" /></svg>
+                      </a>}
+                    </span>
                     <div className="min-w-0">
                       <a href={`#/p/${p.id}`} className="flex min-w-0 items-center gap-2 font-bold text-ink-100 hover:underline"><span className="truncate">{p.name}</span>{p.diy && <DiyPill code={diyCode(p.diy.num)} />}</a>
                       <span className="block truncate text-[12px] text-ink-400">{url ? shortUrl(url) : "Not online yet"}</span>
@@ -93,10 +106,9 @@ export function ProTable({ list, only, mark, onQuick }: { list: ProjectMeta[]; o
                 <td className="px-3 py-2.5"><StatusChip s={p.status} /></td>
                 <td className="truncate px-3 py-2.5 text-ink-200">{p.client.trim() || <span className="text-ink-500">—</span>}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-300" title={new Date(p.updatedAt).toLocaleString()}>{timeAgo(p.updatedAt)}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-300">{last ? `${last.version ? `v${last.version} · ` : ""}${timeAgo(last.at)}` : <span className="text-ink-500">Not yet</span>}</td>
                 <td className="px-3 py-2.5">
                   <div className="flex items-center justify-end gap-1.5">
-                    {url && <a className="btn btn-ghost btn-sm" href={url} target="_blank" rel="noopener" title="Open the live site">Live ↗</a>}
+                    {extra?.(p)}
                     <button type="button" className="btn btn-sm" onClick={(e) => onQuick(p, e)}>Quick Setup</button>
                     <a className="btn btn-pri btn-sm" href={`#/p/${p.id}`}>Open</a>
                   </div>

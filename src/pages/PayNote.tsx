@@ -20,6 +20,13 @@ export const PAY_STATES: { id: NonNullable<PayInfo["state"]> | ""; label: string
 ];
 const Eye = ({ off }: { off: boolean }) => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{off && <path d="M4 4l16 16" />}</svg>;
 
+/** Whether this payment marker is hidden on this device (it follows the eye button). */
+export function usePayHidden(id: string) {
+  const [hidden, setHid] = useState(() => hiddenSet().has(id));
+  useEffect(() => { const f = () => setHid(hiddenSet().has(id)); listeners.add(f); return () => { listeners.delete(f); }; }, [id]);
+  return hidden;
+}
+
 export function PayNote({ id, pay, onSave, canEdit = true }: { /** What this belongs to, for remembering show / hide. */ id: string; pay?: PayInfo; onSave: (p: PayInfo) => Promise<unknown>; canEdit?: boolean }) {
   const [hidden, setHid] = useState(() => hiddenSet().has(id));
   useEffect(() => { const f = () => setHid(hiddenSet().has(id)); listeners.add(f); return () => { listeners.delete(f); }; }, [id]);

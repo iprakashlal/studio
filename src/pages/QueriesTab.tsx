@@ -8,6 +8,7 @@ import { explain } from "../lib/repo";
 import { Empty, SkelRows, useConfirm, useToast } from "../ui/kit";
 import { Pager, usePage } from "../ui/Pager";
 import { PreviewPopup } from "./DesignPage";
+import { DIY_EDGE, PENDING_EDGE, ProList } from "./ProjectViews";
 
 const ACC: Record<string, string> = { portfolio: "#8b5cf6", store: "#f08a24", business: "#3b82f6", restaurant: "#e5484d", events: "#22a06b" };
 const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - +new Date(iso)) / 60000)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
@@ -58,6 +59,23 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
 
   if (host === undefined) return <SkelRows n={2} label="Loading requests" />;
   if (!host) return <Empty title="Submissions need the Cloudflare database" body="DIY Studio saves each request in your Studio's own Cloudflare database. This Studio isn't on one, so requests can't be received here." />;
+  // The buttons of a submission: the same on its card and on its Pro table row.
+  const buttons = (q: Query) => <>
+    <button type="button" className="btn btn-pri btn-sm" disabled={!!busy} onClick={() => act("pv" + q.id, async () => { const d = await design(q); setOpen({ q, design: d, ver: 1 }); if (q.status === "new") mark(q, "read").catch(() => {}); })}>{busy === "pv" + q.id ? "Opening…" : "Preview"}</button>
+    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => act("mk" + q.id, async () => {
+      const d = await design(q); const { index: i, id } = await studio.createProject({ name: q.name, template: d.kind, category: index.categories[0]?.id || "", client: q.person, content: d.content, summary: d.summary, ...(q.num ? { diy: { num: q.num } } : {}) });
+      onIndex(i);
+      // Confirmed on the customer's tracking page, and off this list: the project has it now.
+      try { await linkQuery(host, q.id, id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); } catch { await mark(q, "done").catch(() => {}); toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
+      toast(q.num ? `Project created. ${diyCode(q.num)} shows as confirmed on the customer's tracking page.` : "Project created"); location.hash = `#/p/${id}`;
+    })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>
+    {!!q.num && !(q as any).paid && ((q as any).waived
+      ? <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200" disabled={!!busy} title="Their tracking page shows Proceed instead of the ways to pay. Press to undo." onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, false); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: false } as any : x))); toast("Undone: their page shows the ways to pay again."); })}>✓ Payment received</button>
+      : <button type="button" className="btn btn-sm" disabled={!!busy} title="A special customer: their tracking page shows Proceed instead of the ways to pay, for either plan" onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, true); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: true } as any : x))); toast(`Payment received: ${diyCode(q.num!)}'s tracking page shows Proceed instead of the ways to pay.`); })}>{busy === "pr" + q.id ? "Saving…" : "Payment received"}</button>)}
+    {q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>}
+    <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>
+  </>;
+  const table = index.dash?.view === "table";
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
@@ -68,7 +86,19 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
       {rows === null ? (err ? null : <SkelRows n={3} label="Loading requests" />) : !rows.length ? (
         <Empty title="No submissions yet" body="When someone finishes a design and presses Connect with Picaffectz, their request appears here." action={<a className="btn btn-pri" href="#/design">Open DIY Studio</a>} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        table ? <ProList label="DIY Submissions" rows={rows} rowKey={(q) => String(q.id)} sortBy="at"
+          legend={[{ color: PENDING_EDGE, label: "New, not opened yet", pulse: true }, { color: DIY_EDGE, label: "DIY submission" }]}
+          edge={(q) => q.status === "new" ? { color: PENDING_EDGE, pulse: true, title: "New, not opened yet" } : { color: DIY_EDGE, title: "DIY submission" }}
+          cols={[
+            { key: "name", label: "Website", w: "min-w-[14rem]", sort: (q) => q.name.toLowerCase(), cell: (q) => <div className="min-w-0"><span className="flex min-w-0 items-center gap-2 font-bold text-ink-100"><span className="truncate">{q.name}</span>{q.num ? <span className="chip font-mono text-[11px]">{diyCode(q.num)}</span> : null}</span><span className="block truncate text-[12px] text-ink-400">{TEMPLATES[q.kind]?.name || q.kind}{q.answers.city ? ` · ${q.answers.city}` : ""}</span></div> },
+            { key: "status", label: "Status", w: "w-[7.5rem]", sort: (q) => q.status, cell: (q) => { const st = STATUS[q.status] || STATUS.new; return <span className={`chip whitespace-nowrap ${st.cls}`}>{st.label}</span>; } },
+            { key: "person", label: "Customer", w: "w-[15rem]", sort: (q) => q.person.toLowerCase(), cell: (q) => <div className="min-w-0"><b className="block truncate text-ink-100">{q.person}</b><span className="block truncate text-[12px]">{q.email ? <a className="text-brand-200 hover:underline" href={`mailto:${q.email}`}>{q.email}</a> : q.phone ? <a className="text-brand-200 hover:underline" href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}>{q.phone}</a> : <span className="text-ink-500">—</span>}{q.email && q.answers.emailverified === "yes" ? <span className="ml-1 text-emerald-300" title="Email verified">✓</span> : null}</span></div> },
+            { key: "theme", label: "Theme ID", w: "w-[7rem]", cell: (q) => (q.answers.themeid || q.answers.theme) ? <b className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[12px] text-brand-200">{themeCode({ id: q.answers.themeid || q.answers.theme })}</b> : <span className="text-ink-500">—</span> },
+            { key: "at", label: "Received", w: "w-[7rem]", sort: (q) => q.created_at, cell: (q) => <span className="whitespace-nowrap tabular-nums text-ink-300">{ago(q.created_at)}</span> },
+          ]}
+          details={(q) => { const bits = [q.phone && q.email ? <span key="ph">Phone: <a className="text-brand-200 hover:underline" href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}>{q.phone}</a></span> : null, q.note ? <span key="n" className="whitespace-pre-line">Note: {q.note}</span> : null, q.answers.about ? <span key="a">{q.answers.about}</span> : null, q.answers.doc ? <span key="d">Document: {q.answers.doc}{q.answers.doctext ? " (text read)" : ""}</span> : null, q.answers.doclink ? <span key="l">Link: <a className="underline" href={q.answers.doclink} target="_blank" rel="noopener noreferrer">{q.answers.doclink}</a></span> : null, (q.answers.theme || q.answers.accent || q.answers.mode) ? <span key="c">Chosen look: {[q.answers.theme, q.answers.accent, q.answers.mode].filter(Boolean).join(" · ")}</span> : null, (q.pdf_name || q.has_logo || q.has_pics) ? <span key="f">{[q.has_logo ? "Logo added" : "", q.has_pics ? "Pictures added" : "", q.pdf_name ? `Menu PDF: ${q.pdf_name}` : ""].filter(Boolean).join(" · ")}</span> : null, q.mail ? <span key="m" className="text-amber-200">{q.mail}</span> : null].filter(Boolean); return bits.length ? <div className="flex flex-col gap-1">{bits}</div> : null; }}
+          actions={(q) => buttons(q)} />
+        : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {pageOf.slice.map((q) => {
             const acc = ACC[q.kind] || "#5B7CFF", st = STATUS[q.status] || STATUS.new, t = TEMPLATES[q.kind];
             return (
@@ -92,19 +122,7 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
                   {(q.pdf_name || q.has_logo || q.has_pics) && <p className="text-xs text-ink-400">{[q.has_logo ? "Logo added" : "", q.has_pics ? "Pictures added" : "", q.pdf_name ? `Menu PDF: ${q.pdf_name}` : ""].filter(Boolean).join(" · ")}</p>}
                   {q.mail && <p className="text-xs text-amber-200">{q.mail}</p>}
                   <div className="mt-auto flex flex-wrap gap-2 border-t border-ink-700/70 pt-4">
-                    <button type="button" className="btn btn-pri btn-sm" disabled={!!busy} onClick={() => act("pv" + q.id, async () => { const d = await design(q); setOpen({ q, design: d, ver: 1 }); if (q.status === "new") mark(q, "read").catch(() => {}); })}>{busy === "pv" + q.id ? "Opening…" : "Preview"}</button>
-                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => act("mk" + q.id, async () => {
-                      const d = await design(q); const { index: i, id } = await studio.createProject({ name: q.name, template: d.kind, category: index.categories[0]?.id || "", client: q.person, content: d.content, summary: d.summary, ...(q.num ? { diy: { num: q.num } } : {}) });
-                      onIndex(i);
-                      // Confirmed on the customer's tracking page, and off this list: the project has it now.
-                      try { await linkQuery(host, q.id, id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); } catch { await mark(q, "done").catch(() => {}); toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
-                      toast(q.num ? `Project created. ${diyCode(q.num)} shows as confirmed on the customer's tracking page.` : "Project created"); location.hash = `#/p/${id}`;
-                    })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>
-                    {!!q.num && !(q as any).paid && ((q as any).waived
-                      ? <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200" disabled={!!busy} title="Their tracking page shows Proceed instead of the ways to pay. Press to undo." onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, false); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: false } as any : x))); toast("Undone: their page shows the ways to pay again."); })}>✓ Payment received</button>
-                      : <button type="button" className="btn btn-sm" disabled={!!busy} title="A special customer: their tracking page shows Proceed instead of the ways to pay, for either plan" onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, true); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: true } as any : x))); toast(`Payment received: ${diyCode(q.num!)}'s tracking page shows Proceed instead of the ways to pay.`); })}>{busy === "pr" + q.id ? "Saving…" : "Payment received"}</button>)}
-                    {q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>}
-                    <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>
+                    {buttons(q)}
                   </div>
                 </div>
               </article>
@@ -112,7 +130,7 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
           })}
         </div>
       )}
-      {rows && rows.length > 0 && <Pager page={pageOf.at} pages={pageOf.pages} total={rows.length} per={6} onPage={setPg} noun="submissions" />}
+      {rows && rows.length > 0 && !table && <Pager page={pageOf.at} pages={pageOf.pages} total={rows.length} per={6} onPage={setPg} noun="submissions" />}
       {open && <PreviewPopup design={open.design} ver={open.ver} a={open.q.answers} done onClose={() => setOpen(null)} />}
     </>
   );

@@ -172,3 +172,58 @@ export function BentoGroup({ items, all, mark, onQuick, acc }: { items: ProjectM
     </div>
   );
 }
+
+/* A Pro table for other lists (DIY Submissions, Design previews): the same look as the projects table, with sortable
+   columns, an edge colour per row, the row's buttons at the right, and an optional details line that opens under a row. */
+export type ProCol<T> = { key: string; label: string; w?: string; sort?: (r: T) => string | number; cell: (r: T) => ReactNode };
+export function ProList<T>({ rows, cols, rowKey, edge, actions, details, per = 20, label, legend, sortBy }: {
+  rows: T[]; cols: ProCol<T>[]; rowKey: (r: T) => string; label: string;
+  /** The row's left edge: its colour, pulsing while it needs looking at, and what it means (read aloud). */ edge: (r: T) => { color: string; pulse?: boolean; title: string };
+  actions: (r: T) => ReactNode; details?: (r: T) => ReactNode; per?: number;
+  legend?: { color: string; label: string; pulse?: boolean }[]; /** The column sorted first, newest or largest first. */ sortBy?: string;
+}) {
+  const [page, setPage] = useState(0), [sort, setSort] = useState<{ c: string; up: boolean }>({ c: sortBy || cols.find((c) => c.sort)?.key || "", up: false });
+  const [open, setOpen] = useState<string>("");
+  const sorted = useMemo(() => { const c = cols.find((x) => x.key === sort.c); if (!c?.sort) return rows; const f = c.sort; return [...rows].sort((a, b) => { const x = f(a), y = f(b); const r = x < y ? -1 : x > y ? 1 : 0; return sort.up ? r : -r; }); }, [rows, sort, cols]);
+  const pages = Math.max(1, Math.ceil(sorted.length / per)), at = Math.min(page, pages - 1), shown = sorted.slice(at * per, at * per + per);
+  const by = (c: string) => { setSort((s) => (s.c === c ? { c, up: !s.up } : { c, up: false })); setPage(0); };
+  return (
+    <section className="flex flex-col gap-3" aria-label={label}>
+      {legend && <div className="flex flex-wrap justify-end gap-4 text-[12.5px] text-ink-400" aria-label="Row colours">{legend.map((l) => <span key={l.label} className="flex items-center gap-1.5"><span className={`h-3.5 w-1 rounded-full ${l.pulse ? "diy-pulse" : ""}`} style={{ background: l.color }} />{l.label}</span>)}</div>}
+      <div className="scroll-thin overflow-x-auto rounded-2xl border border-ink-700 bg-ink-900">
+        <table className="w-full min-w-[64rem] border-collapse text-left text-[13.5px]">
+          <thead>
+            <tr className="border-b border-ink-700 text-[11.5px] font-bold uppercase tracking-wider text-ink-400">
+              <th className="w-1 p-0" aria-hidden />
+              {cols.map((c) => <th key={c.key} className={`px-3 py-2.5 font-bold ${c.w || ""}`} aria-sort={sort.c === c.key ? (sort.up ? "ascending" : "descending") : undefined}>
+                {c.sort ? <button type="button" onClick={() => by(c.key)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink-100 ${sort.c === c.key ? "text-ink-100" : ""}`}>{c.label}<span aria-hidden className="text-[10px]">{sort.c === c.key ? (sort.up ? "▲" : "▼") : "↕"}</span></button> : c.label}
+              </th>)}
+              <th className="px-3 py-2.5 text-right font-bold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => { const k = rowKey(r), e = edge(r), more = details?.(r), isOpen = open === k; return [
+              <tr key={k} className={`border-b border-ink-800 hover:bg-ink-800/60 ${isOpen ? "bg-ink-800/40" : ""}`}>
+                <td className="relative w-1 p-0" title={e.title}><span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${e.pulse ? "diy-pulse" : ""}`} style={{ background: e.color }} /><span className="sr-only">{e.title}</span></td>
+                {cols.map((c) => <td key={c.key} className="px-3 py-2.5 align-middle">{c.cell(r)}</td>)}
+                <td className="px-3 py-2.5"><div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {more && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : k)}>{isOpen ? "Less ▴" : "Details ▾"}</button>}
+                  {actions(r)}
+                </div></td>
+              </tr>,
+              isOpen && more ? <tr key={k + ":d"} className="border-b border-ink-800 bg-ink-950/40"><td className="w-1 p-0" /><td colSpan={cols.length + 1} className="px-3 py-3 text-[13px] text-ink-300">{more}</td></tr> : null,
+            ]; })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-400">
+        <span className="tabular-nums">{sorted.length ? `${at * per + 1}–${Math.min(sorted.length, at * per + per)} of ${sorted.length}` : "Nothing here"}</span>
+        {pages > 1 && <div className="ml-auto flex items-center gap-1.5">
+          <button type="button" className="btn btn-sm" disabled={at === 0} onClick={() => setPage(at - 1)}>‹ Previous</button>
+          <span className="px-1 tabular-nums">Page {at + 1} of {pages}</span>
+          <button type="button" className="btn btn-sm" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next ›</button>
+        </div>}
+      </div>
+    </section>
+  );
+}

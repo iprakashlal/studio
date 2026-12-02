@@ -1800,7 +1800,7 @@ function StudioEdits({ t, host, onSent, buy, paying, self }: { /** Self edit: th
       {!self && <div className="flex flex-wrap gap-2">
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
         {t.url && (t.approved ? <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a> : <button type="button" className="btn" disabled title="Available once your website is released">View my website ↗</button>)}
-      </div>
+      </div>}
       {notes.length > 0 && <ol className="flex flex-col gap-2" aria-label="Requests and replies">{notes.map((n, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] ${n.who === "customer" ? "self-end bg-brand-500/15 text-ink-100" : "self-start border border-ink-700 bg-ink-900 text-ink-200"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "You" : t.studio || diyName()} · {when(n.at)}</span><span className="whitespace-pre-line">{n.body}</span>{!!n.files?.length && <span className="mt-1.5 flex flex-wrap gap-1.5">{n.files.map((f, k) => <span key={k} className={`rounded-md border border-current/20 px-2 py-0.5 text-[11.5px] ${f.gone ? "opacity-60" : ""}`}>📎 {f.name}{f.gone ? " · deleted" : f.exp ? ` · kept until ${fmtDay(f.exp)}` : ""}</span>)}</span>}</li>)}</ol>}
       {left > 0 ? <form onSubmit={send} className="flex flex-col gap-2" aria-label="Ask for a change">
         <label className="label" htmlFor="diy-note">Ask for a change</label>

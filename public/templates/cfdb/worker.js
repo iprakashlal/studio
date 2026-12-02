@@ -17,7 +17,7 @@ async function publicMaint(content) {
 // src/lib/cfdbSchema.ts
 var CFDB_TABLES = [
   // sign-in, files and what a site collects
-  "create table if not exists members (scope text not null, email text not null, role text not null default 'owner', added_at text not null default (datetime('now')), primary key (scope, email))",
+  "create table if not exists members (scope text not null, email text not null, role text not null default 'owner', added_at text not null default (datetime('now')), name text not null default '', primary key (scope, email))",
   "create index if not exists members_email on members (email, scope)",
   "create table if not exists files (scope text not null, path text not null, sha text not null, size integer not null default 0, parts integer not null default 1, type text not null default '', updated_at text not null, primary key (scope, path))",
   "create table if not exists chunks (scope text not null, path text not null, n integer not null, data blob not null, primary key (scope, path, n))",
@@ -99,12 +99,14 @@ var CFDB_UPGRADES = [
     "alter table hits add column depth integer not null default 0",
     "create index if not exists hits_pv on hits (site, pv)"
   ] },
+  // members.name: the person's name, shown before their email in Role Management.
+  { name: "members.name", probe: "select name from members limit 1", steps: ["alter table members add column name text not null default ''"] },
   { name: "enquiries.ref", probe: "select ref from enquiries limit 1", steps: [
     "alter table enquiries add column ref text generated always as (case when json_valid(data) then coalesce(nullif(json_extract(data, '$.order_no'), ''), nullif(json_extract(data, '$.reg_no'), ''), '') else '' end) virtual",
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 165;
+var CFDB_VERSION = 166;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -6857,7 +6859,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           }
         }
         const ready = !!await env.DB.prepare("select 1 from sqlite_master where type = 'table' and name = 'role_mgmt'").first().catch(() => null);
-        return json({ me: { email, role, ...myLabel ? { label: myLabel } : {}, key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...rolesMgr ? { roles, custom, members: (await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || [], owners: inStudio ? (await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] }))).results || [] : [] } : {} });
+        return json({ me: { email, role, ...myLabel ? { label: myLabel } : {}, key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...rolesMgr ? { roles, custom, members: (await env.DB.prepare(`select email, role, added_at${await upgradedTo(env, "members.name") ? ", name" : ""} from members where scope = ? order by email`).bind(scope).all()).results || [], owners: inStudio ? (await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] }))).results || [] : [] } : {} });
       }
       if (p === "/roles" && req.method === "POST") {
         if (role !== "owner" && !rolesMgr) return err(403, "Only an Administrator can change Role Management.");
@@ -7352,6 +7354,14 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!emailOk(e)) return err(400, "Enter a valid email.");
         await env.DB.prepare("insert into members (scope, email, role) values (?, ?, ?) on conflict (scope, email) do update set role = excluded.role").bind(scope, e, r).run();
         return json({ ok: true });
+      }
+      if (p === "/m/name" && req.method === "POST") {
+        const b = await req.json().catch(() => ({})), e = String(b.email || "").trim().toLowerCase(), nm = String(b.name || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+        if (e !== email && role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can change other people's names.");
+        if (!await upgradedTo(env, "members.name")) return err(409, "Names need the database updated once: Settings \u2192 Hostings \u2192 Update the database.");
+        const r = await env.DB.prepare("update members set name = ? where scope = ? and email = ?").bind(nm, scope, e).run();
+        if (!r.meta?.changes) return err(404, "That person isn't in this list any more.");
+        return json({ ok: true, name: nm });
       }
       if (p === "/m/remove" && req.method === "POST") {
         if (role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can remove people.");

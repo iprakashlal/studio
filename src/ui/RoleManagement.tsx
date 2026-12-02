@@ -5,8 +5,23 @@ import { cfCall } from "../lib/cfdb";
 import { NEVER, PRIVS, ROLES, customRoleId, roleLabel, type CustomRole, type Privs } from "../lib/roles";
 import { Field, Skel, useConfirm, useToast } from "./kit";
 
-type Member = { email: string; role: string };
+type Member = { email: string; role: string; /** Their name (an older database has none). */ name?: string };
 type Data = { me: { email: string; role: string; label?: string; privs: Privs }; custom?: CustomRole[]; ready: boolean; roles?: Record<string, Privs>; members?: Member[]; owners?: { project: string; email: string }[] };
+
+/** A person's name before their email, with Save once it changes (saved in the database, for this Studio or site). */
+function NameField({ m, can, api, q, named, onSaved }: { m: Member; can: boolean; api: string; q: string; /** The database keeps names (it has been updated). */ named: boolean; onSaved: (name: string) => void }) {
+  const toast = useToast(), [v, setV] = useState(m.name || ""), [busy, setBusy] = useState(false);
+  useEffect(() => { setV(m.name || ""); }, [m.name]);
+  const dirty = v.trim() !== (m.name || "");
+  const save = async () => { setBusy(true); try { const r = await cfCall<{ name: string }>(api, "/m/name?" + q, { method: "POST", body: JSON.stringify({ email: m.email, name: v }) }); onSaved(r.name); setV(r.name); toast(r.name ? `Saved: ${r.name}` : "Name removed"); } catch (e: any) { toast(e?.message || "Couldn't save the name.", "bad"); } setBusy(false); };
+  if (!can || !named) return <span className={`w-40 flex-none truncate ${m.name ? "font-semibold text-ink-100" : "text-ink-500"}`} title={!named ? "Names need the database updated once: Settings → Hostings → Update the database." : undefined}>{m.name || "—"}</span>;
+  return (
+    <form className="flex flex-none items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) save(); }}>
+      <input className="input w-40 py-1" aria-label={`Name of ${m.email}`} placeholder="Name" maxLength={80} value={v} disabled={busy} onChange={(e) => setV(e.target.value)} />
+      <button type="submit" className={`btn btn-sm ${dirty ? "btn-pri" : ""}`} disabled={!dirty || busy}>{busy ? "Saving…" : "Save"}</button>
+    </form>
+  );
+}
 
 export function RoleManagement({ api, scopeName, where, onView }: { api: string; scopeName: string; where: "studio" | "site"; /** Studio: open a person's projects (Administrators). */ onView?: (email: string) => void }) {
   const toast = useToast(), confirm = useConfirm();
@@ -61,6 +76,7 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
         <ul className="divide-y divide-ink-700/70 rounded-lg border border-ink-700/70 text-sm">
           {members.map((m) => (
             <li key={m.email} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <NameField m={m} can={admin || m.email === d.me.email} api={api} q={q} named={"name" in m} onSaved={(name) => setD((o) => o && { ...o, members: (o.members || []).map((x) => (x.email === m.email ? { ...x, name } : x)) })} />
               <span className="min-w-0 flex-1 truncate">{m.email}{m.email === d.me.email && <span className="ml-2 text-xs text-ink-400">you</span>}{where === "studio" && count(m.email) > 0 && <span className="ml-2 text-xs text-ink-400">{count(m.email)} {count(m.email) === 1 ? "project" : "projects"}</span>}</span>
               {m.role === "partner" || !admin || (!realAdmin && (m.role === "owner" || m.email === d.me.email)) ? <span className="chip border-ink-600 text-ink-300">{label(m.role)}</span>
                 : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.filter((r) => realAdmin || r.id !== "owner").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}

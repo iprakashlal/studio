@@ -2,7 +2,7 @@
 // sets a database up, and the Worker runs it again when it starts (every statement is "if not exists", so repeating is harmless).
 export const CFDB_TABLES: string[] = [
   // sign-in, files and what a site collects
-  "create table if not exists members (scope text not null, email text not null, role text not null default 'owner', added_at text not null default (datetime('now')), primary key (scope, email))",
+  "create table if not exists members (scope text not null, email text not null, role text not null default 'owner', added_at text not null default (datetime('now')), name text not null default '', primary key (scope, email))",
   "create index if not exists members_email on members (email, scope)",
   "create table if not exists files (scope text not null, path text not null, sha text not null, size integer not null default 0, parts integer not null default 1, type text not null default '', updated_at text not null, primary key (scope, path))",
   "create table if not exists chunks (scope text not null, path text not null, n integer not null, data blob not null, primary key (scope, path, n))",
@@ -88,12 +88,14 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "alter table hits add column depth integer not null default 0",
     "create index if not exists hits_pv on hits (site, pv)",
   ] },
+  // members.name: the person's name, shown before their email in Role Management.
+  { name: "members.name", probe: "select name from members limit 1", steps: ["alter table members add column name text not null default ''"] },
   { name: "enquiries.ref", probe: "select ref from enquiries limit 1", steps: [
     "alter table enquiries add column ref text generated always as (case when json_valid(data) then coalesce(nullif(json_extract(data, '$.order_no'), ''), nullif(json_extract(data, '$.reg_no'), ''), '') else '' end) virtual",
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 165;
+export const CFDB_VERSION = 166;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 

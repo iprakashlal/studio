@@ -16,7 +16,11 @@ const T = (id: string) => `:where(:root[data-diy-t=${id}])`;
 /** The page itself, the top bar, the chat log, the messages, the answer box, the choices (not the chosen ones) and buttons. */
 const parts = (id: string) => {
   const s = T(id), P = `${s} .diy-page.diy-page`;
-  return { s, P, H: `${P}>header`, L: `${P} [role=log]`, B: `${P} .diy-bot`, Y: `${P} .diy-you`, F: `${P} .diy-field`, C: `${P} .diy-chip:not([aria-pressed=true]):not([aria-checked=true])`, BP: `${s} :is(.diy-page,[role=dialog]) .btn-pri`, BT: `${P} .btn:not(.btn-pri):not(.btn-ghost)`, CARD: `${P} .card:not(.diy-chip)` };
+  // The page's windows (previews, Connect, help and tours) open outside the page itself: they take the theme too, as the
+  // messages (their panels), the answer box (their fields), the choices and the buttons do. Only while the page is open,
+  // since data-diy-t is set by it.
+  const D = `${s} [role=dialog]`, DC = `:is(${D}.card,${D} .card)`;
+  return { s, P, H: `${P}>header`, L: `${P} [role=log]`, B: `:is(${P} .diy-bot,${DC})`, Y: `${P} .diy-you`, F: `:is(${P} .diy-field,${D} .input:not(.diy-join>.input))`, C: `:is(${P},${D}) .diy-chip:not([aria-pressed=true]):not([aria-checked=true])`, BP: `${s} :is(.diy-page,[role=dialog]) .btn-pri`, BT: `:is(${P},${D}) .btn:not(.btn-pri):not(.btn-ghost)`, CARD: `${P} .card:not(.diy-chip)` };
 };
 
 function light(): string {
@@ -157,3 +161,17 @@ export const DIY_PRESETS: DiyPreset[] = [
   { id: "formal", label: "Formal", note: "Ivory and navy with gold rules, square corners and serif type: calm and professional.", mode: "light", accent: "#1f2a44", font: "Lora", head: "Playfair Display", swatch: { bg: "#faf8f3", bot: "#ffffff", you: "#1f2a44", field: "#ffffff", ink: "#262c3a" }, css: formal() },
 ];
 export const diyPreset = (id?: string) => DIY_PRESETS.find((p) => p.id === id) || null;
+
+/** The DIY Studio button somewhere else (the Themes gallery): the DIY page's own main button, the theme's shape and shadow with the
+ *  page's colour (Page look's button colour, else its accent, else the theme's), its corners and its glow. Gives CSS for `.${cls}`. */
+export function diyButtonCss(cls: string, ui: { preset?: string; accent?: string; btn?: string; radius?: string; glowBtn?: boolean } = {}): string {
+  const pre = diyPreset(ui.preset), hex = /^#[0-9a-f]{6}$/i, col = [ui.btn, ui.accent, pre?.accent].find((x) => x && hex.test(x)) || "";
+  const bp = pre ? parts(pre.id).BP : "", at = pre ? pre.css.indexOf(bp + "{") : -1;
+  const shape = at >= 0 ? pre!.css.slice(at + bp.length + 1, pre!.css.indexOf("}", at + bp.length)) : "";
+  const on = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.6 ? "#111" : "#fff"; };
+  const radius = ui.radius === "sharp" ? "border-radius:4px!important;" : ui.radius === "round" ? "border-radius:999px!important;" : "";
+  const glow = ui.glowBtn && col ? `box-shadow:0 0 0 1px ${col}66,0 8px 26px -6px ${col}cc!important;` : "";
+  // !important: the Studio's own layout (e.g. Frosted Obsidian) styles every main button strongly, and this one is the DIY page's.
+  const imp = (css: string) => css.split(";").map((d) => d.trim()).filter(Boolean).map((d) => (/!important$/.test(d) ? d : d + "!important")).join(";");
+  return `.${cls}.${cls}{${imp(shape + ";" + (col ? `background:${col};border-color:${col};color:${on(col)};text-shadow:none;font-weight:700` : "") + ";" + radius + glow)}}.${cls}.${cls}:hover{filter:brightness(1.08)}`;
+}

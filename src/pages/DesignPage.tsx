@@ -183,6 +183,14 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
   // each time the settings arrive: not only when one of its own values changes.
   const [again, setAgain] = useState(0);
   useEffect(() => { const f = () => setAgain((n) => n + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
+  // The page wears its own look only: the Studio's layout (Settings → Customize → Studio layout) would restyle its cards, fields
+  // and buttons over the theme. It is taken off while the page is open (and again if the Studio puts it back), and returned after.
+  useEffect(() => {
+    const de = document.documentElement, was = de.dataset.layout;
+    const off = () => { if (de.dataset.layout) delete de.dataset.layout; };
+    off(); const mo = new MutationObserver(off); mo.observe(de, { attributes: true, attributeFilter: ["data-layout"] });
+    return () => { mo.disconnect(); const now = brand().layout || was; if (now && now !== "classic") de.dataset.layout = now; };
+  }, []);
   useEffect(() => {
     if (mode || accent) applyTint(accent || base.tint || null, mode || base.mode);
     return () => { const b = brand(); applyTint(b.tint || null, b.mode); };

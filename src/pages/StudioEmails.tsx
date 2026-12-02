@@ -37,6 +37,9 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
   const vars = K.vars.map(([v]) => "{" + v + "}").join(" ");
   return (
     <div className="flex flex-col gap-4">
+      <label className="card flex max-w-3xl flex-col gap-1.5 p-4"><span className="label">Default From email (all Studio and DIY emails)</span>
+        <input className="input" type="text" inputMode="email" value={E?.fromDefault || ""} maxLength={160} placeholder="studio@picaffectz.com" aria-label="Default From email" onChange={(e) => setE((x) => { const n = { ...(x || {}) }; if (e.target.value) n.fromDefault = e.target.value; else delete n.fromDefault; return n; })} />
+        <span className={`text-[12px] ${(E?.fromDefault || "").trim() && !fromOk(E?.fromDefault || "") ? "text-amber-200" : "text-ink-400"}`}>{(E?.fromDefault || "").trim() && !fromOk(E?.fromDefault || "") ? "That isn't an email address, so the standard sender is used." : "Used for every email below that has no From email of its own. Its domain must be verified in Resend; if it isn't accepted, the standard sender is used."}</span></label>
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <nav className="card flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label={group === "diy" ? "DIY emails" : "Studio emails"}>
           {LIST.map((x, n) => { const has = !!(E?.[x.key]?.tpl || E?.[x.key]?.subject || E?.[x.key]?.intro || E?.[x.key]?.footer || E?.[x.key]?.from); return (

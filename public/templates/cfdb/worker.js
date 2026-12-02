@@ -104,7 +104,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 160;
+var CFDB_VERSION = 161;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1499,7 +1499,7 @@ function studioMail(E2, key, vars, blocks, std) {
   const T = E2 && typeof E2[key] === "object" ? E2[key] : {}, tp = tplOf(E2 || {}, key);
   const subject = T.subject ? oneLine(fill(String(T.subject), vars)).slice(0, 150) || std.subject : std.subject;
   const withLogo = { logo: E2?.logo && E2.__id && ORIGIN ? logoImg(`${ORIGIN}/brandlogo?s=${E2.__id}`) : "", ...blocks }, K = MAIL_KINDS[key];
-  return { subject, html: tp ? mailEmail(tp, vars, withLogo, WRAP) : K?.diy ? mailEmail(K.std, vars, withLogo, WRAP) : std.html, from: cleanFrom(T.from) };
+  return { subject, html: tp ? mailEmail(tp, vars, withLogo, WRAP) : K?.diy ? mailEmail(K.std, vars, withLogo, WRAP) : std.html, from: cleanFrom(T.from) || cleanFrom(E2?.fromDefault) };
 }
 async function dmail(env, id, key, vars, blocks, std) {
   const E2 = await studioMails(env, id).catch(() => null);
@@ -5373,7 +5373,7 @@ var db_worker_default = {
           }
           const T = E2?.signin;
           if (T && typeof T === "object") {
-            fromAs = cleanFrom(T.from);
+            fromAs = cleanFrom(T.from) || cleanFrom(E2.fromDefault);
             const nm = oneLine(String(E2.name || env.NAME || "the Studio")).slice(0, 80), vars = { studio: nm, site: nm, email: email2 };
             if (T.subject) {
               subject = oneLine(fill(String(T.subject), vars)).slice(0, 150) || subject;

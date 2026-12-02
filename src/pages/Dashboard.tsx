@@ -22,7 +22,7 @@ import { projectPlan, teardownProject } from "../lib/teardown";
 import { TeardownDialog } from "./TeardownDialog";
 import { BrandMark } from "../lib/brand";
 import { SandIntro } from "../ui/SandIntro";
-import { PayNote } from "./PayNote";
+import { PAY_STATES, PayNote, usePayHidden } from "./PayNote";
 import { BentoGroup, ProTable } from "./ProjectViews";
 import { loadHostConfig } from "../lib/studiohost";
 import { rvSummary, type RvSummary } from "../lib/approvals";
@@ -67,6 +67,13 @@ export function ProjectMark({ studio, p, acc, cls = "h-11 w-11 rounded-2xl text-
   return src
     ? <span aria-hidden className={`block flex-none overflow-hidden border border-ink-700 bg-ink-800 ${cls}`}><img src={src} alt="" className="h-full w-full object-cover" onError={() => setSrc("")} /></span>
     : <span aria-hidden className={`grid flex-none place-items-center font-display font-extrabold ${cls}`} style={{ background: `${acc}26`, color: acc }}>{initials}</span>;
+}
+/** Pro table: the payment marker as a pill (its current state, or dots when hidden on this device); opens the note. */
+function PayPill({ p, onOpen }: { p: ProjectMeta; onOpen: () => void }) {
+  const hidden = usePayHidden("p:" + p.id), cur = PAY_STATES.find((x) => x.id === (p.pay?.state || "")) || PAY_STATES[0];
+  return <button type="button" onClick={onOpen} title={hidden ? "Payment and note (hidden on this device)" : p.pay?.note ? `Note: ${p.pay.note}` : "Payment and note"} className={`chip h-8 w-[8.25rem] justify-center gap-1.5 whitespace-nowrap px-3 hover:bg-ink-800 ${hidden ? "border-ink-600 text-ink-400" : cur.cls}`}>
+    {hidden ? "• • •" : <><i aria-hidden className={`h-1.5 w-1.5 rounded-full ${cur.dot}`} />{cur.label}</>}{p.pay?.note && !hidden && <span aria-hidden className="text-[11px] opacity-70">✎</span>}
+  </button>;
 }
 /** A project that isn't published anywhere yet says what to do next. */
 function NextStep({ p, onPublish }: { p: ProjectMeta; onPublish: (e?: React.MouseEvent) => void }) {
@@ -218,6 +225,8 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   };
   /** A DIY project being deleted: the customer's tracking page shows it as declined. */
   const declineDiy = async (p: ProjectMeta) => { if (!p.diy) return; const h = await designHost().catch(() => null); if (h) await diyDecline(h, p.diy.num).catch(() => {}); };
+  // Pro table: the payment note opens in a small window (the card shows it inline).
+  const [payFor, setPayFor] = useState(""); const payP = index.projects.find((x) => x.id === payFor);
   // Settings → Customize → Project / DIY view style.
   const view = index.dash?.view || "cards";
   const accOf = (p: ProjectMeta) => { const c = catById(p.category); return /^#[0-9a-f]{6}$/i.test(c?.color || "") ? c!.color : "#5B7CFF"; };
@@ -346,7 +355,12 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
       ) : !list.length ? (
         <Empty title="No projects match" body="Try another category, template or search." />
       ) : (
-        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} />
+        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} pending={(p) => !!(p.diy && briefs[p.diy.num]?.pending)}
+          extra={(p) => <>
+            <PayPill p={p} onOpen={() => setPayFor(p.id)} />
+            {p.diy && briefs[p.diy.num] ? <button type="button" className="btn btn-sm w-[7.25rem] justify-center whitespace-nowrap border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`${briefs[p.diy.num].files ? `${briefs[p.diy.num].files} document(s)` : "No documents"}${briefs[p.diy.num].requests ? ` · ${briefs[p.diy.num].requests} request(s)` : ""} · last ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: (e.currentTarget as HTMLElement).closest("tr") as HTMLElement | null })}>Client details</button>
+              : list.some((x) => x.diy && briefs[x.diy.num]) && <span aria-hidden className="w-[7.25rem] flex-none" />}
+          </>} />
         : view === "bento" ? (only || tpl ? (
           <section className="flex flex-col gap-3" aria-label={TEMPLATES[only || tpl]?.name || "Projects"}>
             {only && <h2 className="font-display text-2xl font-extrabold">{TEMPLATES[only]?.name || only} <span className="text-base font-semibold text-ink-400">· {list.length}</span></h2>}
@@ -391,6 +405,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
 
       </>}
 
+      {payP && <Modal title={`Payment · ${payP.name}`} onClose={() => setPayFor("")}><PayNote id={"p:" + payP.id} pay={payP.pay} onSave={async (pay) => onIndex(await studio.savePay(payP.id, pay))} /></Modal>}
       {creating && <NewProject templates={offered} studio={studio} index={index} onClose={() => setCreating(false)} onCreated={(i, id) => { onIndex(i); setCreating(false); location.hash = `#/p/${id}`; }} />}
       {managing && <Categories studio={studio} index={index} onClose={() => setManaging(false)} onIndex={onIndex} />}
       {tearDel && <TeardownDialog title={`Delete “${tearDel.name}” and its live site`} name={tearDel.name} plan={[...projectPlan(tearDel), "Then the project itself, with its images and export snapshots, from the Studio"]}

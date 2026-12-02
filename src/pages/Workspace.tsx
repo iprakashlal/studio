@@ -34,7 +34,7 @@ import { GitHubPublishAccount } from "./GitHubAccount";
 import { HostFold, SetupAccounts } from "./SetupAccounts";
 import { ghPublish } from "../lib/ghpublish";
 import { Field, Logo, Skel, SkelDashboard, SkelEditor, SkelHome, SkelRows, SkelSettings, lastView, useToast, Dock } from "../ui/kit";
-import { accentFromImage, SCHEMES, tintPalette } from "../lib/tint";
+import { accentFromImage, applyTint, SCHEMES, tintPalette } from "../lib/tint";
 import { setCurrentMenus } from "../lib/menus";
 import { setCurrentPdefs } from "../lib/projdefaults";
 import { ProjectDefaultsTab } from "./ProjectDefaults";
@@ -44,7 +44,7 @@ import { PartnersTab } from "./PartnersTab";
 import { BADGE_DEFAULT, cleanBadge, resolveBadge, setCurrentBadge, studioLook, type BadgeCfg } from "../lib/badge";
 import { MARK_URI } from "../ui/logo";
 import { FoldAll, FoldCards } from "../ui/fold";
-import { LOGO_ANIMS, UI_LAYOUTS, BrandMark, DEFAULT_NAME, brand as currentBrand, setBrand, shrinkImage, useBrand } from "../lib/brand";
+import { LOGO_ANIMS, UI_LAYOUTS, LAYOUT_MODE, BrandMark, DEFAULT_NAME, brand as currentBrand, setBrand, shrinkImage, useBrand } from "../lib/brand";
 import { PushUpdatesCard, PushUpdatesHost, UpdateAllCard, openPushUpdates } from "./PushUpdates";
 import { Dashboard } from "./Dashboard";
 import { DesignPage } from "./DesignPage";
@@ -560,6 +560,8 @@ function ProjectViewCard({ studio, index, onIndex }: { studio: Studio; index: St
 }
 
 /** Settings → the Studio's own name and logo (saved in studio.json, so every device shows them). */
+/** A small three-stripe swatch per Studio layout: its background, its card and its accent. */
+const LAYOUT_SWATCH: Record<string, string[]> = { classic: ["#0b0f17", "#18202d", "#5b7cff"], glass: ["#1b2340", "#3a4a7a", "#a5b4fc"], soft: ["#131a25", "#222c3b", "#7c8cff"], sharp: ["#0b0f17", "#2e3a4c", "#5b7cff"], neu: ["#1a2230", "#222c3b", "#8b9bff"], spatial: ["#101626", "#2a3554", "#c4b5fd"], obsidian: ["#070a0f", "#1e293b", "#a5d8ff"], midnight: ["#09090b", "#1c1c21", "#fafafa"], aurora: ["#7c3aed", "#3b82f6", "#14b8a6"], paper: ["#f6f3ec", "#fffdf8", "#16140f"], clay: ["#1d2535", "#2a3547", "#9aa8ff"], brutal: ["#111111", "#facc15", "#ffffff"] };
 // Ready-made colour schemes for the Studio. Each is one accent colour; the buttons, links and backgrounds follow it.
 function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast();
@@ -613,7 +615,10 @@ function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioInd
       <div className="flex flex-col gap-2" role="radiogroup" aria-label="Studio layout">
         <span className="label">Studio layout</span>
         <div className="grid gap-2 sm:grid-cols-2">
-          {UI_LAYOUTS.map(([k, l, d]) => <button key={k} type="button" role="radio" aria-checked={layout === k} onClick={() => { setLayout(k); if (k === "classic") delete document.documentElement.dataset.layout; else document.documentElement.dataset.layout = k; }} className={`rounded-xl border p-3 text-left ${layout === k ? "border-brand-400 bg-ink-700" : "border-ink-600 hover:bg-ink-800"}`}><b className="block text-sm">{l}</b><span className="hint">{d}</span></button>)}
+          {UI_LAYOUTS.map(([k, l, d]) => <button key={k} type="button" role="radio" aria-checked={layout === k} onClick={() => { setLayout(k); if (k === "classic") delete document.documentElement.dataset.layout; else document.documentElement.dataset.layout = k; applyTint(chosen || null, LAYOUT_MODE[k] || mode); }} className={`flex items-start gap-3 rounded-xl border p-3 text-left ${layout === k ? "border-brand-400 bg-ink-700" : "border-ink-600 hover:bg-ink-800"}`}>
+            <span aria-hidden className="mt-0.5 flex h-9 w-9 flex-none overflow-hidden rounded-lg border border-white/15">{(LAYOUT_SWATCH[k] || LAYOUT_SWATCH.classic).map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</span>
+            <span className="min-w-0"><b className="flex items-center gap-2 text-sm">{l}{LAYOUT_MODE[k] && <span className="chip px-1.5 py-0 text-[10.5px]">{LAYOUT_MODE[k] === "dark" ? "Always dark" : "Always light"}</span>}</b><span className="hint">{d}</span></span>
+          </button>)}
         </div>
         <span className="hint">Changes how every Studio screen looks, on every device you sign in on. Shown live here; Save to keep it.</span>
       </div>

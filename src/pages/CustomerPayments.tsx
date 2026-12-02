@@ -44,60 +44,95 @@ export function CustomerPayments({ api, scope }: { api: string; scope: string })
     run(r.ref, async () => { const j = await call<{ refund: Row["refund"] }>({ op: "refund", ref: r.ref, amount: amt }); setRefundOf(null); toast(`Refund of ${inr(amt)} sent to ${r.gwName}${j.refund?.status ? ` (${j.refund.status})` : ""}.`); });
   };
 
+  const copy = (t: string) => { navigator.clipboard?.writeText(t).then(() => toast("Copied."), () => {}); };
+  const counts = { all: rows?.length || 0, refundable: (rows || []).filter((r) => r.canRefund).length, refunded: (rows || []).filter((r) => r.refund && r.refund.status !== "failed").length };
+  const [view, setView] = useState<"all" | "refundable" | "refunded">("all");
+  const list = shown.filter((r) => view === "all" || (view === "refundable" ? r.canRefund : !!r.refund && r.refund.status !== "failed"));
+
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-ink-300">Everyone who paid for a DIY website, one row per payment: their project, the gateway and its payment id. Add a note, take a row off the list once its project is finished or deleted, or refund the money to where it came from.</p>
-      <section className="card flex flex-col gap-3 p-5" aria-label="Customer Payment Record">
-        <div className="flex flex-wrap items-end gap-3">
+      <p className="text-sm text-ink-300">Everyone who paid for a DIY website, one row per payment. Add a note, refund the money to where it came from, or take a row off the list once its project is completed or deleted.</p>
+      {/* the totals */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        {([["Payments", String(counts.all)], ["Received", inr(total)], ["Refunded", inr(refunded)]] as const).map(([k, v]) => (
+          <div key={k} className="card flex min-w-0 flex-col gap-1 px-3 py-3 sm:px-5 sm:py-4"><span className="text-[10.5px] font-bold uppercase tracking-wider text-ink-400 sm:text-[11.5px]">{k}</span><span className="truncate font-display text-lg font-extrabold tabular-nums text-ink-100 sm:text-2xl">{rows ? v : "…"}</span></div>
+        ))}
+      </div>
+      <section className="card flex flex-col gap-4 p-5" aria-label="Customer Payment Record">
+        <div className="flex flex-wrap items-center gap-3">
           <h3 className="mr-auto text-[15px] font-extrabold">Customer Payment Record</h3>
-          {rows && <p className="text-[13px] text-ink-300">{rows.length} payment{rows.length === 1 ? "" : "s"} · {inr(total)} received{refunded ? ` · ${inr(refunded)} refunded` : ""}</p>}
-          <label className="flex flex-col gap-1"><span className="label">Search</span><input className="input w-64 py-1.5" placeholder="Name, email, DIY number, payment id…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          <div className="flex rounded-xl border border-ink-700 p-0.5 text-[13px]" role="tablist" aria-label="Show">
+            {([["all", "All"], ["refundable", "Refundable"], ["refunded", "Refunded"]] as const).map(([k, l]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-lg px-3 py-1.5 font-semibold transition ${view === k ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:text-ink-100"}`}>{l}<span className="ml-1.5 text-ink-400 tabular-nums">{counts[k]}</span></button>
+            ))}
+          </div>
+          <input className="input w-full py-2 sm:w-72" aria-label="Search payments" placeholder="Search name, email, DIY no. or payment id" value={q} onChange={(e) => setQ(e.target.value)} />
           <button type="button" className="btn btn-sm" onClick={load} disabled={!!busy}>Refresh</button>
         </div>
         {err ? <p className="text-sm text-amber-200">{err} <button type="button" className="text-brand-300 underline" onClick={load}>Try again</button></p>
           : !rows ? <SkelRows n={4} label="Loading payments" />
-          : !rows.length ? <p className="rounded-lg border border-dashed border-ink-600 p-4 text-sm text-ink-300">No payments yet. When a DIY customer pays, their payment shows here.</p>
-          : <div className="overflow-x-auto rounded-lg border border-ink-700/70">
-            <table className="w-full min-w-[60rem] text-left text-[13px]">
-              <thead className="bg-ink-900 text-[11.5px] uppercase tracking-wider text-ink-400">
-                <tr><th className="px-3 py-2">Paid on</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Project</th><th className="px-3 py-2">For</th><th className="px-3 py-2">Gateway and ids</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Refund</th><th className="px-3 py-2">Note</th><th className="px-3 py-2 text-right">Actions</th></tr>
-              </thead>
-              <tbody>
-                {shown.map((r) => (
-                  <tr key={r.ref} className="border-t border-ink-700/50 align-top">
-                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-200">{when(r.at)}</td>
-                    <td className="px-3 py-2.5"><span className="block font-semibold text-ink-100">{r.customer || "—"}</span><span className="block text-ink-400">{r.email}</span></td>
-                    <td className="px-3 py-2.5"><span className="block text-ink-100">{r.projectName || "—"}</span><span className="mt-1 flex flex-wrap items-center gap-1.5"><span className="chip text-[11px]">{r.code}</span><span className={`chip text-[11px] ${STATE[r.projectState][1]}`}>{STATE[r.projectState][0]}</span></span></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-200">{r.what}{r.plan !== r.what && <span className="block text-ink-400">{r.plan}</span>}</td>
-                    <td className="max-w-[16rem] px-3 py-2.5"><span className="block text-ink-100">{r.gwName}</span>
-                      {r.pid && <span className="block break-all font-mono text-[11.5px] text-ink-300" title="Payment / transaction id">Payment: {r.pid}</span>}
-                      {r.ref && !r.ref.startsWith("studio:") && <span className="block break-all font-mono text-[11.5px] text-ink-400" title="Order id at the gateway">Order: {r.ref.replace(/^(cf|pe|st|pp):/, "")}</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-ink-100">{inr(r.amount)}</td>
-                    <td className="px-3 py-2.5">{!r.refund ? <span className="text-ink-400">—</span>
-                      : r.refund.status === "failed" ? <span className="text-red-300" title={r.refund.err}>Failed{r.refund.err ? `: ${r.refund.err}` : ""}</span>
-                      : <span className="text-emerald-200">{inr(r.refund.amount || 0)} · {r.refund.status}{r.refund.id && <span className="block break-all font-mono text-[11.5px] text-ink-400">{r.refund.id}</span>}{r.refund.at && <span className="block text-[11.5px] text-ink-400">{when(r.refund.at)}</span>}</span>}</td>
-                    <td className="min-w-[12rem] px-3 py-2.5">
-                      {noteOf?.ref === r.ref
-                        ? <div className="flex flex-col gap-1.5"><textarea className="input min-h-[4rem] py-1.5 text-[13px]" aria-label={`Note for ${r.code}`} value={noteOf.text} maxLength={2000} onChange={(e) => setNoteOf({ ref: r.ref, text: e.target.value })} autoFocus />
-                          <span className="flex gap-1.5"><button type="button" className="btn btn-pri btn-sm" disabled={busy === r.ref} onClick={() => saveNote(r, noteOf.text)}>Save</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setNoteOf(null)}>Cancel</button></span></div>
-                        : <span className="whitespace-pre-wrap text-ink-200">{r.note || <span className="text-ink-500">No note</span>}</span>}
-                      {refundOf?.ref === r.ref && <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-red-400/30 bg-red-500/5 p-2">
-                        <label className="flex flex-col gap-1"><span className="label">Refund amount (₹)</span><input className="input w-32 py-1" inputMode="decimal" value={refundOf.amount} onChange={(e) => setRefundOf({ ref: r.ref, amount: e.target.value.replace(/[^\d.]/g, "") })} /></label>
-                        <span className="text-[11.5px] text-ink-400">Up to {inr(r.amount)}. Goes back through {r.gwName}.</span>
-                        <span className="flex gap-1.5"><button type="button" className="btn btn-sm border-red-400/50 text-red-200" disabled={busy === r.ref} onClick={() => refund(r, refundOf.amount)}>Refund…</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRefundOf(null)}>Cancel</button></span>
-                      </div>}
-                    </td>
-                    <td className="px-3 py-2.5"><div className="flex flex-col items-end gap-1.5">
-                      <button type="button" className="btn btn-sm" disabled={busy === r.ref} onClick={() => setNoteOf({ ref: r.ref, text: r.note })}>{r.note ? "Edit note" : "Add note"}</button>
-                      <button type="button" className="btn btn-sm" disabled={busy === r.ref || !r.canRefund} title={r.canRefund ? "Refund to the original payment method" : r.refund ? "Already refunded" : "Not paid online, so nothing to refund through a gateway"} onClick={() => setRefundOf({ ref: r.ref, amount: String(r.amount) })}>Refund</button>
-                      <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.ref || !r.canDelete} title={r.canDelete ? "Take this row off the list" : "Only once the project is completed or deleted"} onClick={() => del(r)}>Delete</button>
-                    </div></td>
-                  </tr>
-                ))}
-                {!shown.length && <tr><td colSpan={9} className="px-3 py-4 text-center text-ink-400">Nothing matches “{q}”.</td></tr>}
-              </tbody>
-            </table>
+          : !rows.length ? <p className="rounded-xl border border-dashed border-ink-600 p-6 text-center text-sm text-ink-300">No payments yet. When a DIY customer pays, their payment shows here.</p>
+          : <div className="flex flex-col overflow-hidden rounded-xl border border-ink-700/70">
+            <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,1.5fr)_8.5rem_15rem] gap-4 bg-ink-900 px-4 py-2.5 text-[11.5px] font-bold uppercase tracking-wider text-ink-400 lg:grid">
+              <span>Customer</span><span>Project</span><span>Payment</span><span className="text-right">Amount</span><span className="text-right">Actions</span>
+            </div>
+            {list.map((r) => {
+              const failed = r.refund?.status === "failed", done = !!r.refund && !failed, ini = (r.customer || r.email || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+              return (
+                <div key={r.ref} className="flex flex-col gap-3 border-t border-ink-700/50 px-4 py-4 first:border-t-0 lg:[&:nth-child(2)]:border-t-0">
+                  <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,1.5fr)_8.5rem_15rem] lg:gap-4">
+                    {/* customer */}
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-500/20 text-[12.5px] font-bold text-brand-200" aria-hidden>{ini}</span>
+                      <div className="min-w-0"><p className="truncate font-semibold text-ink-100">{r.customer || "—"}</p><p className="truncate text-[13px] text-ink-400">{r.email}</p><p className="mt-0.5 text-[12px] text-ink-500">{when(r.at)}</p></div>
+                    </div>
+                    {/* project */}
+                    <div className="min-w-0">
+                      <p className="truncate text-ink-100">{r.projectName || "—"}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><span className="chip text-[11px]">{r.code}</span><span className={`chip text-[11px] ${STATE[r.projectState][1]}`}>{STATE[r.projectState][0]}</span></div>
+                      <p className="mt-1.5 text-[12.5px] text-ink-300">{r.what}{r.plan !== r.what && <span className="text-ink-500"> · {r.plan}</span>}</p>
+                    </div>
+                    {/* payment */}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink-100">{r.gwName}</p>
+                      {([["Payment", r.pid], ["Order", r.ref.startsWith("studio:") ? "" : r.ref.replace(/^(cf|pe|st|pp):/, "")]] as const).filter(([, v]) => v).map(([k, v]) => (
+                        <button key={k} type="button" onClick={() => copy(v)} title={`${v} · click to copy`} className="group mt-1 flex w-full min-w-0 items-center gap-2 text-left text-[12px]">
+                          <span className="w-14 shrink-0 text-ink-500">{k}</span><span className="truncate font-mono text-ink-300 group-hover:text-ink-100">{v}</span>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-ink-500 opacity-0 transition group-hover:opacity-100" aria-hidden><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                        </button>
+                      ))}
+                    </div>
+                    {/* amount and refund */}
+                    <div className="flex flex-col items-start gap-1.5 lg:items-end">
+                      <span className="font-display text-lg font-extrabold tabular-nums text-ink-100">{inr(r.amount)}</span>
+                      {done && <span className="chip border-emerald-400/40 text-[11px] text-emerald-200" title={r.refund?.id}>Refunded {inr(r.refund?.amount || 0)}{r.refund?.status && !/^processed|success$/i.test(r.refund.status) ? ` · ${r.refund.status}` : ""}</span>}
+                      {failed && <span className="chip border-red-400/40 text-[11px] text-red-200">Refund failed</span>}
+                    </div>
+                    {/* actions */}
+                    <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
+                      <button type="button" className="btn btn-sm" disabled={busy === r.ref} onClick={() => setNoteOf({ ref: r.ref, text: r.note })}>{r.note ? "Edit note" : "Note"}</button>
+                      <button type="button" className="btn btn-sm" disabled={busy === r.ref || !r.canRefund} title={r.canRefund ? "Refund to the original payment method" : done ? "Already refunded" : "Not paid online, so nothing to refund"} onClick={() => setRefundOf({ ref: r.ref, amount: String(r.amount) })}>{failed ? "Retry refund" : "Refund"}</button>
+                      <button type="button" className="btn btn-ghost btn-sm px-2 disabled:cursor-not-allowed disabled:opacity-35" disabled={busy === r.ref || !r.canDelete} title={r.canDelete ? "Take this row off the list" : "Only once the project is completed or deleted"} aria-label={`Delete ${r.code}'s payment from the list`} onClick={() => del(r)}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  {/* the note, a failed refund's reason, and the open editors: full width under the row */}
+                  {failed && r.refund?.err && <p className="rounded-lg border border-red-400/25 bg-red-500/5 px-3 py-2 text-[12.5px] text-red-200 lg:ml-12">{r.refund.err}</p>}
+                  {r.note && noteOf?.ref !== r.ref && <p className="whitespace-pre-wrap rounded-lg bg-ink-850 px-3 py-2 text-[13px] text-ink-200 lg:ml-12"><span className="mr-2 text-[11px] font-bold uppercase tracking-wider text-ink-500">Note</span>{r.note}</p>}
+                  {noteOf?.ref === r.ref && <div className="flex flex-col gap-2 rounded-lg border border-ink-700 p-3 lg:ml-12">
+                    <textarea className="input min-h-[4.5rem] py-2 text-[13px]" aria-label={`Note for ${r.code}`} placeholder="Add a note about this payment" value={noteOf.text} maxLength={2000} onChange={(e) => setNoteOf({ ref: r.ref, text: e.target.value })} autoFocus />
+                    <div className="flex justify-end gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setNoteOf(null)}>Cancel</button><button type="button" className="btn btn-pri btn-sm" disabled={busy === r.ref} onClick={() => saveNote(r, noteOf.text)}>Save note</button></div>
+                  </div>}
+                  {refundOf?.ref === r.ref && <div className="flex flex-wrap items-end gap-3 rounded-lg border border-red-400/30 bg-red-500/5 p-3 lg:ml-12">
+                    <label className="flex flex-col gap-1"><span className="label">Refund amount (₹)</span><input className="input w-36 py-1.5 tabular-nums" inputMode="decimal" value={refundOf.amount} onChange={(e) => setRefundOf({ ref: r.ref, amount: e.target.value.replace(/[^\d.]/g, "") })} /></label>
+                    <p className="mr-auto pb-2 text-[12.5px] text-ink-400">Up to {inr(r.amount)}, back through {r.gwName} to where it came from.</p>
+                    <div className="flex gap-2 pb-0.5"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRefundOf(null)}>Cancel</button><button type="button" className="btn btn-sm border-red-400/50 text-red-200" disabled={busy === r.ref} onClick={() => refund(r, refundOf.amount)}>Refund…</button></div>
+                  </div>}
+                </div>
+              );
+            })}
+            {!list.length && <p className="px-4 py-6 text-center text-sm text-ink-400">Nothing matches{q ? ` “${q}”` : ""}.</p>}
           </div>}
       </section>
     </div>

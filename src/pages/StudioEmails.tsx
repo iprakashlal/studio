@@ -30,7 +30,7 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
   const dirty = E !== null && JSON.stringify(E) !== saved;
   const save = async () => {
     if (!E) return; setBusy(true);
-    try { const body = { ...E, name: b.name }; setSha(await repo.putFile(EMAILS_FILE, textToB64(JSON.stringify(body, null, 2)), "Update the Studio's emails", sha)); setE(body); setSaved(JSON.stringify(body)); toast("Saved. The next email of each kind uses it."); }
+    try { const body = { ...E, name: b.name, logo: /^data:image\/(png|jpe?g|webp|gif);base64,/.test(b.logo || "") && b.logo.length < 200_000 ? b.logo : "" }; setSha(await repo.putFile(EMAILS_FILE, textToB64(JSON.stringify(body, null, 2)), "Update the Studio's emails", sha)); setE(body); setSaved(JSON.stringify(body)); toast("Saved. The next email of each kind uses it."); }
     catch (e) { toast("Not saved: " + explain(e), "bad"); }
     setBusy(false);
   };
@@ -71,7 +71,7 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save emails"}</button>
         <span className="text-[12.5px] text-ink-400">{demo ? "Not saved in the demo." : dirty ? "Unsaved changes" : "All changes saved"} · Used straight away, no publishing needed. Needs the Studio on Cloudflare, which sends them.</span>
       </div>
-      {open && E && <MailTemplateEditor kind={M.kind} value={T.tpl || ""} subject={T.subject || K.subject} siteName={b.name} cf={null} from={fromOk(T.from || "") ? T.from.trim() : ""} onClose={() => setOpen(false)} onSave={(t) => put("tpl", t)} />}
+      {open && E && <MailTemplateEditor kind={M.kind} value={T.tpl || ""} subject={T.subject || K.subject} siteName={b.name} cf={null} from={fromOk(T.from || "") ? T.from.trim() : ""} logo={b.logo || ""} onClose={() => setOpen(false)} onSave={(t) => put("tpl", t)} />}
     </div>
   );
 }

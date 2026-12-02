@@ -7,10 +7,10 @@ import { MAIL_KINDS, MAIL_TPL_MAX, mailHtml, mailIsHtml, mailMarkup, sampleBlock
 import { cfCall } from "../lib/cfdb";
 import { SiteDbSignIn, useSiteDbSigned } from "../pages/Connections";
 
-type Props = { kind: string; value: string; subject: string; siteName: string; cf?: { api: string; site: string } | null; /** The From email set for this email (the test goes out as it). */ from?: string; onSave: (tpl: string) => void; onClose: () => void };
+type Props = { kind: string; value: string; subject: string; siteName: string; cf?: { api: string; site: string } | null; /** The From email set for this email (the test goes out as it). */ from?: string; /** The Studio's logo, for the preview of its emails. */ logo?: string; onSave: (tpl: string) => void; onClose: () => void };
 const KEYS: [string, string][] = [["Ctrl B", "Bold"], ["Ctrl I", "Italic"], ["Ctrl U", "Underline"], ["Ctrl Shift X", "Strike through"], ["Ctrl E", "Code"], ["Ctrl K", "Link"], ["Ctrl Alt 1 / 2", "Heading / smaller heading"], ["Ctrl Shift 8", "List"], ["Ctrl Shift 9", "Quote"], ["Tab / Shift Tab", "Indent / outdent"], ["Ctrl D", "Duplicate the line"], ["Alt ↑ / ↓", "Move the line up / down"], ["Ctrl /", "Small grey text"], ["Ctrl S", "Save"], ["Ctrl Enter", "Send a test email"], ["Ctrl Z / Ctrl Y", "Undo / redo"]];
 
-export function MailTemplateEditor({ kind, value, subject, siteName, cf, from, onSave, onClose }: Props) {
+export function MailTemplateEditor({ kind, value, subject, siteName, cf, from, logo, onSave, onClose }: Props) {
   const K = MAIL_KINDS[kind];
   const [text, setText] = useState(value || K.std), [wrap, setWrap] = useState(true), [keys, setKeys] = useState(false), [pos, setPos] = useState({ ln: 1, col: 1 }), [dark, setDark] = useState(false);
   const [test, setTest] = useState<{ busy?: boolean; ok?: string; err?: string }>({});
@@ -20,7 +20,7 @@ export function MailTemplateEditor({ kind, value, subject, siteName, cf, from, o
   const vars = useMemo(() => ({ ...K.sample, site: siteName || K.sample.site }), [K, siteName]);
   // A template that starts with a tag is HTML (an email built elsewhere and pasted in): it is drawn as HTML, and the tools write tags.
   const isHtml = useMemo(() => mailIsHtml(text), [text]);
-  const html = useMemo(() => (isHtml ? mailHtml(text, vars, sampleBlocks(kind)) : mailMarkup(text, vars, sampleBlocks(kind))), [text, vars, kind, isHtml]);
+  const html = useMemo(() => (isHtml ? mailHtml(text, vars, sampleBlocks(kind, logo)) : mailMarkup(text, vars, sampleBlocks(kind, logo))), [text, vars, kind, isHtml, logo]);
   const fullDoc = isHtml && /<(html|body)\b/i.test(html);
   const lines = useMemo(() => text.split("\n").length, [text]);
   const missingCode = (kind === "signin" || kind === "studioSignin" || kind === "diyCode") && !/\{code\}/.test(text);

@@ -2127,15 +2127,32 @@ async function diyMarkProjectPaid(env: Env, id: string, num: number, d: any) {
   await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
 }
 /* ---- DIY self-edit, put online by itself: the customer's own tracking page builds the website (the same way the Studio does)
-   and this database publishes it on the Studio's Cloudflare account with the token it keeps. Steps: start (a site name, the
+   and this database publishes it on the self-edit websites' Cloudflare account (Settings → DIY payments, normally
+   "Client Shared Picaffectz") with the token it keeps for it. Steps: start (a site name, the
    customer as its Administrator, the Worker registered to it, a sign-in for the build), progress, done (the project appears in
    the Studio, the tracking page shows it online). Only for a paid self-edit plan, with the tracking key. ---- */
+/** The Cloudflare account DIY self-edit websites go on: the one set in Settings → DIY payments (selfAcc), else the kept
+ *  account named "Client Shared Picaffectz". Only that account, never the Studio's own: when its token isn't kept in this
+ *  database, nothing is published (the Studio is told). A site already started keeps the account it started on. */
+async function diySelfAccount(env: Env, id: string, d: any): Promise<{ acct: string; token: string; main: boolean; name: string } | null> {
+  const tok = (a: string) => otherToken(env, a) || (a && a === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  if (d?.account && tok(String(d.account))) return { acct: String(d.account), token: tok(String(d.account)), main: d.account === env.CF_ACCOUNT, name: "" };
+  const idx: any = await studioIndex(env, id).catch(() => null), want = idx?.prefs?.design?.selfAcc;
+  const pick = (want && /^[\w-]{1,64}$/.test(String(want.id || "")) ? { id: String(want.id), name: String(want.name || "") } : null)
+    || otherAccounts(env).find((a) => /client\s*shared\s*picaffectz/i.test(a.name)) || null;
+  if (!pick) return null;
+  const t = tok(pick.id); return t ? { acct: pick.id, token: t, main: pick.id === env.CF_ACCOUNT, name: pick.name } : null;
+}
 async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t), op = String(q.op || "");
   if (!(d.paidAt && d.plan === "self")) return err(409, "This website isn't on the self-edit plan yet.");
-  if (!env.CF_TOKEN || !env.CF_ACCOUNT) { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), state: "waiting", err: "The Studio can't publish by itself yet (Publish from any device is off). We've been told." } }); return err(409, "The Studio can't publish websites by itself yet. We'll do it for you shortly."); }
+  const A = await diySelfAccount(env, id, d);
+  if (!A) {
+    if (d.auto?.state !== "waiting") { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), state: "waiting", err: "No Cloudflare token for the self-edit websites' account (Client Shared Picaffectz) is kept in the Studio's database. Keep it in Settings → Hostings → Publish from any device." } }); await diyMail(env, id, { subject: `${diyCode(t.num)} is waiting: self-edit account not connected`, html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}) is paid for self edit, but it can't be put online by itself: the Studio's database keeps no token for the self-edit websites' Cloudflare account (Client Shared Picaffectz). Keep that account's token in Settings → Hostings → Publish from any device; the customer's tracking page then finishes it.</p>`) }, null); }
+    return err(409, "Your website is paid and queued. We're finishing its setup and it will go online shortly.");
+  }
   const now = new Date().toISOString(), email = String(t.email).toLowerCase(), api = new URL(req.url).origin;
   if (op === "start") {
     let site = String(d.auto?.site || "");
@@ -2143,7 +2160,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
       const base = (String(t.name || "site").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "site").replace(/^-/, "");
       for (let i = 0; i < 50; i++) {
         const c = i ? base + "-" + (i + 1) : base;
-        const used = (await env.DB.prepare("select 1 from members where scope = ? limit 1").bind("site:" + c).first()) || (await env.DB.prepare("select 1 from workers where worker = ? limit 1").bind(c).first());
+        const used = (await env.DB.prepare("select 1 from members where scope = ? limit 1").bind("site:" + c).first()) || (await env.DB.prepare("select 1 from workers where worker = ? or worker like ? limit 1").bind(c, "%/" + c + "@%").first());
         if (!used) { site = c; break; }
       }
       if (!site) return err(409, "Couldn't find a free name for the website.");
@@ -2151,14 +2168,18 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     // The customer and the Studio's owners run the site; its Worker is registered to it, so the build may publish it.
     await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + site, email).run();
     for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, String(r.email)).run();
-    await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(site, "site:" + site).run();
-    await diySet(env, id, t.num, { site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
-    return json({ ok: true, site, worker: site, account: env.CF_ACCOUNT, api, email, token: await sessionFor(env, email) });
+    // registered the way publishing checks it: "<worker>" on the main account, "<account>/<worker>@<scope>" on another
+    await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(A.main ? site : A.acct + "/" + site + "@site:" + site, "site:" + site).run();
+    await diySet(env, id, t.num, { site, account: A.acct, service: site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
+    return json({ ok: true, site, worker: site, account: A.acct, api, email, token: await sessionFor(env, email) });
   }
   // The website's own database (pcz-site-<site>) on the Studio's account, connected to this database Worker without
   // re-uploading its code: its settings get one more D1 binding, every other binding kept as it is.
   if (op === "db") {
     const site = String(d.auto?.site || ""); if (!site) return err(409, "Start first.");
+    // a site's own D1 database is bound to this database Worker, so only on the account this Worker runs on;
+    // elsewhere the website keeps its rows in the Studio's database (the builder carries on without it)
+    if (!A.main) return err(409, "Its own database is only made on the Studio's account.");
     const cfx = async (path: string, init: any = {}) => { const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CF_ACCOUNT + path, { ...init, headers: { Authorization: "Bearer " + env.CF_TOKEN, ...(init.headers || {}) } }); const j: any = await r.json().catch(() => null); if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status); return j.result; };
     try {
       if ((env as any)[siteDbBinding(site)]) return json({ ok: true, bound: true });
@@ -2197,7 +2218,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     const idx: any = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: env.CF_ACCOUNT, cf: { api, site } }, pay: diyPayNote(d) };
+      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api, site } }, pay: diyPayNote(d) };
       if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
       idx.projects = [meta, ...(Array.isArray(idx.projects) ? idx.projects : [])];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));

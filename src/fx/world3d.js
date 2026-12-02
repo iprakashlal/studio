@@ -2,7 +2,9 @@
    a city, a home, a café, a studio desk, hills, the sea, mountains, a workshop, a shop, a gym, a clinic, a library, a stage,
    a garden or space — drawn with three.js in the site's own colours, at day, dusk or night. The camera travels through it as
    the visitor scrolls, leans with the mouse (or the phone's tilt), and labelled spots in the world jump to the page's sections.
-   A still picture of the world when the visitor asks for less motion, and a plain gradient when the browser can't draw 3D.
+   With a scroll video (content.worldVideo → html[data-world-video], else /videos/path-flythrough.mp4) the film is scrubbed by
+   scroll instead and three.js isn't loaded. A still picture or frame when the visitor asks for less motion, and a plain
+   gradient when the browser can't draw 3D.
    Rendering: textured physically based materials (procedural canvas albedo, bump and roughness maps), bevelled geometry,
    a sky dome with image-based light, soft sun shadows, ACES filmic tone mapping, exponential fog and a gentle bloom.
    Source of truth: src/fx/world3d.js (synced to the templates as assets/world3d.js; three.js r128 is assets/three.min.js and
@@ -411,6 +413,11 @@
   var R0 = ":root[data-look=world]";
   var CSS = [
     ".world-cv{position:fixed;inset:0;z-index:-1;display:block;pointer-events:none}",
+    ".world-track{position:absolute;top:0;left:0;right:0;z-index:-1;pointer-events:none}",
+    ".world-stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;background:var(--deep)}",
+    "#bg-scroll-video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}",
+    // a tint between the film and the page: darker at the top (menu), behind the hero copy on the left, and at the bottom
+    ".world-tint{position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--deep) 58%,transparent) 0%,color-mix(in srgb,var(--deep) 18%,transparent) 30%,color-mix(in srgb,var(--deep) 22%,transparent) 68%,color-mix(in srgb,var(--deep) 62%,transparent) 100%),radial-gradient(120% 90% at 0% 55%,color-mix(in srgb,var(--deep) 45%,transparent),transparent 60%)}",
     R0 + "{background:var(--deep)}" + R0 + " body{background:transparent!important}",
     R0 + ".world-flat body{background:radial-gradient(120% 80% at 70% 0%,color-mix(in srgb,var(--c1) 45%,var(--deep)),var(--deep) 70%) fixed}",
     R0 + " body>main," + R0 + " main>section," + R0 + " main>section.band," + R0 + " .band{background:transparent!important;border:0!important;box-shadow:none!important}",
@@ -442,6 +449,58 @@
     "@media (prefers-reduced-motion:reduce){.world-spot i::after{animation:none}}",
   ].join("\n");
   function addCss() { if (document.getElementById("world3d-css")) return; var st2 = document.createElement("style"); st2.id = "world3d-css"; st2.textContent = CSS; document.head.appendChild(st2); }
+
+
+  /* ---------------- the scroll video ----------------
+     A real-world video in place of the 3D world: a tall scroll track behind the page holds a sticky, full-screen stage; the
+     video's time follows how far the visitor has scrolled through the track, eased every frame so it never jitters. Without
+     the video (none set, missing or unplayable) the 3D world draws instead. */
+  var VIDEO_DEFAULT = "/videos/path-flythrough.mp4", NO_VIDEO = {};
+  function startVideo(src, key, fail) {
+    stop();
+    var track = document.createElement("div"), stage = document.createElement("div"), tint = document.createElement("div"), v = document.createElement("video");
+    track.className = "world-track"; track.setAttribute("aria-hidden", "true"); stage.className = "world-stage"; tint.className = "world-tint";
+    v.id = "bg-scroll-video"; v.muted = v.defaultMuted = true; v.playsInline = true; v.preload = "auto"; v.disablePictureInPicture = true; v.tabIndex = -1;
+    ["muted", "playsinline", "webkit-playsinline"].forEach(function (a) { v.setAttribute(a, ""); }); v.src = src;
+    stage.appendChild(v); stage.appendChild(tint); track.appendChild(stage); document.body.prepend(track);
+    var raf = 0, cur = 0, ready = false, live = !document.hidden, done = false;
+    // the track is as tall as the page (at least 400vh), so the stage stays on screen from the first section to the footer
+    var fit = function () { track.style.height = "0px"; var h = Math.max(document.documentElement.scrollHeight, innerHeight * 4); track.style.height = h + "px"; };
+    var progress = function () { var r = track.getBoundingClientRect(), span = Math.max(1, r.height - innerHeight); return Math.min(1, Math.max(0, -r.top / span)); };
+    var end = function () { return Math.max(0, (v.duration || 0) - 0.04); };
+    function tick() {
+      raf = requestAnimationFrame(tick); if (!ready || !live) return;
+      var target = progress() * end(); cur += (target - cur) * 0.12; if (Math.abs(target - cur) < 0.0005) cur = target;
+      // one seek at a time: a browser still finding the last frame is not asked for another
+      if (!v.seeking && Math.abs(v.currentTime - cur) > 0.008) v.currentTime = cur;
+    }
+    var onMeta = function () {
+      if (ready || done) return; ready = true; fit(); H.classList.add("world-on", "world-video");
+      // less motion: one still frame from early in the film, no scrubbing
+      if (STILL) { v.currentTime = Math.min(end(), (v.duration || 0) * 0.12); return; }
+      cur = progress() * end(); v.currentTime = cur; tick();
+    };
+    var onErr = function () { if (ready || done) return; cleanup(); fail(); };
+    // phones only load and seek a video after a touch: play and pause it once, silently
+    var unlock = function () { var p = v.play(); if (p && p.then) p.then(function () { v.pause(); }).catch(function () {}); else v.pause(); };
+    var vis = function () { live = !document.hidden; };
+    var ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
+    v.addEventListener("loadedmetadata", onMeta); v.addEventListener("error", onErr); if (v.readyState >= 1) onMeta();
+    addEventListener("touchstart", unlock, { once: true, passive: true }); addEventListener("resize", fit); document.addEventListener("visibilitychange", vis); if (ro) ro.observe(document.body);
+    var rail = sectionRail();
+    function cleanup() { done = true; cancelAnimationFrame(raf); raf = 0; v.removeEventListener("loadedmetadata", onMeta); v.removeEventListener("error", onErr); removeEventListener("touchstart", unlock); removeEventListener("resize", fit); document.removeEventListener("visibilitychange", vis); if (ro) ro.disconnect(); v.pause(); v.removeAttribute("src"); v.load(); track.remove(); rail.remove(); H.classList.remove("world-on", "world-video"); }
+    st = { spec: key, stop: cleanup };
+  }
+  /** The dot rail on the right: one dot for the top and one per titled section; the dot of the section in view is lit. */
+  function sectionRail() {
+    var secs = sections().filter(function (s) { return title(s); }).slice(0, 8), rail = document.createElement("nav"); rail.className = "world-rail"; rail.setAttribute("aria-label", "Sections");
+    var go = function (s) { var el = (s.id && document.getElementById(s.id)) || s; el.scrollIntoView({ behavior: STILL ? "auto" : "smooth", block: "start" }); };
+    var add = function (label, fn) { var b = document.createElement("button"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.addEventListener("click", fn); rail.appendChild(b); };
+    add("Top", function () { scrollTo({ top: 0, behavior: STILL ? "auto" : "smooth" }); }); secs.forEach(function (s) { add(title(s), function () { go(s); }); });
+    var mark = function () { var near = 0, nd = 1e9; secs.forEach(function (s, i) { var r = s.getBoundingClientRect(), dd = Math.abs(r.top + r.height / 2 - innerHeight / 2); if (dd < nd) { nd = dd; near = i + 1; } }); if (scrollY < innerHeight * 0.5) near = 0; [].forEach.call(rail.children, function (b, i) { b.classList.toggle("now", i === near); }); };
+    addEventListener("scroll", mark, { passive: true }); document.body.appendChild(rail); mark();
+    var remove = rail.remove.bind(rail); rail.remove = function () { removeEventListener("scroll", mark); remove(); }; return rail;
+  }
 
   /* ---------------- running a world ---------------- */
   var st = null;
@@ -549,6 +608,9 @@
   function run() {
     if (H.dataset.look !== "world" || !H.dataset.world) { stop(); return; }
     addCss();
+    // a scroll video when there is one; the 3D world when it is missing or can't play
+    var vsrc = H.dataset.worldVideo || VIDEO_DEFAULT;
+    if (!NO_VIDEO[vsrc]) { if (!(st && st.spec === "video:" + vsrc)) startVideo(vsrc, "video:" + vsrc, function () { NO_VIDEO[vsrc] = 1; run(); }); return; }
     if (T) return start();
     if (window.THREE && window.THREE.EffectComposer) { T = window.THREE; return start(); }
     if (run.loading) return; run.loading = true; // the page and the theme observer can both ask before three has loaded
@@ -558,6 +620,6 @@
   }
   // the page draws itself after this file loads: wait for the sections, and again whenever the theme changes
   var tries = 0; (function wait() { if (document.querySelector("main>section") || tries++ > 80) setTimeout(run, 60); else setTimeout(wait, 100); })();
-  try { new MutationObserver(function () { setTimeout(run, 80); }).observe(H, { attributes: true, attributeFilter: ["data-look", "data-world"] }); } catch (e) {}
+  try { new MutationObserver(function () { setTimeout(run, 80); }).observe(H, { attributes: true, attributeFilter: ["data-look", "data-world", "data-world-video"] }); } catch (e) {}
   window.SiteWorld = { list: NAMES, times: Object.keys(TOD), run: run };
 })();

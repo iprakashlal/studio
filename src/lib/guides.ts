@@ -8,7 +8,7 @@ export const GUIDES: Guide[] = [
   {
     id: "project", title: "Create a project, end to end", blurb: "From the first button to a live site: new project, editing, saving, publishing.",
     steps: [
-      { go: "#/", title: "Your projects", text: "Every site you make is a card on this dashboard. This tour goes from making one to putting it live." },
+      { go: "#/projects", title: "Your projects", text: "Every site you make is a card on this dashboard. This tour goes from making one to putting it live." },
       { sel: '[data-tour="new-project"]', title: "1 · Start a project", text: "Press + New project, pick the type (Portfolio, Business, Store or Restaurant), give it a name, choose a theme and press Create." },
       { sel: "article", title: "2 · Your project card", text: "The coloured bar on top is the type's colour. The chip shows its status, and the logo you upload for the project replaces the initials." },
       { sel: '[data-tour="card-actions"]', title: "3 · Open, Quick Setup, Overview", text: "Open edits the site. Quick Setup holds who signs in to the admin page and publishing. Overview shows orders, carts and enquiries. Each turns the card over into a window." },
@@ -18,7 +18,7 @@ export const GUIDES: Guide[] = [
       { sel: '[data-tour="preview"]', title: "7 · See it as you type", text: "The preview shows your changes at once. On a phone, switch between Edit and Preview at the top." },
       { sel: '[data-tour="save"]', title: "8 · Save", text: "Keeps your work safe in the Studio. It does not change the live site." },
       { sel: '[data-tour="tools"]', title: "9 · Publish and host", text: "These buttons export the site or publish it (for example Publish to Cloudflare). The first publish sets up the site's database, its email (Resend key) and the owner's emailed sign-in code." },
-      { go: "#/", sel: "article", title: "10 · Back on the dashboard", text: "The card now says what to do next, such as Publish this site. Press it to open Quick Setup on the publish tab." },
+      { go: "#/projects", sel: "article", title: "10 · Back on the dashboard", text: "The card now says what to do next, such as Publish this site. Press it to open Quick Setup on the publish tab." },
       { title: "That's the whole path", text: "New project, edit, save, publish. Replay this any time from Settings → Help." },
     ],
   },

@@ -274,7 +274,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const onBack = async (e: React.MouseEvent) => {
     e.preventDefault();
     if (dirty && !(await confirm("Leave without saving?", "You have unsaved changes in this project.", "Leave", true))) return;
-    location.hash = "#/";
+    location.hash = "#/projects";
   };
 
   if (!tpl) return <main className="p-10 text-center text-ink-300">This project uses a template this Studio doesn't have ({project.template}).</main>;
@@ -290,7 +290,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   return (
     <div className="flex h-[100dvh] flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
-        <a href="#/" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
+        <a href="#/projects" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
         <div className="flex min-w-0 flex-col gap-0.5 pl-1">
           <span className="flex min-w-0 items-center gap-2"><button type="button" className="truncate text-left font-extrabold hover:underline" onClick={() => setModal("details")} title="Edit project details">{project.name}</button>{project.diy && <DiyPill code={diyCode(project.diy.num)} />}<span className={`flex flex-none items-center gap-1.5 rounded-full border border-ink-700 px-2 text-[11.5px] font-semibold leading-5 ${dirty ? "text-amber-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span></span>
           {/* The project at a glance, evenly spaced: type, kind, category, client, version. */}

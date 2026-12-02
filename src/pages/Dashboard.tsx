@@ -71,7 +71,7 @@ export function ProjectMark({ studio, p, acc, cls = "h-11 w-11 rounded-2xl text-
 /** Pro table: the payment marker as a pill (its current state, or dots when hidden on this device); opens the note. */
 function PayPill({ p, onOpen }: { p: ProjectMeta; onOpen: () => void }) {
   const hidden = usePayHidden("p:" + p.id), cur = PAY_STATES.find((x) => x.id === (p.pay?.state || "")) || PAY_STATES[0];
-  return <button type="button" onClick={onOpen} title={hidden ? "Payment and note (hidden on this device)" : p.pay?.note ? `Note: ${p.pay.note}` : "Payment and note"} className={`chip h-8 w-[8.25rem] justify-center gap-1.5 whitespace-nowrap px-3 hover:bg-ink-800 ${hidden ? "border-ink-600 text-ink-400" : cur.cls}`}>
+  return <button type="button" onClick={onOpen} title={hidden ? "Payment and note (hidden on this device)" : p.pay?.note ? `Note: ${p.pay.note}` : "Payment and note"} className={`chip h-7 w-[6.9rem] justify-center gap-1 whitespace-nowrap px-2 text-[11.5px] hover:bg-ink-800 ${hidden ? "border-ink-600 text-ink-400" : cur.cls}`}>
     {hidden ? "• • •" : <><i aria-hidden className={`h-1.5 w-1.5 rounded-full ${cur.dot}`} />{cur.label}</>}{p.pay?.note && !hidden && <span aria-hidden className="text-[11px] opacity-70">✎</span>}
   </button>;
 }
@@ -315,13 +315,13 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
 
       {!only && !hid("design") && (
         <div className="flex flex-wrap gap-1 border-b border-ink-700" role="tablist" aria-label="Projects and design previews">
-          {([["", "#/", "Projects", String(index.projects.length)], ["previews", "#/designs", "Design previews", String((index.designs || []).length + draftsN)]] as [string, string, string, string][]).map(([k, h, l, n]) => (
+          {([["", "#/projects", "Projects", String(index.projects.length)], ["previews", "#/designs", "Design previews", String((index.designs || []).length + draftsN)]] as [string, string, string, string][]).map(([k, h, l, n]) => (
             <a key={k} href={h} role="tab" aria-selected={designsTab === k} className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${designsTab === k ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-100"}`}>{l} {n && <span className={k === "queries" ? "ml-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-200" : "opacity-60"}>{n}</span>}</a>
           ))}
         </div>
       )}
       {designsTab && !only ? (designsTab === "queries" ? <QueriesTab studio={studio} index={index} onIndex={onIndex} /> : <DesignsTab studio={studio} index={index} onIndex={onIndex} />) : <>
-      {only && <a href="#/" className="btn btn-ghost btn-sm self-start text-ink-400">← All projects</a>}
+      {only && <a href="#/projects" className="btn btn-ghost btn-sm self-start text-ink-400">← All projects</a>}
       {!only && stats.length > 0 && <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-ink-700 bg-ink-900 sm:grid-cols-3 lg:grid-cols-4" aria-label="Studio numbers">
         {stats.map((s) => (
           <div key={s.l} className="-mb-px -mr-px border-b border-r border-ink-700 px-5 py-4">
@@ -357,9 +357,9 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
       ) : (
         view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} pending={(p) => !!(p.diy && briefs[p.diy.num]?.pending)}
           extra={(p) => <>
-            <PayPill p={p} onOpen={() => setPayFor(p.id)} />
             {p.diy && briefs[p.diy.num] ? <button type="button" className="btn btn-sm w-[7.25rem] justify-center whitespace-nowrap border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`${briefs[p.diy.num].files ? `${briefs[p.diy.num].files} document(s)` : "No documents"}${briefs[p.diy.num].requests ? ` · ${briefs[p.diy.num].requests} request(s)` : ""} · last ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: (e.currentTarget as HTMLElement).closest("tr") as HTMLElement | null })}>Client details</button>
               : list.some((x) => x.diy && briefs[x.diy.num]) && <span aria-hidden className="w-[7.25rem] flex-none" />}
+            <PayPill p={p} onOpen={() => setPayFor(p.id)} />
           </>} />
         : view === "bento" ? (only || tpl ? (
           <section className="flex flex-col gap-3" aria-label={TEMPLATES[only || tpl]?.name || "Projects"}>

@@ -136,14 +136,40 @@ export function SkelPanel({ label = "Loading", rows = 4, chips = true }: { label
   );
 }
 /** The dashboard's shape while the project list loads: the stat tiles, the filters and a grid of project cards. */
-export function SkelDashboard({ note }: { note?: string }) {
+export function SkelDashboard({ note, view = lastView.get() }: { note?: string; /** cards, bento or table (Settings → Customize). */ view?: string }) {
   return (
     <main role="status" aria-label={note || "Loading your projects"} className="mx-auto flex max-w-[1400px] flex-col gap-5 px-4 py-8 sm:px-6">
       <div className="flex items-center gap-3"><Skel className="h-9 w-9 rounded-xl" /><Skel className="h-8 w-44" /><Skel className="ml-auto h-10 w-32 rounded-lg" /></div>
       {note && <p className="text-sm text-ink-400">{note}…</p>}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink-700 sm:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className="flex flex-col gap-2 p-4"><Skel className="h-7 w-10" /><Skel className="h-3 w-24" /></div>)}</div>
       <div className="flex flex-wrap gap-2"><Skel className="h-10 w-64 rounded-lg" /><Skel className="h-10 w-36 rounded-lg" /><Skel className="h-10 w-28 rounded-lg" /></div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card flex flex-col gap-3 p-4"><Skel className="aspect-[16/9] w-full rounded-lg" /><Skel className="h-4 w-2/3" /><Skel className="h-3 w-1/2" /><div className="flex gap-2"><Skel className="h-8 w-20 rounded-lg" /><Skel className="h-8 w-20 rounded-lg" /></div></div>)}</div>
+      {view === "table" ? <div className="flex flex-col gap-3"><div className="flex gap-1"><Skel className="h-9 w-20 rounded-full" /><Skel className="h-9 w-32 rounded-full" /><Skel className="h-9 w-20 rounded-full" /><Skel className="h-9 w-32 rounded-full" /></div><div className="scroll-thin overflow-hidden rounded-2xl border border-ink-700"><div className="flex min-w-[56rem] flex-col divide-y divide-ink-800">{Array.from({ length: 10 }, (_, i) => <div key={i} className="grid grid-cols-[4px_minmax(14rem,1.6fr)_1fr_1fr_1fr_minmax(16rem,1.3fr)] items-center gap-4 pr-4"><span className="h-14 bg-ink-700" /><span className="flex items-center gap-3"><Skel className="h-9 w-9 rounded-xl" /><span className="flex flex-1 flex-col gap-1.5"><Skel className="h-3.5 w-32" /><Skel className="h-3 w-24" /></span></span><Skel className="h-3.5 w-24" /><Skel className="h-6 w-20 rounded-full" /><Skel className="h-3.5 w-16" /><span className="flex justify-end gap-2"><Skel className="h-8 w-28 rounded-full" /><Skel className="h-8 w-24 rounded-lg" /><Skel className="h-8 w-14 rounded-lg" /></span></div>)}</div></div></div>
+        : view === "bento" ? <div className="flex flex-col gap-3"><Skel className="h-6 w-44" /><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:auto-rows-[150px]"><div className="card flex flex-col gap-4 rounded-3xl p-6 sm:col-span-2 lg:row-span-2"><Skel className="h-3 w-24" /><div className="flex items-center gap-4"><Skel className="h-16 w-16 rounded-2xl" /><span className="flex flex-col gap-2"><Skel className="h-6 w-48" /><Skel className="h-3.5 w-32" /></span></div><div className="grid grid-cols-3 gap-3">{[0, 1, 2].map((i) => <Skel key={i} className="h-14 rounded-xl" />)}</div><span className="mt-auto flex gap-2"><Skel className="h-8 w-16 rounded-lg" /><Skel className="h-8 w-24 rounded-lg" /></span></div>{Array.from({ length: 4 }, (_, i) => <div key={i} className="card flex flex-col gap-3 rounded-3xl p-4"><span className="flex items-center gap-3"><Skel className="h-10 w-10 rounded-xl" /><span className="flex flex-1 flex-col gap-1.5"><Skel className="h-3.5 w-28" /><Skel className="h-3 w-20" /></span></span><span className="mt-auto flex justify-between"><Skel className="h-6 w-20 rounded-full" /><Skel className="h-3 w-14" /></span></div>)}</div></div>
+        : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card flex flex-col gap-3 p-4"><Skel className="aspect-[16/9] w-full rounded-lg" /><Skel className="h-4 w-2/3" /><Skel className="h-3 w-1/2" /><div className="flex gap-2"><Skel className="h-8 w-20 rounded-lg" /><Skel className="h-8 w-20 rounded-lg" /></div></div>)}</div>}
+    </main>
+  );
+}
+/** The Projects page's layout (Settings → Customize), remembered on this device so its loading shape matches. */
+export const lastView = { get: (): string => { try { return localStorage.getItem("studio-view") || "cards"; } catch { return "cards"; } }, set: (v: string) => { try { localStorage.setItem("studio-view", v); } catch { /* private mode */ } } };
+/** Home's shape while the Studio loads: the greeting, four number tiles, two rows of a wide card beside a narrow one. */
+export function SkelHome({ note }: { note?: string }) {
+  const card = (rows: number, wide: boolean) => <div className={`card flex flex-col gap-4 rounded-2xl p-5 ${wide ? "lg:col-span-2" : ""}`}><Skel className="h-4 w-40" />{Array.from({ length: rows }, (_, i) => <div key={i} className="grid grid-cols-[9rem_1fr_2rem] items-center gap-3"><Skel className="h-3.5 w-28" /><Skel className="h-2 w-full rounded-full" /><Skel className="h-3.5 w-6" /></div>)}</div>;
+  return (
+    <main role="status" aria-label={note || "Loading your Studio"} className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-end gap-4"><div className="flex flex-col gap-2"><Skel className="h-3.5 w-28" /><Skel className="h-9 w-72 max-w-full" /><Skel className="h-3.5 w-56" /></div><span className="ml-auto flex gap-2"><Skel className="h-10 w-36 rounded-full" /><Skel className="h-10 w-40 rounded-lg" /></span></div>
+      {note && <p className="-mt-3 text-sm text-ink-400">{note}…</p>}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className="card flex flex-col gap-2 rounded-2xl p-5"><Skel className="h-3.5 w-24" /><Skel className="h-9 w-14" /><Skel className="h-3 w-36" /></div>)}</div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">{card(5, true)}{card(4, false)}</div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">{card(6, true)}{card(3, false)}</div>
+    </main>
+  );
+}
+/** Settings' shape while it loads: the section menu down the left, then cards of fields. */
+export function SkelSettings({ note }: { note?: string }) {
+  return (
+    <main role="status" aria-label={note || "Loading settings"} className="mx-auto grid max-w-[1680px] gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="flex flex-col gap-2"><Skel className="h-8 w-32" />{note && <p className="text-sm text-ink-400">{note}…</p>}<div className="hidden flex-col gap-2 pt-2 lg:flex">{Array.from({ length: 12 }, (_, i) => <Skel key={i} className={`h-8 rounded-lg ${i % 4 === 0 ? "w-full" : "w-5/6"}`} />)}</div><Skel className="h-10 w-full rounded-lg lg:hidden" /></div>
+      <div className="fit-cols gap-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className="card flex flex-col gap-3 p-5"><Skel className="h-4 w-40" /><Skel className="h-3 w-4/5" /><Skel className="h-10 w-full rounded-lg" /><Skel className="h-10 w-full rounded-lg" /><Skel className="h-9 w-24 rounded-lg" /></div>)}</div>
     </main>
   );
 }

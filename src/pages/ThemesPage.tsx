@@ -145,7 +145,7 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {designOn && <a href="#/design" className="btn btn-pri btn-sm">✦ DIY Studio</a>}
             <button type="button" className="btn btn-sm" onClick={() => copy(link({ v: kind }), "Gallery link copied")}>Copy gallery link</button>
-            {signedIn && <a href="#/" className="btn btn-sm">Back to projects</a>}
+            {signedIn && <a href="#/projects" className="btn btn-sm">Back to projects</a>}
           </div>
         </div>
       </header>

@@ -1,6 +1,6 @@
 // DIY self edit, put online by itself: once the customer has paid for editing it themselves, their own tracking page builds
 // the website from their design (the same build the Studio's Publish runs) and the Studio's database publishes it on the
-// Studio's Cloudflare account with the token it keeps. The page reports how far it has got (the percentage on the tracking
+// self-edit websites' Cloudflare account (normally Client Shared Picaffectz) with the token it keeps for it. The page reports how far it has got (the percentage on the tracking
 // page), and at the end the website becomes a project in the Studio, linked to the live site.
 import { buildDesign, type Answers } from "./designer";
 import { cfSession, dbCloudflare } from "./cfdb";

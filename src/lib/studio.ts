@@ -256,7 +256,7 @@ export class Studio {
       const m = i.projects.find((x) => x.id === id);
       if (m && !track) { m.updatedAt = m.contentAt = now(); m.summary = TEMPLATES[m.template]?.summary(f.data) ?? m.summary; }
       else if (m) { m.updatedAt = m.contentAt = m.syncedAt = now(); m.siteSha = f.sha; m.summary = TEMPLATES[m.template]?.summary(f.data) ?? m.summary; }
-    }, "Update from the live site (edited in its own CMS)", [{ path: `projects/${id}/content.json`, base64: jsonB64(f.data) }]);
+    }, "Update from the live site (edited in its own Picaffectz Web Studio)", [{ path: `projects/${id}/content.json`, base64: jsonB64(f.data) }]);
     return { index, content: f.data, missing: [] };
   }
 

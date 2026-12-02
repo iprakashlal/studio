@@ -240,8 +240,8 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                     {(index.partners || []).filter((x) => x.shared.some((y) => y.project === p.id)).map((x) => <span key={x.id} className="chip border-brand-400/50 text-brand-200" title={`Shared with ${x.name}'s Studio; sync it from Settings → Studio Partners.`}>Shared with {x.name}</span>)}
                     {p.partner && <span className="chip border-brand-400/50 text-brand-200" title="Shared with you by your Studio Partner; changes are kept in step with them.">Shared by {p.partner.name}</span>}
                     {live[p.id] === "checking" && <span className="chip border-ink-600 text-ink-400">Checking live site…</span>}
-                    {live[p.id] === "pulled" && <span className="chip border-emerald-400/60 text-emerald-200" title="Edits made in the site's own CMS were copied into this project.">Updated from live site</span>}
-                    {live[p.id] === "conflict" && <span className="chip border-amber-400/60 text-amber-200" title="The site's own CMS and the Studio both changed the content. Open the project to choose which to keep.">Live site edited · review</span>}
+                    {live[p.id] === "pulled" && <span className="chip border-emerald-400/60 text-emerald-200" title="Edits made in the site's own Picaffectz Web Studio were copied into this project.">Updated from live site</span>}
+                    {live[p.id] === "conflict" && <span className="chip border-amber-400/60 text-amber-200" title="The site's own Picaffectz Web Studio and the Studio both changed the content. Open the project to choose which to keep.">Live site edited · review</span>}
                   </div>
                   <div className="flex items-start gap-3">
                     <ProjectMark studio={studio} p={p} acc={acc} />
@@ -282,7 +282,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-3 font-display text-3xl font-extrabold sm:text-4xl"><BrandMark size={36} fallback={<Logo size={16} />} />Projects</h1>
-          <p className="mt-1 text-sm text-ink-400">Create, preview, export and re-edit websites. Every site ships with its own CMS.</p>
+          <p className="mt-1 text-sm text-ink-400">Create, preview, export and re-edit websites. Every site ships with its own Picaffectz Web Studio.</p>
         </div>
         <div className="flex flex-col items-end gap-2.5">
         <div className="flex flex-wrap justify-end gap-2">

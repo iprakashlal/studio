@@ -9,11 +9,11 @@ Made with Site Studio. A website for an event of any kind (a conference, a conce
 | `lineup.html` | The speakers, artists or hosts, and the sponsors (several-page mode) |
 | `about.html` | About the event, numbers, gallery and what people said (several-page mode) |
 | `contact.html` | Message form, contact details and the venue (several-page mode) |
-| `register.html` | The registration page: tickets, an RSVP, a team entry, a stall booking… (the theme and **Registration** in the CMS decide which) |
-| `admin.html` | The site's own CMS, including the registrations and messages received |
+| `register.html` | The registration page: tickets, an RSVP, a team entry, a stall booking… (the theme and **Registration** in the Picaffectz Web Studio decide which) |
+| `admin.html` | The site's own Picaffectz Web Studio, including the registrations and messages received |
 | `supabase/enquiries.sql` | Database setup for saving registrations (only needed for sites on GitHub Pages) |
 
-Switch between one page and several pages in the CMS under **Sections & pages**.
+Switch between one page and several pages in the Picaffectz Web Studio under **Sections & pages**.
 
 ## How registrations work
 

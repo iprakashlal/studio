@@ -194,6 +194,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         {!repo.demo && !isHosted(session) && olderData() && <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a>}
         <nav className="ml-auto flex items-center gap-1" aria-label="Studio">
           <a href="#/" className={`btn btn-ghost btn-sm ${!route || route === "/" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
+          {!repo.demo && role.api && (!role.managed || role.admin || !!role.privs.payments) && <a href="#/insights" className={`btn btn-ghost btn-sm ${route.startsWith("insights") ? "text-ink-100" : "text-ink-400"}`}>Customer Insights</a>}
           {!hid("analytics") && !customLabel("analytics") && <a href="#/analytics" className={`btn btn-ghost btn-sm ${route.startsWith("analytics") ? "text-ink-100" : "text-ink-400"}`}>Analytics</a>}
           {!hid("themes") && !customLabel((gal.link || "Themes")) && <a href={gal.domain ? `https://${gal.domain}/` : "#/themes"} className="btn btn-ghost btn-sm text-ink-400">{gal.link || "Themes"}</a>}
           {(index?.prefs?.links || []).filter((l, i, all) => { const k = l.label.trim().toLowerCase(); return !["projects", "settings"].includes(k) && all.findIndex((x) => x.label.trim().toLowerCase() === k) === i; }).map((l) => <a key={l.label + l.url} href={l.url} {...(l.url.startsWith("https://") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="btn btn-ghost btn-sm text-ink-400">{l.label}</a>)}
@@ -221,6 +222,11 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   if (route.startsWith("analytics") && !hid("analytics") && index) return <>{header}<AnalyticsPage index={index} demo={!!repo.demo} /></>;
 
   // Studio Partners: its own page (it used to be a tab of Settings; the old address still lands here).
+  // Customer Insights: every customer who paid (it used to be Settings → Customer Payment Record; the old address lands here).
+  if ((route.startsWith("insights") || route === "settings/payments") && !repo.demo) {
+    if (!role.api || (role.managed && !role.admin && !role.privs.payments)) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-3 p-6"><h1 className="text-xl font-extrabold">Customer Insights</h1><p className="text-sm text-ink-300">Your role doesn't include Customer Insights. An Administrator can add it in Settings → Role Management.</p><a className="btn btn-pri self-start" href="#/">Back to projects</a></div></main></>;
+    return <>{header}<main className="mx-auto w-full max-w-[1400px] px-4 pb-20 pt-8 sm:px-6"><h1 className="mb-4 font-display text-3xl font-extrabold">Customer Insights</h1><CustomerPayments api={role.api} scope={role.scope} /></main></>;
+  }
   if ((route.startsWith("partners") || route === "settings/partners") && !repo.demo) {
     if (client === undefined) return <>{header}<main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8 sm:px-6"><Skel className="h-9 w-56" /><SkelRows n={3} label="Loading Studio Partners" /></main></>;
     if (!client) return <>{header}<main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-extrabold">Studio Partners</h1><p className="text-sm text-ink-300">Client Studios you set up and look after: what each one shows, its limits, sharing sites with it, and updating or moving it.</p><FoldAll /><FoldCards scope="partners"><PartnersTab studio={studio} index={index} session={session} onIndex={setIndex} /></FoldCards></main></>;
@@ -234,9 +240,9 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     const tab = (want === "customize" && !showCustomize) || (want === "hostings" && !showHostings) || (want === "design" && !showDesign) || (want === "themes" && !showThemes) ? "general" : want;
     // "social" and "login" are parts of General: they are listed under it, set in a little
     // Tabs a role may be given in Role Management (Settings group); the rest stay with Administrators.
-    const PRIV_TAB: Record<string, string> = { hostings: "hostings", migration: "migration", roles: "roles", dbm: "dbm", payments: "payments" };
+    const PRIV_TAB: Record<string, string> = { hostings: "hostings", migration: "migration", roles: "roles", dbm: "dbm" };
     const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs"].includes(k));
-    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(role.api ? [["payments", "Customer Payment Record"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -277,8 +283,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // Role Management: people, their roles, and what each role can do (kept in the Studio's database).
     // Database Management: every record in the Studio's database, by kind (Studio, DIY, client projects).
     if (here === "dbm" && role.api) return shell(<DbManagement api={role.api} scope={role.scope} projects={index?.projects || []} />);
-    // Customer Payment Record: every customer's payment, with notes, taking finished ones off the list, and refunds.
-    if (here === "payments" && role.api) return shell(<CustomerPayments api={role.api} scope={role.scope} />);
+    // Customer Insights: every customer's payment, with notes, taking finished ones off the list, and refunds.
     if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
     if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} lead={<><DesignPageCard /><DiyPaymentsCard /></>} />);
     if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
@@ -369,7 +374,6 @@ function WhoseProjects({ role, viewAs, onPick }: { role: ReturnType<typeof useMy
 const SUB_TABS = ["social", "login"];
 /** A small line icon for each settings section. */
 const SET_ICONS: Record<string, string> = {
-  payments: "M3 7h18v10H3zM3 10h18M7 14h3",
   pdefs: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   roles: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   social: "M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM17.2 6.8h.01",
@@ -391,7 +395,6 @@ function SetIcon({ k, on }: { k: string; on: boolean }) {
 /** Every settings section, for the find box: its tab, its title, other words people look for it by, and (when the title alone
  *  is not what the card says) the word that picks its card out on that tab. */
 const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = [
-  ["payments", "Customer Payment Record", "payments paid customers diy refund refunds transaction payment id razorpay cashfree phonepe stripe paypal notes receipts money"],
   ["dbm", "Database Management", "database records rows tables search delete update add remove expiry expire cloudflare d1 diy submissions tracking requests client projects sites members files settings enquiries customers orders payments reviews stock analytics"],
   ["pdefs", "Project defaults", "defaults every project email templates resend whatsapp sms privacy policy terms of use cookie consent wording india international payment upi razorpay gateway shipping returns refunds cancellation shop policies form consent spam footer credit powered by gst invoice tax checkout abandoned cart"],
   ["ai", "AI engine", "ai openai gemini groq openrouter cloudflare api key model translate write provider chatgpt"],

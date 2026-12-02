@@ -1,4 +1,4 @@
-// Settings → Customer Payment Record: every customer who paid the Studio (DIY: Self edit, Assist, a switch to Assist, more
+// Customer Insights (top menu): every customer who paid the Studio (DIY: Self edit, Assist, a switch to Assist, more
 // change requests), one row per payment, with its project, gateway and payment ids. Each row can have a note, can be taken
 // off the list once its project is finished or deleted, and can be refunded back to where the money came from (the same
 // gateway, to the payer's own card, UPI or bank). Kept in the Studio's database (pay_records); refunds go through the worker.
@@ -73,9 +73,9 @@ export function CustomerPayments({ api, scope }: { api: string; scope: string })
           <div key={k} className="card flex min-w-0 flex-col gap-1 px-3 py-3 sm:px-5 sm:py-4"><span className="text-[10.5px] font-bold uppercase tracking-wider text-ink-400 sm:text-[11.5px]">{k}</span><span className="truncate font-display text-lg font-extrabold tabular-nums text-ink-100 sm:text-2xl">{rows ? v : "…"}</span></div>
         ))}
       </div>
-      <section ref={box} className="card flex min-w-0 flex-col gap-4 p-4 sm:p-5" aria-label="Customer Payment Record">
+      <section ref={box} className="card flex min-w-0 flex-col gap-4 p-4 sm:p-5" aria-label="Customer payments">
         <div className="flex flex-wrap items-center gap-3">
-          <h3 className="mr-auto text-[15px] font-extrabold">Customer Payment Record</h3>
+          <h3 className="mr-auto text-[15px] font-extrabold">Payments</h3>
           <div className="flex w-full rounded-xl border border-ink-700 p-0.5 text-[13px] sm:w-auto" role="tablist" aria-label="Show">
             {([["all", "All"], ["refundable", "Refundable"], ["refunded", "Refunded"]] as const).map(([k, l]) => (
               <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`flex-1 rounded-lg px-3 py-1.5 font-semibold transition sm:flex-none ${view === k ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:text-ink-100"}`}>{l}<span className="ml-1.5 text-ink-400 tabular-nums">{counts[k]}</span></button>

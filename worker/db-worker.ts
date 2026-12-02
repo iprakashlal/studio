@@ -2117,6 +2117,101 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
     { to: String(t.email), subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) });
   return json({ ok: true, plan });
 }
+
+/* ---- Settings → Customer Payment Record: every DIY customer who paid (each payment: the first one, a switch to Assist,
+   more change requests), with its project, gateway and payment ids; the Studio's note; taking it off the list (only when
+   the project is finished or deleted); and a refund to where the money came from, through the same gateway. ---- */
+/** Refunds a payment in full or in part (minor units), back to the payer's own card, UPI or account. */
+async function pgRefund(g: string, z: any, ref: string, pid: string, amount: number, cur: string, rid: string): Promise<{ id: string; status: string }> {
+  const fail = async (r: Response) => { const j: any = await r.json().catch(() => null); const m = String(j?.error?.description || j?.message || j?.error?.message || j?.details?.[0]?.description || j?.error || "").slice(0, 200); return new Error(`${PG[g].name} didn't make the refund${m ? ": " + m : ` (error ${r.status})`}.`); };
+  if (g === "rz") {
+    if (!/^pay_/.test(pid)) throw new Error("This Razorpay payment has no payment id kept, so it can't be refunded from here. Refund it in the Razorpay Dashboard.");
+    const r = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(pid) + "/refund", { method: "POST", headers: { Authorization: "Basic " + btoa(z.keyId + ":" + z.secret), "Content-Type": "application/json" }, body: JSON.stringify({ amount, receipt: rid, notes: { ref } }) });
+    if (!r.ok) throw await fail(r); const j: any = await r.json(); return { id: String(j.id || ""), status: String(j.status || "pending") };
+  }
+  if (g === "cf") {
+    const r = await fetch(cfHost(z) + "/pg/orders/" + encodeURIComponent(ref.slice(3)) + "/refunds", { method: "POST", headers: cfHead(z), body: JSON.stringify({ refund_amount: +(amount / 100).toFixed(2), refund_id: rid, refund_note: "Refund from the Studio" }) });
+    if (!r.ok) throw await fail(r); const j: any = await r.json(); return { id: String(j.cf_refund_id || j.refund_id || rid), status: String(j.refund_status || "PENDING").toLowerCase() };
+  }
+  if (g === "pe") {
+    const r = await fetch(peHost(z) + "/payments/v2/refund", { method: "POST", headers: { Authorization: "O-Bearer " + (await peToken(z)), "Content-Type": "application/json" }, body: JSON.stringify({ merchantRefundId: rid, originalMerchantOrderId: ref.slice(3), amount }) });
+    if (!r.ok) throw await fail(r); const j: any = await r.json(); return { id: String(j.refundId || rid), status: String(j.state || "PENDING").toLowerCase() };
+  }
+  if (g === "st") {
+    if (!/^pi_/.test(pid)) throw new Error("This Stripe payment has no payment id kept, so it can't be refunded from here. Refund it in the Stripe Dashboard.");
+    const r = await fetch("https://api.stripe.com/v1/refunds", { method: "POST", headers: { Authorization: "Bearer " + z.secret, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": rid }, body: new URLSearchParams({ payment_intent: pid, amount: String(amount) }).toString() });
+    if (!r.ok) throw await fail(r); const j: any = await r.json(); return { id: String(j.id || ""), status: String(j.status || "pending") };
+  }
+  if (g === "pp") {
+    if (!pid) throw new Error("This PayPal payment has no capture id kept, so it can't be refunded from here. Refund it in PayPal.");
+    const r = await fetch(ppHost(z) + "/v2/payments/captures/" + encodeURIComponent(pid) + "/refund", { method: "POST", headers: { Authorization: "Bearer " + (await ppToken(z)), "Content-Type": "application/json", "PayPal-Request-Id": rid }, body: JSON.stringify({ amount: { value: (amount / 100).toFixed(2), currency_code: cur } }) });
+    if (!r.ok) throw await fail(r); const j: any = await r.json(); return { id: String(j.id || ""), status: String(j.status || "pending").toLowerCase() };
+  }
+  throw new Error("This payment wasn't made online, so there's nothing to refund through a gateway.");
+}
+type PayRec = { ref: string; num: number; code: string; customer: string; email: string; kind: string; what: string; plan: string; gw: string; gwName: string; pid: string; amount: number; cur: string; at: string; project: string; projectName: string; projectState: "active" | "completed" | "deleted"; note: string; refund: any; canDelete: boolean; canRefund: boolean };
+async function payRecords(env: Env, id: string): Promise<PayRec[]> {
+  const idx: any = await studioIndex(env, id).catch(() => null), projects: any[] = Array.isArray(idx?.projects) ? idx.projects : [];
+  const pays = new Map<string, any>(); for (const r of ((await env.DB.prepare("select rz_order, order_no, amount, status, created_at from payments where site = ?").bind("diy:" + id).all()).results || []) as any[]) pays.set(String(r.rz_order), r);
+  const meta = new Map<string, any>(); for (const r of ((await env.DB.prepare("select ref, note, hidden, refund from pay_records where studio = ?").bind(id).all().catch(() => ({ results: [] }))).results || []) as any[]) meta.set(String(r.ref), r);
+  const out: PayRec[] = [];
+  for (const t of ((await env.DB.prepare("select num, email, name, kind, data from diy_track where studio = ? order by num desc").bind(id).all()).results || []) as any[]) {
+    const d = diyData(t); if (!d.paidAt || !d.paid) continue;
+    const proj = d.project ? projects.find((x) => x.id === d.project) : projects.find((x) => x?.diy?.num === t.num);
+    const done = !!(d.releasedAt || (d.plan === "self" && (d.deployedAt || d.auto?.state === "done")));
+    const state: PayRec["projectState"] = d.project && !proj ? "deleted" : done ? "completed" : "active";
+    const first = { amount: 0, gw: String(d.paid.gw || ""), ref: String(d.paid.ref || ""), pid: String(d.paid.pid || ""), at: String(d.paidAt), what: d.paid.upgrade ? "Self edit" : d.plan === "self" ? "Self edit" : "Assist" };
+    const extra = [...(d.paid.upgrade ? [{ ...d.paid.upgrade, what: "Switch to Assist" }] : []), ...(Array.isArray(d.paid.more) ? d.paid.more.map((m: any) => ({ ...m, what: "More change requests" })) : [])];
+    first.amount = first.ref && pays.get(first.ref) ? +pays.get(first.ref).amount / 100 : Math.max(0, (+d.paid.amount || 0) - extra.reduce((a: number, x: any) => a + (+x.amount || 0), 0));
+    for (const e of [first, ...extra]) {
+      const ref = String(e.ref || (e.gw === "studio" ? "studio:" + t.num : "")); if (!ref) continue;
+      const m = meta.get(ref); if (m?.hidden) continue;
+      let refund: any = null; try { refund = m?.refund ? JSON.parse(m.refund) : null; } catch { refund = null; }
+      const online = !!PG[String(e.gw)] && +e.amount > 0;
+      out.push({ ref, num: t.num, code: diyCode(t.num), customer: String(t.name || ""), email: String(t.email || ""), kind: String(t.kind || ""), what: String(e.what), plan: d.plan === "self" ? "Self edit" : "Assist", gw: String(e.gw || ""), gwName: e.gw === "studio" ? "Marked paid in the Studio" : PG[String(e.gw)]?.name || String(e.gw || ""), pid: String(e.pid || ""), amount: +e.amount || 0, cur: "INR", at: String(e.at || d.paidAt), project: String(proj?.id || d.project || ""), projectName: String(proj?.name || t.name || ""), projectState: state, note: String(m?.note || ""), refund, canDelete: state !== "active", canRefund: online && (!refund || refund.status === "failed") });
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+async function payRecordOp(env: Env, id: string, email: string, b: any): Promise<Response> {
+  await ensure(env);
+  const op = String(b?.op || ""), ref = String(b?.ref || "").slice(0, 120), now = new Date().toISOString();
+  if (op === "list") return json({ rows: await payRecords(env, id) });
+  const rec = (await payRecords(env, id)).find((r) => r.ref === ref); if (!rec) return err(404, "That payment isn't on the list any more.");
+  const keep = async (set: Record<string, unknown>) => {
+    await env.DB.prepare("insert into pay_records (studio, ref, updated_at, updated_by) values (?, ?, ?, ?) on conflict (studio, ref) do nothing").bind(id, ref, now, email).run();
+    for (const [k, v] of Object.entries(set)) await env.DB.prepare(`update pay_records set ${k} = ?, updated_at = ?, updated_by = ? where studio = ? and ref = ?`).bind(v, now, email, id, ref).run();
+  };
+  if (op === "note") { await keep({ note: String(b.note || "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").slice(0, 2000) }); return json({ ok: true }); }
+  if (op === "delete") {
+    if (!rec.canDelete) return err(409, "A payment can be taken off the list only once its project is finished or deleted.");
+    await keep({ hidden: 1 }); return json({ ok: true });
+  }
+  if (op === "refund") {
+    if (!rec.canRefund) return err(409, rec.refund ? "This payment is already refunded (or a refund is on its way)." : "This payment wasn't made online, so it can't be refunded from here.");
+    const minor = Math.round(rec.amount * 100), want = b.amount != null ? Math.round(+b.amount * 100) : minor;
+    if (!(want > 0) || want > minor) return err(400, `Refund between ₹1 and ${inr(rec.amount)}.`);
+    // one refund at a time: the row is claimed first, so a second click (or a second person) can't send another
+    await env.DB.prepare("insert into pay_records (studio, ref, updated_at, updated_by) values (?, ?, ?, ?) on conflict (studio, ref) do nothing").bind(id, ref, now, email).run();
+    const claim = await env.DB.prepare("update pay_records set refund = ?, updated_at = ?, updated_by = ? where studio = ? and ref = ? and (refund = '' or refund like '%\"status\":\"failed\"%')").bind(JSON.stringify({ status: "requesting", at: now, by: email }), now, email, id, ref).run();
+    if (!claim?.meta?.changes) return err(409, "A refund for this payment has already been asked for.");
+    const z = await getOwnSetting(env, "studio:" + id, rec.gw).catch(() => null);
+    const rid = ("rf_" + ref.replace(/[^\w-]/g, "")).slice(0, 40);
+    try {
+      if (!z) throw new Error(`${PG[rec.gw]?.name || "The gateway"} isn't connected to the Studio any more, so the refund can't be made from here.`);
+      const r = await pgRefund(rec.gw, z, ref, rec.pid, want, rec.cur, rid);
+      const refund = { id: r.id, status: r.status, amount: want / 100, full: want === minor, at: now, by: email };
+      await keep({ refund: JSON.stringify(refund) });
+      await diyMail(env, id, { subject: `${rec.code} refunded ${inr(want / 100)} through ${rec.gwName}`.slice(0, 150), html: WRAP(`<p style="margin:0">${hesc(email)} refunded <b>${inr(want / 100)}</b> of ${hesc(rec.customer)}'s payment (${rec.code}, ${hesc(rec.what)}) through ${hesc(rec.gwName)}. Refund id: ${hesc(r.id)} (${hesc(r.status)}). It goes back to where the money came from, usually within 5–7 working days.</p>`) }, null);
+      return json({ ok: true, refund });
+    } catch (e: any) {
+      const msg = String(e?.message || e).slice(0, 300);
+      await keep({ refund: JSON.stringify({ status: "failed", err: msg, at: now, by: email }) });
+      return err(502, msg);
+    }
+  }
+  return err(400, "Unknown request.");
+}
 /** A DIY project's payment marker in the Studio (paid through DIY: locked to Paid on the project card). */
 const diyPayNote = (d: any) => (d?.paidAt ? { state: "paid", diy: true, note: d.paid?.gw === "studio" && !(+d.paid?.amount) ? `Marked paid by the Studio on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : "Assist"}, no online payment)` : `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} through ${d.paid?.gw === "studio" ? "the Studio" : PG[String(d.paid?.gw || "rz")]?.name || "online payment"} on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : d.upgradedAt ? "self edit, then Assist" : "Assist"})` } : undefined);
 /** When a DIY customer pays, its project in the Studio (made from it) shows Paid. */
@@ -3792,23 +3887,31 @@ export default {
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
       let privCache: Record<string, boolean> | null = null;
       const can = async (k: string) => admin || !!(privCache ||= await privsFor(env, scope, role))[k];
+      // Role Management itself: an Administrator, or a role allowed to manage roles (it never makes or changes Administrators,
+      // and never changes what its own role may do).
+      const rolesMgr = admin || (inStudio && (await can("roles")));
+      if (p === "/payrec" && req.method === "POST") {
+        if (!inStudio || !(await can("payments"))) return err(403, "Your role can't see customer payments. Ask an Administrator (Role Management).");
+        return payRecordOp(env, scope.slice(7), email, await req.json().catch(() => ({})));
+      }
       if (p === "/dbm" && req.method === "POST") {
-        if (!inStudio || !admin) return err(403, "Only the Studio's Administrators can manage the database.");
+        if (!inStudio || !(await can("dbm"))) return err(403, "Your role can't manage the database. Ask an Administrator (Role Management).");
         return dbManage(env, scope.slice(7), email, await req.json().catch(() => ({})));
       }
       if (p === "/roles" && req.method === "GET") {
-        const rows = admin ? ((await env.DB.prepare("select role, privs, updated_at, updated_by from role_mgmt where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [];
+        const rows = rolesMgr ? ((await env.DB.prepare("select role, privs, updated_at, updated_by from role_mgmt where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [];
         const saved: any = {}; for (const r of rows as any[]) { try { saved[r.role] = JSON.parse(r.privs); } catch { /* standard */ } }
         const roles: any = {}; for (const r of ROLE_IDS) roles[r] = privsOf(r, saved[r]);
         // The roles the Administrators added, in the order they were made.
         const custom = Object.keys(saved).filter(isCustomRole).sort((a, b) => String(saved[a]._made || "").localeCompare(String(saved[b]._made || ""))).map((id) => { roles[id] = privsOf(id, saved[id]); return { id, label: String(saved[id]._label || id.slice(2)), hint: String(saved[id]._hint || "") }; });
         let myLabel = ""; if (isCustomRole(role)) { try { const r: any = await env.DB.prepare("select privs from role_mgmt where scope = ? and role = ?").bind(scope, role).first(); myLabel = String(JSON.parse(r?.privs || "{}")._label || ""); } catch { /* none */ } }
         const ready = !!(await env.DB.prepare("select 1 from sqlite_master where type = 'table' and name = 'role_mgmt'").first().catch(() => null));
-        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(admin ? { roles, custom, members: (await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
+        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(rolesMgr ? { roles, custom, members: (await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
       }
       if (p === "/roles" && req.method === "POST") {
-        if (role !== "owner") return err(403, "Only an Administrator can change Role Management.");
+        if (role !== "owner" && !rolesMgr) return err(403, "Only an Administrator can change Role Management.");
         const b = (await req.json().catch(() => ({}))) as any, r = String(b.role || "");
+        if (role !== "owner" && r === role) return err(403, "Only an Administrator can change what your own role may do.");
         const custom = isCustomRole(r);
         if ((!ROLE_IDS.includes(r) && !custom) || r === "owner") return err(400, "Choose a role other than Administrator: Administrators can always do everything.");
         // A role an Administrator adds keeps its name and note with its privileges. A new one must have a name, and not one already used.
@@ -3833,7 +3936,7 @@ export default {
       }
       // A role an Administrator added, removed: the people who had it are given another role first (Manager unless said).
       if (p === "/roles/delete" && req.method === "POST") {
-        if (role !== "owner") return err(403, "Only an Administrator can change Role Management.");
+        if (role !== "owner" && !rolesMgr) return err(403, "Only an Administrator can change Role Management.");
         const b = (await req.json().catch(() => ({}))) as any, r = String(b.role || ""), to = String(b.to || "member");
         if (!isCustomRole(r)) return err(400, "Only the roles you added can be removed.");
         if (to === r || (!ROLE_IDS.includes(to) && !(isCustomRole(to) && (await env.DB.prepare("select 1 x from role_mgmt where scope = ? and role = ?").bind(scope, to).first())))) return err(400, "Choose the role the people who have it get instead.");
@@ -3951,7 +4054,7 @@ export default {
       }
       // In a Studio, someone who is not an Administrator has their own space (users/<them>/) and their own projects;
       // the rest is read-only for them, and other people's spaces and projects are closed.
-      const limited = inStudio && !admin, sharedOk = limited ? await can("shared") : true;
+      const limited = inStudio && !admin, sharedOk = limited ? (await can("shared")) || (await can("diyset")) || (await can("hostings")) : true;
       const siteEdit = scope.startsWith("site:") && !admin ? await can("edit") : true;
       if (p === "/f/list") {
         const pre = u.searchParams.get("prefix") || "";
@@ -4004,7 +4107,7 @@ export default {
       // Worker secrets (CFX_<account>) through the main token kept here and are never read back; only names and ids.
       if (p.startsWith("/cfx")) {
         if (!scope.startsWith("studio:")) return err(400, "Only for the Studio's own scope.");
-        if (role !== "owner" && role !== "partner") return err(403, "Only the Studio's owners can change its hosting accounts.");
+        if (role !== "owner" && role !== "partner" && !(await can("hostings"))) return err(403, "Your role can't change the Studio's hosting accounts. Ask an Administrator (Role Management).");
         const keepSecret = async (name: string, text: string | null) => {
           if (!env.CF_TOKEN || !env.CF_ACCOUNT) return err(409, "Turn on Publish from any device first (Settings), so the database can keep tokens itself.");
           const base = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT}/workers/scripts/${CFDB_WORKER_NAME}/secrets`;
@@ -4267,7 +4370,7 @@ export default {
       // never reach this; they keep to /cf below.
       if (p === "/cfa/accounts" || p === "/cfa") {
         if (!scope.startsWith("studio:")) return err(400, "Only for the Studio's own scope.");
-        if (role !== "owner") return err(403, "Only the Studio's owners can use its Cloudflare accounts.");
+        if (role !== "owner" && !(await can("hostings"))) return err(403, "Your role can't use the Studio's Cloudflare accounts. Ask an Administrator (Role Management).");
         const tokenFor = (a: string) => otherToken(env, a) || (a && a === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
         if (p === "/cfa/accounts" && req.method === "GET") {
           // The accounts a token is kept for, with their names as Cloudflare gives them (the main one first).
@@ -4387,8 +4490,9 @@ export default {
       }
       if (p === "/m") return json((await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || []);
       if (p === "/m/add" && req.method === "POST") {
-        if (role !== "owner" && role !== "partner") return err(403, "Only an Administrator can add people or change their role.");
+        if (role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can add people or change their role.");
         const b = (await req.json()) as any; const e = String(b.email || "").trim().toLowerCase();
+        if (!admin) { const was: any = await env.DB.prepare("select role from members where scope = ? and email = ?").bind(scope, e).first(); if (isAdminRole(String(b.role || "")) || isAdminRole(String(was?.role || ""))) return err(403, "Only an Administrator can make or change Administrators."); if (e === email) return err(403, "Only an Administrator can change your own role."); }
         // A role the Administrators added counts only while it exists in this Studio or site.
         const r = [...ROLE_IDS, "partner"].includes(b.role) || (isCustomRole(b.role) && (await env.DB.prepare("select 1 x from role_mgmt where scope = ? and role = ?").bind(scope, String(b.role)).first())) ? String(b.role) : "member";
         // The last Administrator can't be made something else: nobody could manage roles any more.
@@ -4398,8 +4502,10 @@ export default {
         return json({ ok: true });
       }
       if (p === "/m/remove" && req.method === "POST") {
-        if (role !== "owner" && role !== "partner") return err(403, "Only an Administrator can remove people.");
-        const b = (await req.json()) as any; await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
+        if (role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can remove people.");
+        const b = (await req.json()) as any;
+        if (!admin) { const was: any = await env.DB.prepare("select role from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).first(); if (isAdminRole(String(was?.role || ""))) return err(403, "Only an Administrator can remove an Administrator."); }
+        await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
         return json({ ok: true });
       }
       // ---- client approval, the Studio's side (members of the Studio): share, list, reply, close

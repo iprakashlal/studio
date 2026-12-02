@@ -23,7 +23,8 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
   if (err) return <section className="card p-5 text-sm text-amber-200" aria-label="Role Management">{err} <button type="button" className="text-brand-300 underline" onClick={load}>Try again</button></section>;
   if (!d) return <Skel className="h-40 w-full" />;
   if (!d.ready) return <section className="card p-5 text-sm text-amber-200" aria-label="Role Management">Role Management needs the database updated once: Settings → Hostings → Update the database.</section>;
-  const admin = d.me.role === "owner";
+  // An Administrator, or a role allowed Role Management: the second never makes or changes Administrators, nor its own role (the database checks this too).
+  const realAdmin = d.me.role === "owner", admin = realAdmin || (where === "studio" && !!d.me.privs?.roles);
   if (!d.members || !d.roles) return (
     <section className="card flex flex-col gap-2 p-5" aria-label="Your role">
       <h3 className="text-[15px] font-extrabold">Your role: {d.me.label || roleLabel(d.me.role)}</h3>
@@ -61,17 +62,17 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
           {members.map((m) => (
             <li key={m.email} className="flex flex-wrap items-center gap-2 px-3 py-2">
               <span className="min-w-0 flex-1 truncate">{m.email}{m.email === d.me.email && <span className="ml-2 text-xs text-ink-400">you</span>}{where === "studio" && count(m.email) > 0 && <span className="ml-2 text-xs text-ink-400">{count(m.email)} {count(m.email) === 1 ? "project" : "projects"}</span>}</span>
-              {m.role === "partner" || !admin ? <span className="chip border-ink-600 text-ink-300">{label(m.role)}</span>
-                : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}
+              {m.role === "partner" || !admin || (!realAdmin && (m.role === "owner" || m.email === d.me.email)) ? <span className="chip border-ink-600 text-ink-300">{label(m.role)}</span>
+                : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.filter((r) => realAdmin || r.id !== "owner").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}
               {admin && onView && m.role !== "owner" && m.role !== "partner" && <button type="button" className="btn btn-sm" onClick={() => onView(m.email)} title={`Open the Projects page showing ${m.email}'s projects`}>View projects</button>}
-              {admin && m.role !== "partner" && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(m)} aria-label={`Remove ${m.email}`}>Remove</button>}
+              {admin && m.role !== "partner" && (realAdmin || m.role !== "owner") && m.email !== d.me.email && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(m)} aria-label={`Remove ${m.email}`}>Remove</button>}
             </li>
           ))}
         </ul>
         {admin && <>
           <Field label="Add people" htmlFor="rm-add"><input id="rm-add" className="input" type="email" placeholder="name@example.com (several: separate with commas)" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && add.trim() && !busy) doAdd(); }} /></Field>
           <div className="flex flex-wrap items-center gap-2">
-            <select className="input w-auto py-1" aria-label="Role for the people added" value={addRole} onChange={(e) => setAddRole(e.target.value)}>{all.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>
+            <select className="input w-auto py-1" aria-label="Role for the people added" value={addRole} onChange={(e) => setAddRole(e.target.value)}>{all.filter((r) => realAdmin || r.id !== "owner").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>
             <button type="button" className="btn btn-pri btn-sm" disabled={busy || !add.trim()} onClick={doAdd}>{busy ? "Saving…" : "Add"}</button>
             <span className="hint">{all.find((r) => r.id === addRole)?.hint}</span>
           </div>
@@ -91,7 +92,7 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
                   <tr key={p.key} className="border-t border-ink-700/40">
                     <td className="px-3 py-2"><span className="text-ink-100">{p.label}</span>{p.hint && <span className="block text-[12px] text-ink-400">{p.hint}</span>}</td>
                     <td className="px-2 py-2 text-center"><input type="checkbox" checked disabled aria-label={`Administrator: ${p.label}`} /></td>
-                    {cols.map((r) => { const never = (NEVER[r.id] || []).includes(p.key); return <td key={r.id} className="px-2 py-2 text-center"><input type="checkbox" aria-label={`${r.label}: ${p.label}`} title={never ? `The ${r.label} role can never do this.` : undefined} disabled={!admin || busy || never} checked={!never && !!roles[r.id]?.[p.key]} onChange={(e) => toggle(r.id, p.key, e.target.checked)} /></td>; })}
+                    {cols.map((r) => { const never = (NEVER[r.id] || []).includes(p.key); return <td key={r.id} className="px-2 py-2 text-center"><input type="checkbox" aria-label={`${r.label}: ${p.label}`} title={never ? `The ${r.label} role can never do this.` : undefined} disabled={!admin || busy || never || (!realAdmin && r.id === d.me.role)} checked={!never && !!roles[r.id]?.[p.key]} onChange={(e) => toggle(r.id, p.key, e.target.checked)} /></td>; })}
                   </tr>
                 )),
               ])}

@@ -1,5 +1,6 @@
 import { AnalyticsPage } from "./AnalyticsPage";
 import { DbManagement } from "./DbManagement";
+import { CustomerPayments } from "./CustomerPayments";
 import { GUIDES, guide } from "../lib/guides";
 import { Explorer, ExplorerCard } from "../ui/Explorer";
 import { prefSync, applyPrefs } from "../lib/prefs";
@@ -229,11 +230,13 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     const showCustomize = ["brand", "badge", "pages", "menus"].some((k) => !hid(k)), showHostings = !hid("hosting");
     const want = route.split("/")[1] || "general";
     const sharedOk = !role.managed || role.admin || !!role.privs.shared;
-    const showDesign = !hid("design") && sharedOk, showThemes = !hid("themes") && sharedOk;
+    const showDesign = !hid("design") && (sharedOk || !!role.privs.diyset), showThemes = !hid("themes") && sharedOk;
     const tab = (want === "customize" && !showCustomize) || (want === "hostings" && !showHostings) || (want === "design" && !showDesign) || (want === "themes" && !showThemes) ? "general" : want;
     // "social" and "login" are parts of General: they are listed under it, set in a little
-    const adminTab = (k: string) => !role.managed || role.admin || !["social", "login", "hostings", "update", "migration", "roles", "pdefs", "dbm"].includes(k);
-    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && role.admin ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    // Tabs a role may be given in Role Management (Settings group); the rest stay with Administrators.
+    const PRIV_TAB: Record<string, string> = { hostings: "hostings", migration: "migration", roles: "roles", dbm: "dbm", payments: "payments" };
+    const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs"].includes(k));
+    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(role.api ? [["payments", "Customer Payment Record"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -274,6 +277,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // Role Management: people, their roles, and what each role can do (kept in the Studio's database).
     // Database Management: every record in the Studio's database, by kind (Studio, DIY, client projects).
     if (here === "dbm" && role.api) return shell(<DbManagement api={role.api} scope={role.scope} projects={index?.projects || []} />);
+    // Customer Payment Record: every customer's payment, with notes, taking finished ones off the list, and refunds.
+    if (here === "payments" && role.api) return shell(<CustomerPayments api={role.api} scope={role.scope} />);
     if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
     if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} lead={<><DesignPageCard /><DiyPaymentsCard /></>} />);
     if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
@@ -364,6 +369,7 @@ function WhoseProjects({ role, viewAs, onPick }: { role: ReturnType<typeof useMy
 const SUB_TABS = ["social", "login"];
 /** A small line icon for each settings section. */
 const SET_ICONS: Record<string, string> = {
+  payments: "M3 7h18v10H3zM3 10h18M7 14h3",
   pdefs: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   roles: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   social: "M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM17.2 6.8h.01",
@@ -385,6 +391,7 @@ function SetIcon({ k, on }: { k: string; on: boolean }) {
 /** Every settings section, for the find box: its tab, its title, other words people look for it by, and (when the title alone
  *  is not what the card says) the word that picks its card out on that tab. */
 const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = [
+  ["payments", "Customer Payment Record", "payments paid customers diy refund refunds transaction payment id razorpay cashfree phonepe stripe paypal notes receipts money"],
   ["dbm", "Database Management", "database records rows tables search delete update add remove expiry expire cloudflare d1 diy submissions tracking requests client projects sites members files settings enquiries customers orders payments reviews stock analytics"],
   ["pdefs", "Project defaults", "defaults every project email templates resend whatsapp sms privacy policy terms of use cookie consent wording india international payment upi razorpay gateway shipping returns refunds cancellation shop policies form consent spam footer credit powered by gst invoice tax checkout abandoned cart"],
   ["ai", "AI engine", "ai openai gemini groq openrouter cloudflare api key model translate write provider chatgpt"],

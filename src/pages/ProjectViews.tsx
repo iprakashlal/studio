@@ -107,7 +107,7 @@ export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: 
                 <td className="truncate px-3 py-2.5 text-ink-200">{p.client.trim() || <span className="text-ink-500">—</span>}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-300" title={new Date(p.updatedAt).toLocaleString()}>{timeAgo(p.updatedAt)}</td>
                 <td className="px-3 py-2.5">
-                  <div className="flex items-center justify-end gap-1.5">
+                  <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                     {extra?.(p)}
                     <button type="button" className="btn btn-sm" onClick={(e) => onQuick(p, e)}>Quick Setup</button>
                     <a className="btn btn-pri btn-sm" href={`#/p/${p.id}`}>Open</a>
@@ -206,8 +206,8 @@ export function ProList<T>({ rows, cols, rowKey, edge, actions, details, per = 2
               <tr key={k} className={`border-b border-ink-800 hover:bg-ink-800/60 ${isOpen ? "bg-ink-800/40" : ""}`}>
                 <td className="relative w-1 p-0" title={e.title}><span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${e.pulse ? "diy-pulse" : ""}`} style={{ background: e.color }} /><span className="sr-only">{e.title}</span></td>
                 {cols.map((c) => <td key={c.key} className="px-3 py-2.5 align-middle">{c.cell(r)}</td>)}
-                <td className="px-3 py-2.5"><div className="flex flex-wrap items-center justify-end gap-1.5">
-                  {more && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : k)}>{isOpen ? "Less ▴" : "Details ▾"}</button>}
+                <td className="whitespace-nowrap px-3 py-2.5"><div className="flex flex-nowrap items-center justify-end gap-1">
+                  {more && <button type="button" className="btn btn-ghost btn-sm px-2" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : k)}>{isOpen ? "Less ▴" : "Details ▾"}</button>}
                   {actions(r)}
                 </div></td>
               </tr>,

@@ -37,9 +37,6 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
   const vars = K.vars.map(([v]) => "{" + v + "}").join(" ");
   return (
     <div className="flex flex-col gap-4">
-      <label className="card flex max-w-3xl flex-col gap-1.5 p-4"><span className="label">Default From email (all Studio and DIY emails)</span>
-        <input className="input" type="text" inputMode="email" value={E?.fromDefault || ""} maxLength={160} placeholder="studio@picaffectz.com" aria-label="Default From email" onChange={(e) => setE((x) => { const n = { ...(x || {}) }; if (e.target.value) n.fromDefault = e.target.value; else delete n.fromDefault; return n; })} />
-        <span className={`text-[12px] ${(E?.fromDefault || "").trim() && !fromOk(E?.fromDefault || "") ? "text-amber-200" : "text-ink-400"}`}>{(E?.fromDefault || "").trim() && !fromOk(E?.fromDefault || "") ? "That isn't an email address, so the standard sender is used." : "Used for every email below that has no From email of its own. Its domain must be verified in Resend; if it isn't accepted, the standard sender is used."}</span></label>
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <nav className="card flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label={group === "diy" ? "DIY emails" : "Studio emails"}>
           {LIST.map((x, n) => { const has = !!(E?.[x.key]?.tpl || E?.[x.key]?.subject || E?.[x.key]?.intro || E?.[x.key]?.footer || E?.[x.key]?.from); return (
@@ -50,6 +47,14 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
               <span className="flex-1 whitespace-nowrap lg:whitespace-normal">{MAIL_KINDS[x.kind].label}</span><span className="sr-only">{has ? "(your own wording)" : "(standard)"}</span>
             </button></Fragment>); })}
         </nav>
+        <div className="flex min-w-0 flex-col gap-4">
+        <div className="card flex flex-col gap-1.5 p-4 sm:flex-row sm:items-start sm:gap-5">
+          <div className="sm:w-56 sm:shrink-0"><label htmlFor="studio-from-default" className="label">Default From email</label><p className="mt-1 text-[12px] text-ink-400">For every Studio and DIY email without a From of its own.</p></div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <input id="studio-from-default" className="input" type="text" inputMode="email" value={E?.fromDefault || ""} maxLength={160} placeholder="studio@picaffectz.com" onChange={(e) => setE((x) => { const n = { ...(x || {}) }; if (e.target.value) n.fromDefault = e.target.value; else delete n.fromDefault; return n; })} />
+            <span className={`text-[12px] ${(E?.fromDefault || "").trim() && !fromOk(E?.fromDefault || "") ? "text-amber-200" : "text-ink-400"}`}>{(E?.fromDefault || "").trim() && !fromOk(E?.fromDefault || "") ? "That isn't an email address, so the standard sender is used." : "Its domain must be verified in Resend; if it isn't accepted, the standard sender is used instead."}</span>
+          </div>
+        </div>
         <section className="card flex min-w-0 flex-col gap-4 p-5" aria-label={K.label}>
           <div><h3 className="text-[16px] font-extrabold">{K.label} <span className="font-semibold text-ink-400">· {group === "diy" ? "DIY" : "Studio"}</span></h3><p className="mt-0.5 text-sm text-ink-400">{M.note}</p></div>
           {!E ? <SkelLines n={5} /> : <>
@@ -69,6 +74,7 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
             <p className="hint">Words in curly brackets are filled in when it is sent: <span className="font-mono">{vars}</span>{K.blocks.length ? <> · on a line of its own: <span className="font-mono">{K.blocks.map(([x]) => "{" + x + "}").join(" ")}</span></> : null}. Leave a box empty for the standard wording shown in grey.</p>
           </>}
         </section>
+        </div>
       </div>
       <div className="flex items-center gap-3">
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save emails"}</button>

@@ -195,7 +195,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         <a href="#/" className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{b.name}</a>
         {repo.demo && <span className="chip border-amber-400/50 text-amber-200">Demo · nothing is saved</span>}
         {!repo.demo && !isHosted(session) && olderData() && <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a>}
-        <nav className="ml-auto flex items-center gap-1" aria-label="Studio">
+        {/* On a phone or tablet the menu is its own row that scrolls sideways (fading at the edge), so nothing runs off the screen. */}
+        <nav className="studio-nav scroll-thin order-last -mx-4 flex w-[calc(100%+2rem)] flex-nowrap items-center gap-1 overflow-x-auto px-4 pb-0.5 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 xl:order-none xl:mx-0 xl:ml-auto xl:w-auto xl:overflow-visible xl:px-0 xl:pb-0 [&>*]:flex-none [&>*]:whitespace-nowrap" aria-label="Studio">
           <a href="#/" className={`btn btn-ghost btn-sm ${isHome ? "text-ink-100" : "text-ink-400"}`}>Home</a>
           <a href="#/projects" className={`btn btn-ghost btn-sm ${route === "projects" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
           {!repo.demo && role.api && (!role.managed || role.admin || !!role.privs.payments) && <a href="#/insights" className={`btn btn-ghost btn-sm ${route.startsWith("insights") ? "text-ink-100" : "text-ink-400"}`}>Customer Insights</a>}

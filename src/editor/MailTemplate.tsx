@@ -7,10 +7,10 @@ import { MAIL_KINDS, MAIL_TPL_MAX, mailHtml, mailIsHtml, mailMarkup, sampleBlock
 import { cfCall } from "../lib/cfdb";
 import { SiteDbSignIn, useSiteDbSigned } from "../pages/Connections";
 
-type Props = { kind: string; value: string; subject: string; siteName: string; cf?: { api: string; site: string } | null; onSave: (tpl: string) => void; onClose: () => void };
+type Props = { kind: string; value: string; subject: string; siteName: string; cf?: { api: string; site: string } | null; /** The From email set for this email (the test goes out as it). */ from?: string; onSave: (tpl: string) => void; onClose: () => void };
 const KEYS: [string, string][] = [["Ctrl B", "Bold"], ["Ctrl I", "Italic"], ["Ctrl U", "Underline"], ["Ctrl Shift X", "Strike through"], ["Ctrl E", "Code"], ["Ctrl K", "Link"], ["Ctrl Alt 1 / 2", "Heading / smaller heading"], ["Ctrl Shift 8", "List"], ["Ctrl Shift 9", "Quote"], ["Tab / Shift Tab", "Indent / outdent"], ["Ctrl D", "Duplicate the line"], ["Alt ↑ / ↓", "Move the line up / down"], ["Ctrl /", "Small grey text"], ["Ctrl S", "Save"], ["Ctrl Enter", "Send a test email"], ["Ctrl Z / Ctrl Y", "Undo / redo"]];
 
-export function MailTemplateEditor({ kind, value, subject, siteName, cf, onSave, onClose }: Props) {
+export function MailTemplateEditor({ kind, value, subject, siteName, cf, from, onSave, onClose }: Props) {
   const K = MAIL_KINDS[kind];
   const [text, setText] = useState(value || K.std), [wrap, setWrap] = useState(true), [keys, setKeys] = useState(false), [pos, setPos] = useState({ ln: 1, col: 1 }), [dark, setDark] = useState(false);
   const [test, setTest] = useState<{ busy?: boolean; ok?: string; err?: string }>({});
@@ -62,7 +62,7 @@ export function MailTemplateEditor({ kind, value, subject, siteName, cf, onSave,
   const save = () => { if (missingCode || tooLong) return; onSave(text.trim() === K.std.trim() && !value ? "" : text); onClose(); };
   const send = async () => {
     if (!cf || !signed || test.busy || tooLong) return; setTest({ busy: true });
-    try { const r = await cfCall<any>(cf.api, "/mail/test?scope=" + encodeURIComponent("site:" + cf.site), { method: "POST", body: JSON.stringify({ kind, tpl: text, subject }) }); setTest({ ok: `Sent to ${r.to}. Its subject starts with [Test].` }); }
+    try { const r = await cfCall<any>(cf.api, "/mail/test?scope=" + encodeURIComponent("site:" + cf.site), { method: "POST", body: JSON.stringify({ kind, tpl: text, subject, from: from || "" }) }); setTest({ ok: `Sent to ${r.to}. Its subject starts with [Test].` }); }
     catch (e: any) { setTest({ err: /Not found|404/.test(String(e?.message)) ? "This site's database is older than this feature. Update the database once (Settings → Hostings), then try again." : String(e?.message || e) }); }
   };
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

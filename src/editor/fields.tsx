@@ -19,7 +19,7 @@ import { Field, ProgressBar, Toggle, useConfirm, useToast } from "../ui/kit";
 import { feedItems } from "../lib/feeds";
 import { siteBase } from "../lib/head";
 import { GatewayForm, SiteDbSignIn, WhatsAppForm, useSiteDbSigned } from "../pages/Connections";
-import { MAIL_KINDS } from "../lib/mailtpl";
+import { MAIL_KINDS, fromOk } from "../lib/mailtpl";
 import { MailTemplateEditor } from "./MailTemplate";
 import { RichEditor } from "./RichEditor";
 
@@ -542,13 +542,18 @@ function FontFileField({ id, label, hint, value, onChange }: { id: string; label
 /** "Edit template" under an email's wording boxes: opens the notepad; says when a template is in use. */
 function MailTplField({ kind, subject }: { kind: string; subject?: string }) {
   const { root, bump, cf } = useCtx(), [open, setOpen] = useState(false);
-  const path = `emails.${kind}.tpl`, value = String(getP(root, path) ?? "");
+  const path = `emails.${kind}.tpl`, value = String(getP(root, path) ?? ""), fromPath = `emails.${kind}.from`, from = String(getP(root, fromPath) ?? "");
   if (!MAIL_KINDS[kind]) return null;
   return (
+    <div className="flex flex-col gap-3">
+    <label className="flex flex-col gap-1.5"><span className="label">From email</span>
+      <input className="input" type="text" inputMode="email" value={from} maxLength={160} placeholder="Leave empty to use the standard sender, or write orders@yourdomain.com" aria-label={`From email for ${MAIL_KINDS[kind].label}`} onChange={(e) => { setP(root, fromPath, e.target.value); bump(); }} />
+      <span className={`text-[12px] ${from.trim() && !fromOk(from) ? "text-amber-200" : "text-ink-400"}`}>{from.trim() && !fromOk(from) ? "That isn't an email address, so the standard sender is used. Write name@yourdomain.com or Your Name <name@yourdomain.com>." : "The address this email is sent from. Its domain must be verified in your Resend account; if it isn't accepted, the standard sender is used instead."}</span></label>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>Edit template</button>
       <span className="text-[12.5px] text-ink-400">{value.trim() ? "A template is in use: it replaces the boxes above (the subject stays)." : "Write the whole email yourself, with a preview and a test email."}</span>
-      {open && <MailTemplateEditor kind={kind} value={value} subject={String((subject && getP(root, subject)) || "")} siteName={String(getP(root, "brand.name") || getP(root, "brand.logoText") || "")} cf={cf} onClose={() => setOpen(false)} onSave={(t) => { setP(root, path, t); bump(); }} />}
+      {open && <MailTemplateEditor kind={kind} value={value} subject={String((subject && getP(root, subject)) || "")} siteName={String(getP(root, "brand.name") || getP(root, "brand.logoText") || "")} cf={cf} from={fromOk(from) ? from.trim() : ""} onClose={() => setOpen(false)} onSave={(t) => { setP(root, path, t); bump(); }} />}
+    </div>
     </div>
   );
 }

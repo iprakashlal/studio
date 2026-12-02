@@ -22,7 +22,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
   const toast = useToast();
   const saved = useMemo(() => cleanPdefs(index.pdefs || {}), [index.pdefs]);
   const [pd, setPd] = useState<ProjectDefaults>(() => clone(saved));
-  const [kind, setKind0] = useState(() => { const k = read(KEY, "business"); return (PD_KINDS as readonly string[]).includes(k) || k === "studio" ? k : "business"; });
+  const [kind, setKind0] = useState(() => { const k = read(KEY, "business"); return (PD_KINDS as readonly string[]).includes(k) || k === "studio" || k === "diy" ? k : "business"; });
   const secs = pdSections(kind);
   const [sec, setSec] = useState<PdId>(secs[0]);
   const [, setN] = useState(0), bump = () => setN((n) => n + 1);
@@ -72,16 +72,18 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
           className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${kind === k ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>
           {TYPE_NAME[k] || TEMPLATES[k]?.name || k}{onCount(k) > 0 && <span className="rounded-full bg-brand-500/30 px-1.5 text-[11px] font-bold text-brand-200">{onCount(k)}</span>}</button>)}
         <span className="mx-1 w-px self-stretch bg-ink-700" aria-hidden />
+        <button type="button" role="tab" aria-selected={kind === "diy"} onClick={() => setKind("diy")} title="The emails DIY Studio sends to customers and to you"
+          className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${kind === "diy" ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>DIY</button>
         <button type="button" role="tab" aria-selected={kind === "studio"} onClick={() => setKind("studio")} title="The emails your Studio itself sends"
           className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${kind === "studio" ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>Studio</button>
       </div>
         <span className="flex-1" />
-        {kind !== "studio" && <>
+        {kind !== "studio" && kind !== "diy" && <>
         <span className="text-[12.5px] text-ink-400" aria-live="polite">{demo ? "Not saved in the demo." : dirty ? "Unsaved changes" : "All changes saved"}</span>
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save project defaults"}</button>
         </>}
       </div>
-      {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} /> :
+      {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" /></div> :
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <nav className="card flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label="Sections">
           {secs.map((id) => { const on = secOn(pd[kind]?.[id]), m = PD_SECTIONS.find((s) => s.id === id)!; return (
@@ -157,7 +159,7 @@ function StudioTab({ repo, demo, badge, pages }: { repo: Repo; demo?: boolean; b
         {parts.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={here === k} onClick={() => setPart(k)}
           className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition ${here === k ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-100"}`}>{l}</button>)}
       </div>}
-      {here === "emails" && <StudioEmails repo={repo} demo={demo} />}
+      {here === "emails" && <StudioEmails key="studio" repo={repo} demo={demo} group="studio" />}
       {here === "pages" && <div className="max-w-5xl">{pages}</div>}
       {here === "badge" && <div className="max-w-5xl">{badge}</div>}
     </div>

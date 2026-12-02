@@ -104,7 +104,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 158;
+var CFDB_VERSION = 159;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -514,6 +514,111 @@ var MAIL_KINDS = {
     subject: "{who} {action} {project}",
     std: "# {who} {action} {project}\n\n{note}\n\n{muted:Open the project in your Studio \u2192 Share for approval to read it and reply.}",
     sample: { who: "Asha Verma", action: "asked for changes to", project: "Asha's Bakery", studio: "Picaffectz", note: "Please make the logo bigger and use our green." }
+  },
+  // ---- DIY Studio emails (Settings → Project defaults → DIY): to the customer and to you.
+  diyReceipt: {
+    label: "Request received",
+    vars: [["person", "the customer's name"], ["name", "the website's name"], ["code", "the request number, like DIY_0012"], ["num", "the request number's digits"], ["type", "the kind of website"], ["studio", "your Studio's name"], ["link", "the tracking page's address"]],
+    blocks: [["track", "a \u201CTrack my website\u201D button"]],
+    subject: "Your website request {code}: {name}",
+    std: "Hi {person},\n\nThank you for designing **{name}** with {studio}. We have your request.\n\nYour request number: **{code}**\n\n{track}\n\n{muted:You can also open the DIY page, press Track my site and enter {num} with this email address. You'll see your design and where it has got to.}",
+    sample: { person: "Asha Verma", name: "Asha's Bakery", code: "DIY_0012", num: "12", type: "Restaurant & caf\xE9", studio: "Picaffectz", link: "https://example.com/track", track: "Track my website" }
+  },
+  diyPaid: {
+    label: "Payment received",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["amount", "what they paid"], ["what", "what happens from now on"], ["studio", "your Studio's name"], ["admin", "the site's admin page address (Self edit)"], ["link", "the tracking page's address"]],
+    blocks: [["admin", "a line with their admin page (Self edit only)"], ["track", "an \u201COpen your tracking page\u201D link"]],
+    subject: "Payment received for {code}: {name}",
+    std: "Thank you! We received **{amount}** for **{name}** ({code}). From now on {what}.\n\n{admin}\n\n{track}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", amount: "\u20B94,999", what: "you edit it yourself", studio: "Picaffectz", admin: "https://example.com/admin", link: "https://example.com/track", track: "Open your tracking page", adminline: "" }
+  },
+  diyOnline: {
+    label: "Website is online",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["url", "the website's address"], ["admin", "the admin page's address"], ["studio", "your Studio's name"]],
+    blocks: [["adminnote", "how to edit it from the admin page"]],
+    subject: "Your website is online: {name}",
+    std: "Your website **{name}** is online at [{url}]({url}).\n\n{adminnote}\n\n\u2014 {studio}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", url: "https://ashas.example.com", admin: "https://ashas.example.com/admin", studio: "Picaffectz", adminnote: "Edit it from your admin page: https://ashas.example.com/admin (sign in with this email)." }
+  },
+  diyApproved: {
+    label: "Website approved",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["url", "the website's address"], ["studio", "your Studio's name"], ["link", "the tracking page's address"]],
+    blocks: [["next", "what to do next"], ["track", "a button to the tracking page"]],
+    subject: "{code}: your website is approved",
+    std: "Good news: **{name}** is built and approved ({url}).\n\n{next}\n\n{track}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", url: "https://ashas.example.com", studio: "Picaffectz", link: "https://example.com/track", next: "One last step: choose who edits it from now on, you or Picaffectz, on your tracking page.", track: "Choose and finish" }
+  },
+  diyReply: {
+    label: "A reply about the website",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["studio", "your Studio's name"], ["link", "the tracking page's address"]],
+    blocks: [["note", "what you wrote to them"], ["track", "an \u201COpen your tracking page\u201D link"]],
+    subject: "{code}: a reply about your website",
+    std: "About **{name}**:\n\n{note}\n\n{track}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", studio: "Picaffectz", link: "https://example.com/track", note: "We have changed the opening hours as you asked.", track: "Open your tracking page" }
+  },
+  diyPaidOwner: {
+    label: "Payment received (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["amount", "what they paid"], ["gateway", "the payment gateway"], ["plan", "Self edit, Assist or a switch"], ["email", "the customer's email"], ["payment", "the payment id"], ["result", "what the payment means"]],
+    blocks: [],
+    subject: "{code} paid: {amount} ({plan})",
+    std: "**{name}** ({code}) paid **{amount}** through {gateway}: {result}\n\n{muted:{email} \xB7 payment {payment}}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", amount: "\u20B94,999", gateway: "Razorpay", plan: "Self edit", email: "asha@example.com", payment: "pay_Abc123", result: "the customer edits it themselves." }
+  },
+  diyMore: {
+    label: "More change requests bought (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["amount", "what they paid"], ["gateway", "the payment gateway"], ["count", "how many change requests"]],
+    blocks: [],
+    subject: "{code} bought {count} more change requests: {amount}",
+    std: "**{name}** ({code}) paid **{amount}** through {gateway} for {count} more change requests.",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", amount: "\u20B9999", gateway: "Razorpay", count: "3" }
+  },
+  diyOnlineOwner: {
+    label: "Website went online by itself (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["url", "the website's address"]],
+    blocks: [],
+    subject: "{code} is online by itself: {name}",
+    std: "**{name}** ({code}, self edit) was built and published by itself at [{url}]({url}). It's now a project in your Studio.",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", url: "https://ashas.example.com" }
+  },
+  diyReleased: {
+    label: "Submitted for release (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["email", "the customer's email"], ["url", "the website's address"]],
+    blocks: [],
+    subject: "{code} submitted for release: {name}",
+    std: "{name} ({code}, {email}) submitted their website for release: {url}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", email: "asha@example.com", url: "https://ashas.example.com" }
+  },
+  diyChange: {
+    label: "Change request (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["email", "the customer's email"], ["n", "which request this is"], ["max", "how many they may send"], ["left", "how many are left"], ["files", "how many files came with it"]],
+    blocks: [["note", "what they asked for"]],
+    subject: "{code}: change request {n} of {max} ({name})",
+    std: "**{name}** ({code}, {email}) asks:\n\n{note}\n\n{muted:{left} requests left. Reply from the project: Publish & tools \u2192 DIY settings.}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", email: "asha@example.com", n: "1", max: "3", left: "2", files: "0", note: "Please change the phone number on the contact page." }
+  },
+  diyContent: {
+    label: "Content sent (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"], ["email", "the customer's email"], ["files", "how many files"], ["names", "the file names"], ["days", "how long the files are kept"]],
+    blocks: [["note", "their notes"]],
+    subject: "{code}: sent their content ({name})",
+    std: "**{name}** ({code}, {email}) sent their content for the website: {files} files ({names}). The files are kept for {days} days.\n\n{note}\n\n{muted:See it on the project's card in your Studio: Client details.}",
+    sample: { name: "Asha's Bakery", code: "DIY_0012", email: "asha@example.com", files: "2", names: "menu.pdf, logo.png", days: "30", note: "Here is everything for the site." }
+  },
+  diyRefund: {
+    label: "Refund made (to you)",
+    vars: [["staff", "who made the refund"], ["amount", "the amount refunded"], ["customer", "the customer's name"], ["code", "the request number"], ["what", "what the payment was for"], ["gateway", "the payment gateway"], ["refundId", "the gateway's refund id"], ["status", "the refund's status"]],
+    blocks: [],
+    subject: "{code} refunded {amount} through {gateway}",
+    std: "{staff} refunded **{amount}** of {customer}'s payment ({code}, {what}) through {gateway}. Refund id: {refundId} ({status}). It goes back to where the money came from, usually within 5\u20137 working days.",
+    sample: { staff: "you@example.com", amount: "\u20B94,999", customer: "Asha Verma", code: "DIY_0012", what: "Self edit", gateway: "Razorpay", refundId: "rfnd_Abc123", status: "processed" }
+  },
+  diyWaiting: {
+    label: "Waiting for the hosting account (to you)",
+    vars: [["name", "the website's name"], ["code", "the request number"]],
+    blocks: [],
+    subject: "{code} is waiting: self-edit account not connected",
+    std: "{name} ({code}) is paid for self edit, but it can't be put online by itself: the Studio's database keeps no token for the self-edit websites' Cloudflare account (Client Shared Picaffectz). Keep that account's token in Settings \u2192 Hostings \u2192 Publish from any device; the customer's tracking page then finishes it.",
+    sample: { name: "Asha's Bakery", code: "DIY_0012" }
   }
 };
 var MAIL_TPL_MAX = 6e4;
@@ -1317,10 +1422,22 @@ async function writeFile(env, scope, path, bytes, sha) {
   await env.DB.batch(st);
   return s;
 }
-async function sendMail(env, to, subject, html, replyTo) {
+var cleanFrom = (x) => {
+  const t = oneLine(String(x ?? "")).slice(0, 160);
+  return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(t) || /^[^<>@,;]{1,80}<[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+>$/.test(t) ? t : "";
+};
+function fromOf(E2, kind) {
+  let o = E2;
+  for (const k of kind.split(".")) o = o && typeof o === "object" ? o[k] : void 0;
+  return o && typeof o === "object" ? cleanFrom(o.from) : "";
+}
+async function sendMail(env, to, subject, html, replyTo, from) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw new Error("Email isn't set up on this database (Resend).");
   const src = env.MAIL_SRC || "this database's own email (Settings \u2192 Hostings, the Studio's email)";
-  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: env.MAIL_FROM, to: Array.isArray(to) ? to : [to], subject, html, ...replyTo ? { reply_to: replyTo } : {} }) });
+  const send = (f) => fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: f, to: Array.isArray(to) ? to : [to], subject, html, ...replyTo ? { reply_to: replyTo } : {} }) });
+  const mine = cleanFrom(from);
+  let r = await send(mine || env.MAIL_FROM);
+  if (!r.ok && mine && mine !== env.MAIL_FROM && r.status >= 400 && r.status < 500) r = await send(env.MAIL_FROM);
   if (!r.ok) throw new Error("Resend didn't accept the email (" + r.status + "): " + (await r.text()).slice(0, 200) + ` \xB7 The sender \u201C${env.MAIL_FROM}\u201D comes from ${src}. Change it there, or verify its domain in Resend.`);
 }
 var EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
@@ -1340,8 +1457,13 @@ async function studioMails(env, id) {
 function studioMail(E2, key, vars, blocks, std) {
   const T = E2 && typeof E2[key] === "object" ? E2[key] : {}, tp = tplOf(E2 || {}, key);
   const subject = T.subject ? oneLine(fill(String(T.subject), vars)).slice(0, 150) || std.subject : std.subject;
-  return { subject, html: tp ? mailEmail(tp, vars, blocks, WRAP) : std.html };
+  return { subject, html: tp ? mailEmail(tp, vars, blocks, WRAP) : std.html, from: cleanFrom(T.from) };
 }
+async function dmail(env, id, key, vars, blocks, std) {
+  const E2 = await studioMails(env, id).catch(() => null);
+  return studioMail(E2, key, { studio: oneLine(String(E2?.name || "")) || "our studio", ...vars }, blocks, std);
+}
+var dlink = (url, label, btn = true) => url ? `<p style="margin:0 0 12px">${btn ? `<a href="${hesc(url)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${hesc(label)}</a>` : `<a href="${hesc(url)}">${hesc(label)}</a>`}</p>` : "";
 async function siteContent(env, site) {
   const f = await readFile(env, "site:" + site, "content.json");
   if (!f) return null;
@@ -1380,7 +1502,7 @@ async function notifyEnquiry(env, site, data, page) {
     const intro = data.order_no ? fill(String(OO.intro || "New order {order} on the {site} website."), ov) : fill(String(E2.enquiry?.intro || (data.reg_no ? "New registration on the {site} website." : "New enquiry from the {site} website.")), vars);
     const foot = (data.order_no ? fill(String(OO.footer || "It is also saved under Purchased orders in the site's admin page."), ov) : fill(String(E2.enquiry?.footer || "It is also saved under Enquiries in the site's admin page."), vars)) + (EMAIL_RE.test(data.email || "") ? " Reply to this email to answer the visitor." : "");
     const oTpl = tplOf(E2, data.order_no ? "orderOwner" : "enquiry");
-    jobs.push(sendMail(env, owners, subject, oTpl ? mailEmail(oTpl, data.order_no ? ov : vars, { details: table }, WRAP) : WRAP(paras(intro) + table + paras(foot, "margin:0 0 8px;color:#667;font-size:13px")), EMAIL_RE.test(data.email || "") ? data.email : void 0).then(() => {
+    jobs.push(sendMail(env, owners, subject, oTpl ? mailEmail(oTpl, data.order_no ? ov : vars, { details: table }, WRAP) : WRAP(paras(intro) + table + paras(foot, "margin:0 0 8px;color:#667;font-size:13px")), EMAIL_RE.test(data.email || "") ? data.email : void 0, fromOf(E2, data.order_no ? "orderOwner" : "enquiry")).then(() => {
       said = "Emailed to " + owners.join(", ") + ".";
     }, (e) => {
       said = "Not emailed: " + String(e?.message || e).slice(0, 300);
@@ -1394,7 +1516,7 @@ async function notifyEnquiry(env, site, data, page) {
       const body = fill(String(E2.reply.message || "Hi {name},\n\nThank you for your message. We have received it and will get back to you soon.\n\n{site}"), v2);
       const copy = E2.reply.copy === true ? `<p style="margin:14px 0 6px;color:#667;font-size:13px">${hesc(String(E2.reply.copyLabel || "What you sent us"))}</p>${table}` : "";
       const rTpl = tplOf(E2, "reply");
-      jobs.push(sendMail(env, String(data.email).trim(), subject, rTpl ? mailEmail(rTpl, v2, { details: table }, WRAP) : WRAP(paras(body) + copy), owners[0] || (EMAIL_RE.test(c?.contact?.email || "") ? c.contact.email : void 0)));
+      jobs.push(sendMail(env, String(data.email).trim(), subject, rTpl ? mailEmail(rTpl, v2, { details: table }, WRAP) : WRAP(paras(body) + copy), owners[0] || (EMAIL_RE.test(c?.contact?.email || "") ? c.contact.email : void 0), fromOf(E2, "reply")));
     }
   }
   await Promise.allSettled(jobs);
@@ -2131,7 +2253,7 @@ async function orderMail(env, site, kind, d, c0) {
   const list = showItems ? `<p style="margin:0 0 6px;color:#667;font-size:13px">${hesc(String(T?.itemsLabel || "Your order"))}</p>${paras(vars.items, "margin:0 0 12px")}` : "";
   const reply = emailKey(c?.contact?.email) || void 0;
   const tpl = tplOf(E2, kind === "placed" ? "order" : kind === "shipped" ? "shipped" : "status." + kind);
-  await sendMail(env, to, subject, tpl ? mailEmail(tpl, { ...vars, tracklink: t?.link || "" }, { items: vars.items ? paras(vars.items, "margin:0 0 12px") : "" }, WRAP) : WRAP(`<h2 style="margin:0 0 12px;font-size:20px">${hesc(heading)}</h2>${paras(body)}${list}${btn}${foot ? paras(foot, "margin:0 0 8px;color:#667;font-size:13px") : ""}`), reply);
+  await sendMail(env, to, subject, tpl ? mailEmail(tpl, { ...vars, tracklink: t?.link || "" }, { items: vars.items ? paras(vars.items, "margin:0 0 12px") : "" }, WRAP) : WRAP(`<h2 style="margin:0 0 12px;font-size:20px">${hesc(heading)}</h2>${paras(body)}${list}${btn}${foot ? paras(foot, "margin:0 0 8px;color:#667;font-size:13px") : ""}`), reply, fromOf(E2, kind === "placed" ? "order" : kind === "shipped" ? "shipped" : "status." + kind));
   return kind === "shipped" ? "Shipping email sent to " + to : "Order email (" + kind + ") sent to " + to;
 }
 async function shippedMail(env, site, d) {
@@ -3730,7 +3852,7 @@ async function dqOtp(env, id, req, send) {
     const name = oneLine(String((await studioIndex(env, id))?.brand?.name || "")).slice(0, 60) || "Picaffectz";
     const M = studioMail(await studioMails(env, id), "diyCode", { studio: name, email: em, code }, { code: codeBlock(code) }, { subject: `${code} is your code for ${name}`, html: `<p>Your code to confirm this email address for ${hesc(name)}:</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">${code}</p><p>It works for 10 minutes. If you didn't ask for it, ignore this email.</p>` });
     try {
-      await sendMail(env, em, M.subject, M.html);
+      await sendMail(env, em, M.subject, M.html, void 0, M.from);
     } catch {
       const exp2 = now + 8 * 36e5;
       return json({ ok: false, skip: exp2 + "." + b64u(await hmac(env.SECRET, "dqskip:" + id + ":" + em + ":" + exp2)) });
@@ -3895,9 +4017,9 @@ async function diyMail(env, id, toOwners, toCustomer) {
   try {
     if (toOwners) {
       const owners = ((await env.DB.prepare("select email from members where scope = ? and role in ('owner', 'partner') order by role = 'owner' desc limit 3").bind("studio:" + id).all()).results || []).map((r) => r.email);
-      if (owners.length) await sendMail(env, owners, toOwners.subject, toOwners.html);
+      if (owners.length) await sendMail(env, owners, toOwners.subject, toOwners.html, void 0, toOwners.from);
     }
-    if (toCustomer && EMAIL_RE.test(toCustomer.to)) await sendMail(env, toCustomer.to, toCustomer.subject, toCustomer.html);
+    if (toCustomer && EMAIL_RE.test(toCustomer.to)) await sendMail(env, toCustomer.to, toCustomer.subject, toCustomer.html, void 0, toCustomer.from);
   } catch {
   }
 }
@@ -3987,7 +4109,7 @@ async function diyPayDone(env, id, req) {
     const dm = await diySet(env, id, t.num, { extraReq: (+d0.extraReq || 0) + DIY_MORE.requests, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, more: [...Array.isArray(d0.paid?.more) ? d0.paid.more : [], { amount: row.amount / 100, gw: g, ref, pid, at: (/* @__PURE__ */ new Date()).toISOString() }] } }) || {};
     await diyMarkProjectPaid(env, id, t.num, dm).catch(() => {
     });
-    await diyMail(env, id, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }, null);
+    await diyMail(env, id, await dmail(env, id, "diyMore", { name: String(t.name), code: diyCode(t.num), amount: inr(row.amount / 100), gateway: PG[g].name, count: String(DIY_MORE.requests) }, {}, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }), null);
     return json({ ok: true, plan: "studio", more: true });
   }
   const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
@@ -4003,8 +4125,8 @@ async function diyPayDone(env, id, req) {
   await diyMail(
     env,
     id,
-    { subject: `${code} paid: ${amt} (${up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist"})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}) paid <b>${amt}</b> through ${PG[g].name}: ${plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page."}</p><p style="margin:0;color:#555">${hesc(String(t.email))}${pid ? " \xB7 payment " + hesc(pid) : ""}</p>`) },
-    { to: String(t.email), subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }
+    await dmail(env, id, "diyPaidOwner", { name: String(t.name), code, amount: amt, gateway: PG[g].name, plan: up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist", email: String(t.email), payment: pid || "", result: plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page." }, {}, { subject: `${code} paid: ${amt} (${up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist"})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}) paid <b>${amt}</b> through ${PG[g].name}: ${plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page."}</p><p style="margin:0;color:#555">${hesc(String(t.email))}${pid ? " \xB7 payment " + hesc(pid) : ""}</p>`) }),
+    { to: String(t.email), ...await dmail(env, id, "diyPaid", { name: String(t.name), code, amount: amt, what: String(what), studio: sn, admin: plan === "self" && d.admin ? String(d.admin) : "", link: link || "" }, { admin: plan === "self" && d.admin ? dlink(String(d.admin), "Your admin page: " + String(d.admin) + ". Sign in there with this email address.", false) : "", track: dlink(link || "", "Open your tracking page", false) }, { subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }) }
   );
   return json({ ok: true, plan });
 }
@@ -4115,7 +4237,7 @@ async function payRecordOp(env, id, email, b) {
       const r = await pgRefund(rec.gw, z, ref, rec.pid, want, rec.cur, rid);
       const refund = { id: r.id, status: r.status, amount: want / 100, full: want === minor, at: now, by: email };
       await keep({ refund: JSON.stringify(refund) });
-      await diyMail(env, id, { subject: `${rec.code} refunded ${inr(want / 100)} through ${rec.gwName}`.slice(0, 150), html: WRAP(`<p style="margin:0">${hesc(email)} refunded <b>${inr(want / 100)}</b> of ${hesc(rec.customer)}'s payment (${rec.code}, ${hesc(rec.what)}) through ${hesc(rec.gwName)}. Refund id: ${hesc(r.id)} (${hesc(r.status)}). It goes back to where the money came from, usually within 5\u20137 working days.</p>`) }, null);
+      await diyMail(env, id, await dmail(env, id, "diyRefund", { staff: String(email), amount: inr(want / 100), customer: String(rec.customer), code: String(rec.code), what: String(rec.what), gateway: String(rec.gwName), refundId: String(r.id || ""), status: String(r.status || "") }, {}, { subject: `${rec.code} refunded ${inr(want / 100)} through ${rec.gwName}`.slice(0, 150), html: WRAP(`<p style="margin:0">${hesc(email)} refunded <b>${inr(want / 100)}</b> of ${hesc(rec.customer)}'s payment (${rec.code}, ${hesc(rec.what)}) through ${hesc(rec.gwName)}. Refund id: ${hesc(r.id)} (${hesc(r.status)}). It goes back to where the money came from, usually within 5\u20137 working days.</p>`) }), null);
       return json({ ok: true, refund });
     } catch (e) {
       const msg = String(e?.message || e).slice(0, 300);
@@ -4155,7 +4277,7 @@ async function diyAuto(env, id, req) {
   if (!A) {
     if (d.auto?.state !== "waiting") {
       await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "waiting", err: "No Cloudflare token for the self-edit websites' account (Client Shared Picaffectz) is kept in the Studio's database. Keep it in Settings \u2192 Hostings \u2192 Publish from any device." } });
-      await diyMail(env, id, { subject: `${diyCode(t.num)} is waiting: self-edit account not connected`, html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}) is paid for self edit, but it can't be put online by itself: the Studio's database keeps no token for the self-edit websites' Cloudflare account (Client Shared Picaffectz). Keep that account's token in Settings \u2192 Hostings \u2192 Publish from any device; the customer's tracking page then finishes it.</p>`) }, null);
+      await diyMail(env, id, await dmail(env, id, "diyWaiting", { name: String(t.name), code: diyCode(t.num) }, {}, { subject: `${diyCode(t.num)} is waiting: self-edit account not connected`, html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}) is paid for self edit, but it can't be put online by itself: the Studio's database keeps no token for the self-edit websites' Cloudflare account (Client Shared Picaffectz). Keep that account's token in Settings \u2192 Hostings \u2192 Publish from any device; the customer's tracking page then finishes it.</p>`) }), null);
     }
     return err(409, "Your website is paid and queued. We're finishing its setup and it will go online shortly.");
   }
@@ -4245,8 +4367,8 @@ async function diyAuto(env, id, req) {
     await diyMail(
       env,
       id,
-      { subject: `${code} is online by itself: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}, self edit) was built and published by itself at <a href="${hesc(url)}">${hesc(url)}</a>. It's now a project in your Studio.</p>`) },
-      { to: String(t.email), subject: `Your website is online: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Your website <b>${hesc(t.name)}</b> is online at <a href="${hesc(url)}">${hesc(url)}</a>.</p>${dd.admin ? `<p style="margin:0 0 12px">Edit it from your admin page: <a href="${hesc(String(dd.admin))}">${hesc(String(dd.admin))}</a> (sign in with this email). You can connect your own domain there, under Settings \u2192 Your domain.</p>` : ""}<p style="margin:0">\u2014 ${hesc(sn)}</p>`) }
+      await dmail(env, id, "diyOnlineOwner", { name: String(t.name), code, url: String(url) }, {}, { subject: `${code} is online by itself: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}, self edit) was built and published by itself at <a href="${hesc(url)}">${hesc(url)}</a>. It's now a project in your Studio.</p>`) }),
+      { to: String(t.email), ...await dmail(env, id, "diyOnline", { name: String(t.name), code, url: String(url), admin: dd.admin ? String(dd.admin) : "", studio: sn }, { adminnote: dd.admin ? `<p style="margin:0 0 12px">Edit it from your admin page: <a href="${hesc(String(dd.admin))}">${hesc(String(dd.admin))}</a> (sign in with this email). You can connect your own domain there, under Settings \u2192 Your domain.</p>` : "" }, { subject: `Your website is online: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Your website <b>${hesc(t.name)}</b> is online at <a href="${hesc(url)}">${hesc(url)}</a>.</p>${dd.admin ? `<p style="margin:0 0 12px">Edit it from your admin page: <a href="${hesc(String(dd.admin))}">${hesc(String(dd.admin))}</a> (sign in with this email). You can connect your own domain there, under Settings \u2192 Your domain.</p>` : ""}<p style="margin:0">\u2014 ${hesc(sn)}</p>`) }) }
     ).catch(() => {
     });
     return json({ ok: true, project: pid });
@@ -4263,7 +4385,7 @@ async function diyChoose(env, id, req) {
     if (d.releasedAt) return json({ ok: true, again: true });
     const at = (/* @__PURE__ */ new Date()).toISOString();
     await diySet(env, id, t.num, { releasedAt: at });
-    await diyMail(env, id, { subject: `${diyCode(t.num)} submitted for release: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}, ${hesc(String(t.email))}) submitted their website for release${d.url ? `: <a href="${hesc(d.url)}">${hesc(d.url)}</a>` : ""}.</p>`) }, null);
+    await diyMail(env, id, await dmail(env, id, "diyReleased", { name: String(t.name), code: diyCode(t.num), email: String(t.email), url: d.url ? String(d.url) : "" }, {}, { subject: `${diyCode(t.num)} submitted for release: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}, ${hesc(String(t.email))}) submitted their website for release${d.url ? `: <a href="${hesc(d.url)}">${hesc(d.url)}</a>` : ""}.</p>`) }), null);
     return json({ ok: true, released: at });
   }
   const c = q.choice === "studio" || q.choice === "self" ? q.choice : null;
@@ -4294,7 +4416,7 @@ async function diyNote(env, id, req) {
     await diySet(env, id, t.num, { noteFiles: { ...fresh.noteFiles || {}, [ins.id]: got.map((f) => ({ name: f.name, size: f.bytes.length, type: f.type, kind: "other", exp })) } });
   }
   const left = max - (n?.n || 0) - 1;
-  await diyMail(env, id, { subject: `${diyCode(t.num)}: change request ${(n?.n || 0) + 1} of ${max} (${t.name})${got.length ? ` with ${got.length} file${got.length === 1 ? "" : "s"}` : ""}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${diyCode(t.num)}, ${hesc(String(t.email))}) asks:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote><p style="margin:0;color:#555">${left} request${left === 1 ? "" : "s"} left. Reply from the project: Publish & tools \u2192 DIY settings.</p>`) }, null);
+  await diyMail(env, id, await dmail(env, id, "diyChange", { name: String(t.name), code: diyCode(t.num), email: String(t.email), n: String((n?.n || 0) + 1), max: String(max), left: String(left), files: String(got.length) }, { note: `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote>` }, { subject: `${diyCode(t.num)}: change request ${(n?.n || 0) + 1} of ${max} (${t.name})${got.length ? ` with ${got.length} file${got.length === 1 ? "" : "s"}` : ""}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${diyCode(t.num)}, ${hesc(String(t.email))}) asks:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote><p style="margin:0;color:#555">${left} request${left === 1 ? "" : "s"} left. Reply from the project: Publish & tools \u2192 DIY settings.</p>`) }), null);
   return json({ ok: true, left });
 }
 var DIY_BRIEF = { files: 6, each: 8e6, total: 2e7 };
@@ -4371,7 +4493,7 @@ async function diyBrief(env, id, req) {
   const meta = got.map((f) => ({ name: f.name, size: f.bytes.length, type: f.type, kind: f.kind, exp }));
   await diySet(env, id, t.num, { brief: { at, body, files: meta } });
   const code = diyCode(t.num);
-  await diyMail(env, id, { subject: `${code}: sent their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) sent their content for the website: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f) => hesc(f.name)).join(", ")}). The files are kept for ${DIY_FILE_DAYS} days.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3e3))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }, null);
+  await diyMail(env, id, await dmail(env, id, "diyContent", { name: String(t.name), code, email: String(t.email), files: String(meta.length), names: meta.map((f) => f.name).join(", "), days: String(DIY_FILE_DAYS) }, { note: body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3e3))}</blockquote>` : "" }, { subject: `${code}: sent their content (${t.name})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 10px"><b>${hesc(t.name)}</b> (${code}, ${hesc(String(t.email))}) sent their content for the website: ${meta.length} file${meta.length === 1 ? "" : "s"} (${meta.map((f) => hesc(f.name)).join(", ")}). The files are kept for ${DIY_FILE_DAYS} days.</p>${body ? `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff;white-space:pre-wrap">${hesc(body.slice(0, 3e3))}</blockquote>` : ""}<p style="margin:0;color:#555">See it on the project's card in your Studio: Client details.</p>`) }), null);
   return json({ ok: true, brief: briefOut({ brief: { at, body, files: meta } }) });
 }
 var DBM = {
@@ -4683,7 +4805,7 @@ async function dqSubmit(env, id, req, ctx) {
         const rows = [["Name", person], ["Phone", phone], ["Email", email], ["Type", DQ_LABEL[kind]], ["Website name", name], ["What they do", answers.about || ""], ["City", answers.city || ""], ["Pages", answers.pages || ""], ["Feel", answers.style || ""], ["Colour", answers.colour || ""], ["Items", (answers.items || "").replace(/\n/g, ", ")], ["Visitors can", answers.goal || ""], ["Hours", answers.hours || ""], ["Address", answers.address || ""], ["Their document", answers.doc || ""], ["Document link", answers.doclink || ""], ["Chosen look", [answers.theme, answers.accent, answers.mode].filter(Boolean).join(" \xB7 ")], ["Note", note]];
         const table = `<table style="border-collapse:collapse;margin:0 0 14px">${rows.filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top">${hesc(k)}</td><td style="padding:4px 0">${hesc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>`;
         const E2 = await studioMails(env, id), M = studioMail(E2, "diyRequest", { person, email, phone, name, type: DQ_LABEL[kind] || kind, studio: oneLine(String(E2?.name || "")) }, { details: table }, { subject: `New website request: ${name} (${DQ_LABEL[kind]})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(person)}</b> designed a website on your DIY Studio page and wants to take it forward.</p>${table}<p style="margin:0;color:#666">Open Projects \u2192 DIY Studio Query in your Studio to see the preview.${pdf ? " A menu PDF is attached to the request there." : ""}</p>`) });
-        await sendMail(env, owners, M.subject, M.html, EMAIL_RE.test(email) ? email : void 0);
+        await sendMail(env, owners, M.subject, M.html, EMAIL_RE.test(email) ? email : void 0, M.from);
       }
     } catch (e) {
       said = "Not emailed: " + String(e?.message || e).slice(0, 200);
@@ -4692,11 +4814,11 @@ async function dqSubmit(env, id, req, ctx) {
     });
     if (num3 && env.RESEND_API_KEY && env.MAIL_FROM) try {
       const E2 = await studioMails(env, id), sn = oneLine(String(E2?.name || "")) || "our studio", code = diyCode(num3), link = origin ? diyLink(origin, num3, tk) : "";
-      const M = studioMail(E2, "diyReceipt", { person, name, code, link, studio: sn, type: DQ_LABEL[kind] || kind }, {}, {
+      const M = studioMail(E2, "diyReceipt", { person, name, code, num: String(num3), link, studio: sn, type: DQ_LABEL[kind] || kind }, { track: dlink(link, "Track my website") }, {
         subject: `Your website request ${code}: ${name}`.slice(0, 150),
         html: WRAP(`<p style="margin:0 0 12px">Hi ${hesc(person)},</p><p style="margin:0 0 12px">Thank you for designing <b>${hesc(name)}</b> with ${hesc(sn)}. We have your request.</p><p style="margin:0 0 6px;color:#555">Your request number</p><p style="margin:0 0 16px;font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.04em">${code}</p>` + (link ? `<p style="margin:0 0 16px"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">Track my website</a></p>` : "") + `<p style="margin:0 0 12px;color:#555">You can also open the DIY page, press <b>Track my site</b> and enter ${num3} with this email address. You'll see your design and where it has got to.</p>`)
       });
-      await sendMail(env, email, M.subject, M.html);
+      await sendMail(env, email, M.subject, M.html, void 0, M.from);
     } catch {
     }
   })();
@@ -5175,12 +5297,13 @@ var db_worker_default = {
         const code = String(1e5 + crypto.getRandomValues(new Uint32Array(1))[0] % 9e5);
         await env.DB.prepare("insert into codes (email, hash, expires, tries, sent) values (?, ?, ?, 0, ?) on conflict (email) do update set hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent").bind(email2, b64u(await hmac(env.SECRET, "c:" + email2 + ":" + code)), Date.now() + 10 * 6e4, Date.now()).run();
         let subject = "Your sign-in code", intro = `Enter this code to sign in${env.NAME ? " to " + env.NAME : ""}:`, footer = "It works for 10 minutes. If you didn't ask for it, ignore this email.", heading = "Your sign-in code";
-        let mailEnv = env, custom = "";
+        let mailEnv = env, custom = "", fromAs = "";
         if (typeof forSite === "string" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(forSite) && await env.DB.prepare("select 1 from members where email = ? and scope = ? limit 1").bind(email2, "site:" + forSite).first()) {
           mailEnv = await siteMail(env, forSite);
           const c = await siteContent(env, forSite).catch(() => null), T = c?.emails?.signin;
           if (c) intro = `Enter this code to sign in to ${siteName(c, forSite)}:`;
           if (T && typeof T === "object") {
+            fromAs = cleanFrom(T.from);
             const vars = { site: siteName(c, forSite), email: email2 };
             if (T.subject) {
               subject = oneLine(fill(String(T.subject), vars)).slice(0, 150) || subject;
@@ -5200,6 +5323,7 @@ var db_worker_default = {
           }
           const T = E2?.signin;
           if (T && typeof T === "object") {
+            fromAs = cleanFrom(T.from);
             const nm = oneLine(String(E2.name || env.NAME || "the Studio")).slice(0, 80), vars = { studio: nm, site: nm, email: email2 };
             if (T.subject) {
               subject = oneLine(fill(String(T.subject), vars)).slice(0, 150) || subject;
@@ -5229,7 +5353,7 @@ var db_worker_default = {
           }
         }
         try {
-          await sendMail(mailEnv, email2, subject, custom ? custom : WRAP(`<h2 style="margin:0 0 12px;font-size:20px">${hesc(heading)}</h2>${paras(intro)}<p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:0 0 14px">${code}</p>${paras(footer, "margin:0 0 8px;color:#667;font-size:13px")}`));
+          await sendMail(mailEnv, email2, subject, custom ? custom : WRAP(`<h2 style="margin:0 0 12px;font-size:20px">${hesc(heading)}</h2>${paras(intro)}<p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:0 0 14px">${code}</p>${paras(footer, "margin:0 0 8px;color:#667;font-size:13px")}`), void 0, fromAs);
         } catch (e) {
           if (!onWa && !onSms) throw e;
         }
@@ -5491,7 +5615,7 @@ var db_worker_default = {
             const what = kind === "approved" ? "approved" : kind === "changes" ? "asked for changes to" : "commented on";
             const E2 = String(a.scope || "").startsWith("studio:") ? await studioMails(env, String(a.scope).slice(7)) : {};
             const M = studioMail(E2, "review", { who: whoIs, action: what, project: oneLine(a.name), studio: oneLine(String(E2?.name || "")) }, { note: body ? paras(body) : "" }, { subject: `${whoIs} ${what} ${oneLine(a.name)}`.slice(0, 150), html: WRAP(`<h2 style="margin:0 0 12px;font-size:20px">${hesc(whoIs)} ${what} ${hesc(a.name)}</h2>${body ? paras(body) : ""}${paras("Open the project in your Studio \u2192 Share for approval to read it and reply.", "margin:0 0 8px;color:#667;font-size:13px")}`) });
-            await sendMail(env, a.created_by, M.subject, M.html);
+            await sendMail(env, a.created_by, M.subject, M.html, void 0, M.from);
           })().catch((e) => {
             if (env.DEBUG) console.log("approval mail:", e?.message);
           });
@@ -6434,7 +6558,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!fresh && hit.tries >= 10) return err(429, "That's 10 test emails in ten minutes. Wait a few minutes and try again.");
         await env.DB.prepare("insert into codes (email, hash, expires, tries, sent) values (?, '', 0, 1, ?) on conflict (email) do update set tries = ?, sent = ?").bind(tk, Date.now(), fresh ? 1 : hit.tries + 1, fresh ? Date.now() : hit.sent).run();
         const subject = "[Test] " + (oneLine(fill(String(b.subject || K.subject), vars)).slice(0, 140) || K.label);
-        await sendMail(await siteMail(env, site), email, subject, mailEmail(tpl, vars, sampleBlocks(kind), WRAP));
+        await sendMail(await siteMail(env, site), email, subject, mailEmail(tpl, vars, sampleBlocks(kind), WRAP), void 0, cleanFrom(b.from));
         return json({ ok: true, to: email });
       }
       if (p === "/set" || p === "/set/test" || p === "/set/wa" || p === "/set/sms") {
@@ -7380,7 +7504,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             if (on && b.tell !== false) {
               const origin = String(d.origin || (/^https:\/\/[a-z0-9.-]+$/i.test(String(b.origin || "")) ? b.origin : "")), link = origin ? diyLink(origin, num3, await diyKey(env, sid, num3, String(t.email))) : "";
               const E2 = await studioMails(env, sid).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio";
-              await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num3)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p>${d.paidAt ? `<p style="margin:0 0 12px">It's released: your website link now opens from your tracking page. ${hesc(sn)} Assist makes your changes from here.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`}${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${d.paidAt ? "Open your tracking page" : "Choose and finish"}</a></p>` : ""}`) });
+              await diyMail(env, sid, null, { to: String(t.email), ...await dmail(env, sid, "diyApproved", { name: String(t.name), code: diyCode(num3), url: d.url ? String(d.url) : "", studio: sn, link: link || "" }, { next: d.paidAt ? `<p style="margin:0 0 12px">It's released: your website link now opens from your tracking page. ${hesc(sn)} Assist makes your changes from here.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`, track: dlink(link || "", d.paidAt ? "Open your tracking page" : "Choose and finish") }, { subject: `${diyCode(num3)}: your website is approved`, html: WRAP(`<p style="margin:0 0 12px">Good news: <b>${hesc(t.name)}</b> is built and approved${d.url ? ` (<a href="${hesc(d.url)}">${hesc(d.url)}</a>)` : ""}.</p>${d.paidAt ? `<p style="margin:0 0 12px">It's released: your website link now opens from your tracking page. ${hesc(sn)} Assist makes your changes from here.</p>` : `<p style="margin:0 0 12px">One last step: choose who edits it from now on, you or ${hesc(sn)}, on your tracking page.</p>`}${link ? `<p style="margin:0"><a href="${hesc(link)}" style="display:inline-block;background:#2b50e6;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px">${d.paidAt ? "Open your tracking page" : "Choose and finish"}</a></p>` : ""}`) }) });
             }
           }
           d = await diyExpire(env, sid, num3, d);
@@ -7398,7 +7522,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           if (!body) return err(400, "Write a reply.");
           await env.DB.prepare("insert into diy_notes (studio, num, who, body, at) values (?, ?, 'studio', ?, ?)").bind(sid, num3, body, (/* @__PURE__ */ new Date()).toISOString()).run();
           const d = diyData(t), link = d.origin ? diyLink(d.origin, num3, await diyKey(env, sid, num3, String(t.email))) : "";
-          await diyMail(env, sid, null, { to: String(t.email), subject: `${diyCode(num3)}: a reply about your website`, html: WRAP(`<p style="margin:0 0 10px">About <b>${hesc(t.name)}</b>:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote>${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) });
+          await diyMail(env, sid, null, { to: String(t.email), ...await dmail(env, sid, "diyReply", { name: String(t.name), code: diyCode(num3), link: link || "" }, { note: `<blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote>`, track: dlink(link || "", "Open your tracking page", false) }, { subject: `${diyCode(num3)}: a reply about your website`, html: WRAP(`<p style="margin:0 0 10px">About <b>${hesc(t.name)}</b>:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #2b50e6;background:#f5f7ff">${hesc(body).replace(/\n/g, "<br>")}</blockquote>${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }) });
           const notes = (await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || [];
           return json({ ok: true, notes });
         }

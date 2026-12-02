@@ -6,7 +6,7 @@ import { cfCall } from "./cfdb";
 import { loadHostConfig } from "./studiohost";
 import { privsOf, type Privs } from "./roles";
 
-export type MyRole = { /** Roles are in force (the database knows Role Management). */ managed: boolean; admin: boolean; role: string; /** A role an Administrator added: its name. */ label?: string; email: string; privs: Privs; api: string; scope: string };
+export type MyRole = { /** Roles are in force (the database knows Role Management). */ managed: boolean; admin: boolean; role: string; /** A role an Administrator added: its name. */ label?: string; email: string; /** Their own name (Role Management), when one is saved. */ name?: string; privs: Privs; api: string; scope: string };
 const FREE: MyRole = { managed: false, admin: true, role: "owner", email: "", privs: privsOf("owner"), api: "", scope: "" };
 let cur: MyRole = FREE;
 const subs = new Set<() => void>();
@@ -17,7 +17,7 @@ export async function loadMyRole(demo = false): Promise<MyRole> {
     const cfg = await loadHostConfig();
     if (cfg?.kind === "cloudflare") {
       const scope = "studio:" + cfg.studio, r = await cfCall<any>(cfg.api, "/roles?scope=" + encodeURIComponent(scope));
-      if (r?.me?.role) next = { managed: !!r.ready, admin: r.me.role === "owner" || r.me.role === "partner", role: r.me.role, ...(r.me.label ? { label: String(r.me.label) } : {}), email: r.me.email, privs: r.ready ? r.me.privs : privsOf("owner"), api: cfg.api, scope };
+      if (r?.me?.role) next = { managed: !!r.ready, admin: r.me.role === "owner" || r.me.role === "partner", role: r.me.role, ...(r.me.label ? { label: String(r.me.label) } : {}), ...(r.me.name ? { name: String(r.me.name) } : {}), email: r.me.email, privs: r.ready ? r.me.privs : privsOf("owner"), api: cfg.api, scope };
       if (!next.managed) next = { ...next, admin: true };
     }
   } catch { /* an older database: no roles */ }

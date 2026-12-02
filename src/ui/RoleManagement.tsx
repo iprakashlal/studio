@@ -2,6 +2,7 @@
 // site's admin page. Only an Administrator can change anything here; everything is kept in the Cloudflare database.
 import { useEffect, useState } from "react";
 import { cfCall } from "../lib/cfdb";
+import { loadMyRole } from "../lib/myrole";
 import { NEVER, PRIVS, ROLES, customRoleId, roleLabel, type CustomRole, type Privs } from "../lib/roles";
 import { Field, Skel, useConfirm, useToast } from "./kit";
 
@@ -76,7 +77,7 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
         <ul className="divide-y divide-ink-700/70 rounded-lg border border-ink-700/70 text-sm">
           {members.map((m) => (
             <li key={m.email} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <NameField m={m} can={admin || m.email === d.me.email} api={api} q={q} named={"name" in m} onSaved={(name) => setD((o) => o && { ...o, members: (o.members || []).map((x) => (x.email === m.email ? { ...x, name } : x)) })} />
+              <NameField m={m} can={admin || m.email === d.me.email} api={api} q={q} named={"name" in m} onSaved={(name) => { setD((o) => o && { ...o, members: (o.members || []).map((x) => (x.email === m.email ? { ...x, name } : x)) }); if (where === "studio" && m.email === d.me.email) loadMyRole().catch(() => {}); }} />
               <span className="min-w-0 flex-1 truncate">{m.email}{m.email === d.me.email && <span className="ml-2 text-xs text-ink-400">you</span>}{where === "studio" && count(m.email) > 0 && <span className="ml-2 text-xs text-ink-400">{count(m.email)} {count(m.email) === 1 ? "project" : "projects"}</span>}</span>
               {m.role === "partner" || !admin || (!realAdmin && (m.role === "owner" || m.email === d.me.email)) ? <span className="chip border-ink-600 text-ink-300">{label(m.role)}</span>
                 : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.filter((r) => realAdmin || r.id !== "owner").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}

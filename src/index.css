@@ -431,3 +431,8 @@ body:has(.studio-savebar:not([hidden])) .studio-fab { bottom: 5.5rem; }
 :root[data-layout="brutal"] .input { border: 2px solid var(--nb-line); border-radius: .6rem; }
 :root[data-layout="brutal"] .input:focus { box-shadow: 3px 3px 0 var(--nb-line); }
 :root[data-layout="brutal"] .chip { border: 2px solid var(--nb-line); font-weight: 700; }
+
+/* The Studio's top menu on narrower screens: one scrolling row with soft edges, never wider than the screen. */
+@media (max-width: 1279.98px) { .studio-nav { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent); scrollbar-width: none; } .studio-nav::-webkit-scrollbar { display: none; } }
+/* Nothing on a Studio screen may push the page wider than the screen (tables and menus scroll inside themselves). */
+body { overflow-x: clip; }

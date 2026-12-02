@@ -1,3 +1,4 @@
+import { diyButtonCss } from "../lib/diypresets";
 import { BrandMark, useBrand } from "../lib/brand";
 import { STUDIO_BUILD } from "../build-info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import { Preview } from "../editor/Preview";
 import { Logo, useToast, Skel } from "../ui/kit";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
 import { StudioPageLinksHere } from "./StudioPage";
-import { designPageOn, useDesignSettings } from "../lib/designs";
+import { designPageOn, readDesignSettings, useDesignSettings } from "../lib/designs";
 
 // A public page (no sign-in) that shows every theme, so you can send it to a client.
 // Hover a card for a live preview, click it for a bigger one, and quote the theme ID (T-07) to choose.
@@ -143,7 +144,7 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
           {signedIn ? <a href="#/" className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{studioBrand.name}</a> : <span className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{studioBrand.name}</span>}
           <span className="text-ink-500">/</span><span className="font-bold">Theme gallery</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {designOn && <a href="#/design" className="btn btn-pri btn-sm">✦ DIY Studio</a>}
+            {designOn && <><style>{diyButtonCss("diy-cta-btn", readDesignSettings().ui)}</style><a href="#/design" className="diy-cta-btn btn btn-pri btn-sm">✦ DIY Studio</a></>}
             <button type="button" className="btn btn-sm" onClick={() => copy(link({ v: kind }), "Gallery link copied")}>Copy gallery link</button>
             {signedIn && <a href="#/projects" className="btn btn-sm">Back to projects</a>}
           </div>

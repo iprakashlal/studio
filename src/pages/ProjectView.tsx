@@ -251,7 +251,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       render: () => <WarrantyPanel repo={site} cfg={draft?.warranty} why={studio.repo.demo ? "Sign in with your repository to keep records." : "Publish the site first (to GitHub or Host to External Services): records are saved straight to the live site."} />,
     }] : []),
     {
-      id: "tools", label: "Publish & tools", group: "Settings", desc: "Publish, live sites, history, ZIP export and writing text. Pin the ones you use most to this project's top bar; other projects keep their own.",
+      id: "tools", label: "Publish & tools", group: "Publish & tools", desc: "Publish, live sites, history, ZIP export and writing text. Pin the ones you use most to this project's top bar; other projects keep their own.",
       render: () => (
         <div className="flex flex-col gap-2.5" aria-label="Project tools">
           {tools.map((t) => (

@@ -140,7 +140,7 @@ export async function buildSite(opts: {
     files.push({ path: "cms/admin.js", data: await fetchBytes("runtime/admin.js") });
     files.push({ path: "cms/admin.css", data: await fetchBytes("runtime/admin.css") });
   } catch {
-    throw new Error("The site CMS files are missing from this Studio build. Run the GitHub Actions build again.");
+    throw new Error("The Picaffectz Web Studio files are missing from this Studio build. Run the GitHub Actions build again.");
   }
   // The admin page reads PDFs with pdf.js (LinkedIn profiles, Fill from a PDF on static pages), loaded only when used.
   {

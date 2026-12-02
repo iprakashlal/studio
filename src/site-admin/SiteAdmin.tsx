@@ -135,8 +135,8 @@ export function SiteAdmin() {
   useEffect(() => {
     fetch("cms/site.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((j: SiteInfo) => (TEMPLATES[j.template] ? setInfo(j) : setInfoErr(`This CMS doesn't know the "${j.template}" template.`)))
-      .catch(() => setInfoErr("cms/site.json is missing, so the CMS can't tell which template this site uses. Re-export the site from Site Studio."));
+      .then((j: SiteInfo) => (TEMPLATES[j.template] ? setInfo(j) : setInfoErr(`This Picaffectz Web Studio doesn't know the "${j.template}" template.`)))
+      .catch(() => setInfoErr("cms/site.json is missing, so the Picaffectz Web Studio can't tell which template this site uses. Re-export the site from Site Studio."));
   }, []);
 
   useAdminTab(info);
@@ -156,16 +156,16 @@ export function SiteAdmin() {
     return watchIdle(NS, () => { sess.clear(NS); setSession(null); toast("Signed out after 30 minutes without activity"); });
   }, [session]);
 
-  if (infoErr) return <div className="grid min-h-screen place-items-center px-4"><div className="card max-w-md p-6"><h1 className="text-lg font-extrabold">Site CMS can't start</h1><p className="mt-2 text-sm text-ink-300">{infoErr}</p></div></div>;
+  if (infoErr) return <div className="grid min-h-screen place-items-center px-4"><div className="card max-w-md p-6"><h1 className="text-lg font-extrabold">Picaffectz Web Studio can't start</h1><p className="mt-2 text-sm text-ink-300">{infoErr}</p></div></div>;
   if (!info) return <SkelEditor note="Reading the site's settings" />;
   if (info.host?.kind === "cloudflare") {
     const cf: CfSiteCfg = { api: info.host.api, site: info.host.site };
-    if (!sbIn) return <CfGate cf={cf} brand={`${info.name} · CMS`} onIn={() => setSbIn(true)} />;
+    if (!sbIn) return <CfGate cf={cf} brand={`${info.name} · Picaffectz Web Studio`} onIn={() => setSbIn(true)} />;
     return <CfWorkspace info={info} onInfo={setInfo} cf={cf} onSignOut={() => setSbIn(false)} />;
   }
   if (info.host?.kind === "supabase") {
     const sb: SbCfg = { url: info.host.url, key: info.host.key, site: info.host.site };
-    if (!sbIn) return <SbGate sb={sb} brand={`${info.name} · CMS`} onIn={() => setSbIn(true)} />;
+    if (!sbIn) return <SbGate sb={sb} brand={`${info.name} · Picaffectz Web Studio`} onIn={() => setSbIn(true)} />;
     return <HostedWorkspace info={info} onInfo={setInfo} sb={sb} onSignOut={() => setSbIn(false)} />;
   }
   // A GitHub Pages site set up for email sign-in: an email and a code on any device, and the Studio's database saves to the repository.
@@ -173,11 +173,11 @@ export function SiteAdmin() {
   const si = info.signin && typeof info.signin.api === "string" && !info.host ? info.signin : null;
   if (si && !session && !tokenWay && !device.load(NS)) {
     const cf: CfSiteCfg = { api: si.api, site: si.site };
-    if (!sbIn) return <CfGate cf={cf} brand={`${info.name} · CMS`} onIn={() => setSbIn(true)} footer={<button type="button" className="self-start text-[12.5px] text-ink-400 underline hover:text-ink-100" onClick={() => setTokenWay(true)}>Use a GitHub token instead</button>} />;
+    if (!sbIn) return <CfGate cf={cf} brand={`${info.name} · Picaffectz Web Studio`} onIn={() => setSbIn(true)} footer={<button type="button" className="self-start text-[12.5px] text-ink-400 underline hover:text-ink-100" onClick={() => setTokenWay(true)}>Use a GitHub token instead</button>} />;
     return <MailGitHubWorkspace info={info} onInfo={setInfo} si={si} onSignOut={() => setSbIn(false)} />;
   }
   if (!session) {
-    return <Gate ns={NS} brand={`${info.name} · CMS`} repoNoun="website's repository"
+    return <Gate ns={NS} brand={`${info.name} · Picaffectz Web Studio`} repoNoun="website's repository"
       tokenHint="A fine-grained token for this website's repository only, with Contents: Read and write."
       onAuthed={setSession}
       footer={<a href="./" className="text-sm text-ink-400 hover:text-ink-100">← Back to the website</a>} />;
@@ -315,7 +315,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
     const at = v;
     try {
       const when = new Date().toISOString();
-      const next = await repo.putFile(DRAFT, jsonB64({ savedAt: when, note: "Draft from the site CMS. Not live until you press Save & publish.", content: draft }), "Save draft (not published)", draftSha);
+      const next = await repo.putFile(DRAFT, jsonB64({ savedAt: when, note: "Draft from the Picaffectz Web Studio. Not live until you press Save & publish.", content: draft }), "Save draft (not published)", draftSha);
       setDraftSha(next);
       setDraftAt(when);
       setBase(clone(draft));
@@ -341,7 +341,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
         // CMS address change the next time the site is published from the Studio.
         const next = await repo.putFile("content.json", jsonB64(draft), "Update site content", sha);
         setSha(next);
-        if (draftSha) await repo.pushFiles([], "Delete the CMS draft", [DRAFT]).catch(() => {});
+        if (draftSha) await repo.pushFiles([], "Delete the Picaffectz Web Studio draft", [DRAFT]).catch(() => {});
         setSaved(clone(draft)); setBase(clone(draft)); setDraftSha(null); setDraftAt(""); setSavedV(at);
         let movedTo = "";
         if (oldAdmin !== newAdmin && "api" in hosted) {
@@ -381,7 +381,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
           // The old standard address keeps working as a page that forwards to the new one; a name of the owner's own is removed.
           if (oldAdmin === "admin.html") files.push({ path: "admin.html", base64: textToB64(adminForward(newAdmin)) }); else remove.push(oldAdmin);
         }
-        await repo.pushFiles(files, oldAdmin !== newAdmin ? `Update site content; move the CMS to ${newAdmin}` : bake ? "Update site content, titles and metadata" : "Update site content", remove);
+        await repo.pushFiles(files, oldAdmin !== newAdmin ? `Update site content; move the Picaffectz Web Studio to ${newAdmin}` : bake ? "Update site content, titles and metadata" : "Update site content", remove);
         const f = await repo.getJSON("content.json").catch(() => null);
         setSha(f ? f.sha : null);
         if (oldAdmin !== newAdmin) { onInfo({ ...info, admin: newAdmin }); setMoved(new URL(newAdmin, location.href).href); }
@@ -403,7 +403,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
     if (!(await confirm("Delete the saved draft?", "The editor goes back to what's live on the site. The draft's changes are lost.", "Delete draft", true))) return;
     setSaving(true);
     try {
-      await repo.pushFiles([], "Delete the CMS draft", [DRAFT]);
+      await repo.pushFiles([], "Delete the Picaffectz Web Studio draft", [DRAFT]);
       setDraftSha(null);
       setDraftAt("");
       setBase(clone(saved));
@@ -465,7 +465,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
     <div className="flex h-[100dvh] flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}{info.diy && <DiyPill code={info.diy} />}</span>
-        <span className="text-xs text-ink-400">{tpl.name} · CMS</span>
+        <span className="text-xs text-ink-400">{tpl.name} · Picaffectz Web Studio</span>
         <span className={`ml-1 flex items-center gap-1.5 text-xs ${dirty ? "text-amber-300" : draftSha ? "text-sky-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : draftSha ? "bg-sky-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : draftSha ? "Draft saved, not published" : "Published, all saved"}</span>
         <div className="ml-auto flex flex-wrap gap-1.5">
           <div className={`flex rounded-lg border border-ink-600 lg:hidden ${wide ? "hidden" : ""}`} role="group" aria-label="Show">

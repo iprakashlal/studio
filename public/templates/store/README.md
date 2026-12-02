@@ -11,7 +11,7 @@ Made with Site Studio. A multi-page shop with its own content manager.
 | `checkout.html` | Customer details, payment method, order confirmation |
 | `portfolio.html` | Your story and past work |
 | `policies.html` | Shipping, refund, privacy and terms |
-| `admin.html` | The shop's own CMS, including Purchased orders, Customer Data, Inventory, Abandoned carts and Reviews |
+| `admin.html` | The shop's own Picaffectz Web Studio, including Purchased orders, Customer Data, Inventory, Abandoned carts and Reviews |
 
 ## How orders work
 

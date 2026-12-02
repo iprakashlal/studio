@@ -102,7 +102,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
           onIndex(r.index);
           { const d = merge(defaults.current, clone(r.content)); applyDefaults(d, project.template); setDraft(d); }
           setV(0); setSavedV(0);
-          toast(`Updated from the live site: edits made in its own CMS${st.siteAt ? " " + timeAgo(st.siteAt) : ""}.${r.missing.length ? ` ${r.missing.length} image(s) weren't found.` : ""}`);
+          toast(`Updated from the live site: edits made in its own Picaffectz Web Studio${st.siteAt ? " " + timeAgo(st.siteAt) : ""}.${r.missing.length ? ` ${r.missing.length} image(s) weren't found.` : ""}`);
         } else if (st.kind === "conflict") setConflict({ siteAt: st.siteAt });
       } catch { /* offline or no access: keep working on the Studio copy */ }
     })();
@@ -312,7 +312,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       </header>
       {conflict && (
         <div className="flex flex-wrap items-center gap-2 border-b border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-[13px] text-amber-100" role="status">
-          <span><b>The live site was edited in its own CMS{conflict.siteAt ? ` ${timeAgo(conflict.siteAt)}` : ""}</b>, and this project also changed since they were last in step.</span>
+          <span><b>The live site was edited in its own Picaffectz Web Studio{conflict.siteAt ? ` ${timeAgo(conflict.siteAt)}` : ""}</b>, and this project also changed since they were last in step.</span>
           <span className="ml-auto flex gap-2">
             <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={useSiteVersion}>Use the site's version</button>
             <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={keepStudioVersion}>Keep the Studio's version</button>
@@ -430,7 +430,7 @@ function ExportDialog({ studio, project, tpl, draft, dirty, save, onIndex, getBl
   return (
     <Modal title="Export / Import ZIP" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-pri" disabled={busy} onClick={go}>{busy ? "Building…" : `Download v${project.version + 1}`}</button></>}>
       {tabs}
-      <p className="text-sm text-ink-300">The ZIP is a complete website: every page, your content and images, and the site's own CMS at <code className="font-mono text-xs">{adminFile(draft)}</code>. Upload it to any GitHub repository to put it online.</p>
+      <p className="text-sm text-ink-300">The ZIP is a complete website: every page, your content and images, and the site's own Picaffectz Web Studio at <code className="font-mono text-xs">{adminFile(draft)}</code>. Upload it to any GitHub repository to put it online.</p>
       <Checks list={checks} />
       <Leftovers templateId={tpl.id} content={draft} onFix={onClose} />
       <Field label="Version note (optional)" htmlFor="ex-note"><input id="ex-note" className="input" placeholder="e.g. Sent to client for review" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
@@ -526,7 +526,7 @@ function PublishDialog({ studio, project, tpl, draft, dirty, save, onIndex, getB
             ? <li>Turn on GitHub Pages once{result?.pages.error ? ` (the Studio couldn't: ${result.pages.error})` : ""}: in <a className="text-brand-300 underline" href={`https://github.com/${done.owner}/${done.repo}/settings/pages`} target="_blank" rel="noopener">{done.owner}/{done.repo} → Settings → Pages ↗</a>, choose <b>Deploy from a branch → {done.branch} / (root)</b> and save.</li>
             : <li>GitHub Pages is {result?.pages.turnedOn ? "now switched on" : "on"} for this repository. Nothing to set up.</li>}
           <li>The site goes live about a minute after each publish at <a className="font-semibold text-brand-300 underline" href={url} target="_blank" rel="noopener">{url}</a>.</li>
-          <li>The site's own CMS is at <a className="font-semibold text-brand-300 underline" href={url + admin} target="_blank" rel="noopener">{url}{admin}</a>. Give the owner a token for that repository only.</li>
+          <li>The site's own Picaffectz Web Studio is at <a className="font-semibold text-brand-300 underline" href={url + admin} target="_blank" rel="noopener">{url}{admin}</a>. Give the owner a token for that repository only.</li>
         </ol>
       </Modal>
     );
@@ -552,7 +552,7 @@ function PublishDialog({ studio, project, tpl, draft, dirty, save, onIndex, getB
       </section>
       <section className="flex flex-col gap-2 rounded-xl border border-ink-700 bg-ink-950 p-4" aria-label="What is sent">
       <Toggle id="pb-content" label="Replace the site's content with this version" checked={withContent} onChange={setWithContent} />
-      <p className="hint">{withContent ? "Overwrites content.json and images on the site, including any edits made in the site's own CMS." : "Updates pages, design code and the CMS only. Content edited in the site's own CMS is kept. Use Details → Import from site to bring those edits here."}</p>
+      <p className="hint">{withContent ? "Overwrites content.json and images on the site, including any edits made in the site's own Picaffectz Web Studio." : "Updates pages, design code and the Picaffectz Web Studio only. Content edited in the site's own Picaffectz Web Studio is kept. Use Details → Import from site to bring those edits here."}</p>
       <Field label="Version note (optional)" htmlFor="pb-note"><input id="pb-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </section>
       </div>
@@ -648,7 +648,7 @@ function DetailsDialog({ studio, index, project, session, onIndex, onImported, o
   };
   const importSite = async () => {
     if (!project.publish && !project.host) return;
-    if (!(await confirm("Pull content from the live site?", "This replaces the Studio's copy of the content with what's live on the site now, including edits made in the site's own CMS.", "Pull"))) return;
+    if (!(await confirm("Pull content from the live site?", "This replaces the Studio's copy of the content with what's live on the site now, including edits made in the site's own Picaffectz Web Studio.", "Pull"))) return;
     setBusy("import");
     try {
       const r = await studio.importFromSite(project.id, siteRepoFor(project, session.token)!);
@@ -672,7 +672,7 @@ function DetailsDialog({ studio, index, project, session, onIndex, onImported, o
         {project.publish || project.host ? (
           <>
             <p className="mt-1 text-ink-300">{project.host ? <>{project.host.kind === "cloudflare" ? "Cloudflare" : "Netlify"}: <a className="underline" href={siteAddress(project.host)} target="_blank" rel="noopener">{siteAddress(project.host)}</a> · content in {project.host.cf ? "Cloudflare" : "Supabase"}</> : <>{project.publish!.owner}/{project.publish!.repo} on {project.publish!.branch}</>}</p>
-            <p className="hint mt-2">Kept in step automatically: edits published from the site's own CMS come into this project when you open the Studio or this project{project.syncedAt ? ` (last in step ${timeAgo(project.syncedAt)})` : ""}. If both sides changed, you choose which to keep.</p>
+            <p className="hint mt-2">Kept in step automatically: edits published from the site's own Picaffectz Web Studio come into this project when you open the Studio or this project{project.syncedAt ? ` (last in step ${timeAgo(project.syncedAt)})` : ""}. If both sides changed, you choose which to keep.</p>
             <button type="button" className="btn btn-sm mt-3" disabled={!!busy || studio.repo.demo} onClick={importSite}>{busy === "import" ? "Importing…" : "Pull from the live site now"}</button>
           </>
         ) : (

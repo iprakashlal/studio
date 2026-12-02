@@ -435,8 +435,8 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     <Modal title={`Live on ${PAGES_LABEL[pagesKind]}`} wide onClose={onClose} footer={<button className="btn btn-pri" onClick={onClose}>Done</button>}>
       <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-200">
         <li>The site is live at <a className="font-semibold text-brand-300 underline" href={done.url} target="_blank" rel="noopener">{done.url}</a>.</li>
-        <li>Its own CMS is at <a className="font-semibold text-brand-300 underline" href={done.url + done.admin} target="_blank" rel="noopener">{done.url}{done.admin}</a>. The owner signs in there with an email code; only the site's editors can sign in.</li>
-        <li>Edits made in that CMS go live at once and come back into this project, as with GitHub sites.</li>
+        <li>Its own Picaffectz Web Studio is at <a className="font-semibold text-brand-300 underline" href={done.url + done.admin} target="_blank" rel="noopener">{done.url}{done.admin}</a>. The owner signs in there with an email code; only the site's editors can sign in.</li>
+        <li>Edits made in that Picaffectz Web Studio go live at once and come back into this project, as with GitHub sites.</li>
       </ol>
       {done.moved && <p className="rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-3 py-2 text-[13px] text-emerald-100">Moved from {done.from || "Supabase to Cloudflare"}: the content{done.moved.files.includes("cms/draft.json") ? ", unpublished edits" : ""}, {done.moved.photos} photo{done.moved.photos === 1 ? "" : "s"}, {done.moved.editors.length} editor{done.moved.editors.length === 1 ? "" : "s"}{done.moved.enquiries ? ` and ${done.moved.enquiries} enquiries` : ""}. Editors now sign in with a code from the Cloudflare database. Supabase wasn't changed: once you've checked the site, you can delete the data there (or the whole project, if nothing else uses it).</p>}
       {done.warnings.length > 0 && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100">{done.warnings.length} image(s) weren't found: {done.warnings.slice(0, 3).join("; ")}</p>}
@@ -471,7 +471,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
           {stepsFor(pagesKind).map((s, i) => <li key={s} className={i < step.i ? "text-emerald-300" : i === step.i ? "text-ink-100" : "text-ink-500"}>{i < step.i ? "✓" : i === step.i ? "…" : "·"} {s}{i === step.i && step.detail ? ` (${step.detail})` : ""}</li>)}
         </ol>
       )}
-      {!host && <p className="text-sm text-ink-300">Moves this site off GitHub: <b>Cloudflare</b> or <b>Netlify</b> serves the pages, and <b>Cloudflare</b> or <b>Supabase</b> holds the content, photos and who can edit. The site keeps its own CMS (with email sign-in), and stays in step with this project.{project.publish ? " The GitHub copy isn't deleted; it simply stops being updated." : ""}</p>}
+      {!host && <p className="text-sm text-ink-300">Moves this site off GitHub: <b>Cloudflare</b> or <b>Netlify</b> serves the pages, and <b>Cloudflare</b> or <b>Supabase</b> holds the content, photos and who can edit. The site keeps its own Picaffectz Web Studio (with email sign-in), and stays in step with this project.{project.publish ? " The GitHub copy isn't deleted; it simply stops being updated." : ""}</p>}
       {host && <p className="text-sm text-ink-300">Live at <a className="font-semibold text-brand-300 underline" href={siteAddress(host)} target="_blank" rel="noopener">{siteAddress(host)}</a> · {PAGES_LABEL[host.kind]} site <b>{host.siteName}</b> · content in {host.cf ? "Cloudflare" : "Supabase"}.</p>}
 
       <Leftovers templateId={tpl.id} content={draft} onFix={onClose} />
@@ -488,7 +488,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
         {moving && <p className="rounded-lg border border-sky-400/30 bg-sky-400/5 px-3 py-2 text-[13px] text-sky-100">Publishing moves the pages from {PAGES_LABEL[host!.kind]} to {PAGES_LABEL[pagesKind]}. The content and its editors stay where they are. Your {PAGES_LABEL[host!.kind]} site isn't deleted{host!.domain ? `, and ${host!.domain} needs connecting again afterwards` : ""}.</p>}
         {pagesKind === "netlify" ? <>
           <NetlifyAccount session={session} onToken={setToken} />
-          <p className="text-[13px] text-ink-400">Netlify's free plan has 300 credits a month for the whole account: each publish from the Studio uses 15 and each GB of visitor traffic 20. When they run out, Netlify pauses the sites until the month resets. Edits made in the site's own CMS use none: they go to the database.</p>
+          <p className="text-[13px] text-ink-400">Netlify's free plan has 300 credits a month for the whole account: each publish from the Studio uses 15 and each GB of visitor traffic 20. When they run out, Netlify pauses the sites until the month resets. Edits made in the site's own Picaffectz Web Studio use none: they go to the database.</p>
         </> : <>
           {viaDb && (!cfAcc.ready || !siteAccKnown) ? <p className="flex items-center gap-2 text-[13px] text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400" />Publishing through your Cloudflare database: no Cloudflare token needed on this device. (Connecting a domain or a new site still needs the token, below.)</p> : null}
           {cfAcc.ui}
@@ -498,7 +498,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
             <span>Its data: {dataMoved ? <>copied to {accName(siteAcc)} ✓</> : <>still on {accName(hostAcc)}. Copy it across in <b>2 · Database</b>, or leave it there (the new site reads it from the old account).</>}</span>
             {host!.domain && <span>Its domain {host!.domain}: still on {accName(hostAcc)}. After publishing, connect it in 3 · Your domain on the new site; Cloudflare gives new nameservers to switch at your domain company, and it moves when you do.</span>}
           </div>}
-          <p className="text-[13px] text-ink-400">Cloudflare serves the pages from its network for free, with no traffic limit (a Worker with the site's files on your account). Edits made in the site's own CMS go to the database and don't need a publish.</p>
+          <p className="text-[13px] text-ink-400">Cloudflare serves the pages from its network for free, with no traffic limit (a Worker with the site's files on your account). Edits made in the site's own Picaffectz Web Studio go to the database and don't need a publish.</p>
         </>}
         {(!host || moving) && pagesOk && (
           <Field label="Site name" htmlFor="nf-name" hint={`Address before you add a domain: ${pagesKind === "netlify" ? `https://${siteName || "name"}.netlify.app` : cfAddr || "…"}`}>
@@ -530,7 +530,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
         {dbKind === "cloudflare" ? (
           <div className="flex flex-col gap-3" aria-label="Cloudflare database">
             {dbMoving && <div className="flex flex-col gap-2 rounded-lg border border-sky-400/30 bg-sky-400/5 p-3 text-[13px] text-sky-100" aria-label="Move from Supabase">
-              <p>Publishing copies this site from Supabase into the Cloudflare database: the live content (with edits made in the site's own CMS), unpublished edits, photos, editors and enquiries. Then the site reads from Cloudflare. Supabase isn't changed.</p>
+              <p>Publishing copies this site from Supabase into the Cloudflare database: the live content (with edits made in the site's own Picaffectz Web Studio), unpublished edits, photos, editors and enquiries. Then the site reads from Cloudflare. Supabase isn't changed.</p>
               <p className="text-ink-300">a · Sign in to Supabase (to read unpublished edits and enquiries):</p>
               {sbSignIn}
               <label className="flex flex-col gap-1"><span className="text-ink-300">b · Editors to bring across, one email per line{editorsFound ? " (read from Supabase)" : ""}</span>
@@ -645,7 +645,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       {host && <a className="truncate rounded-lg border border-ink-700 px-3 py-2 text-[13px] font-semibold text-brand-300 hover:border-brand-400" href={siteAddress(host)} target="_blank" rel="noopener" title="Open the live site">↗ {siteAddress(host).replace(/^https?:\/\//, "")}</a>}
       {pagesOk && dbOk && <p className="flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-3 py-2 text-[13px] text-emerald-200" role="status"><span className="h-2 w-2 rounded-full bg-emerald-400" />Everything is ready to publish.</p>}
       {host && !dbMoving && <Toggle id="hd-content" label="Replace the site's content with this version" checked={withContent} onChange={setWithContent} />}
-      {host && !dbMoving && <p className="hint">{withContent ? "Overwrites the live content in the database, including edits made in the site's own CMS. Photos it already has aren't uploaded again." : "Updates pages, design code and the CMS only. Content edited in the site's own CMS is kept."}</p>}
+      {host && !dbMoving && <p className="hint">{withContent ? "Overwrites the live content in the database, including edits made in the site's own Picaffectz Web Studio. Photos it already has aren't uploaded again." : "Updates pages, design code and the Picaffectz Web Studio only. Content edited in the site's own Picaffectz Web Studio is kept."}</p>}
       {!pagesOk || !dbOk ? (
         <div className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100" role="status">
           <b>Publish is waiting for:</b>

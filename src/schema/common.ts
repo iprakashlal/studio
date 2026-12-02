@@ -984,7 +984,7 @@ export function legalCategory(): Category {
 export function adminCategory(): Category {
   const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
   return {
-    id: "cms", label: "Admin page", group: "Settings", site: { label: "Publish & admin" }, desc: "Maintenance mode, and the address of this site's own editor (the CMS).",
+    id: "cms", label: "Admin page", group: "Settings", site: { label: "Publish & admin" }, desc: "Maintenance mode, and the address of this site's own editor (the Picaffectz Web Studio).",
     cards: [{ title: "Maintenance mode", fields: [
       { t: "toggle", path: "maintenance.on", label: "Show the maintenance page instead of the site" },
       { t: "textarea", path: "maintenance.allow", label: "Let these emails through", rows: 2, hint: "One per line. Anyone who types one of these on the maintenance page sees the site as usual (in that browser tab). Visitors never see the list: the site only gets a scrambled form of each address." },

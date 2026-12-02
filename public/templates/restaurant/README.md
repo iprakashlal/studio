@@ -9,10 +9,10 @@ Made with Site Studio. A website for a restaurant, café, bakery, bar or any pla
 | `about.html` | The story, highlights, the team, events and reviews (several-page mode) |
 | `gallery.html` | All the photos (several-page mode) |
 | `contact.html` | The booking form, address, opening hours, map and FAQ (several-page mode) |
-| `admin.html` | The site's own CMS, including **Enquiries** (booking requests) |
+| `admin.html` | The site's own Picaffectz Web Studio, including **Enquiries** (booking requests) |
 | `supabase/enquiries.sql` | Database setup for saving booking requests (only needed for sites on GitHub Pages) |
 
-Switch between one page and several pages in the CMS under **Sections & order**. In one-page mode, links to the other pages go to the matching section.
+Switch between one page and several pages in the Picaffectz Web Studio under **Sections & order**. In one-page mode, links to the other pages go to the matching section.
 
 ## How booking requests work
 

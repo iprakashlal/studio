@@ -16,6 +16,7 @@ copyFileSync("src/fx/invoice.js", join(root, "restaurant", "assets", "invoice.js
 // The business template's 3D worlds (three.js r128, MIT, loaded only by a site with a 3D world theme).
 copyFileSync("src/fx/world3d.js", join(root, "business", "assets", "world3d.js"));
 copyFileSync("src/fx/three.min.js", join(root, "business", "assets", "three.min.js"));
+copyFileSync("src/fx/three-fx.js", join(root, "business", "assets", "three-fx.js"));
 console.log("fx.js and motifs.js synced to templates");
 
 // A page that loads a shared script the template's manifest doesn't list would work in the Studio's preview and break on

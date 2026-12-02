@@ -104,7 +104,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 163;
+var CFDB_VERSION = 164;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4039,7 +4039,7 @@ async function diyTrack(env, id, req) {
     auto: d.auto && typeof d.auto === "object" ? { state: String(d.auto.state || ""), pct: +d.auto.pct || 0, step: String(d.auto.step || "").slice(0, 120), err: String(d.auto.err || "").slice(0, 300) } : null,
     ...d.paidAt && d.plan === "self" && /^https:\/\//.test(String(d.admin || "")) ? { admin: d.admin } : {},
     ...d.paidAt && d.plan === "self" && d.domain?.status === "connected" ? { domain: String(d.domain.name) } : {},
-    ...d.paidAt && d.plan === "studio" ? await diyExtras(env, id, t, d) : {},
+    ...d.paidAt ? await diyExtras(env, id, t, d) : {},
     ...sub ? { design: { answers: JSON.parse(sub.answers || "{}"), copy: JSON.parse(sub.copy || "{}"), ...sub.logo ? { logo: sub.logo } : {}, ...Object.keys(pics).length ? { pics } : {} } } : {}
   });
 }
@@ -4077,12 +4077,12 @@ async function diyPayStart(env, id, req) {
     return json({ ok: true, done: true });
   }
   if (more) {
-    if (!(d.paidAt && d.plan === "studio")) return err(409, "More change requests are for websites we edit for you.");
+    if (!d.paidAt) return err(409, "Choose how your website is edited and pay first.");
     const used = await env.DB.prepare("select count(*) n from diy_notes where studio = ? and num = ? and who = 'customer'").bind(id, t.num).first();
     if ((used?.n || 0) < diyMax(d)) return err(409, "You still have change requests left.");
   }
   if (!more && (up ? !(d.paidAt && d.plan === "self") : !!d.paidAt)) return err(409, up ? "Only a paid self-edit website can switch to Assist." : "This is already paid.");
-  const plan = up || more ? "studio" : q.plan === "self" || q.plan === "studio" ? q.plan : "";
+  const plan = up ? "studio" : more ? d.plan === "self" ? "self" : "studio" : q.plan === "self" || q.plan === "studio" ? q.plan : "";
   if (!plan) return err(400, "Choose how your website is edited.");
   const g = String(q.gw || "");
   if (!PG[g]) return err(400, "Choose a way to pay.");
@@ -4128,7 +4128,7 @@ async function diyPayDone(env, id, req) {
   if (!row || !String(row.order_no).startsWith(diyCode(t.num) + ":")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
   const kindOf = String(row.order_no).split(":")[1], up = kindOf === "upgrade", moreReq = kindOf === "more", d0 = diyData(t);
   if (moreReq ? row.status === "paid" : up ? d0.plan === "studio" : !!d0.paidAt) return json({ ok: true, again: true });
-  const plan = up || moreReq ? "studio" : kindOf, g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
+  const plan = up ? "studio" : moreReq ? d0.plan === "self" ? "self" : "studio" : kindOf, g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
   if (!z) return err(400, "The payment couldn't be confirmed just now.");
   let pid = "";
@@ -4152,7 +4152,7 @@ async function diyPayDone(env, id, req) {
     await diyMarkProjectPaid(env, id, t.num, dm).catch(() => {
     });
     await diyMail(env, id, await dmail(env, id, "diyMore", { name: String(t.name), code: diyCode(t.num), amount: inr(row.amount / 100), gateway: PG[g].name, count: String(DIY_MORE.requests) }, {}, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }), null);
-    return json({ ok: true, plan: "studio", more: true });
+    return json({ ok: true, plan, more: true });
   }
   const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
@@ -4756,7 +4756,7 @@ async function diyNote(env, id, req) {
   if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
   const d = diyData(t);
   if (d.declinedAt) return err(410, "This project has been declined.");
-  if (!d.paidAt || d.plan !== "studio") return err(409, "Change requests are for websites we edit for you.");
+  if (!d.paidAt) return err(409, "Change requests start once you have paid.");
   const body = String(q.body || "").replace(/\u0000/g, "").trim().slice(0, 2e3);
   if (body.length < 3) return err(400, "Write what you'd like changed.");
   if (d.declinedAt) return err(410, "This project has been declined.");

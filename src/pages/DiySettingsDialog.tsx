@@ -67,7 +67,7 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
         </section>}
         {paid && d.plan === "self" && <section className="rounded-lg border border-ink-700 p-3.5 text-[13px]" aria-label="Customer's domain"><b className="text-ink-100">Customer's domain</b>
           <p className="mt-1 text-ink-300">{d.domain?.status === "connected" ? <>Connected: <a className="text-brand-300 underline" href={`https://www.${d.domain.name}/`} target="_blank" rel="noopener">{d.domain.name}</a> (and www). To keep the Studio in step, set the same domain in Publish to Cloudflare → Domain.</> : d.domain?.status === "pending" ? <>{d.domain.name}: waiting for the customer to switch its nameservers.</> : "None yet. The customer connects it from their admin page (Settings → Your domain)."}</p></section>}
-        {paid && d.plan === "studio" && <Notes st={st} h={h!} onNotes={(notes) => setSt({ ...st, notes })} />}
+        {paid && <Notes st={st} h={h!} onNotes={(notes) => setSt({ ...st, notes })} />}
         {!where.site && <p className="hint">This website's content isn't in the Cloudflare database, so a Self edit customer can't be given its admin page from here.</p>}
       </>}
     </Modal>

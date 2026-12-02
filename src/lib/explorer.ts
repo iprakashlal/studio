@@ -90,7 +90,7 @@ export function readSettings(): Entry[] {
 export function readScreens(o: { hosted?: boolean } = {}): Entry[] {
   const S = (title: string, route: string, trail: string[], text: string, also = ""): Entry => ({ kind: "screen", title, route, trail, text, also });
   return [
-    S("Projects", "", ["Studio"], "Every site you have made: open one to edit it, make a new one, copy, archive or delete. This is the Studio's first screen.", "home dashboard sites list all my websites new project create site start"),
+    S("Projects", "projects", ["Studio"], "Every site you have made: open one to edit it, make a new one, copy, archive or delete.", "home dashboard sites list all my websites new project create site start"),
     S("New project", "", ["Studio", "Projects"], "Press New project on the Projects screen, pick a site type (restaurant, shop, business or portfolio) and a theme.", "create add make start website"),
     S("Settings", "settings", ["Studio"], "The Studio's own settings: General, Customize, Hostings, Updates and Migration.", "preferences options configuration"),
     S("Analytics", "analytics", ["Studio", "Analytics"], "Visits to your live sites: page views, visitors, top pages, where visitors come from, devices and countries. Counted by each site's own database, without cookies, only when the visitor allows analytics.", "analytics stats statistics visits visitors views traffic pages referrers devices countries dashboard"),

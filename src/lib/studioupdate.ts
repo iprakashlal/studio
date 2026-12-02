@@ -11,7 +11,7 @@ const set = (p: Partial<StudioUpdateState>) => { state = { ...state, ...p }; sub
 export const studioDirty = { on: false };
 const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
 
-/** Reloads the Studio onto its Projects page (the first screen), on the new build. */
+/** Reloads the Studio onto its Home page (the first screen), on the new build. */
 export function reloadToProjects() {
   // The database update follows on the new build as the second part of the same progress bar.
   try { sessionStorage.setItem("site-studio:update-chain", "1"); } catch { /* private mode */ }

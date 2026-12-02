@@ -33,7 +33,7 @@ import { NetlifyAccount } from "./HostDialog";
 import { GitHubPublishAccount } from "./GitHubAccount";
 import { HostFold, SetupAccounts } from "./SetupAccounts";
 import { ghPublish } from "../lib/ghpublish";
-import { Field, Logo, Skel, SkelDashboard, SkelRows, useToast, Dock } from "../ui/kit";
+import { Field, Logo, Skel, SkelDashboard, SkelEditor, SkelHome, SkelRows, SkelSettings, lastView, useToast, Dock } from "../ui/kit";
 import { accentFromImage, SCHEMES, tintPalette } from "../lib/tint";
 import { setCurrentMenus } from "../lib/menus";
 import { setCurrentPdefs } from "../lib/projdefaults";
@@ -177,6 +177,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
 
   const route = hash.replace(/^#\/?/, "");
   const projectId = route.startsWith("p/") ? route.slice(2) : null;
+  /** Home is the Studio's first screen (#/); the Projects page is #/projects. */
+  const isHome = !route || route === "/" || route === "home";
   const project = projectId && index ? index.projects.find((p) => p.id === projectId) : null;
 
   // Shown on every Studio screen while the Studio updates itself (it carries on whichever screen or browser tab is open).
@@ -194,8 +196,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         {repo.demo && <span className="chip border-amber-400/50 text-amber-200">Demo · nothing is saved</span>}
         {!repo.demo && !isHosted(session) && olderData() && <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a>}
         <nav className="ml-auto flex items-center gap-1" aria-label="Studio">
-          <a href="#/home" className={`btn btn-ghost btn-sm ${route === "home" ? "text-ink-100" : "text-ink-400"}`}>Home</a>
-          <a href="#/" className={`btn btn-ghost btn-sm ${!route || route === "/" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
+          <a href="#/" className={`btn btn-ghost btn-sm ${isHome ? "text-ink-100" : "text-ink-400"}`}>Home</a>
+          <a href="#/projects" className={`btn btn-ghost btn-sm ${route === "projects" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
           {!repo.demo && role.api && (!role.managed || role.admin || !!role.privs.payments) && <a href="#/insights" className={`btn btn-ghost btn-sm ${route.startsWith("insights") ? "text-ink-100" : "text-ink-400"}`}>Customer Insights</a>}
           {!hid("analytics") && !customLabel("analytics") && <a href="#/analytics" className={`btn btn-ghost btn-sm ${route.startsWith("analytics") ? "text-ink-100" : "text-ink-400"}`}>Analytics</a>}
           {!hid("themes") && !customLabel((gal.link || "Themes")) && <a href={gal.domain ? `https://${gal.domain}/` : "#/themes"} className="btn btn-ghost btn-sm text-ink-400">{gal.link || "Themes"}</a>}
@@ -210,10 +212,16 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   );
 
   if (err) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Couldn't load your projects</h1><p className="text-sm text-ink-300">{err}</p><button className="btn btn-pri self-start" onClick={load}>Try again</button></div></main></>;
-  if (!index) return <>{header}<SkelDashboard note={[repo.demo ? "Starting the demo" : "Unlocking your publishing token on this device", repo.demo ? "Loading the sample projects" : "Reading your projects", "Preparing the dashboard"][Math.min(2, bootAt)]} /></>;
+  if (!index) { const note = [repo.demo ? "Starting the demo" : "Unlocking your publishing token on this device", repo.demo ? "Loading the sample projects" : "Reading your projects", "Preparing the dashboard"][Math.min(2, bootAt)];
+    // The loading shape follows the screen that is opening.
+    if (projectId) return <SkelEditor note={note} />;
+    return <>{header}{isHome ? <SkelHome note={note} /> : route.startsWith("settings") ? <SkelSettings note={note} /> : <SkelDashboard note={note} />}</>;
+  }
+  // The Projects page's layout, remembered for the next loading shape.
+  if (index.dash?.view !== lastView.get() && (index.dash?.view || "cards") !== lastView.get()) lastView.set(index.dash?.view || "cards");
 
   if (projectId) {
-    if (!project) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Project not found</h1><p className="text-sm text-ink-300">It may have been deleted on another device.</p><a className="btn btn-pri self-start" href="#/">Back to projects</a></div></main></>;
+    if (!project) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Project not found</h1><p className="text-sm text-ink-300">It may have been deleted on another device.</p><a className="btn btn-pri self-start" href="#/projects">Back to projects</a></div></main></>;
     return <>{updBanner}<ProjectView key={project.id} studio={studio} index={index} project={project} session={session} onIndex={setIndex} /></>;
   }
 
@@ -286,7 +294,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // Database Management: every record in the Studio's database, by kind (Studio, DIY, client projects).
     if (here === "dbm" && role.api) return shell(<DbManagement api={role.api} scope={role.scope} projects={index?.projects || []} />);
     // Customer Insights: every customer's payment, with notes, taking finished ones off the list, and refunds.
-    if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
+    if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/projects"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
     if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} lead={<><DesignPageCard /><DiyPaymentsCard /></>} />);
     if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
     if (tab === "themes") return shell(<ThemesSettingsTab session={session} studio={studio} index={index} onIndex={setIndex} />);
@@ -329,7 +337,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   }
 
   // Home: the Studio's overview.
-  if (route === "home") return <>{header}<StudioHome studio={studio} index={index} user={session.username} canNew={!hid("new")} /></>;
+  if (isHome) return <>{header}<StudioHome studio={studio} index={index} user={session.username} canNew={!hid("new")} /></>;
   const only = /^type\/([a-z]+)$/.exec(route)?.[1];
   return <>{header}<Dashboard under={role.managed ? <WhoseProjects role={role} viewAs={viewAs} onPick={lookAt} /> : undefined} key={(only || "all") + (route === "designs" ? "-d" : route === "design-queries" ? "-q" : "")} designsTab={hid("design") ? "" : route === "designs" ? "previews" : route === "design-queries" ? "queries" : ""} studio={studio} index={index} onIndex={setIndex} token={session.token} hid={hid} max={limits.max} only={only && TEMPLATES[only] ? only : undefined} /><footer className="py-6"><StudioPageLinks host={null} repo={repo} where="footer" /></footer></>;
 }

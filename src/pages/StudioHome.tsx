@@ -62,9 +62,9 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
   const hosting = [["Cloudflare", ps.filter((p) => p.host?.kind === "cloudflare").length], ["Netlify", ps.filter((p) => p.host?.kind === "netlify").length], ["GitHub Pages", ps.filter((p) => !p.host && p.publish).length], ["Own domain", ps.filter((p) => p.host?.domain).length]] as const;
   const todo: { n: number; text: string; href: string; tone: string }[] = [
     { n: newQ || 0, text: "new DIY submissions to look at", href: "#/design-queries", tone: "#34d399" },
-    { n: d.due.length, text: "projects with payment due or part paid", href: "#/", tone: "#f59e0b" },
-    { n: d.notOnline.length, text: "exported but not online yet", href: "#/", tone: "#38bdf8" },
-    { n: d.stale.length, text: "drafts not edited for 30 days", href: "#/", tone: "#94a3b8" },
+    { n: d.due.length, text: "projects with payment due or part paid", href: "#/projects", tone: "#f59e0b" },
+    { n: d.notOnline.length, text: "exported but not online yet", href: "#/projects", tone: "#38bdf8" },
+    { n: d.stale.length, text: "drafts not edited for 30 days", href: "#/projects", tone: "#94a3b8" },
   ].filter((x) => x.n > 0);
   const maxType = Math.max(1, ...TEMPLATE_LIST.map((t) => ps.filter((p) => p.template === t.id).length));
 
@@ -78,19 +78,19 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
         </div>
         <div className="flex flex-wrap gap-2">
           <a href="#/design-queries" className="btn rounded-full">DIY Submissions{newQ ? <span className="ml-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-200">{newQ} new</span> : null}</a>
-          {canNew && <a href="#/" className="btn btn-pri">Go to Projects →</a>}
+          {canNew && <a href="#/projects" className="btn btn-pri">Go to Projects →</a>}
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Studio numbers">
-        <Kpi label="Projects" value={n} note={`${d.thisMonth} new in the last 30 days`} href="#/" dot="#8b5cf6" />
-        <Kpi label="Online" value={d.online.length} note={n ? `${Math.round((d.online.length / n) * 100)}% of projects are live` : "None yet"} href="#/" dot="#34d399" />
+        <Kpi label="Projects" value={n} note={`${d.thisMonth} new in the last 30 days`} href="#/projects" dot="#8b5cf6" />
+        <Kpi label="Online" value={d.online.length} note={n ? `${Math.round((d.online.length / n) * 100)}% of projects are live` : "None yet"} href="#/projects" dot="#34d399" />
         <Kpi label="DIY websites" value={d.diy.length} note={`${d.diy.filter((p) => p.diy?.plan === "self").length} Self edit · ${d.diy.filter((p) => p.diy?.plan === "studio").length} Assist`} href="#/design-queries" dot={DIY_EDGE} />
-        <Kpi label="Studio projects" value={n - d.diy.length} note={`${d.clients} ${d.clients === 1 ? "client" : "clients"}`} href="#/" dot={STUDIO_EDGE} />
+        <Kpi label="Studio projects" value={n - d.diy.length} note={`${d.clients} ${d.clients === 1 ? "client" : "clients"}`} href="#/projects" dot={STUDIO_EDGE} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Projects by website type" className="lg:col-span-2" action={<a href="#/" className="text-[13px] font-semibold text-brand-200 hover:underline">All projects →</a>}>
+        <Card title="Projects by website type" className="lg:col-span-2" action={<a href="#/projects" className="text-[13px] font-semibold text-brand-200 hover:underline">All projects →</a>}>
           <div className="flex flex-col gap-1">
             {TEMPLATE_LIST.map((t) => <Bar key={t.id} label={t.name} n={ps.filter((p) => p.template === t.id).length} of={maxType} color={TYPE_COL[t.id] || "#8b5cf6"} href={`#/type/${t.id}`} />)}
           </div>

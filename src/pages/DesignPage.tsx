@@ -1417,6 +1417,8 @@ function ChatYou({ children, onEdit, label, locked }: { children: React.ReactNod
    straight from the emailed link), and sees their design and where it has got to.
    ============================================================ */
 const fmtDay = (iso: string | null | undefined) => { if (!iso) return ""; try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
+/** Words for the customer: a message that names the Studio's services behind the scenes (hosting, database, email) is replaced by a plain one. */
+const plain = (m: string) => /cloudflare|resend|\bd1\b|\bworkers?\b|workers\.dev|pages\.dev|supabase|github|\btoken\b|\bapi\b|account|database/i.test(m) ? "Something went wrong on our side. Please try again in a moment. If it keeps happening, contact us." : m;
 const GW_LABEL: Record<string, string> = { rz: "Razorpay (UPI, cards, netbanking)", cf: "Cashfree (UPI, cards, netbanking)", pe: "PhonePe (UPI, cards, netbanking)", st: "Card (Stripe)", pp: "PayPal" };
 const loadScript = (src: string) => new Promise<void>((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const x = document.createElement("script"); x.src = src; x.onload = () => ok(); x.onerror = () => no(new Error("Couldn't open the payment page. Check your connection and try again.")); document.head.appendChild(x); });
 /** The DIY page's own message colour and page background (Settings → DIY Studio → Page look), for the tracking page's cards and page. */
@@ -1529,7 +1531,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const path = t ? t.plan || t.choice || plan || null : null;
   // The same five steps for both styles; what ticks each one off depends on the style.
   //  Assist: content sent on the upload card → in development once the Studio publishes it → ready once the Studio approves it.
-  //  Self edit: the build's own progress bar ticks content (saved, 40%) and development (pages online on Cloudflare, 94%);
+  //  Self edit: the build's own progress bar ticks content (saved, 40%) and development (pages online, 94%);
   //  ready once it is all online.
   const self = path === "self", pct = Math.max(autoPct, t?.auto?.pct || 0), dated = t ? t.choiceAt || t.paid?.at || t.at : null;
   const steps = t ? [
@@ -1540,7 +1542,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
       todo: self ? "Your design's words and photos are saved into your new website." : "Upload your documents and notes, so we can build your website with them." },
     { id: "dev", title: "In development",
       at: self ? (t.plan === "self" && (t.deployed || pct >= 94) ? t.deployed || dated : null) : t.plan === "studio" && t.brief?.at ? t.deployed || null : null,
-      todo: self ? "Your pages are built and put online on Cloudflare." : "We add your content, fine-tune the pages and test everything on phones and computers." },
+      todo: self ? "Your pages are built and put online." : "We add your content, fine-tune the pages and test everything on phones and computers." },
     { id: "ready", title: "Ready for release",
       at: self ? (t.plan === "self" ? t.deployed || null : null) : t.plan === "studio" ? t.approved || null : null,
       todo: self ? "Your website is online. Edit it from your own admin page and connect your domain." : "Once it's built, published and checked, we release it and your website link opens." },
@@ -1578,7 +1580,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           {(!!trackOff.allowH?.length || !!trackOff.allow) && <form className="mt-2 flex w-full flex-col gap-2 border-t border-ink-700 pt-4" onSubmit={async (e) => { e.preventDefault(); const h = await maintHash(passMail); if ((trackOff.allowH || []).includes(h) || maintEmails(trackOff.allow).includes(passMail.trim().toLowerCase())) { try { sessionStorage.setItem("diy-track-pass", "1"); } catch { /* private mode */ } setTrackPass(true); } else setPassErr("That email isn't on the list."); }}>
             <label className="text-[12.5px] text-ink-400" htmlFor="track-pass">Team? Enter your email to open it anyway.</label>
             <div className="flex gap-2"><input id="track-pass" type="email" className="input min-w-0 flex-1" value={passMail} onChange={(e) => { setPassMail(e.target.value); setPassErr(""); }} placeholder="you@example.com" /><button className="btn btn-sm" disabled={!passMail.includes("@")}>Open</button></div>
-            {passErr && <p className="text-[12.5px] text-red-300" role="alert">{passErr}</p>}
+            {passErr && <p className="text-[12.5px] text-red-300" role="alert">{plain(passErr)}</p>}
           </form>}
         </section> : <>
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
@@ -1592,7 +1594,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               </span>
             </label>
             <label className="flex flex-col gap-1.5"><span className="label">Your email</span><input className="input" type="email" autoComplete="email" value={mail} onChange={(e) => setMail(e.target.value)} placeholder="you@example.com" autoFocus={!!num} /></label>
-            {err && <p className="text-[13px] text-red-300" role="alert">{err}</p>}
+            {err && <p className="text-[13px] text-red-300" role="alert">{plain(err)}</p>}
             <button type="submit" className="btn btn-pri" disabled={busy || !host || !num || !mail.trim()}>{busy ? "Finding it…" : "Track"}</button>
           </form>
         )}
@@ -1612,11 +1614,11 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               <div className="h-2 overflow-hidden rounded-full bg-ink-800/70"><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${Math.round((steps.filter((x) => x.at).length / Math.max(1, steps.length)) * 100)}%` }} /></div>
             </div>
           </section>
-          {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr || payOk}</p>}
+          {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr ? plain(payErr) : payOk}</p>}
           {t.plan === "self" && !t.deployed && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Putting your website online">
             <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{autoErr || t.auto?.state === "failed" ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
             <div className="h-2.5 overflow-hidden rounded-full bg-ink-800/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(autoPct)}><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${autoPct}%` }} /></div>
-            <p className="text-[13px] text-ink-300">{autoErr || (t.auto?.state === "failed" ? t.auto.err : autoStep || t.auto?.step || "Starting…")}</p>
+            <p className="text-[13px] text-ink-300">{autoErr || t.auto?.state === "failed" ? plain(autoErr || t.auto?.err || "") : autoStep || t.auto?.step || "Starting…"}</p>
             {(autoErr || t.auto?.state === "failed") ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { if (/from before an update/.test(autoErr)) { reloadForUpdate(true); return; } setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
               : <p className="text-[12.5px] text-ink-400">It takes a few minutes. Keep this page open until it reaches 100%; if you close it, it carries on when you open it again.</p>}
           </section>}

@@ -4158,7 +4158,7 @@ export default {
         const custom = Object.keys(saved).filter(isCustomRole).sort((a, b) => String(saved[a]._made || "").localeCompare(String(saved[b]._made || ""))).map((id) => { roles[id] = privsOf(id, saved[id]); return { id, label: String(saved[id]._label || id.slice(2)), hint: String(saved[id]._hint || "") }; });
         let myLabel = ""; if (isCustomRole(role)) { try { const r: any = await env.DB.prepare("select privs from role_mgmt where scope = ? and role = ?").bind(scope, role).first(); myLabel = String(JSON.parse(r?.privs || "{}")._label || ""); } catch { /* none */ } }
         const ready = !!(await env.DB.prepare("select 1 from sqlite_master where type = 'table' and name = 'role_mgmt'").first().catch(() => null));
-        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(rolesMgr ? { roles, custom, members: (await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
+        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(rolesMgr ? { roles, custom, members: (await env.DB.prepare(`select email, role, added_at${(await upgradedTo(env, "members.name")) ? ", name" : ""} from members where scope = ? order by email`).bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
       }
       if (p === "/roles" && req.method === "POST") {
         if (role !== "owner" && !rolesMgr) return err(403, "Only an Administrator can change Role Management.");
@@ -4596,6 +4596,15 @@ export default {
         if (!emailOk(e)) return err(400, "Enter a valid email.");
         await env.DB.prepare("insert into members (scope, email, role) values (?, ?, ?) on conflict (scope, email) do update set role = excluded.role").bind(scope, e, r).run();
         return json({ ok: true });
+      }
+      // A person's name (Role Management): an Administrator (or a role allowed Role Management) sets anyone's; everyone may set their own.
+      if (p === "/m/name" && req.method === "POST") {
+        const b = (await req.json().catch(() => ({}))) as any, e = String(b.email || "").trim().toLowerCase(), nm = String(b.name || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+        if (e !== email && role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can change other people's names.");
+        if (!(await upgradedTo(env, "members.name"))) return err(409, "Names need the database updated once: Settings → Hostings → Update the database.");
+        const r = await env.DB.prepare("update members set name = ? where scope = ? and email = ?").bind(nm, scope, e).run();
+        if (!r.meta?.changes) return err(404, "That person isn't in this list any more.");
+        return json({ ok: true, name: nm });
       }
       if (p === "/m/remove" && req.method === "POST") {
         if (role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can remove people.");

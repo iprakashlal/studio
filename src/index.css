@@ -259,6 +259,8 @@
 /* Settings on a very wide screen: the cards flow into two columns, so the page is about half as long. Notes and bars that
    are not cards run across both. */
 [data-find-hide] { display: none !important; }
+/* Settings fields that sit side by side: as many columns as the card's own width allows (a viewport breakpoint is wrong beside the sidebar, or in two-column cards on a very wide screen), so no label or value is cut off. */
+.fit-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr)); }
 @media (min-width: 1536px) {
   .set-cols { display: block; columns: 2; column-gap: 1rem; }
   .set-cols > * { break-inside: avoid; margin-bottom: 1rem; }

@@ -955,6 +955,24 @@ html[data-hero-art=none] .stage-wrap #stage:not([data-gfx]){display:none}
 .gx-card b{font-family:var(--fd);font-size:clamp(18px,2vw,26px);line-height:1.1}
 .gx-card .m{font-family:var(--fm);font-size:11px;letter-spacing:.1em;opacity:.8;margin-bottom:auto}
 .gx-open .gx-card{transform:rotate(calc((var(--i) - 1) * 14deg)) translateX(calc((var(--i) - 1) * 26%)) translateY(calc(var(--i) * -10px))}
+/* Hero art shape (Theme → Hero art shape) frames whichever graphic the hero shows: the picture graphic takes the shape
+   itself; the others sit inside it. "None" leaves the graphic out (the disc, if on, stays). */
+html[data-hero-art=circle] #stage[data-gfx]:not([data-gfx=photo]),html[data-hero-art=arch] #stage[data-gfx]:not([data-gfx=photo]){overflow:hidden;background:color-mix(in srgb,var(--c1) 12%,var(--surface));box-shadow:inset 0 0 0 1px var(--line)}
+html[data-hero-art=circle] #stage[data-gfx]:not([data-gfx=photo]){border-radius:50%}
+html[data-hero-art=circle] #stage[data-gfx]:not([data-gfx=photo]) .gx{transform:scale(.7)}
+html[data-hero-art=arch] #stage[data-gfx]:not([data-gfx=photo]){border-radius:999px 999px 22px 22px;aspect-ratio:4/5}
+html[data-hero-art=arch] #stage[data-gfx]:not([data-gfx=photo]) .gx{transform:scale(.78) translateY(7%)}
+html[data-hero-art=tilt] #stage[data-gfx]{transform:rotate(-3deg)}
+html[data-hero-art=frame] #stage[data-gfx]:not([data-gfx=photo]){background:var(--surface);outline:1px solid var(--line);outline-offset:10px;border-radius:2px}
+html[data-hero-art=frame] #stage[data-gfx]:not([data-gfx=photo]) .gx{transform:scale(.9)}
+html[data-hero-art=circle] .gx-ph-arch{border-radius:50%;aspect-ratio:1;width:66%}
+html[data-hero-art=frame] .gx-ph-arch{border-radius:2px;outline:1px solid var(--line);outline-offset:10px}
+html[data-hero-art=tilt] .gx-ph-arch{border-radius:var(--r);box-shadow:14px 14px 0 var(--c1)}
+html[data-hero-art=none] #stage[data-gfx],#stage[data-gfx=none]{display:none}
+html[data-hero-art=none] .stage-wrap:has(.disc) #stage[data-gfx],.stage-wrap:has(.disc) #stage[data-gfx=none]{display:block;visibility:hidden}
+/* After the first screen, a graphic drawn again (an edit in the admin page, a language switch) shows at once instead of typing
+   or drawing itself in again. */
+.gx-done .gx-ln{animation:none;opacity:1}.gx-done .gx-ch-line polyline{animation:none;stroke-dashoffset:0}.gx-done .gx-bar i{animation:none;transform:none}
 /* terminal */
 .gx-term{inset:8% 2%;height:auto;width:auto;background:color-mix(in srgb,var(--deep) 92%,#000);color:#E6E8EE;border-radius:14px;box-shadow:0 40px 80px -40px rgba(0,0,0,.7);border:1px solid color-mix(in srgb,var(--text) 14%,transparent);overflow:hidden;font:500 clamp(12px,1.25vw,15px)/1.7 var(--fm);display:flex;flex-direction:column}
 .gx-term-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;background:rgba(255,255,255,.05)}
@@ -962,9 +980,9 @@ html[data-hero-art=none] .stage-wrap #stage:not([data-gfx]){display:none}
 .gx-term-bar span{margin-left:10px;opacity:.6;font-size:12px}
 .gx-term-body{padding:16px 18px}
 .gx-ln{opacity:0;animation:gxin .01s forwards;animation-delay:calc(var(--i) * .55s + .3s);white-space:pre-wrap;word-break:break-word}
-.gx-ln em{font-style:normal;color:var(--c1)}
+#siteRoot .gx-ln em{font-style:normal;color:color-mix(in srgb,var(--c1) 72%,#fff)}
 .gx-ln:not(.cmd){color:#B9C0D4}
-.gx-cur u{display:inline-block;width:.6em;height:1.1em;background:var(--c1);vertical-align:-.2em;animation:gxblink 1s steps(1) infinite}
+.gx-cur u{display:inline-block;width:.6em;height:1.1em;background:color-mix(in srgb,var(--c1) 72%,#fff);vertical-align:-.2em;animation:gxblink 1s steps(1) infinite}
 @keyframes gxin{to{opacity:1}}@keyframes gxblink{50%{opacity:0}}
 /* chart */
 .gx-chart{inset:10% 4%;width:auto;height:auto;background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r) + 6px);padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 40px 80px -45px rgba(0,0,0,.6)}
@@ -1272,8 +1290,10 @@ const GFX={
       <div class="gx-ch-bars">${m.map((x,i)=>`<div class="gx-bar"><i style="--h:${nums[i]?Math.max(.18,nums[i]/mx):.35};--d:${i};background:var(--c${(i%3)+1})"></i><b>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join("")}</div></div>`},
   photo(c){const H=c.hero,ring=(plain(H.eyebrow)||"Portfolio")+" · ";
     return `<div class="gx gx-photo" aria-hidden="true"><div class="gx-ph-arch">${heroPic(c)?`<img src="${esc(imgUrl(heroPic(c)))}" alt="">`:`<span>${esc(initials(H))}</span>`}</div><svg class="gx-ph-ring" viewBox="0 0 200 200"><defs><path id="gxp" d="M100,100 m-80,0 a80,80 0 1,1 160,0 a80,80 0 1,1 -160,0"/></defs><text><textPath href="#gxp" ${ringFit(ring,80,10.8)}</textPath></text></svg><span class="gx-ph-star">✦</span></div>`},
+  none(c){return ""},
   lines(c){return `<svg class="gx gx-lines" viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="gxln" x1="0" x2="1"><stop offset="0" stop-color="var(--c1)"/><stop offset="1" stop-color="var(--c3)"/></linearGradient></defs>${Array.from({length:9},(_,i)=>{const y=70+i*30,a=40+i*9;return `<path d="M-20 ${y} C 100 ${y-a}, 180 ${y+a}, 260 ${y} S 380 ${y-a/2}, 430 ${y}" fill="none" stroke="url(#gxln)" stroke-width="${1.2+i%3*.6}" style="--i:${i}"/>`}).join("")}<circle cx="260" cy="190" r="10" fill="var(--c2)"/></svg>`},
 };
+let gfxShown=0;
 function initGfx(c,stage,my,motion){
   const g=stage.dataset.gfx,t=c.theme;
   if(g==="dots"){const cv=$(".gx-dots",stage);if(!cv)return;const x=cv.getContext("2d");let W,H,mx=-999,my2=-999,t0=performance.now();
@@ -1290,6 +1310,7 @@ function initGfx(c,stage,my,motion){
   if(g==="orb"&&motion){const b=$(".gx-orb-b",stage);stage.addEventListener("pointermove",e=>{const r=stage.getBoundingClientRect(),px=(e.clientX-r.left)/r.width-.5,py=(e.clientY-r.top)/r.height-.5;b.style.setProperty("--lx",(30+px*40)+"%");b.style.setProperty("--ly",(26+py*40)+"%");b.style.transform=`rotateX(${-py*10}deg) rotateY(${px*10}deg)`})}
   if(g==="cards"&&motion){const cs=$$(".gx-card",stage);stage.addEventListener("pointerenter",()=>stage.classList.add("gx-open"));stage.addEventListener("pointerleave",()=>stage.classList.remove("gx-open"))}
   if(!motion)stage.classList.add("gx-still");
+  if(gfxShown)stage.classList.add("gx-done");gfxShown=1;
 }
 const head=(s,lede)=>`<div class="head rv"><div><p class="m">${ml(s.eyebrow)}</p><h2 class="s-h2 fit">${rich(s.title)}</h2></div>${lede?`<p class="lede">${ml(lede)}</p>`:""}</div>`;
 /* Three sections are rows in the list like the rest: the social photo wall, kind words (testimonials) and the message form.

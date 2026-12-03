@@ -57,6 +57,8 @@
     R + " :is(.fld,.rv-form,.pf-f,form) :is(input,select,textarea):focus{box-shadow:var(--nin),0 0 0 3px color-mix(in srgb,var(--nacc) 35%,transparent)!important}",
     R + " .qa-i{background:var(--bg);border:0!important;border-radius:22px;box-shadow:var(--nsm);margin-bottom:14px;padding-inline:20px}",
     R + " .cta-box{border-radius:var(--nrad);box-shadow:var(--nup)}",
+    // the call-to-action box is the page's own surface here, so its inverted (white) button becomes an accent button
+    R + " .cta-box .btn.inv{background:var(--c1)!important;color:var(--on-c1,#fff)!important;border-color:var(--c1)!important}",
     // the footer: a raised slab on the same surface
     R + " .foot," + R + " .ftr{background:transparent;border:0;color:var(--text);--on-deep:var(--text);--soft:color-mix(in srgb,var(--text) 62%,var(--bg))}",
     R + " .foot>.wrap," + R + " .ftr>.wrap{background:var(--bg);border-radius:var(--nrad);box-shadow:var(--nup);padding:clamp(24px,4vw,52px)}",

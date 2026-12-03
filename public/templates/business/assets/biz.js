@@ -206,7 +206,10 @@ function merge(def, val) {
 }
 function hexRgb(h) { h = String(h || "#000").replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); const n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function lum(h) { const [r, g, b] = hexRgb(h).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; }
-const onColor = (h) => (lum(h) > .45 ? "#10141C" : "#FFFFFF");
+// White until it would fall under 3:1 (bold button text); dark text on lighter colours.
+const onColor = (h) => (lum(h) > .3 ? "#10141C" : "#FFFFFF");
+const contrastOf = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function readableOn(c, bg, tx) { try { const A = hexRgb(c), B = hexRgb(tx); for (let w = 0; w <= 1.001; w += .1) { const m = "#" + A.map((v, i) => Math.round(v + (B[i] - v) * w).toString(16).padStart(2, "0")).join(""); if (contrastOf(m, bg) >= 3.2) return m; } } catch (e) {} return tx; }
 const initials = (s) => String(s || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
 let ASSETS = {};
 const HOST = (() => { try { const e = document.getElementById("site-host"); return e ? JSON.parse(e.textContent) : null; } catch (e) { return null; } })();
@@ -270,6 +273,8 @@ function applyTheme(t) {
   if (!PREVIEW) try { localStorage.setItem("site-bg:" + location.pathname.replace(/[^/]*$/, ""), t.bg); } catch (e) {}
   ["bg", "surface", "deep", "text", "soft", "line", "c1", "c2", "c3"].forEach((k) => r.setProperty("--" + k, t[k]));
   ["c1", "c2", "c3", "deep", "surface"].forEach((k) => r.setProperty("--on-" + k, onColor(t[k])));
+  // The accent as small text (eyebrows): moved toward the text colour until it reads on the page (a pale accent on a pale page).
+  r.setProperty("--c1t", readableOn(t.c1, t.bg, t.text)); r.setProperty("--c3d", readableOn(t.c3, t.deep, onColor(t.deep)));
   const ib = t.introBg || t.deep; r.setProperty("--intro-bg", ib); r.setProperty("--intro-fg", t.introFg || onColor(ib));
   r.setProperty("--logo-r", Math.max(0, Math.min(50, t.logoRadius ?? 22)) + "%");
   r.setProperty("--r", (+t.radius || 0) + "px");

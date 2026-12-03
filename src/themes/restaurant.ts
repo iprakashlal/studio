@@ -1,3 +1,4 @@
+import { diversify, knob } from "./diversify";
 // Themes for the Restaurant template: restaurants, cafés, bistros, bakeries, bars and dine-in places of every kind.
 // They have their own IDs (R-001 …) and their own style options, which match
 // public/templates/restaurant/assets/rest.css. No two themes share the same mix of hero layout, picture frame, menu
@@ -239,10 +240,16 @@ const REST_BASE: RestTheme[] = ROWS.map(([slug, name, tags, cols, display, body,
  *  existing codes (R-xxx) never move. */
 const REST_KINDS = ["Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Dessert", "Family", "Brewery", "Cloud kitchen"];
 const kslug = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-export const REST_THEMES: RestTheme[] = [...REST_BASE, ...REST_KINDS.flatMap((kind) => {
+export const REST_THEMES: RestTheme[] = [...REST_BASE.map((t) => ({ ...t })), ...REST_KINDS.flatMap((kind) => {
   const base = REST_BASE.find((t) => t.tags.includes(kind)) || REST_BASE[0];
   return (["neu", "spatial"] as const).map((l) => lookTheme(base, l, `rest-${l}-${kslug(kind)}`, `${kind} · ${l === "neu" ? "Neumorphism" : "Spatial UI"}`, [kind], l === "spatial" ? true : base.dark));
 })];
+
+// No two restaurant themes share a layout (colours and fonts aside): later look-alikes get a different frame, menu style, gallery…
+diversify(REST_THEMES, (t) => [t.look, t.style.layout, t.style.heroArt, t.style.nav, t.rest.menuStyle, t.rest.divider, t.rest.gallery, t.style.cards, t.style.shead].join(" "),
+  [knob<RestTheme>("style", "heroArt", REST_AXES.heroArt.options.map(([v]) => v)), knob<RestTheme>("rest", "menuStyle", REST_AXES.menuStyle.options.map(([v]) => v)),
+   knob<RestTheme>("rest", "divider", REST_AXES.divider.options.map(([v]) => v)), knob<RestTheme>("rest", "gallery", REST_AXES.gallery.options.map(([v]) => v)),
+   knob<RestTheme>("style", "nav", REST_AXES.nav.options.map(([v]) => v)), knob<RestTheme>("style", "cards", REST_AXES.cards.options.map(([v]) => v))]);
 
 /** Stable IDs for restaurant themes: R-001 … in the order above. Add new themes at the end only. */
 export const REST_CODES: Record<string, string> = Object.fromEntries(REST_THEMES.map((t, i) => [t.id, "R-" + String(i + 1).padStart(3, "0")]));

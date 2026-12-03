@@ -285,7 +285,7 @@ html[data-layout=minimal] .hero h1{font-size:clamp(48px,9vw,120px);max-width:16c
 html[data-layout=stacked] .hero{min-height:min(620px,82svh);display:flex;align-items:flex-end;padding-block:0 clamp(40px,6vw,80px);color:#fff}
 html[data-layout=stacked] .hero .wrap{position:static;width:100%}
 html[data-layout=stacked] .hero .art{position:absolute;inset:0;aspect-ratio:auto;border-radius:0;z-index:0}
-html[data-layout=stacked] .hero .art::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 25%,rgba(0,0,0,.72))}
+html[data-layout=stacked] .hero .art::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.08) 70%),linear-gradient(180deg,rgba(0,0,0,.12) 15%,rgba(0,0,0,.78))}html[data-layout=stacked] .hero h1{text-shadow:0 2px 28px rgba(0,0,0,.35)}
 html[data-layout=stacked] .hero .htx{position:relative;z-index:2}
 html[data-layout=stacked] .hero .eyebrow,html[data-layout=stacked] .hero p.lead{color:rgba(255,255,255,.9)}
 html[data-layout=stacked] .hero .btn:not(.pri){border-color:#fff;color:#fff}
@@ -686,3 +686,7 @@ html[data-crumbs=off] :is(.crumbs,.sp-crumbs,.solo-top){display:none}
 .rvs[hidden]{display:none}
 
 .co-trust{margin:12px 0 0;padding:10px 12px;border-radius:calc(var(--r)*.6);background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:13.5px;text-align:center}
+/* A long email address or street name wraps instead of pushing the page wider than the screen. */
+a[href^="mailto:"],address,.addr{overflow-wrap:anywhere;min-width:0}
+/* Text-like buttons (underline, outline) on the coloured banner take the banner's text colour, so they stay readable. */
+html:is([data-buttons=underline],[data-buttons=outline]) .banner .btn{color:inherit!important;border-color:currentColor}

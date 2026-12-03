@@ -2,13 +2,12 @@ import { diyButtonCss } from "../lib/diypresets";
 import { BrandMark, useBrand } from "../lib/brand";
 import { STUDIO_BUILD } from "../build-info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { THEMES, THEME_TAGS, portfolioThemeValues, storeThemeValues, type Theme } from "../themes/catalog";
-import { sampleFor } from "../lib/themesample";
-import { defaultPicture, themePhoto, themePhotosNow, useKindPhotos } from "../lib/pictures";
-import { BIZ_STYLE_TAGS, BIZ_TYPES, BIZ_THEMES, businessThemeValues } from "../themes/business";
-import { REST_TAGS, REST_THEMES, restaurantThemeValues } from "../themes/restaurant";
-import { EVT_GROUPS, EVT_THEMES, EVT_TYPES, eventThemeValues, type EvtTheme } from "../themes/events";
-import { eventSample } from "../lib/eventcopy";
+import { THEMES, THEME_TAGS, type Theme } from "../themes/catalog";
+import { withTheme } from "../lib/themepreview";
+import { useKindPhotos } from "../lib/pictures";
+import { BIZ_STYLE_TAGS, BIZ_TYPES, BIZ_THEMES } from "../themes/business";
+import { REST_TAGS, REST_THEMES } from "../themes/restaurant";
+import { EVT_GROUPS, EVT_THEMES, EVT_TYPES } from "../themes/events";
 import { limitThemes } from "../themes/limit";
 import { withoutReserved } from "../lib/designer";
 import { ThemeSwatch } from "../themes/ThemeGallery";
@@ -49,22 +48,6 @@ function link(p: { v: Kind; t?: string; list?: string[] }) {
   const s = q.toString();
   return location.origin + location.pathname + "#/themes" + (s ? "?" + s : "");
 }
-const values = (k: Kind, t: Theme) => (k === "store" ? storeThemeValues(t) : k === "business" ? businessThemeValues(t) : k === "restaurant" ? restaurantThemeValues(t) : k === "events" ? eventThemeValues(t) : portfolioThemeValues(t));
-// Business and restaurant sample pages have no photo, which leaves the picture side of many heroes empty: a sample picture in the theme's colours stands in (as in DIY Studio).
-const withTheme = (sample: any, k: Kind, t: Theme) => {
-  if (!sample) return sample;
-  if (k === "events") sample = eventSample(sample, (t as Partial<EvtTheme>).evt?.type || "", (t as Partial<EvtTheme>).evt?.regKind);
-  // The card names a business, cuisine, profession or kind of shop: the preview says the same.
-  else sample = sampleFor(k, sample, t);
-  const out = { ...sample, theme: { ...(sample.theme || {}), ...values(k, t) } };
-  // Real photos of what the card names (a pharmacy, an Italian kitchen, a wedding…), else of the kind of website, from the
-  // Studio's photo key; else a calm stand-in in the theme's colours.
-  const kp = themePhotosNow(k, t as any), pick = () => themePhoto(k, t as any);
-  if (kp.length) out.photos = { words: "", src: kp[0].src, list: kp, at: "" };
-  if (k === "store" && !sample.home?.hero?.image && kp.length) out.home = { ...(sample.home || {}), hero: { ...(sample.home?.hero || {}), image: { url: pick(), auto: true, credit: kp[0] && { by: kp[0].by, link: kp[0].link, src: kp[0].src } } } };
-  if ((k === "business" || k === "restaurant" || k === "events") && !sample.hero?.image?.url && !sample.hero?.video) out.hero = { ...(sample.hero || {}), image: kp.length ? { url: pick(), auto: true } : { url: defaultPicture(k === "events" ? `${(t as Partial<EvtTheme>).evt?.type || ""} event` : [...(t.tags || [])].join(" "), { c1: t.colors.c1, c2: t.colors.c3 || t.colors.c2, bg: t.colors.surface }) } };
-  return out;
-};
 const readList = (): string[] => { try { return JSON.parse(localStorage.getItem(LS) || "[]").filter((id: string) => ALL.some((t) => t.id === id)); } catch { return []; } };
 
 export function ThemesPage({ signedIn }: { signedIn: boolean }) {

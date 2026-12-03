@@ -260,6 +260,8 @@ html[data-layout=center] .disc,html[data-layout=stacked] .disc{width:38%}
 .mailbox{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:18px;border-radius:18px;background:color-mix(in srgb,currentColor 8%,transparent);border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
 .mailbox code{font-family:var(--fm);font-size:clamp(14px,2vw,18px);user-select:all;word-break:break-all}
 .mailbox .b{padding:10px 16px;font-size:13px;box-shadow:3px 3px 0 var(--c3);border-color:var(--c3)}
+/* The contact box is inverted (dark on a light page): its button keeps a solid face so a transparent button style stays readable. */
+.contact-box .mailbox .b{background:var(--surface)!important;color:var(--text)!important;border-color:var(--c3)!important;padding:10px 16px!important}
 .out{display:flex;flex-direction:column;gap:10px}
 .out a{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-radius:16px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);text-decoration:none;font-weight:700;font-size:17px;transition:background .25s,color .25s,transform .25s}
 .out a:hover{background:var(--text);color:var(--on-text);transform:translateX(6px)}
@@ -769,6 +771,8 @@ html[data-nav=side][data-menu=hide].menu-away .nav{transform:none}}
 html[data-cards=gradient] :is(.tile,.proj,.edu .t):not(.stat){border:1.5px solid transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(135deg,var(--c1),color-mix(in srgb,var(--c3) 70%,transparent) 55%,var(--line)) border-box}
 html[data-cards=inset] :is(.tile,.proj,.edu .t){border-color:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 9%,transparent),inset 0 22px 44px -34px color-mix(in srgb,var(--text) 34%,transparent)}
 html[data-cards=lined] :is(.tile,.proj,.edu .t):not(.stat){border:0;border-top:2px solid var(--c1);border-radius:0;background:transparent;padding-inline:2px}
+/* The quote tile has no dark panel with lined cards: its words take the page's text colour. */
+html[data-cards=lined] .tile.quote{color:var(--text)}
 html[data-cards=lined] .proj .pv{border-radius:calc(var(--r)*.6)}
 html[data-cards=lined] .card{border-radius:calc(var(--r)*.4)}
 html:is([data-cards=gradient],[data-cards=inset],[data-cards=lined],[data-cards=elevated],[data-cards=glass],[data-cards=soft]) :is(.proj:hover,.edu .t:hover){box-shadow:0 26px 52px -30px rgba(0,0,0,.5);transform:translateY(-5px)}
@@ -1076,7 +1080,7 @@ function merge(def,val){
 }
 function hexRgb(h){h=String(h||"#000").replace("#","");if(h.length===3)h=h.split("").map(c=>c+c).join("");const n=parseInt(h,16)||0;return[(n>>16)&255,(n>>8)&255,n&255]}
 function lum(h){const[r,g,b]=hexRgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*r+.7152*g+.0722*b}
-function onColor(h){return lum(h)>.42?"#0A1830":"#FFFFFF"}
+function onColor(h){return lum(h)>.3?"#0A1830":"#FFFFFF"}
 const colVar=k=>`var(--${k||"c1"})`;
 function colHex(t,k){return t[k]||t.c1}
 // Hosted outside GitHub: the Studio adds a "site-host" JSON script tag saying where the live content and photos are.
@@ -1216,8 +1220,8 @@ const HX={
       <div class="hx-t hx-role">${P.role}</div>
       ${m.map(x=>`<div class="hx-t hx-stat"><b>${esc(x.value)}</b><span class="m">${esc(x.label)}</span></div>`).join("")}
       <div class="hx-t hx-go">${P.cta}</div></div></div></div>`},
-  orbit(c,{H,t,art}){const P=hxParts(c,H),ring=(esc(H.firstName+" "+H.lastName)+" · "+esc(String(H.eyebrow||"").replace(/\n/g," "))+" · ").repeat(3);
-    return `<div class="hero hx hx-orbit" id="hero">${hxNet(t)}<div class="wrap"><div class="hx-orb"><svg class="hx-ring" viewBox="0 0 200 200" aria-hidden="true"><defs><path id="hxc" d="M100,100 m-88,0 a88,88 0 1,1 176,0 a88,88 0 1,1 -176,0"/></defs><text><textPath href="#hxc">${ring}</textPath></text></svg>${art}</div>
+  orbit(c,{H,t,art}){const P=hxParts(c,H),ring=(H.firstName+" "+H.lastName+" · "+String(H.eyebrow||"").replace(/\n/g," ")+" · ");
+    return `<div class="hero hx hx-orbit" id="hero">${hxNet(t)}<div class="wrap"><div class="hx-orb"><svg class="hx-ring" viewBox="0 0 200 200" aria-hidden="true"><defs><path id="hxc" d="M100,100 m-88,0 a88,88 0 1,1 176,0 a88,88 0 1,1 -176,0"/></defs><text><textPath href="#hxc" ${ringFit(ring,88,7.2)}</textPath></text></svg>${art}</div>
       <div class="h-text hx-mid">${P.name}${P.role}${P.cta}</div></div></div>`},
   index(c,{H,t,art}){const P=hxParts(c,H),vis=c.sections.filter(s=>s.visible&&s.id!=="contact"&&!XTRA.test(s.id)&&(s.id!=="projects"||c.projects.items.length));
     return `<div class="hero hx hx-index" id="hero">${hxNet(t)}<div class="wrap"><div class="hx-cols"><div class="h-text">${P.eb}${P.name}${P.role}${P.cta}${art}</div>
@@ -1233,6 +1237,8 @@ const HX={
 /* Hero graphics: alternatives to the floating elements, drawn in the theme's own colours. */
 const initials=H=>((String(H.firstName||"").trim()[0]||"")+(String(H.lastName||"").trim()[0]||"")).toUpperCase()||"✦";
 const plain=s=>String(s||"").replace(/\*/g,"").replace(/\s*\n\s*/g," ");
+/* Ring text that fits its circle once round: as many whole copies as fit, spread over the whole circle (no overlap where it meets). */
+function ringFit(s,r,adv){const C=2*Math.PI*r,n=Math.max(1,Math.floor(C/adv/Math.max(1,s.length)));return `textLength="${(C-1).toFixed(1)}" lengthAdjust="spacing">${esc(s.repeat(n))}`}
 const GFX={
   orb(c){return `<div class="gx gx-orb" aria-hidden="true"><div class="gx-orb-glow"></div><div class="gx-orb-ring"></div><div class="gx-orb-b"><i></i></div><div class="gx-orb-sh"></div></div>`},
   rings(c){const H=c.hero;return `<svg class="gx gx-rings" viewBox="0 0 400 400" aria-hidden="true">
@@ -1241,7 +1247,7 @@ const GFX={
   dots(c){return `<canvas class="gx gx-dots" aria-hidden="true"></canvas>`},
   blob(c){return `<svg class="gx gx-blob" viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="gxbl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--c1)"/><stop offset=".55" stop-color="var(--c3)"/><stop offset="1" stop-color="var(--c2)"/></linearGradient><filter id="gxgr"><feTurbulence baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .18 0"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs><path class="gx-blob-p" fill="url(#gxbl)"/><path class="gx-blob-p" filter="url(#gxgr)"/></svg>`},
   monogram(c){const H=c.hero,ring=(plain(H.eyebrow)||plain(H.firstName+" "+H.lastName))+" · ";
-    return `<div class="gx gx-mono" aria-hidden="true"><svg class="gx-mono-ring" viewBox="0 0 200 200"><defs><path id="gxm" d="M100,100 m-86,0 a86,86 0 1,1 172,0 a86,86 0 1,1 -172,0"/></defs><text><textPath href="#gxm">${esc(ring.repeat(Math.max(1,Math.ceil(70/ring.length))))}</textPath></text></svg><span class="gx-mono-o">${esc(initials(H))}</span><span class="gx-mono-f">${esc(initials(H))}</span></div>`},
+    return `<div class="gx gx-mono" aria-hidden="true"><svg class="gx-mono-ring" viewBox="0 0 200 200"><defs><path id="gxm" d="M100,100 m-86,0 a86,86 0 1,1 172,0 a86,86 0 1,1 -172,0"/></defs><text><textPath href="#gxm" ${ringFit(ring,86,9)}</textPath></text></svg><span class="gx-mono-o">${esc(initials(H))}</span><span class="gx-mono-f">${esc(initials(H))}</span></div>`},
   cards(c){const it=(c.work.items.length?c.work.items:[{title:"Your role",org:"Company",period:"Now",color:"c1"}]).slice(0,3),t=c.theme;
     return `<div class="gx gx-cards" aria-hidden="true">${it.map((w,i)=>{const bg=colHex(t,w.color||"c1");return `<div class="gx-card" style="--i:${i};background:${bg};color:${onColor(bg)}"><span class="m">${esc(w.period||"")}</span><b>${esc(w.title||"")}</b><span>${esc(w.org||"")}</span></div>`}).reverse().join("")}</div>`},
   terminal(c){const H=c.hero,sk=c.skills.items.slice(0,4).map(s=>s.title),loc=(H.meta.find(m=>/based|city|location/i.test(m.label))||H.meta[H.meta.length-1]||{}).value;
@@ -1253,7 +1259,7 @@ const GFX={
       <svg class="gx-ch-line" viewBox="0 0 280 100" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--c1)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <div class="gx-ch-bars">${m.map((x,i)=>`<div class="gx-bar"><i style="--h:${nums[i]?Math.max(.18,nums[i]/mx):.35};--d:${i};background:var(--c${(i%3)+1})"></i><b>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join("")}</div></div>`},
   photo(c){const H=c.hero,ring=(plain(H.eyebrow)||"Portfolio")+" · ";
-    return `<div class="gx gx-photo" aria-hidden="true"><div class="gx-ph-arch">${heroPic(c)?`<img src="${esc(imgUrl(heroPic(c)))}" alt="">`:`<span>${esc(initials(H))}</span>`}</div><svg class="gx-ph-ring" viewBox="0 0 200 200"><defs><path id="gxp" d="M100,100 m-80,0 a80,80 0 1,1 160,0 a80,80 0 1,1 -160,0"/></defs><text><textPath href="#gxp">${esc(ring.repeat(Math.max(1,Math.ceil(60/ring.length))))}</textPath></text></svg><span class="gx-ph-star">✦</span></div>`},
+    return `<div class="gx gx-photo" aria-hidden="true"><div class="gx-ph-arch">${heroPic(c)?`<img src="${esc(imgUrl(heroPic(c)))}" alt="">`:`<span>${esc(initials(H))}</span>`}</div><svg class="gx-ph-ring" viewBox="0 0 200 200"><defs><path id="gxp" d="M100,100 m-80,0 a80,80 0 1,1 160,0 a80,80 0 1,1 -160,0"/></defs><text><textPath href="#gxp" ${ringFit(ring,80,10.8)}</textPath></text></svg><span class="gx-ph-star">✦</span></div>`},
   lines(c){return `<svg class="gx gx-lines" viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="gxln" x1="0" x2="1"><stop offset="0" stop-color="var(--c1)"/><stop offset="1" stop-color="var(--c3)"/></linearGradient></defs>${Array.from({length:9},(_,i)=>{const y=70+i*30,a=40+i*9;return `<path d="M-20 ${y} C 100 ${y-a}, 180 ${y+a}, 260 ${y} S 380 ${y-a/2}, 430 ${y}" fill="none" stroke="url(#gxln)" stroke-width="${1.2+i%3*.6}" style="--i:${i}"/>`}).join("")}<circle cx="260" cy="190" r="10" fill="var(--c2)"/></svg>`},
 };
 function initGfx(c,stage,my,motion){

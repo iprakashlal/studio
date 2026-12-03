@@ -62,6 +62,8 @@ export const CFDB_TABLES: string[] = [
   "create index if not exists project_owners_email on project_owners (scope, email)",
   // A GitHub Pages site whose admin page signs in by email through this database: which repository the site's people may change (with the kept GitHub token).
   "create table if not exists site_repos (site text primary key, repo text not null, studio text not null default '', at text not null)",
+  // Photo searches (Unsplash or Pexels, with the owner's own key), kept 30 days so a theme's photos don't spend the hourly limit again.
+  "create table if not exists photo_cache (k text primary key, v text not null, at integer not null)",
   // Built-in analytics: one row per page view a published site reports (only when its visitor allows analytics). No cookie and no
   // address is kept: vh is a hash of the visitor's address and browser with the day and this database's secret, so it counts
   // a visitor once a day and can't be followed from one day to the next. Rows older than about 13 months are removed.
@@ -89,13 +91,14 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists hits_pv on hits (site, pv)",
   ] },
   // members.name: the person's name, shown before their email in Role Management.
+  { name: "photo_cache", probe: "select k from photo_cache limit 1", steps: ["create table if not exists photo_cache (k text primary key, v text not null, at integer not null)"] },
   { name: "members.name", probe: "select name from members limit 1", steps: ["alter table members add column name text not null default ''"] },
   { name: "enquiries.ref", probe: "select ref from enquiries limit 1", steps: [
     "alter table enquiries add column ref text generated always as (case when json_valid(data) then coalesce(nullif(json_extract(data, '$.order_no'), ''), nullif(json_extract(data, '$.reg_no'), ''), '') else '' end) virtual",
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 167;
+export const CFDB_VERSION = 168;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 

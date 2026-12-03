@@ -1022,7 +1022,7 @@ html[data-cards=lined] .kw-q{padding-top:22px}
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="assets/badge.js"></script><script src="assets/fx.js"></script>
+<script src="assets/badge.js"></script><script src="assets/fx.js"></script><script src="assets/natural.js"></script>
 <script src="assets/motifs.js"></script>
 <script src="assets/layouts.js"></script>
 <script src="assets/pages.js"></script>
@@ -1125,6 +1125,7 @@ const siteRoot=$("#siteRoot");
    THEME
    ============================================================ */
 function applyTheme(t){
+  if(window.SiteNatural)t=SiteNatural.theme(t);
   const r=document.documentElement.style;
   r.background=t.bg;r.colorScheme=onColor(t.bg)==="#FFFFFF"?"dark":"light";
   if(!PREVIEW)try{localStorage.setItem("site-bg:"+location.pathname.replace(/[^/]*$/,""),t.bg)}catch(e){}
@@ -1564,6 +1565,7 @@ function soloView(c){
   return {...c,sections:c.sections.map(s=>cur?{...s,visible:s.id===cur}:out.has(s.id)?{...s,visible:false}:s)};
 }
 function renderSite(c){
+  if(window.SiteNatural)SiteNatural.content(c);
   if(langGate(c))return;
   c=soloView(c);if(!c)return;
   teardown();applyTheme(c.theme);

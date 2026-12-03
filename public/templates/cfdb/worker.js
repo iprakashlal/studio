@@ -77,6 +77,8 @@ var CFDB_TABLES = [
   "create index if not exists project_owners_email on project_owners (scope, email)",
   // A GitHub Pages site whose admin page signs in by email through this database: which repository the site's people may change (with the kept GitHub token).
   "create table if not exists site_repos (site text primary key, repo text not null, studio text not null default '', at text not null)",
+  // Photo searches (Unsplash or Pexels, with the owner's own key), kept 30 days so a theme's photos don't spend the hourly limit again.
+  "create table if not exists photo_cache (k text primary key, v text not null, at integer not null)",
   // Built-in analytics: one row per page view a published site reports (only when its visitor allows analytics). No cookie and no
   // address is kept: vh is a hash of the visitor's address and browser with the day and this database's secret, so it counts
   // a visitor once a day and can't be followed from one day to the next. Rows older than about 13 months are removed.
@@ -100,13 +102,14 @@ var CFDB_UPGRADES = [
     "create index if not exists hits_pv on hits (site, pv)"
   ] },
   // members.name: the person's name, shown before their email in Role Management.
+  { name: "photo_cache", probe: "select k from photo_cache limit 1", steps: ["create table if not exists photo_cache (k text primary key, v text not null, at integer not null)"] },
   { name: "members.name", probe: "select name from members limit 1", steps: ["alter table members add column name text not null default ''"] },
   { name: "enquiries.ref", probe: "select ref from enquiries limit 1", steps: [
     "alter table enquiries add column ref text generated always as (case when json_valid(data) then coalesce(nullif(json_extract(data, '$.order_no'), ''), nullif(json_extract(data, '$.reg_no'), ''), '') else '' end) virtual",
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 167;
+var CFDB_VERSION = 168;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -2122,6 +2125,8 @@ var SETTINGS = {
   ai: { secret: ["key"], text: ["base", "model", "vision", "image"], flags: ["on"] },
   // Unsplash: real photos found by words, in the place of a drawn picture (the owner's own free access key).
   un: { secret: ["key"], text: [], flags: ["on"] },
+  // Pexels: the same, from the owner's own free Pexels API key (used when no Unsplash key is saved).
+  px: { secret: ["key"], text: [], flags: ["on"] },
   wa: { secret: ["token"], text: ["phoneId", "waba", "cc", "lang", "to", "phones", "tplOtp", "tplOrder", "tplEnquiry"], flags: ["on", "login", "orderOtp", "orderAlert", "enquiryAlert"] },
   rz: { secret: ["secret"], text: ["keyId"], flags: ["on"] },
   cf: { secret: ["secret"], text: ["appId"], flags: ["test"] },
@@ -5424,16 +5429,48 @@ async function wallFeed(env, site, src, pin, n, handle = "") {
 }
 async function unsplashFind(key, words2, n) {
   try {
-    const r = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(words2)}&per_page=${Math.max(1, Math.min(8, n))}&orientation=landscape&content_filter=high`, { signal: AbortSignal.timeout(15e3), headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } });
+    const r = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(words2)}&per_page=${Math.max(1, Math.min(30, n))}&orientation=landscape&content_filter=high`, { signal: AbortSignal.timeout(15e3), headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } });
     if (r.status === 401) return { error: "Unsplash didn't accept the access key. Check it under Settings \u2192 AI \u2192 Pictures drawn by AI." };
     if (r.status === 403 || r.status === 429) return { error: "Unsplash's hourly limit for this key is used up (50 searches an hour until Unsplash approves the app). Please try again later." };
     const j = await r.json().catch(() => null);
     if (!r.ok) return { error: `Unsplash answered ${r.status}${j?.errors?.[0] ? ": " + String(j.errors[0]).slice(0, 140) : ""}` };
-    const photos = (j?.results || []).filter((x) => x?.urls?.regular).map((x) => ({ url: String(x.urls.regular), thumb: String(x.urls.small || x.urls.regular), by: String(x.user?.name || "").slice(0, 80), link: String(x.user?.links?.html || ""), page: String(x.links?.html || ""), dl: String(x.links?.download_location || "") }));
+    const photos = (j?.results || []).filter((x) => x?.urls?.regular).map((x) => ({ url: x.urls.raw ? String(x.urls.raw) + "&w=1600&q=70&fm=webp&fit=max" : String(x.urls.regular), thumb: x.urls.raw ? String(x.urls.raw) + "&w=480&q=60&fm=webp&fit=max" : String(x.urls.small || x.urls.regular), alt: String(x.alt_description || x.description || "").slice(0, 160), src: "unsplash", by: String(x.user?.name || "").slice(0, 80), link: String(x.user?.links?.html || ""), page: String(x.links?.html || ""), dl: String(x.links?.download_location || "") }));
     return photos.length ? { photos } : { error: "Unsplash has no photo for those words. Try simpler words." };
   } catch {
     return { error: "Unsplash didn't answer in time. Please try again." };
   }
+}
+async function pexelsFind(key, words2, n) {
+  try {
+    const r = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(words2)}&per_page=${Math.max(1, Math.min(30, n))}&orientation=landscape`, { signal: AbortSignal.timeout(15e3), headers: { Authorization: key } });
+    if (r.status === 401 || r.status === 403) return { error: "Pexels didn't accept the API key. Check it under Settings \u2192 AI \u2192 Photos." };
+    if (r.status === 429) return { error: "Pexels' hourly limit for this key is used up. Please try again later." };
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return { error: `Pexels answered ${r.status}` };
+    const photos = (j?.photos || []).filter((x) => x?.src?.original).map((x) => {
+      const o = String(x.src.original).split("?")[0];
+      return { url: o + "?auto=compress&cs=tinysrgb&w=1600", thumb: o + "?auto=compress&cs=tinysrgb&w=480", by: String(x.photographer || "").slice(0, 80), link: String(x.photographer_url || ""), page: String(x.url || ""), alt: String(x.alt || "").slice(0, 160), src: "pexels" };
+    });
+    return photos.length ? { photos } : { error: "Pexels has no photo for those words. Try simpler words." };
+  } catch {
+    return { error: "Pexels didn't answer in time. Please try again." };
+  }
+}
+async function themePhotos(env, words2, n) {
+  const un = await anySetting(env, "un"), px = await anySetting(env, "px");
+  const src = un?.key ? "unsplash" : px?.key ? "pexels" : "";
+  if (!src) return { error: "No photo key is saved yet. Add a free Unsplash or Pexels key under Settings \u2192 AI \u2192 Photos." };
+  const k = `${src}|${n}|${words2.toLowerCase()}`, cached = await upgradedTo(env, "photo_cache") ? await env.DB.prepare("select v, at from photo_cache where k = ?").bind(k).first() : null;
+  if (cached && Date.now() - +cached.at < 30 * 864e5) {
+    try {
+      return { photos: JSON.parse(cached.v), source: src };
+    } catch {
+    }
+  }
+  const r = src === "unsplash" ? await unsplashFind(String(un.key), words2, Math.min(n, 30)) : await pexelsFind(String(px.key), words2, n);
+  if (r.photos && await upgradedTo(env, "photo_cache")) await env.DB.prepare("insert into photo_cache (k, v, at) values (?, ?, ?) on conflict (k) do update set v = excluded.v, at = excluded.at").bind(k, JSON.stringify(r.photos), Date.now()).run().catch(() => {
+  });
+  return { ...r, source: src };
 }
 async function dqPhotoUsed(env, id, req) {
   if (!await dqRate(env, "dqun2:" + id, 400, 3600)) return json({ ok: true });
@@ -6554,6 +6591,16 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqPhotoUsed(env, id, req);
       }
+      if (p.startsWith("/dq/kindphotos/") && req.method === "GET") {
+        const id = studioId(p.split("/")[3] || "");
+        if (!id) return err(404, "Not found.");
+        const KIND_WORDS = { restaurant: "indian restaurant food", business: "small business india", events: "event india", store: "shop products india", portfolio: "creative workspace" };
+        const k = String(u.searchParams.get("k") || ""), words2 = KIND_WORDS[k];
+        if (!words2) return err(400, "Unknown kind.");
+        if (!await dqRate(env, "dqkp:" + id, 600, 3600)) return json({ photos: [] });
+        const r = await themePhotos(env, words2, 12);
+        return new Response(JSON.stringify({ photos: (r.photos || []).map((x) => ({ url: x.url, thumb: x.thumb, by: x.by, link: x.link, page: x.page, alt: x.alt, src: x.src })) }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", ...cors } });
+      }
       if (p.startsWith("/dq/image/") && req.method === "POST") {
         const id = studioId(p.split("/")[3] || "");
         if (!id) return err(404, "Not found.");
@@ -6750,6 +6797,21 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!email2) return err(401, "Sign in first.");
         if (!await env.DB.prepare("select 1 from members where email = ? and role in ('owner', 'partner') limit 1").bind(email2).first()) return err(403, "Only owners can use this.");
         return json(await googleReviews(await req.json()));
+      }
+      if ((p === "/ai/photos" || p === "/ai/photo-used") && req.method === "POST") {
+        const email2 = await who(env, req);
+        if (!email2) return err(401, "Sign in first.");
+        if (!await env.DB.prepare("select 1 from members where email = ? limit 1").bind(email2).first()) return err(403, "Only people in this Studio can use this.");
+        const b = await req.json().catch(() => ({}));
+        if (p === "/ai/photo-used") {
+          const dl = String(b.dl || ""), c = await anySetting(env, "un");
+          if (c?.key && /^https:\/\/api\.unsplash\.com\/photos\/[\w-]{3,40}\/download(\?[\w=&%.-]{0,400})?$/.test(dl)) await fetch(dl, { signal: AbortSignal.timeout(8e3), headers: { Authorization: "Client-ID " + c.key, "Accept-Version": "v1" } }).catch(() => {
+          });
+          return json({ ok: true });
+        }
+        const words2 = clip(b.words, 120);
+        if (words2.length < 2) return err(400, "Say what the photos should show.");
+        return json(await themePhotos(env, words2, Math.max(4, Math.min(24, +b.n || 12))));
       }
       if (p === "/ai/products" && req.method === "POST") {
         const email2 = await who(env, req);
@@ -7009,6 +7071,12 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           }
         }
         if (p === "/set/test") {
+          if (name === "px") {
+            const c2 = await getOwnSetting(env, sc, "px");
+            if (!c2?.key) return json({ error: "Save the API key first." });
+            const r = await pexelsFind(String(c2.key), "coffee shop", 1);
+            return r.photos ? json({ ok: true, said: `a photo by ${r.photos[0].by || "a Pexels photographer"}` }) : json({ error: r.error });
+          }
           if (name === "un") {
             const c2 = await getOwnSetting(env, sc, "un");
             if (!c2?.key) return json({ error: "Save the access key first." });

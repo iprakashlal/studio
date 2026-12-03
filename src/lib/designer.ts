@@ -10,7 +10,7 @@ import { REST_THEMES, REST_TAGS } from "../themes/restaurant";
 import { TEMPLATES } from "../schema";
 import { themeCode } from "../themes/codes";
 import { loadStarter } from "./exporter";
-import { defaultPicture } from "./pictures";
+import { defaultPicture, kindPhotos } from "./pictures";
 import { systemWrite } from "./syswrite";
 import { readDesignSettings, type Copy } from "./designs";
 import { lookValues, pagesChoice, readColsAnswer } from "./designlook";
@@ -719,9 +719,12 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
     c.theme = { ...(c.theme || {}), ...tpl.themeValues(tt), ...lv };
     // Picture-side layouts and frames need a picture (otherwise that side stays empty): until they add one, a sample picture in the theme's colours stands in.
     const pal = { c1: tt.colors.c1, c2: tt.colors.c3 || tt.colors.c2, bg: tt.colors.surface }, subject = kind === "events" ? `${eventTypeFor(a)} event` : [a.btype, a.genre, a.ptype, a.about, a.name, kind === "store" ? "shop" : kind === "restaurant" ? "restaurant" : ""].filter(Boolean).join(" ");
-    const pic = () => defaultPicture(subject, pal);
-    if ((kind === "business" || kind === "restaurant" || kind === "events") && !c.hero?.image?.url && !c.hero?.video) put("hero.image", { url: pic() });
-    if (kind === "store") { if (!c.home?.hero?.image) put("home.hero.image", { url: pic() }); if (c.home?.banner?.show && !c.home?.banner?.image) put("home.banner.image", { url: defaultPicture(subject + " gift", { ...pal, c1: pal.c2, c2: pal.c1 }, "scene", 2.4) }); }
+    // Real photos for the kind of website when the Studio has a photo key (their photographers are credited on the site), else a calm stand-in.
+    const kp = await kindPhotos(kind).catch(() => []); let ki = 0;
+    if (kp.length) c.photos = { words: "", src: kp[0].src, list: kp, at: new Date().toISOString() };
+    const picObj = (): any => { const ph = kp[ki++ % Math.max(1, kp.length)]; return ph ? { url: ph.url, alt: ph.alt || "", auto: true, credit: { by: ph.by, link: ph.link, page: ph.page, src: ph.src } } : { url: defaultPicture(subject, pal) }; };
+    if ((kind === "business" || kind === "restaurant" || kind === "events") && !c.hero?.image?.url && !c.hero?.video) put("hero.image", picObj());
+    if (kind === "store") { if (!c.home?.hero?.image) put("home.hero.image", picObj()); if (c.home?.banner?.show && !c.home?.banner?.image) put("home.banner.image", { url: defaultPicture(subject + " gift", { ...pal, c1: pal.c2, c2: pal.c1 }, "scene", 2.4) }); }
     if (kind === "portfolio" && !c.hero?.photo) put("hero.photo", { url: defaultPicture("", pal, "person", 1) });
     // The pictures they chose replace the drawn ones.
     const mine = files?.pics || {};

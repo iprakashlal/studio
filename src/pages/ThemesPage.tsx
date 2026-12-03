@@ -3,7 +3,7 @@ import { BrandMark, useBrand } from "../lib/brand";
 import { STUDIO_BUILD } from "../build-info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { THEMES, THEME_TAGS, portfolioThemeValues, storeThemeValues, type Theme } from "../themes/catalog";
-import { defaultPicture } from "../lib/pictures";
+import { defaultPicture, kindPhoto, kindPhotosNow, useKindPhotos } from "../lib/pictures";
 import { BIZ_STYLE_TAGS, BIZ_TYPES, BIZ_THEMES, businessThemeValues } from "../themes/business";
 import { REST_TAGS, REST_THEMES, restaurantThemeValues } from "../themes/restaurant";
 import { EVT_GROUPS, EVT_THEMES, EVT_TYPES, eventThemeValues, type EvtTheme } from "../themes/events";
@@ -54,7 +54,11 @@ const withTheme = (sample: any, k: Kind, t: Theme) => {
   if (!sample) return sample;
   if (k === "events") sample = eventSample(sample, (t as Partial<EvtTheme>).evt?.type || "", (t as Partial<EvtTheme>).evt?.regKind);
   const out = { ...sample, theme: { ...(sample.theme || {}), ...values(k, t) } };
-  if ((k === "business" || k === "restaurant" || k === "events") && !sample.hero?.image?.url && !sample.hero?.video) out.hero = { ...(sample.hero || {}), image: { url: defaultPicture(k === "events" ? `${(t as Partial<EvtTheme>).evt?.type || ""} event` : [...(t.tags || [])].join(" "), { c1: t.colors.c1, c2: t.colors.c3 || t.colors.c2, bg: t.colors.surface }) } };
+  // Real photos for the kind of website (the Studio's photo key), else a calm stand-in in the theme's colours.
+  const kp = kindPhotosNow(k);
+  if (kp.length) out.photos = { words: "", src: kp[0].src, list: kp, at: "" };
+  if (k === "store" && !sample.home?.hero?.image && kp.length) out.home = { ...(sample.home || {}), hero: { ...(sample.home?.hero || {}), image: { url: kindPhoto(k, t.id), auto: true, credit: kp[0] && { by: kp[0].by, link: kp[0].link, src: kp[0].src } } } };
+  if ((k === "business" || k === "restaurant" || k === "events") && !sample.hero?.image?.url && !sample.hero?.video) out.hero = { ...(sample.hero || {}), image: kp.length ? { url: kindPhoto(k, t.id), auto: true } : { url: defaultPicture(k === "events" ? `${(t as Partial<EvtTheme>).evt?.type || ""} event` : [...(t.tags || [])].join(" "), { c1: t.colors.c1, c2: t.colors.c3 || t.colors.c2, bg: t.colors.surface }) } };
   return out;
 };
 const readList = (): string[] => { try { return JSON.parse(localStorage.getItem(LS) || "[]").filter((id: string) => ALL.some((t) => t.id === id)); } catch { return []; } };
@@ -231,6 +235,7 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
 function HoverPreview({ kind, sample, theme, rect, onEnter, onLeave }: { kind: Kind; sample: any; theme: Theme; rect: DOMRect; onEnter: () => void; onLeave: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
+  useKindPhotos(kind);
   const content = withTheme(sample, kind, theme);
   const send = useCallback(() => { if (ready.current && content) ref.current?.contentWindow?.postMessage({ type: "cms:content", content, assets: {} }, location.origin); }, [content]);
   useEffect(() => {
@@ -257,6 +262,7 @@ function HoverPreview({ kind, sample, theme, rect, onEnter, onLeave }: { kind: K
 }
 
 function ThemeModal(p: { theme: Theme; kind: Kind; setKind: (k: Kind) => void; sample: any; starred: boolean; pos: string; onStar: () => void; onClose: () => void; onStep: (d: number) => void; onCopyId: () => void; onCopyLink: () => void }) {
+  useKindPhotos(p.kind);
   const { theme: t } = p;
   const [v, setV] = useState(0);
   useEffect(() => setV((x) => x + 1), [t.id, p.sample]);

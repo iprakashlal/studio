@@ -8,7 +8,7 @@ import { Field, Toggle, useToast } from "../ui/kit";
 import { COURIERS, TRACKERS } from "../lib/tracking";
 import { DefaultsLock } from "../editor/DefaultsLock";
 
-type Kind = "ai" | "un" | "ig" | "wa" | "rz" | "cf" | "pe" | "st" | "pp" | "pos" | "sms" | "ship" | "mail" | `tk_${string}`;
+type Kind = "ai" | "un" | "px" | "ig" | "wa" | "rz" | "cf" | "pe" | "st" | "pp" | "pos" | "sms" | "ship" | "mail" | `tk_${string}`;
 /** What the Studio lets this site use a way of messaging for (content.cms.msg). */
 export type MsgAllow = { login: boolean; checkout: boolean };
 export const msgAllow = (cms: any, way: "wa" | "sms"): MsgAllow => { const m = cms?.msg || {}, ok = (v: unknown) => v == null || v === "" || v === way || v === "both"; return { login: ok(m.login), checkout: ok(m.checkout) }; };
@@ -112,7 +112,7 @@ const WA_LINKS: [string, string, string][] = [
 /** Unsplash: the owner's own free access key, so pictures can be real photos found by words instead of drawn ones. */
 export function UnsplashForm({ where }: { where: Where | null | undefined }) {
   const toast = useToast(), { saved, err, save } = useSaved(where || null);
-  const [key, setKey] = useState(""), [busy, setBusy] = useState("");
+  const [key, setKey] = useState(""), [pk, setPk] = useState(""), [busy, setBusy] = useState("");
   if (where === undefined) return <Missing why="Checking your database…" />;
   if (!where) return <Missing why="The Unsplash key is kept on the Studio's Cloudflare database. Host the Studio on Cloudflare (Settings → Hostings) and sign in there as its owner to set it up." />;
   if (err) return <Missing why={err} />;
@@ -126,6 +126,16 @@ export function UnsplashForm({ where }: { where: Where | null | undefined }) {
         <button type="button" className="btn btn-sm btn-pri" disabled={!key.trim() || !!busy} onClick={go("Saving", async () => { await save("un", { on: true, key: key.trim() }); setKey(""); toast("Your Unsplash key is saved."); })}>{busy === "Saving" ? "Saving…" : "Save key"}</button>
         <button type="button" className="btn btn-sm" disabled={!u?.key || !!busy} onClick={go("Testing", async () => { const r = await cfCall<any>(where.api, "/set/test?" + whereQ(where), { method: "POST", body: JSON.stringify({ name: "un" }) }); if (r?.error) throw new Error(r.error); toast(`Unsplash answered with ${r.said}. The key works.`); })}>{busy === "Testing" ? "Testing…" : "Test"}</button>
         {u && <button type="button" className="btn btn-sm btn-danger ml-auto" disabled={!!busy} onClick={go("Removing", async () => { await save("un", null); setKey(""); toast("Removed."); })}>Remove</button>}
+      </div>
+      {/* Pexels: the other free photo library. Used for theme photos when no Unsplash key is saved. */}
+      <div className="flex flex-col gap-3 border-t border-ink-700 pt-3">
+        <p className="text-[12.5px] leading-snug text-ink-300">Or use <b className="text-ink-100">Pexels</b>: get a free API key at <a className="underline" href="https://www.pexels.com/api/" target="_blank" rel="noopener noreferrer">pexels.com/api</a> (200 searches an hour). Theme photos use Unsplash when both are saved.</p>
+        <Secret id="px-key" label="Pexels API key" saved={!!saved?.px?.key} value={pk} onChange={setPk} />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-sm btn-pri" disabled={!pk.trim() || !!busy} onClick={go("SavingP", async () => { await save("px", { on: true, key: pk.trim() }); setPk(""); toast("Your Pexels key is saved."); })}>{busy === "SavingP" ? "Saving…" : "Save key"}</button>
+          <button type="button" className="btn btn-sm" disabled={!saved?.px?.key || !!busy} onClick={go("TestingP", async () => { const r = await cfCall<any>(where.api, "/set/test?" + whereQ(where), { method: "POST", body: JSON.stringify({ name: "px" }) }); if (r?.error) throw new Error(r.error); toast(`Pexels answered with ${r.said}. The key works.`); })}>{busy === "TestingP" ? "Testing…" : "Test"}</button>
+          {saved?.px && <button type="button" className="btn btn-sm btn-danger ml-auto" disabled={!!busy} onClick={go("RemovingP", async () => { await save("px", null); setPk(""); toast("Removed."); })}>Remove</button>}
+        </div>
       </div>
     </div>
   );

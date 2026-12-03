@@ -223,7 +223,7 @@
     var t = e.target;
     if (!t || t.tagName !== "IMG" || !t.getAttribute("data-mo")) return;
     var parts = t.getAttribute("data-mo").split(":"), span = document.createElement("span");
-    span.className = "mo-fallback"; span.innerHTML = svg(parts[0], +parts[1], 0, true);
+    span.className = "mo-fallback"; span.innerHTML = api.svg(parts[0], +parts[1], 0, true); // api.svg: the site's photo or a plain surface once assets/natural.js has run
     span.style.cssText = "display:grid;place-items:center;width:100%;height:100%;padding:12%";
     t.replaceWith(span);
   }, true);

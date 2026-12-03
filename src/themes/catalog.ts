@@ -4,6 +4,7 @@
 // every value stays editable afterwards under Design → Theme & layout.
 
 import "../fx/motifs.js";
+import "../fx/natural.js";
 import "../fx/layouts.js";
 import { LOOK_AXIS } from "./looks";
 
@@ -23,16 +24,19 @@ export const Motifs: {
 
 export type Axis = { key: string; label: string; hint?: string; options: [string, string][] };
 
+/** The shared natural look (src/fx/natural.js): maps older mesh, blob and floating-shape settings to natural ones. */
+export const Natural: { theme: (t: any) => any; content: (c: any) => any; patterns: string[] } | undefined = (globalThis as any).SiteNatural;
+
 /** Style axes both templates understand. The first option of each is the classic look. */
 export const AXES: Record<string, Axis> = {
   layout: { key: "layout", label: "Hero layout", options: [["split", "Split: text left, art right"], ["reverse", "Reverse: art left, text right"], ["center", "Centred"], ["stacked", "Stacked: text, then a wide art band"], ["minimal", "Minimal: big type only"], ["panel", "Panel: art in a coloured panel"], ["editorial", "Editorial: ruled, big type"], ["framed", "Framed: hero in a card"], ["offset", "Offset: asymmetric"], ["poster", "Poster: huge title, set low"], ["marquee", "Marquee: name runs across the screen"], ["bento", "Bento: hero as a grid of tiles"], ["orbit", "Orbit: art in a circle, turning text ring"], ["index", "Index: big list of the site's sections"], ["frame", "Frame: architectural frame, corner notes"], ["stackname", "Stacked name: filled + outlined"]] },
-  heroArt: { key: "heroArt", label: "Hero art shape", options: [["default", "Theme default"], ["circle", "Circle"], ["arch", "Arch"], ["blob", "Soft blob (moves)"], ["tilt", "Tilted card"], ["frame", "Framed print"], ["none", "No art (text only)"]] },
+  heroArt: { key: "heroArt", label: "Hero art shape", options: [["default", "Theme default"], ["circle", "Circle"], ["arch", "Arch"], ["tilt", "Tilted card"], ["frame", "Framed print"], ["none", "No art (text only)"]] },
   nav: { key: "nav", label: "Menu style", options: [["pill", "Floating pill"], ["bar", "Full-width bar"], ["float", "Transparent, no frame"], ["center", "Centred"], ["line", "Hairline, underlined links"], ["dock", "Floating dock at the bottom"], ["side", "Side rail (wide screens)"]] },
   cards: { key: "cards", label: "Card style", options: [["soft", "Soft"], ["outline", "Outline"], ["elevated", "Elevated shadow"], ["brutal", "Bold border + hard shadow"], ["glass", "Frosted glass"], ["flat", "Flat"], ["gradient", "Gradient edge"], ["inset", "Inset, pressed"], ["lined", "Top rule, no box"]] },
   buttons: { key: "buttons", label: "Button style", options: [["brutal", "Offset shadow"], ["rounded", "Rounded"], ["pill", "Pill"], ["sharp", "Square"], ["outline", "Outline"], ["glow", "Glow"], ["underline", "Underlined text + arrow"], ["gradient", "Gradient pill"], ["soft", "Soft tint"]] },
   motionStyle: { key: "motionStyle", label: "Animation", options: [["rise", "Rise in"], ["fade", "Fade in"], ["zoom", "Zoom in"], ["slide", "Slide in from the side"], ["blur", "Blur to sharp"], ["flip", "Flip up"], ["mask", "Mask wipe"], ["skew", "Skew up"], ["drift", "Slow drift from the side"], ["none", "No animation"]] },
-  pattern: { key: "pattern", label: "Background pattern", options: [["grid", "Blueprint grid"], ["dots", "Dots"], ["lines", "Horizontal lines"], ["diagonal", "Diagonal stripes"], ["waves", "Waves"], ["cross", "Crosses"], ["mesh", "Colour mesh glow"], ["glass", "Frosted glass (iPhone style)"], ["rings", "Rings"], ["topo", "Contour lines"], ["checker", "Checker"], ["noise", "Fine noise"], ["none", "Plain"]] },
-  ornament: { key: "ornament", label: "Decorative shapes", options: [["solid", "Solid shapes"], ["outline", "Outlined shapes"], ["soft", "Soft blurred blobs"], ["none", "None"]] },
+  pattern: { key: "pattern", label: "Background", options: [["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]] },
+  ornament: { key: "ornament", label: "Decorative shapes", options: [["none", "None (natural)"]] },
   heading: { key: "heading", label: "Heading style", options: [["normal", "Normal"], ["upper", "UPPERCASE"], ["italic", "Italic accent"], ["tight", "Tight & heavy"], ["outline", "Outlined name"], ["gradient", "Gradient text"], ["wide", "Wide caps, light"]] },
   shead: { key: "shead", label: "Section label", options: [["dot", "● Dot"], ["plain", "Plain"], ["number", "01 Numbered"], ["line", "— Line"], ["bracket", "[ Brackets ]"], ["slash", "// Slash"], ["pill", "Tinted pill"], ["roman", "I. Roman numerals"]] },
   width: { key: "width", label: "Page width", options: [["normal", "Normal"], ["wide", "Wide"], ["narrow", "Narrow, editorial"], ["full", "Full, edge to edge"]] },
@@ -44,7 +48,7 @@ export const FX_AXES: Record<string, Axis> = {
   textfx: { key: "textfx", label: "Heading reveal", options: [["none", "None"], ["lines", "Line-by-line mask"], ["letters", "Letter cascade"], ["scramble", "Decode / scramble"], ["words", "Words blur in"], ["flip", "Words flip up (3D)"], ["wave", "Bouncy letter wave"], ["wipe", "Wipe in, word by word"]] },
   hoverfx: { key: "hoverfx", label: "Hover", options: [["none", "Theme default"], ["lift", "Lift + glow edge"], ["magnetic", "Magnetic buttons"], ["tilt", "3D tilt + glare"], ["shine", "Light sweep"], ["spot", "Glow under the pointer"], ["zoom", "Picture zoom"], ["offset", "Offset shadow (pop-out)"]] },
   scrollfx: { key: "scrollfx", label: "Scrolling", options: [["none", "Normal (the browser's own)"], ["progress", "Normal + progress bar"], ["smooth", "Smooth (eased)"], ["skew", "Smooth + velocity skew"], ["reveal", "Sections fade up"], ["ring", "Progress ring + back to top"], ["dots", "Section dots at the side"]] },
-  overlay: { key: "overlay", label: "Screen texture", options: [["none", "None"], ["grain", "Film grain"], ["scanlines", "Scanlines"], ["vignette", "Vignette"], ["paper", "Paper texture"], ["halftone", "Halftone corner"], ["aurora", "Aurora glow"], ["grid", "Blueprint grid"], ["frame", "Inset page frame"]] },
+  overlay: { key: "overlay", label: "Screen texture", options: [["none", "None"], ["grain", "Film grain"], ["vignette", "Vignette"], ["paper", "Paper texture"], ["frame", "Inset page frame"]] },
 };
 /** How strongly "Smooth" scrolling eases. Trackpads and touch screens always scroll natively. */
 export const SCROLL_EASE_AXIS: Axis = { key: "scrollEase", label: "Smooth scrolling strength", options: [["light", "Light (snappy)"], ["medium", "Medium"], ["heavy", "Heavy (floaty)"]] };
@@ -62,7 +66,7 @@ export function onColor(hex: string): string {
 
 /** Hero graphic effect: a quiet animation loop on the hero's picture or graphic, in the theme's colours. A site's own choice (themes leave it alone). */
 export const LOADER_ON_AXIS: Axis = { key: "loaderOn", label: "Show the transition on", options: [["both", "Page load and menu links"], ["load", "Page load only (first visit)"], ["menu", "Menu links only (between pages)"]] };
-export const HERO_FX_AXIS: Axis = { key: "herofx", label: "Hero graphic effect", options: [["none", "None"], ["float", "Gentle float"], ["breathe", "Slow zoom (breathing)"], ["sway", "Soft sway"], ["follow", "Follows the pointer (depth)"],
+export const HERO_FX_AXIS: Axis = { key: "herofx", label: "Hero graphic effect", options: [["none", "None"], ["breathe", "Slow zoom (breathing)"], ["sway", "Soft sway"], ["follow", "Follows the pointer (depth)"],
   ["halo", "Glowing halo"], ["orbit", "Orbiting rings"], ["ripple", "Ripple rings"], ["sparkle", "Floating sparkles"], ["shine", "Light sweep"], ["morph", "Liquid edge"]] };
 export const FX_KEYS = ["cursor", "loader", "textfx", "hoverfx", "scrollfx", "overlay"] as const;
 export type Fx = Record<(typeof FX_KEYS)[number], string>;
@@ -452,8 +456,8 @@ export function portfolioThemeValues(t: Theme): Record<string, unknown> {
   return {
     bg: c.bg, surface: c.surface, deep: c.deep, text: c.text, soft: c.soft, line: c.line, c1: c.c1, c2: c.c2, c3: c.c3, glow: t.dark ? c.c3 : c.c1,
     fontDisplay: t.display, fontBody: t.body, radius: t.radius,
-    showGrid: t.style.pattern !== "none", showGlow: t.portfolio.glow, showNetwork: t.portfolio.network, show3D: t.portfolio.three,
-    showSolids: t.style.ornament !== "none", showTicker: t.portfolio.ticker, motion: t.style.motionStyle !== "none",
+    showGrid: false, showGlow: false, showNetwork: false, show3D: false, // drawn layers: off (natural looks only)
+    showSolids: false, showTicker: t.portfolio.ticker, motion: t.style.motionStyle !== "none",
     ...styleValues(t), kit: t.kit, about: t.portfolio.about, skills: t.portfolio.skills, work: t.portfolio.work,
   };
 }

@@ -1,3 +1,4 @@
+import { fillPhotos, findPhotos, photosUsed, photoWords } from "../lib/photoset";
 import { eventSample } from "../lib/eventcopy";
 import { DesignsTab, useDrafts } from "./DesignsTab";
 import { QueriesTab, useNewQueries } from "./QueriesTab";
@@ -463,6 +464,8 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       // An event theme belongs to a kind of event: the project starts with that kind's sample page (a wedding, a marathon…) instead of the conference.
       { const ev = (th as any)?.evt; if (f.template === "events" && ev?.type) { tpl.prepare?.(content); content = eventSample(content, ev.type, ev.regKind); } }
       if (th) content.theme = { ...(content.theme || {}), ...tpl.themeValues(th) };
+      // Real photos for the site's business in its empty picture slots (with the Studio's Unsplash or Pexels key; quietly skipped without one).
+      try { const words = photoWords(f.template, th); const r = await findPhotos(words); photosUsed(fillPhotos(content, f.template, { words, src: r.src, list: r.list, at: new Date().toISOString() })); } catch { /* no key yet: the Photos panel in Theme says so */ }
       // The site is called what the project is called (not the sample's "Picaffectz Café"); a portfolio keeps its own (it's a person's name).
       if (f.template !== "portfolio" && content.brand && typeof content.brand === "object" && starterBrand(content) && f.name.trim()) { const old = String(content.brand.name || ""), now = f.name.trim(); content.brand.name = now; if (content.seo?.title && old) content.seo.title = String(content.seo.title).split(old).join(now); if (content.footer?.legal && old) content.footer.legal = String(content.footer.legal).split(old).join(now); }
       let { index: i, id } = await studio.createProject({ name: f.name.trim(), template: f.template, category: f.category, client: f.client.trim(), content, summary: tpl.summary(content) });

@@ -19,10 +19,10 @@ export function RestSwatch({ t }: { t: Theme }) {
     border: s.buttons === "underline" ? "none" : "1px solid " + c.c1, borderBottom: "2px solid " + c.c1,
     borderRadius: s.buttons === "pill" ? 99 : s.buttons === "sharp" || s.buttons === "underline" ? 0 : 3,
   };
-  const round = s.heroArt === "circle" || s.heroArt === "blob";
+  const round = s.heroArt === "circle";
   const frame: CSSProperties = {
     background: grad, width: round ? 30 : "100%", height: round ? 30 : "92%",
-    borderRadius: s.heroArt === "arch" ? "99px 99px 3px 3px" : s.heroArt === "circle" ? "50%" : s.heroArt === "blob" ? "58% 42% 47% 53%/48% 55% 45% 52%" : r,
+    borderRadius: s.heroArt === "arch" ? "99px 99px 3px 3px" : s.heroArt === "circle" ? "50%" : r,
     transform: s.heroArt === "tilt" ? "rotate(4deg)" : undefined,
     boxShadow: s.heroArt === "offset" ? "3px 3px 0 " + c.c3 : s.heroArt === "tilt" ? "0 0 0 2px " + c.surface : undefined,
     outline: s.heroArt === "frame" ? "1px solid " + c.line : undefined, outlineOffset: 2,

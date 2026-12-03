@@ -39,6 +39,7 @@ import { MAIL_KINDS, MAIL_TPL_MAX, codeBlock, logoImg, mailEmail, sampleBlocks, 
 let ORIGIN = "";
 import { digestPage, sheetLinks } from "../src/lib/lookdigest";
 import { socialFromText } from "../src/lib/social";
+import { photoKeyWords } from "../src/lib/photowords";
 import { COURIERS, TRACKERS, TRACKER_FIELDS, TRACK_STATES, TrackError, courierLink, courierName, pickTracker, trackLive, trackerReady, type Live } from "../src/lib/tracking";
 export const SCHEMA = CFDB_SCHEMA;
 
@@ -3999,8 +4000,9 @@ export default {
       if (p.startsWith("/dq/kindphotos/") && req.method === "GET") {
         const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found.");
         const KIND_WORDS: Record<string, string> = { restaurant: "indian restaurant food", business: "small business india", events: "event india", store: "shop products india", portfolio: "creative workspace" };
-        const k = String(u.searchParams.get("k") || ""), words = KIND_WORDS[k]; if (!words) return err(400, "Unknown kind.");
-        if (!(await dqRate(env, "dqkp:" + id, 600, 3600))) return json({ photos: [] });
+        // t: a theme's type ("business:Pharmacy", "events:Wedding"), searched only from the Studio's own fixed list (lib/photowords).
+        const k = String(u.searchParams.get("k") || ""), t = String(u.searchParams.get("t") || "").slice(0, 60), tw = t.startsWith(k + ":") ? photoKeyWords(t) : "", words = tw || KIND_WORDS[k]; if (!words) return err(400, "Unknown kind.");
+        if (!(await dqRate(env, "dqkp:" + id, 3000, 3600))) return json({ photos: [] });
         const r = await themePhotos(env, words, 12);
         return new Response(JSON.stringify({ photos: (r.photos || []).map((x: any) => ({ url: x.url, thumb: x.thumb, by: x.by, link: x.link, page: x.page, alt: x.alt, src: x.src })) }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", ...cors } });
       }

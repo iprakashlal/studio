@@ -1,3 +1,4 @@
+import { photoKey, photoKeyWords } from "./photowords";
 // Real photos for a site's theme. The Studio finds them on Unsplash or Pexels with the owner's own free key (kept encrypted in the
 // Studio's database: Settings → AI → Photos for themes) and writes them into the site's empty picture slots, so the live site
 // needs no key. Each filled picture remembers its photographer (shown in the site's footer, as Unsplash asks) and that it was
@@ -24,6 +25,7 @@ const BASE: Record<string, string> = { restaurant: "indian restaurant food", bus
 
 /** Words for a site's photos: its business (from the theme's tags or the event's type) and the kind of site. */
 export function photoWords(kind: string, theme?: { tags?: string[]; evt?: { type?: string } } | null): string {
+  const own = photoKeyWords(photoKey(kind, theme)); if (own) return own;
   if (kind === "events" && theme?.evt?.type) return `${theme.evt.type} event india`.toLowerCase();
   const what = (theme?.tags || []).filter((t) => !STYLE.test(t.trim())).slice(0, 2).join(" ").toLowerCase();
   if (!what) return BASE[kind] || "business india";

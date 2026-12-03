@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { photoKey } from "./photowords";
 import { designHost, engineImage, stockPhotos, stockPhotoUsed, type StockPhoto } from "./designapi";
 // Pictures for new sites: real photos for the kind of website (from the Studio's photo key), and a calm natural stand-in
 // where none is there yet. They stay until the person adds their own.
@@ -7,10 +8,12 @@ import { designHost, engineImage, stockPhotos, stockPhotoUsed, type StockPhoto }
  *  for the Themes gallery previews and a DIY site's empty pictures. Empty when the Studio has no key. */
 const kindCache: Record<string, SitePhotoLite[] | Promise<SitePhotoLite[]>> = {};
 export type SitePhotoLite = { url: string; thumb: string; by: string; link: string; page: string; alt?: string; src: "unsplash" | "pexels" };
+/** kind: a kind of website; or a theme's type key from photoKey ("business:Pharmacy") for photos of that very business, cuisine or event. */
 export function kindPhotos(kind: string): Promise<SitePhotoLite[]> {
   const c = kindCache[kind]; if (Array.isArray(c)) return Promise.resolve(c); if (c) return c;
+  const i = kind.indexOf(":"), q = i > 0 ? `k=${encodeURIComponent(kind.slice(0, i))}&t=${encodeURIComponent(kind)}` : `k=${encodeURIComponent(kind)}`;
   const p = (async () => {
-    try { const h = await designHost(); if (!h) return []; const r = await fetch(`${h.api}/dq/kindphotos/${encodeURIComponent(h.studio)}?k=${encodeURIComponent(kind)}`); const j: any = r.ok ? await r.json() : null; return Array.isArray(j?.photos) ? j.photos : []; }
+    try { const h = await designHost(); if (!h) return []; const r = await fetch(`${h.api}/dq/kindphotos/${encodeURIComponent(h.studio)}?${q}`); const j: any = r.ok ? await r.json() : null; return Array.isArray(j?.photos) ? j.photos : []; }
     catch { return []; }
   })().then((l) => { kindCache[kind] = l; dispatchEvent(new Event("studio:kind-photos")); return l; });
   kindCache[kind] = p; return p;
@@ -23,6 +26,12 @@ export function useKindPhotos(kind: string): SitePhotoLite[] {
   useEffect(() => { const f = () => tick((n) => n + 1); addEventListener("studio:kind-photos", f); kindPhotos(kind); return () => removeEventListener("studio:kind-photos", f); }, [kind]);
   return kindPhotosNow(kind);
 }
+/** Photos for a theme: of the business, cuisine, event or kind of shop its card names, else of its kind of website. */
+export function themePhotosNow(kind: string, t?: { tags?: string[]; evt?: { type?: string } } | null): SitePhotoLite[] {
+  const key = photoKey(kind, t), own = key ? kindPhotosNow(key) : []; return own.length ? own : kindPhotosNow(kind);
+}
+/** One of a theme's photos for any seed (a theme id), or "" when there are none. */
+export function themePhoto(kind: string, t: { id: string; tags?: string[]; evt?: { type?: string } }, seed = t.id): string { const l = themePhotosNow(kind, t); if (!l.length) return ""; let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return l[h % l.length].url; }
 /** A photo of the kind for any seed (a theme id), or "" when there are none. */
 export function kindPhoto(kind: string, seed: string): string { const l = kindPhotosNow(kind); if (!l.length) return ""; let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return l[h % l.length].url; }
 

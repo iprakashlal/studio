@@ -11,6 +11,7 @@ import { TEMPLATES } from "../schema";
 import { themeCode } from "../themes/codes";
 import { loadStarter } from "./exporter";
 import { defaultPicture, kindPhotos } from "./pictures";
+import { photoKey } from "./photowords";
 import { systemWrite } from "./syswrite";
 import { readDesignSettings, type Copy } from "./designs";
 import { lookValues, pagesChoice, readColsAnswer } from "./designlook";
@@ -720,7 +721,9 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
     // Picture-side layouts and frames need a picture (otherwise that side stays empty): until they add one, a sample picture in the theme's colours stands in.
     const pal = { c1: tt.colors.c1, c2: tt.colors.c3 || tt.colors.c2, bg: tt.colors.surface }, subject = kind === "events" ? `${eventTypeFor(a)} event` : [a.btype, a.genre, a.ptype, a.about, a.name, kind === "store" ? "shop" : kind === "restaurant" ? "restaurant" : ""].filter(Boolean).join(" ");
     // Real photos for the kind of website when the Studio has a photo key (their photographers are credited on the site), else a calm stand-in.
-    const kp = await kindPhotos(kind).catch(() => []); let ki = 0;
+    // Of what they run (their business type, event or the theme's own category) when there are photos for it.
+    const pkey = photoKey(kind, { tags: [String((a as any).btype || ""), String((a as any).ptype || ""), ...(theme.tags || [])], evt: { type: kind === "events" ? eventTypeFor(a) : "" } });
+    const own = pkey ? await kindPhotos(pkey).catch(() => []) : [], kp = own.length ? own : await kindPhotos(kind).catch(() => []); let ki = 0;
     if (kp.length) c.photos = { words: "", src: kp[0].src, list: kp, at: new Date().toISOString() };
     const picObj = (): any => { const ph = kp[ki++ % Math.max(1, kp.length)]; return ph ? { url: ph.url, alt: ph.alt || "", auto: true, credit: { by: ph.by, link: ph.link, page: ph.page, src: ph.src } } : { url: defaultPicture(subject, pal) }; };
     if ((kind === "business" || kind === "restaurant" || kind === "events") && !c.hero?.image?.url && !c.hero?.video) put("hero.image", picObj());

@@ -275,7 +275,7 @@ const schema: Category[] = [
   codeCategory(),
 ];
 themeOnly(schema, [["theme.cards", "look", ["neu", "spatial"]], ["theme.bands", "look", ["neu", "spatial"]], ["theme.buttons", "look", ["neu", "spatial"]], ["theme.nav", "look", ["neu", "spatial"]], ["theme.pattern", "look", ["spatial"]], ["hero.image", "layout", ["typeonly", "centretype"]], ["hero.video", "layout", ["typeonly", "centretype"]]]);
-withSectionBg(schema, { contact: [["contact"]], footer: [["footer"]] }, [...DISPLAY_FONTS, ...BODY_FONTS]);
+withSectionBg(schema, { contact: [["contact"]], footer: [["footer"]], pages: [["page", "Background & text: headings of the inner pages"]], products: [["product", "Background & text: product page"], ["related", "Background & text: more products (on a product page)"]] }, [...DISPLAY_FONTS, ...BODY_FONTS]);
 
 function prepareBusiness(c: any) {
   if (!c || typeof c !== "object") return;

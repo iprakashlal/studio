@@ -724,13 +724,31 @@ export function sectionAlignCard(key: string, title = "Alignment of this section
     { t: "note", text: "Moves the section's heading, its opening text and its buttons. What is inside the cards, lists and forms of the section keeps the theme's alignment." },
   ] };
 }
+/** A section's own shape, card design, corners, colours, headings and spacing (content.sectionBg[key]: shape, cards,
+ *  corners, accent, cardColor, heading, space). Drawn by fx.js over any theme; empty keeps the theme's own. */
+export function sectionLookCard(key: string, title = "Shape, design & colours of this section"): Card {
+  const p = `sectionBg.${key}.`;
+  const o = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
+  return { title, fields: [
+    { t: "grid", cols: 2, fields: [
+      { t: "select", path: p + "shape", label: "Shape of the section", options: o([["", "The theme's own"], ["panel", "Rounded panel"], ["slant", "Slanted top and bottom"], ["wave", "Wavy bottom edge"], ["curve", "Curved bottom edge"], ["zigzag", "Zigzag bottom edge"], ["arch", "Arched top"], ["notch", "Cut corners"]]) },
+      { t: "select", path: p + "cards", label: "Design of its cards", options: o([["", "The theme's own"], ["flat", "Flat (soft fill, no border)"], ["outline", "Outline"], ["raised", "Raised (shadow)"], ["glass", "Frosted glass"], ["tint", "Tinted with the accent colour"], ["bar", "Accent bar on the left"], ["brutal", "Bold border and solid shadow"], ["gradient", "Soft gradient"]]) },
+      { t: "select", path: p + "corners", label: "Corners", options: o([["", "The theme's own"], ["square", "Square"], ["soft", "Slightly rounded"], ["round", "Rounded"], ["xl", "Very rounded"]]) },
+      { t: "select", path: p + "heading", label: "Heading style", options: o([["", "The theme's own"], ["underline", "Underlined in the accent colour"], ["marker", "Highlighter marker"], ["accent", "In the accent colour"], ["caps", "CAPITALS"]]) },
+      { t: "color", path: p + "accent", label: "Accent colour here (buttons, links, highlights)" },
+      { t: "color", path: p + "cardColor", label: "Colour of its cards" },
+      { t: "select", path: p + "space", label: "Space above and below", options: o([["", "The theme's own"], ["compact", "Compact"], ["roomy", "Roomy"]]) },
+    ] },
+    { t: "note", text: "These change this section only, over any theme. Leave a choice on “The theme's own” (or a colour empty) to keep the theme's look. Text on a colour you pick turns light or dark by itself so it stays readable. The section's background, text colour and font are in the next card." },
+  ] };
+}
 /** Adds the background card to every section's category (those under "Sections"), and to the ones named in `more`:
  *  category id → [section key, card title][]. */
 export function withSectionBg(schema: Category[], more: Record<string, [string, string?][]> = {}, fonts: string[] = []): Category[] {
   const list = [...new Set(fonts)].sort((a, b) => a.localeCompare(b));
   for (const c of schema) {
-    if (more[c.id]) for (const [key, title] of more[c.id]) c.cards.push(sectionAlignCard(key, title ? title.replace(/^Background & text/, "Alignment") : undefined), sectionBgCard(key, title, list));
-    else if (c.sub === "Sections") c.cards.push(sectionAlignCard(c.id), sectionBgCard(c.id, undefined, list));
+    if (more[c.id]) for (const [key, title] of more[c.id]) c.cards.push(sectionAlignCard(key, title ? title.replace(/^Background & text/, "Alignment") : undefined), sectionLookCard(key, title ? title.replace(/^Background & text/, "Shape, design & colours") : undefined), sectionBgCard(key, title, list));
+    else if (c.sub === "Sections") c.cards.push(sectionAlignCard(c.id), sectionLookCard(c.id), sectionBgCard(c.id, undefined, list));
   }
   return schema;
 }

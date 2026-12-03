@@ -274,7 +274,7 @@ for (const cat of schema) {
     card.showIf = (c) => { const k = kitOf(c); return k === "classic" ? !(cat.id === "hero" && VELOCITY_OWN.includes(card.title) && c?.theme?.layout === "velocity") : kits.includes(k); };
   }
 }
-withSectionBg(schema, { contact: [["contact"]], extras: [["testimonials", "Background & text: kind words"], ["message", "Background & text: message form"]] }, [...FONTS_D, ...FONTS_B]);
+withSectionBg(schema, { contact: [["contact"], ["footer", "Background & text: footer"]], extras: [["testimonials", "Background & text: kind words"], ["message", "Background & text: message form"]] }, [...FONTS_D, ...FONTS_B]);
 
 /** Words the Motion layouts show (src/fx/layouts.js reads content.labels with these as fallbacks). */
 export const PORTFOLIO_LABELS = {

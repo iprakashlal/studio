@@ -426,7 +426,7 @@ const schema: Category[] = [
 ];
 { const k = schema.find((c) => c.id === "coupons"); if (k) k.cards.push(loyaltyCard("restaurant")); }
 themeOnly(schema, [["theme.cards", "look", ["neu", "spatial"]], ["theme.bands", "look", ["neu", "spatial"]], ["theme.buttons", "look", ["neu", "spatial"]], ["theme.nav", "look", ["neu", "spatial"]], ["theme.pattern", "look", ["spatial"]]]);
-withSectionBg(schema, { contact: [["contact"]], forms: [["reserve", "Background & text of the booking section"]] }, [...REST_DISPLAY_FONTS, ...REST_BODY_FONTS]);
+withSectionBg(schema, { contact: [["contact"]], footer: [["footer"]], forms: [["reserve", "Background & text of the booking section"]] }, [...REST_DISPLAY_FONTS, ...REST_BODY_FONTS]);
 
 function prepareRestaurant(c: any) {
   if (!c || typeof c !== "object") return;

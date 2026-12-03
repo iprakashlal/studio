@@ -11,9 +11,8 @@ export const HERO_GRAPHICS: [string, string][] = [
   
   ["monogram", "Giant monogram with text badge"],
   ["cards", "Fanned work cards"], ["terminal", "Terminal typing about you"], ["chart", "Highlights as a live chart"],
-  ["photo", "Arch picture with spinning badge"], 
+  ["photo", "Your picture in an arch, with a spinning badge"], ["none", "No graphic (text only; your disc stays if it is on)"],
 ];
-const SOLIDS: [string, string][] = [["sphere", "Sphere · element 1"], ["cube", "Cube · element 2"], ["pyramid", "Pyramid · element 3"], ["octahedron", "Octahedron · element 4"], ["torus", "Torus · element 5"], ["icosahedron", "Icosahedron · element 6"], ["cylinder", "Cylinder · element 8"]];
 const FONTS_D = DISPLAY_FONTS;
 const FONTS_B = BODY_FONTS;
 
@@ -132,9 +131,7 @@ const schema: Category[] = [
         { t: "text", path: "hero.ctaSecondary", label: "Second button label" }, { t: "text", path: "hero.ctaSecondaryUrl", label: "Second button link" }), { t: "when", path: "hero.ctaPrimaryTarget", is: "url", fields: [{ t: "text", path: "hero.ctaPrimaryTargetUrl", label: "Custom link for the main button", ph: "https://…", hint: "A full web address." }] }] },
       { title: "Highlights under the buttons", fields: [{ t: "list", path: "hero.meta", add: () => ({ value: "New", label: "Label" }), max: 5, title: (it) => `${it.value} · ${it.label}`, item: [g2({ t: "text", path: "value", label: "Value" }, { t: "text", path: "label", label: "Label" })] }] },
       { title: "Hero graphic", fields: [{ t: "select", path: "hero.graphic", label: "Graphic beside the name", options: HERO_GRAPHICS.map(([value, label]) => ({ value, label })) },
-        { t: "note", text: "Every graphic is drawn in the theme's colours, so it suits any theme. Floating elements uses the list below; the others are built from your name, work, skills and highlights." }] },
-      { title: "Hero elements", fields: [{ t: "when", path: "hero.graphic", is: "elements", fields: [{ t: "note", text: "Each entry is an illustrated element from the theme's element pack (or a 3D solid with plain geometric shapes). The type picks which element." }, { t: "list", path: "hero.solids", add: () => ({ type: "sphere", color: "c1" }), max: 6, title: (it) => SOLIDS.find((s) => s[0] === it.type)?.[1] || it.type,
-        item: [{ t: "select", path: "type", label: "Solid", options: SOLIDS.map(([value, label]) => ({ value, label })) }, { t: "colorKey", path: "color", label: "Colour" }] }] }, { t: "when", path: "hero.graphic", not: "elements", fields: [{ t: "note", text: "Hidden while Hero graphic isn't Floating elements." }] }] },
+        { t: "note", text: "Every graphic is drawn in the theme's colours from your name, work, skills and highlights, so it suits any theme. Its frame is Theme & layout → Hero art shape (circle, arch, tilted card, framed print); your picture is the disc, set in Brand & theme → Logo icon." }] },
       heroSlidesCard("hero", "the hero graphic", { title: "Badge text for this slide (optional)", titleKeep: "the badge above your name", text: "Intro line for this slide (optional)", textKeep: "your intro line" }),
       { title: "Scrolling skills band", fields: [{ t: "strings", path: "ticker", label: "Words in the band", addLabel: "Add word" },
         { t: "toggle", path: "theme.beltCustom", label: "Use my own band colours" },

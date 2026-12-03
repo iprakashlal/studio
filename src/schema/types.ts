@@ -15,7 +15,7 @@ export type Field =
   | { t: "number"; path: string; label: string; hint?: string; min?: number; step?: number }
   /** A calendar day, kept as YYYY-MM-DD ("" when empty). */
   | { t: "date"; path: string; label: string; hint?: string }
-  | { t: "select"; path: string; label: string; options: Opt[] }
+  | { t: "select"; path: string; label: string; options: Opt[]; /** Also set when a choice is made (same object as path). */ also?: { path: string; value: any } }
   /** A select whose options come from a list elsewhere in the content (e.g. product → category). */
   | { t: "ref"; path: string; label: string; source: string; valueKey: string; labelKey: string; empty?: string }
   | { t: "toggle"; path: string; label: string; /** Shown as on until the owner switches it off. */ def?: boolean }

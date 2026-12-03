@@ -262,7 +262,7 @@ const schema: Category[] = [
   codeCategory(),
 ];
 themeOnly(schema, [["theme.cards", "look", ["neu", "spatial"]], ["theme.bands", "look", ["neu", "spatial"]], ["theme.buttons", "look", ["neu", "spatial"]], ["theme.nav", "look", ["neu", "spatial"]], ["theme.pattern", "look", ["spatial"]], ["hero.image", "layout", ["typeonly", "centretype"]], ["hero.video", "layout", ["typeonly", "centretype"]], ["services.items>icon", "high", ["numbered"]]]);
-withSectionBg(schema, { contact: [["contact"]], footer: [["footer"]] }, [...DISPLAY_FONTS, ...BODY_FONTS]);
+withSectionBg(schema, { contact: [["contact"]], footer: [["footer"]], schedule: [["schedule"]], team: [["team"]], venue: [["venue"]], gallery: [["gallery"]], register: [["tickets", "Background & text: tickets section"], ["register", "Background & text: registration page"]], pages: [["page", "Background & text: headings of the inner pages"]] }, [...DISPLAY_FONTS, ...BODY_FONTS]);
 function prepareEvents(c: any) {
   if (!c || typeof c !== "object") return;
   c.site ||= { multiPage: false };

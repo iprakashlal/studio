@@ -743,7 +743,7 @@ const PAGES = {
       ${Number(C.settings.freeShippingOver) > 0 ? `<p class="soft" style="font-size:14px">Free shipping on orders over ${esc(money(C.settings.freeShippingOver))}.</p>` : ""}
     </div></div>
     ${revOn() ? `<section class="rv" id="rv" aria-label="Reviews" style="padding-bottom:56px"></section>` : ""}
-    ${related.length ? `<section style="padding-bottom:72px"><div class="sec-h"><h2 style="font-size:28px">You may also like</h2></div><div class="grid">${related.map(pcard).join("")}</div></section>` : ""}</div>`;
+    ${related.length ? `<section data-sec="related" style="padding-bottom:72px"><div class="sec-h"><h2 style="font-size:28px">You may also like</h2></div><div class="grid">${related.map(pcard).join("")}</div></section>` : ""}</div>`;
   },
   cart() {
     const lines = cartLines();
@@ -791,11 +791,11 @@ const PAGES = {
   },
   portfolio() {
     const P = C.portfolio;
-    return `<section class="hero pf-hero"><div class="wrap"><div><p class="eyebrow">${ml(P.eyebrow)}</p><h1 class="fit" style="font-size:clamp(38px,5.6vw,66px);margin-top:14px">${ml(P.title)}</h1><p class="lead">${ml(P.intro)}</p></div><div class="im">${P.image ? `<img src="${esc(imgUrl(P.image))}" alt="">` : ph(P.title)}</div></div></section>
-    <section class="sec" style="padding-top:12px"><div class="wrap"><div class="story"><h2 class="fit" style="font-size:clamp(28px,4vw,40px)">${ml(P.storyTitle)}</h2><div class="body">${paras(P.story)}</div></div>
+    return `<section class="hero pf-hero" data-sec="pfhero"><div class="wrap"><div><p class="eyebrow">${ml(P.eyebrow)}</p><h1 class="fit" style="font-size:clamp(38px,5.6vw,66px);margin-top:14px">${ml(P.title)}</h1><p class="lead">${ml(P.intro)}</p></div><div class="im">${P.image ? `<img src="${esc(imgUrl(P.image))}" alt="">` : ph(P.title)}</div></div></section>
+    <section class="sec" data-sec="portfolio" style="padding-top:12px"><div class="wrap"><div class="story"><h2 class="fit" style="font-size:clamp(28px,4vw,40px)">${ml(P.storyTitle)}</h2><div class="body">${paras(P.story)}</div></div>
       ${P.stats.length ? `<div class="stats">${P.stats.map((s) => `<div><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>` : ""}</div></section>
-    ${P.work.length ? `<section class="sec" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(P.workTitle)}</h2></div><div class="work">${P.work.map((w) => `<article class="wcard"><div class="im">${w.image ? `<img src="${esc(imgUrl(w.image))}" alt="" loading="lazy">` : ph(w.title)}</div><div class="bd">${w.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p>${safeUrl(w.link) ? `<a class="link" href="${esc(safeUrl(w.link))}" target="_blank" rel="noopener">View ↗</a>` : ""}</div></article>`).join("")}</div></div></section>` : ""}
-    <section class="sec" style="padding-top:0"><div class="wrap"><div class="ctaband"><h2 class="fit">${ml(P.ctaTitle)}</h2><p class="soft">${ml(P.ctaText)}</p><a class="btn pri" href="shop.html">${esc(P.ctaButton)} →</a></div></div></section>`;
+    ${P.work.length ? `<section class="sec" data-sec="portfolio" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(P.workTitle)}</h2></div><div class="work">${P.work.map((w) => `<article class="wcard"><div class="im">${w.image ? `<img src="${esc(imgUrl(w.image))}" alt="" loading="lazy">` : ph(w.title)}</div><div class="bd">${w.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p>${safeUrl(w.link) ? `<a class="link" href="${esc(safeUrl(w.link))}" target="_blank" rel="noopener">View ↗</a>` : ""}</div></article>`).join("")}</div></div></section>` : ""}
+    <section class="sec" data-sec="portfolio" style="padding-top:0"><div class="wrap"><div class="ctaband"><h2 class="fit">${ml(P.ctaTitle)}</h2><p class="soft">${ml(P.ctaText)}</p><a class="btn pri" href="shop.html">${esc(P.ctaButton)} →</a></div></div></section>`;
   },
   account() {
     return `<section class="page-h"><div class="wrap"><h1>${esc(C.accountPage.title)}</h1></div></section><div class="wrap" style="padding-bottom:80px"><div id="acct" aria-live="polite"><p class="soft">Loading…</p></div></div>`;
@@ -810,7 +810,7 @@ const PAGES = {
     return p ? S.article(p, o) : S.missing(o);
   },
   policies() {
-    return `<section class="page-h"><div class="wrap"><h1>Policies</h1></div></section><div class="wrap pol">${C.policies.map((p) => `<section id="${esc(p.id || slugify(p.title))}"><h2>${esc(p.title)}</h2><p>${esc(p.text)}</p></section>`).join("")}</div>`;
+    return `<section class="page-h"><div class="wrap"><h1>Policies</h1></div></section><div class="wrap pol">${C.policies.map((p) => `<section data-sec="policies" id="${esc(p.id || slugify(p.title))}"><h2>${esc(p.title)}</h2><p>${esc(p.text)}</p></section>`).join("")}</div>`;
   },
 };
 

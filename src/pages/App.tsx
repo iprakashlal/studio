@@ -1,7 +1,7 @@
 import { GuideTourHost } from "../ui/GuideTour";
 import { PreviewLinkPage } from "./PreviewLinkPage";
 import { setIndexable } from "../lib/robots";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { session as sess, device, watchIdle, type Session } from "../lib/auth";
 import { GitHubRepo, MemoryRepo, type Repo } from "../lib/repo";
 import { Gate } from "../ui/gate";
@@ -36,7 +36,11 @@ function githubData() {
 }
 
 // Back from a payment gateway's page to a DIY tracking page (?diytrack=…): open the DIY page, which reads it.
-if (typeof location !== "undefined" && /[?&]diytrack=/.test(location.search) && !/^#\/design/.test(location.hash)) location.hash = "#/design";
+if (typeof location !== "undefined" && /[?&]diytrack=/.test(location.search) && !/^#\/design/.test(location.hash)) goTo("#/design");
+
+/** Moves to an address without adding a step to the browser's history, so Back leaves the page instead of landing on the
+ *  address that was only passed through (the plain DIY Studio address would show the Studio's sign-in). */
+function goTo(h: string) { try { history.replaceState(history.state, "", location.pathname + location.search + h); } catch { location.hash = h; } }
 
 export function App() {
   const toast = useToast();
@@ -54,6 +58,13 @@ export function App() {
   // Signed out on a Studio kept in Cloudflare: its own name, logo and colours (and whether DIY Studio is on) come from its database, so the sign-in and public pages look like the Studio even on a browser that has never been signed in.
   // Until it has answered, the plain address shows a loader, not the sign-in: on the DIY Studio or theme gallery address the answer sends the visitor straight to that page, and the sign-in would flash first.
   const [brandDone, setBrandDone] = useState(false);
+  // On the DIY Studio's (or theme gallery's) own address, that page is the only page: an address that would show the
+  // Studio instead (Back to the bare address, a stray link) goes back to it, without a new step in the history.
+  const publicHome = useRef<{ re: RegExp; to: string } | null>(null);
+  useEffect(() => {
+    const on = () => { const home = publicHome.current; if (home && !sess.load(NS) && !home.re.test(location.hash)) { goTo(home.to); setHash(location.hash); } };
+    addEventListener("hashchange", on); addEventListener("popstate", on); return () => { removeEventListener("hashchange", on); removeEventListener("popstate", on); };
+  }, []);
   useEffect(() => {
     if (!host || host.kind !== "cloudflare" || session) return;
     let live = true;
@@ -64,8 +75,10 @@ export function App() {
       writeDesignSettings(b.design);
       // The DIY Studio page's own address opens straight on that page.
       const dom = b.design?.domain, here = location.hostname.toLowerCase().replace(/^www\./, "");
-      if (dom && here === dom && !/^#\/(design|preview\/)/.test(location.hash)) location.hash = "#/design"; /* (a DIY customer's preview link opens here too) */
-      if (b.design?.gallery?.domain && here === b.design.gallery.domain && !/^#\/themes/.test(location.hash)) location.hash = "#/themes";
+      if (dom && here === dom) publicHome.current = { re: /^#\/(design|preview\/)/, to: "#/design" }; /* (a DIY customer's preview link opens here too) */
+      else if (b.design?.gallery?.domain && here === b.design.gallery.domain) publicHome.current = { re: /^#\/themes/, to: "#/themes" };
+      const home = publicHome.current;
+      if (home && !home.re.test(location.hash)) goTo(home.to);
       setHash(location.hash);
     }).catch(() => {}).finally(() => { clearTimeout(cap); if (live) setBrandDone(true); });
     return () => { live = false; clearTimeout(cap); };

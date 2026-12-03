@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 171;
+var CFDB_VERSION = 172;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -963,6 +963,79 @@ function socialFromText(text) {
   return [...out.values()];
 }
 
+// src/themes/uistyles.ts
+var UI_STYLES = [
+  { key: "hero", name: "Hero-Centric", tag: "Hero-Centric" },
+  { key: "bento", name: "Bento Grid", tag: "Bento Grid" },
+  { key: "split", name: "Split-Screen", tag: "Split-Screen" },
+  { key: "broken", name: "Asymmetrical / Broken Grid", tag: "Broken Grid" },
+  { key: "column", name: "Single-Column / Editorial", tag: "Single-Column" },
+  { key: "fpat", name: "F-Pattern", tag: "F-Pattern" },
+  { key: "zpat", name: "Z-Pattern", tag: "Z-Pattern" },
+  { key: "cards", name: "Card-Based Grid", tag: "Card Grid" },
+  { key: "masonry", name: "Masonry Grid", tag: "Masonry" },
+  { key: "sidebar", name: "Sidebar + Workspace", tag: "Sidebar" },
+  { key: "immersive", name: "Full-Bleed / Immersive + Minimal", tag: "Immersive" },
+  { key: "swiss", name: "Swiss / International Typographic", tag: "Swiss Style" },
+  { key: "brutal", name: "Neubrutalism", tag: "Neubrutalism" },
+  { key: "glass", name: "Glassmorphism", tag: "Glassmorphism" },
+  { key: "clay", name: "Claymorphism", tag: "Claymorphism" },
+  { key: "cyber", name: "Dark Mode / Cyber-Tech", tag: "Cyber-Tech" },
+  { key: "kinetic", name: "Kinetic Typography", tag: "Kinetic Type" },
+  { key: "scrolly", name: "Scrollytelling", tag: "Scrollytelling" },
+  { key: "retro", name: "Retro / Y2K / Pixel UI", tag: "Retro Y2K" },
+  { key: "organic", name: "Organic / Editorial Serif", tag: "Organic Serif" }
+];
+var UI_KEYS = UI_STYLES.map((s) => s.key);
+var UI_TAGS = UI_STYLES.map((s) => s.tag);
+var B = (layouts, navs, buttons, cards, heading, shead, pattern, bands, width, radius) => ({ layouts: layouts.split(" "), navs: navs.split(" "), buttons: buttons.split(" "), cards, heading, shead, pattern, bands, width, radius: radius.split(" ").map(Number) });
+var BUILD = {
+  hero: B("center", "bar float glass", "pill rounded", "flat", "normal", "center", "none", "none", "wide", "12 18 24"),
+  bento: B("split center", "float bar", "rounded pill", "flat", "normal", "label", "none", "none", "wide", "16 20 24"),
+  split: B("split", "bar line", "rounded sharp", "outline", "normal", "label", "none", "soft", "wide", "6 10 14"),
+  broken: B("split", "bar line", "sharp rounded", "outline", "upper", "number", "dots", "soft", "wide", "0 4"),
+  column: B("editorial", "line bar", "underline outline", "lined", "serif", "line", "none", "lines", "narrow", "0 2"),
+  fpat: B("split", "bar line", "rounded sharp", "outline", "normal", "line", "none", "lines", "normal", "6 8"),
+  zpat: B("split", "bar float", "rounded pill", "elevated", "normal", "label", "none", "soft", "normal", "10 14 18"),
+  cards: B("split center", "float bar", "rounded pill", "elevated", "normal", "label", "none", "none", "normal", "14 18 22"),
+  masonry: B("split center", "bar float", "pill rounded", "outline", "normal", "center", "none", "soft", "wide", "12 16 20"),
+  sidebar: B("split", "dark", "rounded", "outline", "normal", "label", "none", "soft", "normal", "10 14"),
+  immersive: B("split", "bar", "outline pill", "flat", "light", "center", "none", "none", "wide", "0 4 8"),
+  swiss: B("split", "line bar", "sharp", "lined", "normal", "line", "none", "lines", "wide", "0"),
+  brutal: B("split center", "bar line", "sharp", "outline", "upper", "label", "none", "tint", "normal", "4 6 8"),
+  glass: B("center split", "glass float", "pill", "glass", "normal", "center", "mesh", "none", "normal", "18 22 26"),
+  clay: B("split center", "float bar", "pill", "elevated", "normal", "center", "none", "none", "normal", "28 32 36"),
+  cyber: B("center split", "bar", "sharp", "outline", "upper", "number", "grid", "none", "wide", "2 4"),
+  kinetic: B("center", "bar line", "sharp pill", "outline", "upper", "number", "none", "lines", "wide", "0 4"),
+  scrolly: B("center", "bar float", "pill rounded", "flat", "light", "center", "none", "none", "normal", "14 20"),
+  retro: B("split center", "bar", "sharp", "outline", "normal", "label", "dots", "none", "normal", "0"),
+  organic: B("split flip", "bar float", "pill", "outline", "serif", "label", "none", "soft", "normal", "22 28 34")
+};
+
+// src/themes/indian.ts
+var INDIAN_LOOKS = [
+  { key: "haldi-blockprint", biz: "Textile", name: "Haldi Block Print", blurb: "Jaipur hand-block buti on cream, indigo type and a turmeric glow.", colors: "#FBF3E2 #FFFAF0 #2B2A5C #2A2340 #6E6380 #E8D9BC #2F3A8F #E8A317 #C2452D", display: "Rozha One", body: "Mukta", radius: 10, pattern: "blockprint", tags: ["Warm", "Craft", "Classy"], evt: "Art Exhibition", words: "hand block print textile jaipur" },
+  { key: "madhubani", biz: "Handicrafts", name: "Madhubani", blurb: "Mithila fish and double-line borders in vermilion, leaf green and saffron.", colors: "#FFF8EC #FFFFFF #1E1A17 #1E1A17 #6B5E52 #EAD9C2 #C62A2A #1F7A4D #F2B705", display: "Yatra One", body: "Hind", radius: 6, pattern: "madhubani", tags: ["Playful", "Craft", "Bold"], evt: "Arts Festival", words: "madhubani painting art" },
+  { key: "warli", biz: "Design", name: "Warli Earth", blurb: "Rice-paste Warli dancers on red earth, written in a hand-drawn face.", colors: "#5A2418 #6C2D1F #3C150D #FBEFE3 #E0BFA8 #84412E #F6EBDD #E9A23B #C8D5B9", display: "Kalam", body: "Mukta", radius: 4, pattern: "warli", tags: ["Warm", "Craft", "Nature"], evt: "Cultural Festival", words: "warli tribal art painting" },
+  { key: "kolam", biz: "Interiors", name: "Kolam Morning", blurb: "Rice-flour kolam dots and loops on a doorstep white, kumkum and leaf green.", colors: "#F4F1EA #FFFFFF #24312B #1F2A24 #5E6B63 #DDD7C8 #B33A3A #2E7D5B #E2A93B", display: "Eczar", body: "Hind", radius: 12, pattern: "kolam", tags: ["Calm", "Classy"], evt: "Religious Festival", words: "kolam rangoli doorstep" },
+  { key: "peacock-paisley", biz: "Boutique", name: "Peacock Paisley", blurb: "Buta paisleys on peacock teal at dusk, with brass and blue.", colors: "#0B2A33 #10363F #061A20 #EAF6F3 #9EC2BE #1E4C55 #1FBFA8 #E3B341 #3A6EE8", display: "Martel", body: "Mukta", radius: 16, pattern: "paisley", tags: ["Elegant", "Luxury"], evt: "Fashion Show", words: "peacock feather paisley silk" },
+  { key: "mughal-jaali", biz: "Hotel", name: "Mughal Jaali", blurb: "Marble-white jaali lattice, emerald and old gold: a quiet Mughal court.", colors: "#F7F4EE #FFFFFF #1F3B34 #1D2A27 #5F6E69 #E2DCCF #0F6B57 #B8860B #8C2F39", display: "Cormorant Garamond", body: "Mukta", radius: 2, pattern: "jaali", tags: ["Elegant", "Luxury", "Classy"], evt: "Reception", words: "mughal architecture jaali marble" },
+  { key: "temple-gold", biz: "Jewellery", name: "Temple Gold", blurb: "Gopuram arches in gold leaf on deep kumkum maroon.", colors: "#2A0E10 #3A1518 #170607 #FBEBD3 #D7B79A #5A2A26 #E0A526 #E86A33 #F4D58D", display: "Rozha One", body: "Martel", radius: 6, pattern: "temple", tags: ["Luxury", "Bold", "Warm"], evt: "Dance Performance", words: "south indian temple gold" },
+  { key: "truck-art", biz: "Transport", name: "Truck Art", blurb: "Highway truck-art chevrons and flowers, loud, cheerful and hand-painted.", colors: "#FFF6DA #FFFFFF #12204A #14193A #5B5F7A #F0DFA6 #E5243B #0E8A6E #2643C9", display: "Baloo 2", body: "Mukta", radius: 14, pattern: "truckart", tags: ["Playful", "Bold", "Retro"], evt: "Street Food Fair", words: "indian truck art colourful painted" },
+  { key: "indigo-dabu", biz: "Textile", name: "Indigo Dabu", blurb: "Mud-resist dabu print: cream buti on night indigo, with a rust thread.", colors: "#14213D #1B2B4E #0A1226 #EEF1F8 #A7B2CB #2A3C66 #F2E8D5 #E58E4C #8FB5FF", display: "Eczar", body: "Hind", radius: 8, pattern: "blockprint", tags: ["Calm", "Craft", "Elegant"], evt: "Book Launch", words: "indigo dabu block print fabric" },
+  { key: "kerala-kasavu", biz: "Travel", name: "Kerala Kasavu", blurb: "Off-white kasavu with a gold border, temple arches and banana-leaf green.", colors: "#FBF7EC #FFFFFF #1E2A1E #1F2620 #5D665E #E8DFC6 #9C7414 #2F6B3A #C0392B", display: "Martel", body: "Mukta", radius: 10, pattern: "temple", tags: ["Calm", "Classy", "Nature"], evt: "Engagement", words: "kerala kasavu saree backwaters" },
+  { key: "pichwai-lotus", biz: "Spa", name: "Pichwai Lotus", blurb: "Pichwai lotus pink and cow-dust gold on a deep pond green.", colors: "#0F2B26 #153730 #081A16 #F4EFE4 #B9C9BF #24493F #F29CB7 #E8B04B #7FD1B9", display: "Yatra One", body: "Hind", radius: 18, pattern: "blockprint", tags: ["Elegant", "Nature", "Calm"], evt: "Gallery Opening", words: "pichwai painting lotus" },
+  { key: "rani-bandhani", biz: "Boutique", name: "Rani Bandhani", blurb: "Tie-dye bandhani dots in rani pink, marigold and a violet edge.", colors: "#FFF1F4 #FFFFFF #3B0A24 #2E0A1E #7A4A60 #F5D3DD #C2185B #F39C12 #6A1B9A", display: "Rozha One", body: "Mukta", radius: 20, pattern: "bandhani", tags: ["Playful", "Bold", "Warm"], evt: "Bridal Shower", words: "bandhani tie dye fabric rajasthan" },
+  // ---- festive sets
+  { key: "diwali", biz: "Retail", name: "Diwali Night", festive: true, blurb: "Diyas and rangoli on a night sky: marigold gold, firework orange and rani pink.", colors: "#120B24 #1C1235 #0A0616 #FFF3DC #C9B89A #33255A #FFB938 #FF6B3D #E84A8A", display: "Yatra One", body: "Mukta", radius: 14, pattern: "kolam", tags: ["Warm", "Bold"], evt: "Religious Festival", words: "diwali diya lights" },
+  { key: "holi", biz: "Events", name: "Holi Colours", festive: true, blurb: "Gulal pink, sky blue and haldi yellow thrown on white, with bandhani dots.", colors: "#FFFBF5 #FFFFFF #2B1442 #24123A #6A5A7E #F1E3F0 #E6007E #00A6D6 #FFC300", display: "Baloo 2", body: "Hind", radius: 22, pattern: "bandhani", tags: ["Playful", "Bold"], evt: "Festival", words: "holi colours powder festival" },
+  { key: "eid", biz: "Catering", name: "Eid Moonlight", festive: true, blurb: "A crescent gold on emerald night, under a jaali lattice.", colors: "#0B2620 #10322B #061612 #F2F6EE #A9C1B7 #1E4A40 #E7C46A #7FD8BE #F2F6EE", display: "Cormorant Garamond", body: "Mukta", radius: 12, pattern: "jaali", tags: ["Elegant", "Calm"], evt: "Religious Festival", words: "eid lanterns crescent moon" },
+  { key: "onam", biz: "Florist", name: "Onam Pookalam", festive: true, blurb: "A pookalam of marigold and thumba white, with banana-leaf green.", colors: "#FBF6E6 #FFFFFF #1F3A1A #1F2A1C #5E6A55 #EAE0BF #D9480F #2F7D32 #F2B705", display: "Eczar", body: "Mukta", radius: 16, pattern: "blockprint", tags: ["Warm", "Nature"], evt: "Cultural Festival", words: "onam pookalam flower carpet" },
+  { key: "pongal", biz: "Agriculture", name: "Pongal Harvest", festive: true, blurb: "Sugarcane green, jaggery gold and a doorstep kolam for the harvest.", colors: "#FFF8E7 #FFFFFF #2E2212 #2A2014 #6E604A #EFDFB8 #1E7F3C #E58A00 #E0503A", display: "Eczar", body: "Hind", radius: 12, pattern: "kolam", tags: ["Warm", "Nature"], evt: "Food Festival", words: "pongal harvest sugarcane kolam" },
+  { key: "shaadi", biz: "Wedding", name: "Shaadi Red & Gold", festive: true, blurb: "A wedding in sindoor red and zari gold, with mehendi paisleys.", colors: "#4A0A12 #5C1018 #2A0509 #FFF0D9 #E6C3A5 #7A2230 #F2C14E #FF8C69 #FCE7B2", display: "Rozha One", body: "Martel", radius: 8, pattern: "paisley", tags: ["Luxury", "Elegant"], evt: "Wedding", words: "indian wedding marigold mandap" },
+  { key: "navratri", biz: "Events", name: "Navratri Garba", festive: true, blurb: "Nine nights of garba: dancers in a ring, chaniya-choli pink, orange and blue.", colors: "#FFF4E0 #FFFFFF #30124A #2A1240 #6C5A7A #F2DDB5 #D81B60 #FB8C00 #1E88E5", display: "Baloo 2", body: "Mukta", radius: 18, pattern: "warli", tags: ["Playful", "Bold"], evt: "Dance Performance", words: "navratri garba dance" }
+];
+
 // src/lib/photowords.ts
 var BIZ = {
   Clinic: "doctor clinic consultation",
@@ -1073,6 +1146,7 @@ var PORT = { YouTuber: "youtuber filming camera", Influencer: "influencer lifest
 var SHOP = { Craft: "handmade ceramics", Homemade: "homemade pickles jars", Products: "lifestyle products flat lay" };
 var EVT = { Wedding: "indian wedding", Reception: "wedding reception", Engagement: "engagement ceremony", "Blood Donation Camp": "blood donation", "IT Seminar": "technology seminar", "LAN Party": "gaming tournament", "Esports Tournament": "esports gaming", "Open Mic Night": "open mic stage", "Fun Run": "fun run race", "Annual General Meeting": "business meeting", "All-Hands Meeting": "company meeting", "Civic Town Hall": "town hall meeting", "Public Hearing": "public meeting" };
 var THEME_WORDS = { "pz-subscribe": "youtuber filming camera setup", "pz-studio-stream": "streaming studio microphone lights", "pz-vlog-life": "vlogger camera travel beach", "pz-play-button": "youtube creator recording video", "pz-creator-cut": "video editing timeline monitor", "pz-gamer-rig": "gaming pc setup rgb", "pz-thumbnail": "graphic designer laptop colourful", "pz-channel-one": "filmmaker camera street", "pz-reel-rush": "smartphone filming reels", "pz-livestream": "live stream host camera", "pz-tech-tuber": "tech gadgets review desk", "pz-glow-feed": "skincare beauty products", "pz-insta-muse": "instagram lifestyle photo", "pz-collab-club": "influencer brand collaboration", "pz-brand-deck": "creator laptop planning", "pz-lifestyle-lens": "lifestyle home cozy", "pz-trend-setter": "street style fashion", "pz-social-spark": "social media creator phone", "pz-aesthetic": "aesthetic flat lay neutral", "pz-creator-kit": "creator kit camera microphone", "pz-fluence": "influencer travel lifestyle", "pz-story-frame": "storytelling smartphone photography", "pz-runway": "runway fashion show", "pz-portfolio-noir": "black and white fashion portrait", "pz-catwalk": "catwalk model fashion", "pz-lookbook": "lookbook fashion shoot", "pz-muse-studio": "studio portrait model", "pz-editorial-model": "editorial fashion photoshoot", "pz-headshot": "actor headshot portrait", "pz-vogue-light": "summer fashion model outdoor", "pz-agency-card": "model comp card fashion", "pz-silhouette": "fitness model sportswear", "pz-polaroid-muse": "polaroid model beach", "pz-athlete-pro": "athlete training track", "pz-trackside": "sprinter running track", "pz-pitch-perfect": "football player pitch", "pz-court-vision": "basketball court player", "pz-gym-rat": "powerlifting gym barbell", "pz-champion": "badminton player court", "pz-marathon": "marathon runners road", "pz-fight-night": "boxer boxing gloves ring", "pz-team-captain": "cricket batsman stadium", "pz-scoreboard": "sports analytics stadium", "pz-podium": "swimmer pool race", "pz-faculty": "professor lecture hall", "pz-scholar-cv": "researcher laboratory", "pz-lecturer": "lecturer classroom teaching", "pz-research-lab": "science laboratory microscope", "pz-tutor-profile": "tutor student studying", "pz-mentor": "mentor student conversation", "pz-campus-portfolio": "university campus student", "pz-syllabus": "school teacher classroom", "pz-thesis": "student writing thesis library", "pz-coach-teach": "coach teaching children sports", "pz-academic-ink": "books writing desk library", "pz-bulk-trader": "grain sacks warehouse", "pz-wholesale-hub": "wholesale warehouse shelves", "pz-export-house": "textile export warehouse", "pz-commodity-co": "commodity grain market", "pz-merchant-row": "fabric shop rolls", "pz-import-lane": "shipping containers port", "pz-distributor": "delivery truck distribution", "pz-stockroom": "stockroom shelves boxes", "pz-trade-desk": "trade office desk", "pz-cargo-mart": "cargo ship containers", "pz-supply-chain": "supply chain logistics", "pz-dealers-den": "hardware tools store", "pz-bazaar-trade": "spice bazaar market", "pz-mandi-direct": "vegetable mandi market", "pz-handmade-studio": "handmade crafts studio", "pz-clay-and-kiln": "pottery wheel clay", "pz-woven": "handloom weaving", "pz-pottery-row": "ceramic pottery glaze", "pz-artisan-market": "kutch embroidery textile", "pz-leatherworks": "leather craft workshop", "pz-candle-craft": "handmade candles", "pz-wood-and-whittle": "woodworking carving", "pz-jewel-bench": "silver jewellery making", "pz-paper-and-ink": "handmade paper stationery", "pz-batik-house": "batik fabric dyeing", "pz-macrame-hall": "macrame wall hanging", "pz-craft-fair": "craft fair stalls", "pz-loom-room": "loom weaving shawl", "pz-grandmas-pantry": "homemade pantry jars", "pz-home-kitchen": "home cooked indian meal", "pz-pickle-jar": "indian pickle jar", "pz-cake-corner": "custom birthday cake", "pz-mithai-ghar": "indian sweets mithai", "pz-masala-box": "indian spices masala", "pz-jam-jar": "fruit jam jars", "pz-bake-at-home": "homemade bread baking", "pz-tiffin-treats": "indian tiffin lunch box", "pz-sweet-home": "homemade desserts", "pz-achaar-co": "achaar pickle indian", "pz-farm-fresh": "fresh farm vegetables", "pz-cookie-jar": "homemade cookies jar", "pz-ghar-ka-khana": "indian home food thali", "pz-shopfront": "retail shopfront", "pz-gadget-store": "gadgets electronics store", "pz-fashion-rack": "clothing rack fashion store", "pz-daily-deals": "online shopping deals", "pz-boutique-one": "boutique festive clothing", "pz-cart-rush": "ecommerce packages shipping", "pz-fresh-arrivals": "new arrivals store display", "pz-electro-mart": "electronics appliances store", "pz-sneaker-drop": "sneakers collection", "pz-beauty-aisle": "beauty products shelf", "pz-home-goods": "home goods kitchen", "pz-kids-corner": "kids toys store", "pz-gift-shop": "gift shop hampers", "pz-flash-sale": "sale shopping bags" };
+for (const s of INDIAN_LOOKS) THEME_WORDS[(s.festive ? "fest-" : "in-") + s.key] = s.words;
 var PACK_WORDS = { "p-coffee": "coffee cup cafe", "p-food": "plated food dish", "p-indian": "indian food thali", "p-bakes": "bakery pastries", "p-flowers": "flowers close up", "p-plants": "green plants leaves", "p-nature": "nature landscape", "p-ocean": "ocean beach waves", "p-city": "city street night", "p-india": "india travel colorful", "p-texture": "abstract texture", "p-colour": "colorful abstract paint", "p-tech": "technology gadgets desk", "p-workspace": "minimal workspace desk", "p-fashion": "fashion clothing", "p-beauty": "skincare beauty", "p-fitness": "fitness workout", "p-sport": "sports action", "p-music": "music instruments", "p-art": "art studio painting", "p-craft": "handmade crafts", "p-home": "interior design home", "p-travel": "travel adventure", "p-wedding": "indian wedding decor", "v-coffee": "coffee pouring", "v-cooking": "cooking food kitchen", "v-nature": "nature forest leaves", "v-ocean": "ocean waves", "v-sky": "clouds timelapse sky", "v-city": "city night timelapse", "v-ink": "ink in water", "v-light": "bokeh lights", "v-abstract": "abstract motion background", "v-fire": "candle flame", "v-rain": "rain drops window", "v-tech": "technology digital", "v-fitness": "workout gym", "v-flowers": "flowers blooming" };
 var EVT_TYPES = new Set("Conference|Summit|Seminar|Symposium|Trade Show|Expo|Exhibition|Product Launch|Networking Event|Mixer|Corporate Retreat|Offsite|Town Hall|All-Hands Meeting|Annual General Meeting|Award Ceremony|Gala Dinner|Press Conference|Media Briefing|Workshop|Bootcamp|Training Session|Webinar|Panel Discussion|Fireside Chat|Lecture|Keynote|Hackathon|Ideathon|Case Competition|Job Fair|Career Expo|Concert|Live Music Gig|Festival|Music Festival|Arts Festival|Film Festival|Literature Festival|Theater|Musical|Dance Performance|Opera|Comedy Show|Open Mic Night|Art Exhibition|Gallery Opening|Film Screening|Premiere|Book Launch|Author Reading|Fashion Show|Wedding|Reception|Engagement|Birthday Party|Anniversary Party|Baby Shower|Bridal Shower|Reunion|Holiday Party|Seasonal Party|Graduation Party|Tournament|Championship|League Match|Marathon|Fun Run|Cycling Race|Fitness Class|Wellness Retreat|Esports Tournament|LAN Party|Watch Party|Fundraiser|Charity Auction|Benefit Gala|Community Meetup|Club Gathering|Volunteer Drive|Blood Donation Camp|Farmers Market|Pop-Up Market|Flea Market|Parade|Cultural Festival|Religious Festival|Public Hearing|Civic Town Hall|Food Festival|Street Food Fair|Tasting Event|Pop-Up Dining|Supper Club|Cooking Class|Culinary Demo|IT Seminar".split("|"));
 function photoKeyWords(key) {
@@ -5524,14 +5598,14 @@ async function igTries(env, scope) {
   return (Array.isArray(cur?.l) ? cur.l : []).filter((x) => Array.isArray(x) && now - +x[1] < 864e5);
 }
 async function igHandleOk(env, site, handle) {
-  const h = handle.toLowerCase(), B = await igBucket(env, site), list = await igTries(env, B.scope);
+  const h = handle.toLowerCase(), B2 = await igBucket(env, site), list = await igTries(env, B2.scope);
   if (list.some((x) => x[0] === h && x[2] === 1)) return true;
-  return list.filter((x) => x[2] === 1).length < B.found && list.filter((x) => x[2] !== 1).length < B.missed;
+  return list.filter((x) => x[2] === 1).length < B2.found && list.filter((x) => x[2] !== 1).length < B2.missed;
 }
 async function igHandleNote(env, site, handle, found) {
-  const h = handle.toLowerCase(), B = await igBucket(env, site), list = await igTries(env, B.scope);
+  const h = handle.toLowerCase(), B2 = await igBucket(env, site), list = await igTries(env, B2.scope);
   if (list.some((x) => x[0] === h && x[2] === 1 === found)) return;
-  await putSetting(env, B.scope, "igh", { l: [...list.filter((x) => x[0] !== h), [h, Date.now(), found ? 1 : 0]].slice(-500) }).catch(() => {
+  await putSetting(env, B2.scope, "igh", { l: [...list.filter((x) => x[0] !== h), [h, Date.now(), found ? 1 : 0]].slice(-500) }).catch(() => {
   });
 }
 async function wallFeed(env, site, src, pin, n, handle = "") {

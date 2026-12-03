@@ -3,6 +3,8 @@
 // motion, background, ornaments, headings…). Choosing one writes those values into content.theme;
 // every value stays editable afterwards under Design → Theme & layout.
 
+import { withIndianPatterns } from "./indianpatterns";
+import { INDIAN_LOOKS, indianTheme, spreadPick } from "./indian";
 import "../fx/motifs.js";
 import "../fx/natural.js";
 import "../fx/layouts.js";
@@ -38,7 +40,7 @@ export const AXES: Record<string, Axis> = {
   cards: { key: "cards", label: "Card style", options: [["soft", "Soft"], ["outline", "Outline"], ["elevated", "Elevated shadow"], ["brutal", "Bold border + hard shadow"], ["glass", "Frosted glass"], ["flat", "Flat"], ["gradient", "Gradient edge"], ["inset", "Inset, pressed"], ["lined", "Top rule, no box"]] },
   buttons: { key: "buttons", label: "Button style", options: [["brutal", "Offset shadow"], ["rounded", "Rounded"], ["pill", "Pill"], ["sharp", "Square"], ["outline", "Outline"], ["glow", "Glow"], ["underline", "Underlined text + arrow"], ["gradient", "Gradient pill"], ["soft", "Soft tint"]] },
   motionStyle: { key: "motionStyle", label: "Animation", options: [["rise", "Rise in"], ["fade", "Fade in"], ["zoom", "Zoom in"], ["slide", "Slide in from the side"], ["blur", "Blur to sharp"], ["flip", "Flip up"], ["mask", "Mask wipe"], ["skew", "Skew up"], ["drift", "Slow drift from the side"], ["none", "No animation"]] },
-  pattern: { key: "pattern", label: "Background", options: [["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]] },
+  pattern: { key: "pattern", label: "Background", options: withIndianPatterns([["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]]) },
   ornament: { key: "ornament", label: "Decorative shapes", options: [["none", "None (natural)"]] },
   heading: { key: "heading", label: "Heading style", options: [["normal", "Normal"], ["upper", "UPPERCASE"], ["italic", "Italic accent"], ["tight", "Tight & heavy"], ["outline", "Outlined name"], ["gradient", "Gradient text"], ["wide", "Wide caps, light"]] },
   shead: { key: "shead", label: "Section label", options: [["dot", "● Dot"], ["plain", "Plain"], ["number", "01 Numbered"], ["line", "— Line"], ["bracket", "[ Brackets ]"], ["slash", "// Slash"], ["pill", "Tinted pill"], ["roman", "I. Roman numerals"]] },
@@ -113,13 +115,15 @@ export const FONT_SPECS: Record<string, string> = {
   "Manrope": "Manrope:wght@400;500;600;700;800", "Instrument Sans": "Instrument+Sans:wght@400;500;600;700", "IBM Plex Sans": "IBM+Plex+Sans:wght@400;500;600;700", "DM Sans": "DM+Sans:wght@400;500;700",
   "Work Sans": "Work+Sans:wght@400;500;600;700", "Inter": "Inter:wght@400;500;600;700;800", "Nunito Sans": "Nunito+Sans:wght@400;600;700", "Karla": "Karla:wght@400;500;700",
   "Lora": "Lora:ital,wght@0,400;0,500;0,600;0,700;1,400", "Source Serif 4": "Source+Serif+4:wght@400;600;700", "Figtree": "Figtree:wght@400;500;600;700", "Plus Jakarta Sans": "Plus+Jakarta+Sans:wght@400;500;600;700",
+  "Rozha One": "Rozha+One", "Yatra One": "Yatra+One", "Eczar": "Eczar:wght@400;500;600;700;800", "Kalam": "Kalam:wght@400;700", "Baloo 2": "Baloo+2:wght@400;500;600;700;800",
+  "Martel": "Martel:wght@400;600;700;800", "Mukta": "Mukta:wght@400;500;600;700;800", "Hind": "Hind:wght@400;500;600;700",
   "Space Mono": "Space+Mono:wght@400;700", "JetBrains Mono": "JetBrains+Mono:wght@400;500;700", "Quicksand": "Quicksand:wght@400;500;600;700", "Mulish": "Mulish:wght@400;600;700",
 };
 export const DISPLAY_FONTS = ["Unbounded", "Bricolage Grotesque", "Syne", "Sora", "Fraunces", "Archivo Black", "DM Serif Display", "Playfair Display", "Space Grotesk", "Outfit", "Oswald", "Bebas Neue",
   "Cormorant Garamond", "Libre Baskerville", "Abril Fatface", "Righteous", "Lexend", "Rubik", "Instrument Serif", "Young Serif", "Anton", "Chakra Petch", "Orbitron", "Silkscreen", "Caveat",
-  "Josefin Sans", "Poppins", "Alfa Slab One", "Inter", "Figtree", "Plus Jakarta Sans"];
+  "Josefin Sans", "Poppins", "Alfa Slab One", "Inter", "Figtree", "Plus Jakarta Sans", "Rozha One", "Yatra One", "Eczar", "Kalam", "Baloo 2", "Martel"];
 export const BODY_FONTS = ["Manrope", "Instrument Sans", "IBM Plex Sans", "DM Sans", "Work Sans", "Inter", "Nunito Sans", "Karla", "Lora", "Source Serif 4", "Figtree", "Plus Jakarta Sans",
-  "Space Mono", "JetBrains Mono", "Quicksand", "Mulish", "Outfit", "Rubik", "Lexend", "Poppins", "Josefin Sans"];
+  "Space Mono", "JetBrains Mono", "Quicksand", "Mulish", "Outfit", "Rubik", "Lexend", "Poppins", "Josefin Sans", "Mukta", "Hind", "Martel"];
 
 export type Theme = {
   id: string;
@@ -436,7 +440,7 @@ const BASE_THEMES: Theme[] = ROWS.map((r) => {
 /** True when a theme turns on any interaction effect. */
 export const hasFx = (t: Theme) => FX_KEYS.some((k) => t.fx[k] !== "none");
 
-export const THEME_TAGS = ["Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz"];
+export const THEME_TAGS = ["Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive"];
 
 /** Signature themes: a whole new portfolio layout, not just a restyle. */
 const VELOCITY: Theme = {
@@ -451,7 +455,14 @@ const VELOCITY: Theme = {
   fx: { cursor: "none", loader: "none", textfx: "none", hoverfx: "none", scrollfx: "none", overlay: "none" },
 };
 
-export const THEMES: Theme[] = [VELOCITY, ...BASE_THEMES];
+/** Indian-made looks (themes/indian.ts), each on a different classic theme's structure: a maker (art styles) or a home kitchen
+ *  of festive sweets and gifts (festive sets), so the preview's person, shop and photos fit the name on the card. */
+const INDIAN_THEMES: Theme[] = (() => {
+  const pool = BASE_THEMES.filter((t) => !t.look && t.kit === "classic" && t.style.layout !== "velocity" && t.style.layout !== "marquee");
+  return INDIAN_LOOKS.map((s, i) => indianTheme(spreadPick(pool, i), s, (s.festive ? "fest-" : "in-") + s.key, s.name, [s.festive ? "Homemade" : "Craft"]));
+})();
+
+export const THEMES: Theme[] = [VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES];
 
 const styleValues = (t: Theme) => ({ preset: t.id, ...t.style, ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), motif: t.motif, introBg: t.colors.deep, introFg: onColor(t.colors.deep) });
 

@@ -6,6 +6,7 @@
 import { type Axis, type Theme } from "./catalog";
 import { BIZ_AXES, BIZ_BASE_THEMES as BIZ_THEMES, businessThemeValues } from "./business";
 import { LOOK_AXIS, LOOK_TAGS, lookTheme } from "./looks";
+import { INDIAN_LOOKS, INDIAN_TAGS, indianTheme } from "./indian";
 
 export const EVT_AXES: Record<string, Axis> = {
   ...BIZ_AXES,
@@ -226,12 +227,25 @@ const lookThemes = (all: EvtTheme[]): EvtTheme[] => T.flatMap(([type]) => {
   return (["neu", "spatial"] as const).map((l) => lookTheme(base, l, `evt-${slug(type)}-${l}`, `${type} · ${l === "neu" ? "Neumorphism" : "Spatial UI"}`, [type, base.evt.group], l === "spatial" ? true : base.dark));
 });
 const BUILT = build();
-export const EVT_THEMES: EvtTheme[] = [...BUILT, ...lookThemes(BUILT)];
+/** Indian-made looks (themes/indian.ts), each on a theme of the kind of event it suits (a wedding, a festival…). The structure
+ *  is moved (picture frame, then menu) until no other event theme is built the same way. They come last, so codes never move. */
+const indianThemes = (all: EvtTheme[]): EvtTheme[] => {
+  const sig = (t: EvtTheme) => [t.look || "", t.style.layout, t.style.heroArt, t.style.nav, t.style.cards, t.style.buttons, t.style.heading, t.style.shead, t.style.width, t.biz.bands, ...Object.values(t.evt)].join(" ");
+  const seen = new Set(all.map(sig)), arts = BIZ_AXES.heroArt.options.map(([v]) => v), navs = BIZ_AXES.nav.options.map(([v]) => v);
+  return INDIAN_LOOKS.map((s, i) => {
+    const kin = all.filter((t) => t.evt.type === s.evt && !t.look), base = kin.length ? kin[(i * 7 + 3) % kin.length] : all[i * 31 % all.length];
+    const t = indianTheme(base, s, `evt-in-${s.key}`, `${base.evt.type} · ${s.name}`, [base.evt.type, base.evt.group]);
+    for (let n = 0; seen.has(sig(t)) && n < arts.length * navs.length; n++) t.style = { ...t.style, heroArt: arts[(arts.indexOf(t.style.heroArt || "") + 1) % arts.length], ...(n % arts.length === arts.length - 1 ? { nav: navs[(navs.indexOf(t.style.nav) + 1) % navs.length] } : {}) };
+    seen.add(sig(t)); return t;
+  });
+};
+const LOOKED = [...BUILT, ...lookThemes(BUILT)];
+export const EVT_THEMES: EvtTheme[] = [...LOOKED, ...indianThemes(LOOKED)];
 /** Stable IDs: E-0001 … in the order above (type by type). New types go at the end of the list only. */
 export const EVT_CODES: Record<string, string> = Object.fromEntries(EVT_THEMES.map((t, i) => [t.id, "E-" + String(i + 1).padStart(4, "0")]));
 export const isEvtTheme = (id: string) => id.startsWith("evt-");
 /** The filters on the Themes page: the groups and styles as buttons, the kinds of event in a menu. */
-export const EVT_TAGS = [...EVT_GROUPS, "Light", "Dark", ...LOOK_TAGS, ...STYLE_TAGS, ...EVT_TYPES];
+export const EVT_TAGS = [...EVT_GROUPS, "Light", "Dark", ...LOOK_TAGS, ...INDIAN_TAGS, ...STYLE_TAGS, ...EVT_TYPES];
 export const evtThemesOf = (type: string) => EVT_THEMES.filter((t) => t.evt.type === type);
 
 /** Events content.theme values for a theme. */

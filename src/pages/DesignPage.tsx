@@ -1235,10 +1235,26 @@ function Tweaks({ a, design, onTweak, onClose }: { a: Answers; design: Design; o
   );
 }
 
+const PHONE_RE = /(?:\+?\d[\d\s()-]{8,}\d)/;
+/** The person's own name from the answers: a portfolio is named after them; else the first person in a business's team. */
+function personFrom(a: Answers): string {
+  if (a.kind === "portfolio") return (a.name || "").trim();
+  const first = (a.team || "").split("\n").map((x) => x.trim()).find(Boolean) || "";
+  return first.split(/\s*[,|–—]\s*|\s+-\s+/)[0].trim().slice(0, 80);
+}
+/** A phone number from the answers: the one they gave, else one written in their outlets. */
+function phoneFrom(a: Answers): string {
+  const own = (a.phone || "").trim(); if (own && /\d{6,}/.test(own.replace(/\D/g, ""))) return own;
+  return (PHONE_RE.exec(a.outlets || "")?.[0] || "").trim();
+}
+function lastMe(): { person: string; phone: string } { try { const j = JSON.parse(localStorage.getItem("diy-me") || "{}"); return { person: String(j.person || ""), phone: String(j.phone || "") }; } catch { return { person: "", phone: "" }; } }
+
 /** Send the request: it is saved in the Studio's own database and emailed to its owners. */
 export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClose, from, pass: given, draft }: { /** The email already confirmed on this page: nothing more to confirm here. */ pass?: Pass | null; draft?: string; a: Answers; design: Design | null; copy: Copy | null; files: DesignFiles; host: DesignHost | null; sent: boolean; onSent: () => void; onClose: () => void; /** Where the Connect button was: the form grows out of it. */ from?: DOMRect | null }) {
   const toast = useToast();
-  const [f, setF] = useState({ person: "", phone: a.phone || "", email: given?.email || a.email || "", note: "" });
+  // Name and phone start from what they already told the designer (a portfolio's name is theirs; a business's first team
+  // member; the phone they gave, or one in their outlets), else what they sent last time on this browser.
+  const [f, setF] = useState(() => { const me = lastMe(); return { person: personFrom(a) || me.person, phone: phoneFrom(a) || me.phone, email: given?.email || a.email || "", note: "" }; });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(sent);
   // Email: confirmed with a code sent to it. `pass` is what the request carries once that is done.
@@ -1281,6 +1297,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     setBusy(true);
     try {
       const sent = await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass.otp ? { otp: pass.otp } : { skip: pass.skip }), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) });
+      try { localStorage.setItem("diy-me", JSON.stringify({ person: f.person.trim(), phone: f.phone.trim() })); } catch { /* private window */ }
       if (sent?.num) setNum({ n: sent.num, k: sent.k || "" });
       setDone(true); onSent();
     } catch (e: any) { toast(e?.message || "Couldn't send. Please try again.", "bad"); }
@@ -1288,10 +1305,12 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
   };
   const copyIt = async () => { try { await navigator.clipboard.writeText(msg); toast("Details copied"); } catch { prompt("Copy these details:", msg); } };
   return (
-    <div role="dialog" aria-modal="true" aria-label="Connect with Picaffectz" className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" onClick={onClose}>
-      <div ref={card} className="card flex max-h-[90vh] w-full max-w-lg flex-col gap-4 overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+    // Closes only from its own buttons (Not now, Close, ×): a click beside it must not lose what they typed.
+    <div role="dialog" aria-modal="true" aria-label="Connect with Picaffectz" className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
+      <div ref={card} className="card relative flex max-h-[90vh] w-full max-w-lg flex-col gap-4 overflow-y-auto p-6">
+        <button type="button" className="icon-btn absolute right-3 top-3" onClick={onClose} aria-label="Close" title="Close">✕</button>
         {done ? <>
-          <h2 className="font-display text-2xl font-extrabold">Thank you! Your request is sent.</h2>
+          <h2 className="pr-10 font-display text-2xl font-extrabold">Thank you! Your request is sent.</h2>
           <p className="text-sm text-ink-300">We have your design and your details. Next, on your tracking page: edit it yourself (pay once and it's put online by itself in a few minutes), or let us build it and edit it for you.</p>
           {num && <div className="rounded-xl border border-ink-700 bg-ink-950/40 p-4" aria-label="Your request number">
             <span className="label">Your request number</span>
@@ -1303,7 +1322,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
             <button type="button" className={`btn ${num ? "" : "btn-pri"} self-start`} onClick={onClose}>Close</button>
           </div>
         </> : <>
-          <h2 className="font-display text-2xl font-extrabold">Let's finish your website</h2>
+          <h2 className="pr-10 font-display text-2xl font-extrabold">Let's finish your website</h2>
           <p className="text-sm text-ink-300">This preview isn't published. Send us your design and we'll get back to you about the final website, the price and anything extra you'd like.</p>
           {host ? <>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1454,6 +1473,9 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const [t, setT] = useState<Track | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [pv, setPv] = useState<{ design: Design; a: Answers } | null>(null), [opening, setOpening] = useState(false);
   const [declined, setDeclined] = useState<{ code: string; studio: string } | null>(null);
+  // Opened with its number and key (Track my web and choose, an emailed link, a bookmark): it signs in by itself, so the
+  // sign-in card waits blurred and untouchable behind "Opening your website…" until it has answered.
+  const [autoOpen, setAutoOpen] = useState(!!(start.num && start.k));
   const look = async (h: DesignHost, q: { num: string; email?: string; k?: string }, quiet = false) => {
     if (!quiet) { setBusy(true); setErr(""); }
     try {
@@ -1485,8 +1507,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         history.replaceState(history.state, "", location.pathname + `#/design?track=${start.num.padStart(4, "0")}&k=${start.k}`);
         if (ref) { setPaying("check"); try { await diyPayDone(h, { num: +start.num, k: start.k, ref }); setPayOk("Payment received. Thank you!"); try { sessionStorage.removeItem("diy-pay:" + start.num); } catch { /* private mode */ } } catch (e: any) { setPayErr(e?.message || "We couldn't confirm the payment yet."); } setPaying(""); }
       }
-      look(h, { num: start.num, k: start.k });
-    });
+      await look(h, { num: start.num, k: start.k });
+    }).finally(() => setAutoOpen(false));
   }, []);
   /** Pays for the chosen plan: Razorpay opens over this page; the others go to their own page and come back here. */
   const pay = async (gw: string, as?: "upgrade" | "more") => {
@@ -1592,8 +1614,9 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           </form>}
         </section> : <>
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
-        {!t && host !== null && (
-          <form onSubmit={go} style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6" aria-label="Find my website">
+        {!t && host !== null && (<div className="relative mx-auto w-full max-w-md" aria-busy={autoOpen || undefined}>
+          {autoOpen && <div role="status" className="absolute inset-0 z-10 grid place-items-center"><p className="inline-flex items-center gap-2 rounded-full border border-ink-700 bg-ink-900/90 px-4 py-2 text-sm font-semibold text-ink-100 shadow-lg"><Spinner />Opening your website…</p></div>}
+          <form onSubmit={go} {...(autoOpen ? ({ inert: "" } as any) : {})} aria-hidden={autoOpen || undefined} style={bubSt()} className={`diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6 transition ${autoOpen ? "pointer-events-none select-none blur-[3px]" : ""}`} aria-label="Find my website">
             <div><h1 className="font-display text-2xl font-extrabold">Track your website</h1><p className="mt-1 text-sm text-ink-300">Enter the number from the email we sent when you sent your design, and the same email address.</p></div>
             <label className="flex flex-col gap-1.5"><span className="label">Your number</span>
               <span className="input flex items-center gap-0 p-0 focus-within:ring-2 focus-within:ring-brand-400/60">
@@ -1605,7 +1628,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {err && <p className="text-[13px] text-red-300" role="alert">{plain(err)}</p>}
             <button type="submit" className="btn btn-pri" disabled={busy || !host || !num || !mail.trim()}>{busy ? "Finding it…" : "Track"}</button>
           </form>
-        )}
+        </div>)}
         {t && (<>
           <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Your website">
             <div className="flex flex-wrap items-start gap-3">

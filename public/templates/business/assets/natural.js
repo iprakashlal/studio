@@ -33,7 +33,9 @@
     if (o.ornament === "solid" || o.ornament === "outline" || o.ornament === "soft") o.ornament = "none";
     if (OVERLAY_OFF.test(String(o.overlay || ""))) o.overlay = "none";
     if (o.herofx === "float") o.herofx = "breathe";
-    if (ABSTRACT_BG.test(String(o.animBg || "-"))) o.animBg = "";
+    // Drawn (non-natural) moving backgrounds are off unless the owner picked one since they came back to the list
+    // (animBgPicked, set by the editor); one saved from before stays off.
+    if (ABSTRACT_BG.test(String(o.animBg || "-")) && o.animBgPicked !== 2) o.animBg = "";
     // The portfolio's drawn layers: blueprint grid, corner glow, line network, 3D shapes and floating solids.
     ["showGrid", "showGlow", "showNetwork", "show3D", "showSolids"].forEach(function (k) { if (k in o) o[k] = false; });
     return o;
@@ -58,7 +60,7 @@
       var work = (C.work && C.work.items) || [];
       C.hero.graphic = work.some(function (w) { return w && w.image && w.image.url; }) ? "cards" : "monogram";
     }
-    if (C.sectionBg && typeof C.sectionBg === "object") for (var s in C.sectionBg) { var b = C.sectionBg[s]; if (b && b.pattern === "mesh") b.pattern = "grain"; if (b && ABSTRACT_BG.test(String(b.anim || "-"))) b.anim = ""; }
+    if (C.sectionBg && typeof C.sectionBg === "object") for (var s in C.sectionBg) { var b = C.sectionBg[s]; if (b && b.pattern === "mesh") b.pattern = "grain"; if (b && ABSTRACT_BG.test(String(b.anim || "-")) && b.animPicked !== 2) b.anim = ""; }
     if (PH.length) { var i = 0; walk(C, function (o) { if (isDrawn(o.url)) o.url = photo(i++); }); }
     patchMotifs();
     schedule();

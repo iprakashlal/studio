@@ -36,6 +36,9 @@
     // Drawn (non-natural) moving backgrounds are off unless the owner picked one since they came back to the list
     // (animBgPicked, set by the editor); one saved from before stays off.
     if (ABSTRACT_BG.test(String(o.animBg || "-")) && o.animBgPicked !== 2) o.animBg = "";
+    // A moving background a theme brought (animBgFrom: that theme's id) goes when the site moves to another theme; one the
+    // owner picked in the list (which clears animBgFrom) stays.
+    if (o.animBgFrom && o.animBgFrom !== o.preset) { o.animBg = ""; o.animBgFrom = ""; }
     // The portfolio's drawn layers: blueprint grid, corner glow, line network, 3D shapes and floating solids.
     ["showGrid", "showGlow", "showNetwork", "show3D", "showSolids"].forEach(function (k) { if (k in o) o[k] = false; });
     return o;

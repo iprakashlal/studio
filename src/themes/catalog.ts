@@ -5,6 +5,7 @@
 
 import { withIndianPatterns } from "./indianpatterns";
 import { INDIAN_LOOKS, indianTheme, spreadPick } from "./indian";
+import { ANIM_TAG, tagAnimated, themeAnimValues } from "./animthemes";
 import "../fx/motifs.js";
 import "../fx/natural.js";
 import "../fx/layouts.js";
@@ -440,7 +441,7 @@ const BASE_THEMES: Theme[] = ROWS.map((r) => {
 /** True when a theme turns on any interaction effect. */
 export const hasFx = (t: Theme) => FX_KEYS.some((k) => t.fx[k] !== "none");
 
-export const THEME_TAGS = ["Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive"];
+export const THEME_TAGS = ["Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive", ANIM_TAG];
 
 /** Signature themes: a whole new portfolio layout, not just a restyle. */
 const VELOCITY: Theme = {
@@ -462,9 +463,9 @@ const INDIAN_THEMES: Theme[] = (() => {
   return INDIAN_LOOKS.map((s, i) => indianTheme(spreadPick(pool, i), s, (s.festive ? "fest-" : "in-") + s.key, s.name, [s.festive ? "Homemade" : "Craft"]));
 })();
 
-export const THEMES: Theme[] = [VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES];
+export const THEMES: Theme[] = tagAnimated([VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES]);
 
-const styleValues = (t: Theme) => ({ preset: t.id, ...t.style, ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), motif: t.motif, introBg: t.colors.deep, introFg: onColor(t.colors.deep) });
+const styleValues = (t: Theme) => ({ preset: t.id, ...themeAnimValues(t), ...t.style, ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), motif: t.motif, introBg: t.colors.deep, introFg: onColor(t.colors.deep) });
 
 /** Portfolio content.theme values for a theme. Keeps keys the theme doesn't set. */
 export function portfolioThemeValues(t: Theme): Record<string, unknown> {

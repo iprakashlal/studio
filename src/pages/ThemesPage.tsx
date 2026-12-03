@@ -69,7 +69,7 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
   const [shared] = useState<string[]>(init.list);
   const [only, setOnly] = useState<"" | "shared" | "mine">(init.list.length ? "shared" : "");
   const [samples, setSamples] = useState<Record<Kind, any>>({ portfolio: null, store: null, business: null, restaurant: null, events: null });
-  const pool = poolOf(kind), tags = kind === "business" ? BIZ_STYLE_TAGS : kind === "restaurant" ? REST_TAGS : kind === "events" ? [...EVT_GROUPS, "Light", "Dark", "Bold", "Classy", "Modern", "Minimal", "Warm", "Calm", "Luxury", "Nature"] : THEME_TAGS;
+  const pool = poolOf(kind), tags = kind === "business" ? BIZ_STYLE_TAGS : kind === "restaurant" ? REST_TAGS : kind === "events" ? [...EVT_GROUPS, "Light", "Dark", "Bold", "Classy", "Modern", "Minimal", "Warm", "Calm", "Luxury", "Nature", "Indian", "Festive", "Animated"] : THEME_TAGS;
   useEffect(() => setLim(STEP), [kind, tag, q, only]);
   // Switching between business and the other types changes the theme list: clear what doesn't belong.
   // Developer tools opened (see PageGuard): the big preview and the hover preview (their frames) are removed.

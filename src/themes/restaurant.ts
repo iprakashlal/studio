@@ -5,6 +5,7 @@ import { diversify, knob } from "./diversify";
 // bar, menu style, background, section edge, ornament and gallery.
 import { withIndianPatterns } from "./indianpatterns";
 import { INDIAN_LOOKS, indianTheme, spreadPick } from "./indian";
+import { ANIM_TAG, tagAnimated, themeAnimValues } from "./animthemes";
 import { type Axis, type Theme, FX_KEYS, onColor, DISPLAY_FONTS, BODY_FONTS } from "./catalog";
 import { LOOK_AXIS, LOOK_TAGS, lookOk, lookTheme } from "./looks";
 
@@ -27,7 +28,7 @@ export const REST_AXES: Record<string, Axis> = {
   width: { key: "width", label: "Page width", options: [["normal", "Standard"], ["wide", "Wide"], ["narrow", "Narrow"], ["xwide", "Extra wide"], ["full", "Full, edge to edge"]] },
 };
 
-export const REST_TAGS = ["Classic", "Modern", "Light", "Dark", "Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Festive", "Dessert", "Family", "Warm", "Fresh", "Bold", "Minimal", "Luxury", "Rustic", "Brewery", "Cloud kitchen", "Picaffectz", ...LOOK_TAGS];
+export const REST_TAGS = ["Classic", "Modern", "Light", "Dark", "Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Festive", ANIM_TAG, "Dessert", "Family", "Warm", "Fresh", "Bold", "Minimal", "Luxury", "Rustic", "Brewery", "Cloud kitchen", "Picaffectz", ...LOOK_TAGS];
 /** Headline fonts the restaurant site can load (the shared list plus a few made for menus and signs). */
 export const REST_DISPLAY_FONTS = [...DISPLAY_FONTS, ...["Marcellus", "Cinzel", "Abril Fatface", "Yeseva One", "Prata", "Italiana", "Philosopher", "Bodoni Moda", "Spectral", "Alfa Slab One", "Righteous", "Caveat", "Jost", "Raleway", "Quicksand"].filter((f) => !DISPLAY_FONTS.includes(f))];
 export const REST_BODY_FONTS = [...BODY_FONTS, ...["Mulish", "Jost", "Raleway", "Quicksand", "Spectral"].filter((f) => !BODY_FONTS.includes(f))];
@@ -256,6 +257,7 @@ diversify(REST_THEMES, (t) => [t.look, t.style.layout, t.style.heroArt, t.style.
    knob<RestTheme>("style", "nav", REST_AXES.nav.options.map(([v]) => v)), knob<RestTheme>("style", "cards", REST_AXES.cards.options.map(([v]) => v))]);
 
 /** Stable IDs for restaurant themes: R-001 … in the order above. Add new themes at the end only. */
+tagAnimated(REST_THEMES);
 export const REST_CODES: Record<string, string> = Object.fromEntries(REST_THEMES.map((t, i) => [t.id, "R-" + String(i + 1).padStart(3, "0")]));
 export const isRestTheme = (id: string) => id.startsWith("rest-");
 /** What makes a theme's look its own, as one string (used to check that no two are alike). */
@@ -273,6 +275,6 @@ export function restaurantThemeValues(t: Theme): Record<string, unknown> {
     pattern: ok("pattern", s.pattern, "none"), bands: ok("bands", r?.bands, "soft"), menuStyle: ok("menuStyle", r?.menuStyle, "classic"), divider: ok("divider", r?.divider, "none"),
     ornament: ok("ornament", r?.ornament, "none"), gallery: ok("gallery", r?.gallery, "grid"),
     motionStyle: ok("motionStyle", s.motionStyle, "rise"), width: s.width === "wide" ? "wide" : "normal",
-    ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), ...(t.motif !== "geometric" ? { motif: t.motif } : {}), introBg: c.deep, introFg: onColor(c.deep),
+    ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), ...(t.motif !== "geometric" ? { motif: t.motif } : {}), introBg: c.deep, introFg: onColor(c.deep), ...themeAnimValues(t),
   };
 }

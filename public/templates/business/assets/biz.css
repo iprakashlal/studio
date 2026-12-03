@@ -546,3 +546,40 @@ html[data-bands=deep]:is([data-buttons=outline],[data-buttons=underline]) .band 
 @media (max-width:480px){.h1{overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}.h1 :is(.fx-w,.ui-w){max-width:100%;white-space:normal;overflow-wrap:anywhere}.hero-text{min-width:0;max-width:100%}}
 /* Underlined buttons in the menu bar take the bar's text colour (the bar can be dark); on a dark bar outlined ones do too. */
 html[data-buttons=underline] header.nav .btn,html[data-nav=dark][data-buttons=outline] header.nav .btn{color:inherit!important;border-color:currentColor}
+
+/* ===== Key layouts: Split (the default) and Center. Polish, and each its own entrance and hover. ===== */
+/* No lone card on a last row: four services sit 2 × 2 or in one row; five or six in threes. */
+@media (min-width:900px){.svc-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1120px){.svc-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}.svc-grid:is(:has(>:nth-child(5):last-child),:has(>:nth-child(6):last-child)){grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Split: the picture sits on a soft accent plate, never taller than the first screen; the eyebrow gets a short rule. */
+html:is(:not([data-layout]),[data-layout=split]) .hero-media:not(.none):not(.col){max-height:min(76vh,620px);box-shadow:-22px 22px 0 -6px color-mix(in srgb,var(--c1) 16%,transparent)}
+@media (max-width:700px){html:is(:not([data-layout]),[data-layout=split]) .hero-media:not(.none):not(.col){max-height:min(56vh,420px);box-shadow:0 14px 0 -6px color-mix(in srgb,var(--c1) 16%,transparent)}}
+html:is(:not([data-layout]),[data-layout=split]) .hero .hero-text>.eyebrow::before{content:"";display:inline-block;width:26px;height:1.5px;background:currentColor;vertical-align:middle;margin:-2px 10px 0 0;opacity:.8}
+/* Center: the picture is a wide, cinematic band under the words instead of a tall block. */
+html[data-layout=center] .hero-media:not(.none):not(.col){aspect-ratio:21/9;width:min(100%,1080px);max-height:62vh}
+@media (max-width:700px){html[data-layout=center] .hero-media:not(.none):not(.col){aspect-ratio:4/3}}
+@media (prefers-reduced-motion:no-preference){
+  /* Split entrance: the words rise one after another; an accent panel wipes up off the picture, which settles from a slight zoom. */
+  html:not(.lp-done):not(.fx-loading):is(:not([data-layout]),[data-layout=split]) .hero .hero-text>*{animation:lpRise .9s cubic-bezier(.2,.75,.15,1) both;animation-delay:calc(var(--lpi,0) * 90ms + 100ms)}
+  html:not(.lp-done):not(.fx-loading):is(:not([data-layout]),[data-layout=split]) .hero-media:not(.none)::after{content:"";position:absolute;inset:0;z-index:3;background:var(--c1);transform-origin:50% 0;animation:lpWipe 1.05s cubic-bezier(.75,0,.2,1) .2s both;pointer-events:none}
+  html:not(.lp-done):not(.fx-loading):is(:not([data-layout]),[data-layout=split]) .hero-media:not(.none)>:is(img,video){animation:lpSettle 1.9s cubic-bezier(.2,.7,.1,1) .2s both}
+  /* Center entrance: the words come into focus; the picture lifts in after them. */
+  html:not(.lp-done):not(.fx-loading)[data-layout=center] .hero .hero-text>*{animation:lpFocus 1s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--lpi,0) * 80ms + 80ms)}
+  html:not(.lp-done):not(.fx-loading)[data-layout=center] .hero-media:not(.none){animation:lpLift 1.2s cubic-bezier(.2,.75,.15,1) .45s both}
+  .hero .hero-text>:nth-child(2){--lpi:1}.hero .hero-text>:nth-child(3){--lpi:2}.hero .hero-text>:nth-child(4){--lpi:3}.hero .hero-text>:nth-child(5){--lpi:4}.hero .hero-text>:nth-child(n+6){--lpi:5}
+}
+@keyframes lpRise{from{opacity:0;transform:translateY(26px)}}
+@keyframes lpWipe{from{transform:scaleY(1)}to{transform:scaleY(0)}}
+@keyframes lpSettle{from{transform:scale(1.12)}}
+@keyframes lpFocus{from{opacity:0;filter:blur(10px);transform:translateY(14px)}}
+@keyframes lpLift{from{opacity:0;transform:translateY(48px) scale(.96)}}
+/* Hover (when the theme has no hover effect of its own): Split cards lift onto an accent shadow; Center cards light an accent ring. Transform and shadow only, so it stays smooth on phones. */
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  html:is(:not([data-hoverfx]),[data-hoverfx=none]):is(:not([data-layout]),[data-layout=split]) main .card{transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s,border-color .35s}
+  html:is(:not([data-hoverfx]),[data-hoverfx=none]):is(:not([data-layout]),[data-layout=split]) main .card:hover{transform:translateY(-4px);box-shadow:0 18px 40px -20px color-mix(in srgb,var(--c1) 50%,transparent);border-color:color-mix(in srgb,var(--c1) 40%,var(--line))}
+  html:is(:not([data-hoverfx]),[data-hoverfx=none])[data-layout=center] main .card{transition:box-shadow .35s,transform .35s cubic-bezier(.2,.7,.2,1)}
+  html:is(:not([data-hoverfx]),[data-hoverfx=none])[data-layout=center] main .card:hover{transform:scale(1.015);box-shadow:0 0 0 1.5px color-mix(in srgb,var(--c1) 60%,transparent),0 22px 50px -26px color-mix(in srgb,var(--c1) 65%,transparent)}
+}
+
+/* While the intro screen is up, the hero waits hidden and makes its entrance as the intro leaves. */
+@media (prefers-reduced-motion:no-preference){html.fx-loading:not(.lp-done) .hero :is(.hero-text,.htx,.h-text)>*,html.fx-loading:not(.lp-done) .hero :is(.hero-media:not(.none),.art,.stage-wrap){opacity:0}}

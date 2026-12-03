@@ -338,7 +338,9 @@
     }
     document.body.appendChild(box);
     var hold = kind === "counter" ? 1200 : 1050, done = false, started = false;
-    function out() { if (done) return; done = true; box.classList.add("out"); setTimeout(function () { box.remove(); }, kind === "columns" ? 1400 : 1100); }
+    // While the intro is up, the layouts' entrance waits (html.fx-loading): it plays as the intro leaves, not unseen beneath it.
+    document.documentElement.classList.add("fx-loading"); lpDelay();
+    function out() { if (done) return; done = true; box.classList.add("out"); document.documentElement.classList.remove("fx-loading"); lpDelay(); setTimeout(function () { box.remove(); }, kind === "columns" ? 1400 : 1100); }
     // Start once the font is ready (at most 800 ms), so the name never appears in a fallback font and then jumps.
     function start() {
       if (started) return; started = true;
@@ -1787,8 +1789,13 @@
     if (!document.getElementById("fx-glass")) { var g = document.createElement("style"); g.id = "fx-glass"; g.textContent = GLASS_CSS; document.head.appendChild(g); }
     doc.setAttribute("data-glass", isDark() ? "dark" : "light");
   }
+  // The layouts' entrance plays once, when the page first opens: after that (a preview redrawn as you type, a theme
+  // tried on in the gallery) the page appears at once. Templates' CSS keys their entrances on html:not(.lp-done).
+  var lpTimer = 0;
+  function lpDelay() { clearTimeout(lpTimer); lpTimer = setTimeout(function () { if (!document.documentElement.classList.contains("fx-loading")) document.documentElement.classList.add("lp-done"); }, 2600); }
   function init(opts) {
     opts = opts || {};
+    if (!lpTimer) lpDelay();
     var root = opts.root || document.body;
     try { legalBits(opts, root); } catch (e) { /* never worth a broken page */ }
     try { sectionBgs(opts, root); } catch (e) { /* a background is never worth a broken page */ }

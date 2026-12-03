@@ -690,3 +690,18 @@ html[data-crumbs=off] :is(.crumbs,.sp-crumbs,.solo-top){display:none}
 a[href^="mailto:"],address,.addr{overflow-wrap:anywhere;min-width:0}
 /* Text-like buttons (underline, outline) on the coloured banner take the banner's text colour, so they stay readable. */
 html:is([data-buttons=underline],[data-buttons=outline]) .banner .btn{color:inherit!important;border-color:currentColor}
+
+/* ===== Key layout: Split (the default). Polish and its own entrance. ===== */
+/* Three categories fill the row instead of leaving a gap at the end. */
+@media (min-width:760px){.cats:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (prefers-reduced-motion:no-preference){
+  /* The words rise one after another; the picture tiles cascade in from a soft scale. */
+  html:not(.lp-done):not(.fx-loading):is(:not([data-layout]),[data-layout=split]) .hero .htx>*{animation:lpRise .9s cubic-bezier(.2,.75,.15,1) both;animation-delay:calc(var(--lpi,0) * 90ms + 100ms)}
+  .hero .htx>:nth-child(2){--lpi:1}.hero .htx>:nth-child(3){--lpi:2}.hero .htx>:nth-child(4){--lpi:3}.hero .htx>:nth-child(n+5){--lpi:4}
+  html:not(.lp-done):not(.fx-loading):is(:not([data-layout]),[data-layout=split]) .hero .art{animation:lpTile 1.1s cubic-bezier(.2,.75,.15,1) .25s both}
+}
+@keyframes lpRise{from{opacity:0;transform:translateY(26px)}}
+@keyframes lpTile{from{opacity:0;transform:translateY(30px) scale(.94) rotate(-1.2deg)}}
+
+/* While the intro screen is up, the hero waits hidden and makes its entrance as the intro leaves. */
+@media (prefers-reduced-motion:no-preference){html.fx-loading:not(.lp-done) .hero :is(.hero-text,.htx,.h-text)>*,html.fx-loading:not(.lp-done) .hero :is(.hero-media:not(.none),.art,.stage-wrap){opacity:0}}

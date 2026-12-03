@@ -58,6 +58,18 @@ img{max-width:100%}
 .solids .shp{position:absolute;opacity:.85;will-change:transform}
 /* classic page only: the Motion layouts position their own header (fixed menus) and canvas */
 html:is([data-kit=classic],:not([data-kit])) #siteRoot :is(main,footer,header:not(.nav):not(.vx-hdr)){position:relative;z-index:2}
+/* Classic (the portfolio layout most themes use): its own entrance, once, when the page first opens: the words rise in
+   turn and the hero graphic drifts up into place. Transform and opacity only, and none with reduced motion. */
+@media (prefers-reduced-motion:no-preference){
+  html:not(.lp-done):not(.fx-loading):is([data-kit=classic],:not([data-kit])) .hero .h-text>*{animation:lpRise .9s cubic-bezier(.2,.75,.15,1) both;animation-delay:calc(var(--lpi,0) * 90ms + 120ms)}
+  .hero .h-text>:nth-child(2){--lpi:1}.hero .h-text>:nth-child(3){--lpi:2}.hero .h-text>:nth-child(4){--lpi:3}.hero .h-text>:nth-child(n+5){--lpi:4}
+  html:not(.lp-done):not(.fx-loading):is([data-kit=classic],:not([data-kit])) .hero .stage-wrap{animation:lpDrift 1.4s cubic-bezier(.2,.75,.15,1) .35s both}
+}
+@keyframes lpRise{from{opacity:0;transform:translateY(26px)}}
+@keyframes lpDrift{from{opacity:0;transform:translateY(40px) rotate(-2deg) scale(.96)}}
+/* While the intro screen is up, the hero waits hidden and makes its entrance as the intro leaves. */
+@media (prefers-reduced-motion:no-preference){html.fx-loading:not(.lp-done) .hero :is(.hero-text,.htx,.h-text)>*,html.fx-loading:not(.lp-done) .hero :is(.hero-media:not(.none),.art,.stage-wrap){opacity:0}}
+
 .shp{display:block}
 .shp.circle{border-radius:50%}
 .shp.mo{background:none!important;border:0!important;flex:none}

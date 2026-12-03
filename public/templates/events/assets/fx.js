@@ -954,7 +954,7 @@
   // "pattern") and for the page or its hero (theme.animBg). They take the theme's colours, pause when out of sight
   // or when the tab is hidden, and stay still for visitors who ask their device for less motion.
   var ANIMS = { motion: 1, sand: 1, dunes: 1, sandlogo: 1, synth: 1, liquid: 1, terrain: 1, aurora: 1, stars: 1, flow: 1, silk: 1, bubbles: 1, rain: 1, fireflies: 1, ripple: 1, petals: 1, hex: 1, orbit: 1, warp: 1, midnight: 1, blueprint: 1, midnightdraft: 1 };
-  var PATTERNS = { dots: 1, grid: 1, lines: 1, columns: 1, diagonal: 1, cross: 1, waves: 1, rings: 1, topo: 1, gingham: 1, stripes: 1, mesh: 1, grain: 1 };
+  var PATTERNS = { dots: 1, grid: 1, lines: 1, columns: 1, diagonal: 1, cross: 1, waves: 1, rings: 1, topo: 1, gingham: 1, stripes: 1, mesh: 1, grain: 1, blockprint: 1, madhubani: 1, warli: 1, kolam: 1, paisley: 1, jaali: 1, temple: 1, truckart: 1, bandhani: 1 };
   function rgbOf(str) { var m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?/.exec(String(str || "")); if (!m) return null; var a = m[4] == null ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]; return a < 0.05 ? null : [Math.round(+m[1]), Math.round(+m[2]), Math.round(+m[3])]; }
   /** The colours to draw with: the theme's two accents, and the colour behind `el` (its own, else the nearest one above it). */
   function animCols(el, fixed) {
@@ -1484,7 +1484,8 @@
       case "mesh": return "radial-gradient(60% 90% at 12% 8%," + RGBA(K.c1, K.dark ? 0.5 : 0.32) + ",transparent 62%),radial-gradient(55% 80% at 92% 96%," + c + ",transparent 60%),radial-gradient(40% 60% at 70% 20%," + RGBA(K.c2, 0.16) + ",transparent 60%)";
       case "grain": return svg(160, 160, "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 " + (K.dark ? 1 : 0) + " 0 0 0 0 " + (K.dark ? 1 : 0) + " 0 0 0 0 " + (K.dark ? 1 : 0) + " 0 0 0 " + (K.dark ? 0.22 : 0.3) + " 0'/></filter><rect width='160' height='160' filter='url(#n)'/>");
     }
-    return "";
+    // India's own crafts (block print, Madhubani, Warli, kolam…), drawn by assets/natural.js
+    var N = window.SiteNatural; return N && N.art ? N.art(name, s, op + 0.12) : "";
   }
   /** The page's own moving background (Theme & layout → Style): in the hero, or fixed behind the whole page. */
   var pageAnim = null;

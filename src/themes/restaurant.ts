@@ -3,6 +3,8 @@ import { diversify, knob } from "./diversify";
 // They have their own IDs (R-001 …) and their own style options, which match
 // public/templates/restaurant/assets/rest.css. No two themes share the same mix of hero layout, picture frame, menu
 // bar, menu style, background, section edge, ornament and gallery.
+import { withIndianPatterns } from "./indianpatterns";
+import { INDIAN_LOOKS, indianTheme, spreadPick } from "./indian";
 import { type Axis, type Theme, FX_KEYS, onColor, DISPLAY_FONTS, BODY_FONTS } from "./catalog";
 import { LOOK_AXIS, LOOK_TAGS, lookOk, lookTheme } from "./looks";
 
@@ -17,7 +19,7 @@ export const REST_AXES: Record<string, Axis> = {
   heading: { key: "heading", label: "Headings", options: [["normal", "Bold"], ["upper", "CAPITALS"], ["serif", "Light, italic highlights"], ["light", "Light"]] },
   shead: { key: "shead", label: "Section titles", options: [["label", "Small label"], ["line", "Label with a rule"], ["number", "Numbered"], ["center", "Centred"], ["bar", "Accent bar"], ["ornament", "Centred with the ornament"]] },
   ornament: { key: "ornament", label: "Ornament", options: [["none", "None"], ["flourish", "Flourish"], ["cutlery", "Fork and knife"], ["leaf", "Leaves"], ["star", "Star"], ["wheat", "Wheat"], ["dots", "Dots"], ["diamond", "Diamond"], ["steam", "Steaming dish"], ["sun", "Sun"]] },
-  pattern: { key: "pattern", label: "Background", options: [["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]] },
+  pattern: { key: "pattern", label: "Background", options: withIndianPatterns([["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]]) },
   bands: { key: "bands", label: "Section bands", options: [["soft", "Alternate soft bands"], ["deep", "Alternate dark bands"], ["lines", "Divider lines"], ["none", "None"], ["tint", "Accent tint"], ["gradient", "Fading gradient"], ["glow", "Corner glow"], ["dots", "Dotted paper"], ["grid", "Grid paper"], ["stripe", "Accent stripe on top"], ["sheet", "Rounded sheets"], ["slant", "Slanted edges"], ["panel", "Floating panels"], ["outline", "Outlined panels"]] },
   divider: { key: "divider", label: "Edge of the bands", options: [["none", "Straight"], ["wave", "Wave"], ["scallop", "Scallop"], ["zigzag", "Zigzag"], ["torn", "Torn paper"], ["slant", "Slant"]] },
   gallery: { key: "gallery", label: "Gallery layout", options: [["grid", "Even grid"], ["masonry", "Masonry"], ["mosaic", "Mosaic with large photos"], ["strip", "Sideways strip"]] },
@@ -25,7 +27,7 @@ export const REST_AXES: Record<string, Axis> = {
   width: { key: "width", label: "Page width", options: [["normal", "Standard"], ["wide", "Wide"], ["narrow", "Narrow"], ["xwide", "Extra wide"], ["full", "Full, edge to edge"]] },
 };
 
-export const REST_TAGS = ["Classic", "Modern", "Light", "Dark", "Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Dessert", "Family", "Warm", "Fresh", "Bold", "Minimal", "Luxury", "Rustic", "Brewery", "Cloud kitchen", "Picaffectz", ...LOOK_TAGS];
+export const REST_TAGS = ["Classic", "Modern", "Light", "Dark", "Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Festive", "Dessert", "Family", "Warm", "Fresh", "Bold", "Minimal", "Luxury", "Rustic", "Brewery", "Cloud kitchen", "Picaffectz", ...LOOK_TAGS];
 /** Headline fonts the restaurant site can load (the shared list plus a few made for menus and signs). */
 export const REST_DISPLAY_FONTS = [...DISPLAY_FONTS, ...["Marcellus", "Cinzel", "Abril Fatface", "Yeseva One", "Prata", "Italiana", "Philosopher", "Bodoni Moda", "Spectral", "Alfa Slab One", "Righteous", "Caveat", "Jost", "Raleway", "Quicksand"].filter((f) => !DISPLAY_FONTS.includes(f))];
 export const REST_BODY_FONTS = [...BODY_FONTS, ...["Mulish", "Jost", "Raleway", "Quicksand", "Spectral"].filter((f) => !BODY_FONTS.includes(f))];
@@ -243,7 +245,9 @@ const kslug = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").
 export const REST_THEMES: RestTheme[] = [...REST_BASE.map((t) => ({ ...t })), ...REST_KINDS.flatMap((kind) => {
   const base = REST_BASE.find((t) => t.tags.includes(kind)) || REST_BASE[0];
   return (["neu", "spatial"] as const).map((l) => lookTheme(base, l, `rest-${l}-${kslug(kind)}`, `${kind} · ${l === "neu" ? "Neumorphism" : "Spatial UI"}`, [kind], l === "spatial" ? true : base.dark));
-})];
+}),
+// Indian-made looks (themes/indian.ts), each on a different restaurant theme's structure; last, so the codes never move.
+...INDIAN_LOOKS.map((s, i) => indianTheme(spreadPick(REST_BASE, i, 11, 2), s, `rest-in-${s.key}`, s.name, ["Indian"]))];
 
 // No two restaurant themes share a layout (colours and fonts aside): later look-alikes get a different frame, menu style, gallery…
 diversify(REST_THEMES, (t) => [t.look, t.style.layout, t.style.heroArt, t.style.nav, t.rest.menuStyle, t.rest.divider, t.rest.gallery, t.style.cards, t.style.shead].join(" "),

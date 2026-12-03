@@ -2,6 +2,8 @@ import { diversify, knob } from "./diversify";
 // Themes for the Business / professional portfolio template: serious, modern and classy looks for companies,
 // firms, agencies and practices. They have their own IDs (B-01 …) and their own style options, which match
 // public/templates/business/assets/biz.css.
+import { withIndianPatterns } from "./indianpatterns";
+import { INDIAN_LOOKS, INDIAN_TAGS, indianTheme, spreadPick } from "./indian";
 import { type Axis, type Theme, BODY_FONTS, DISPLAY_FONTS, FX_KEYS, onColor } from "./catalog";
 import { LOOK_AXIS_UI, LOOK_TAGS, lookOk, lookTheme } from "./looks";
 import { UI_STYLES, UI_TAGS, contrast, hsl, hueOf, spin, uiKindSpec } from "./uistyles";
@@ -21,13 +23,13 @@ export const BIZ_AXES: Record<string, Axis> = {
   buttons: { key: "buttons", label: "Buttons", options: [["rounded", "Rounded"], ["pill", "Pill"], ["sharp", "Square"], ["outline", "Outline"], ["underline", "Underlined text"]] },
   heading: { key: "heading", label: "Headings", options: [["normal", "Bold"], ["upper", "CAPITALS"], ["serif", "Light serif, italic highlights"], ["light", "Light"]] },
   shead: { key: "shead", label: "Section titles", options: [["label", "Small label"], ["line", "Label with a rule"], ["number", "Numbered"], ["center", "Centred"], ["bar", "Accent bar"]] },
-  pattern: { key: "pattern", label: "Background", options: [["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]] },
+  pattern: { key: "pattern", label: "Background", options: withIndianPatterns([["none", "Plain"], ["tint", "Soft tint"], ["paper", "Paper"], ["linen", "Linen"], ["stone", "Stone"], ["photo", "Dimmed photo behind the page"]]) },
   bands: { key: "bands", label: "Section bands", options: [["soft", "Alternate soft bands"], ["deep", "Alternate dark bands"], ["lines", "Divider lines"], ["none", "None"], ["tint", "Accent tint"], ["gradient", "Fading gradient"], ["glow", "Corner glow"], ["dots", "Dotted paper"], ["grid", "Grid paper"], ["stripe", "Accent stripe on top"], ["sheet", "Rounded sheets"], ["slant", "Slanted edges"], ["panel", "Floating panels"], ["outline", "Outlined panels"]] },
   motionStyle: { key: "motionStyle", label: "Reveal animation", options: [["rise", "Rise in"], ["fade", "Fade in"], ["none", "None"]] },
   width: { key: "width", label: "Page width", options: [["normal", "Standard"], ["wide", "Wide"], ["narrow", "Narrow"], ["xwide", "Extra wide"], ["full", "Full, edge to edge"]] },
 };
 
-export const BIZ_STYLE_TAGS = [...LOOK_TAGS, ...UI_TAGS, "Corporate", "Finance", "Legal", "Consulting", "Tech", "Health", "Creative", "Industry", "Property", "Hospitality", "Light", "Dark", "Classy", "Modern", "Bold", "Minimal", "Warm", "Calm", "Nature", "Luxury", "Factory", "Agency", "Education", "Picaffectz", "Gym", "Fitness", "Trainer", "Coach", "Wellness", "Yoga", "Meditation", "Nutrition", "Dietitian", "Weight-Loss", "Sports", "Bodybuilding", "Health-Club", "Doctor", "Clinic", "Dentist", "PCOS", "Ayurveda"];
+export const BIZ_STYLE_TAGS = [...LOOK_TAGS, ...UI_TAGS, ...INDIAN_TAGS, "Corporate", "Finance", "Legal", "Consulting", "Tech", "Health", "Creative", "Industry", "Property", "Hospitality", "Light", "Dark", "Classy", "Modern", "Bold", "Minimal", "Warm", "Calm", "Nature", "Luxury", "Factory", "Agency", "Education", "Picaffectz", "Gym", "Fitness", "Trainer", "Coach", "Wellness", "Yoga", "Meditation", "Nutrition", "Dietitian", "Weight-Loss", "Sports", "Bodybuilding", "Health-Club", "Doctor", "Clinic", "Dentist", "PCOS", "Ayurveda"];
 /** What the Themes page offers as filters: the styles, then the kinds of business (see businessTypes.ts). */
 export const BIZ_TAGS = [...BIZ_STYLE_TAGS, ...BIZ_TYPES];
 export { BIZ_TYPES };
@@ -269,7 +271,13 @@ const WORLD_THEMES: BizTheme[] = (() => {
   });
   return out;
 })();
-export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES].map((t) => ({ ...t }));
+/** Indian-made looks (themes/indian.ts), each on a different kind of business's theme. They come last, so the codes never move. */
+const INDIAN_BIZ: BizTheme[] = INDIAN_LOOKS.map((s, i) => {
+  const kin = BIZ_BASE_THEMES.filter((t) => t.tags.includes(s.biz)), n = INDIAN_LOOKS.slice(0, i).filter((x) => x.biz === s.biz).length;
+  const base = kin.length ? kin[(n * 3 + i) % kin.length] : spreadPick(BIZ_BASE_THEMES, i, 23, 5);
+  return indianTheme(base, s, `biz-in-${s.key}`, s.name, kin.length ? [s.biz] : []);
+});
+export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES, ...INDIAN_BIZ].map((t) => ({ ...t }));
 /** What makes a business theme's layout its own (colours and fonts aside). */
 export const bizSignature = (t: BizTheme) => [t.look, (t as { world?: string }).world || "", t.style.layout, t.style.heroArt, t.style.nav, t.style.cards, t.style.buttons, t.style.heading, t.style.shead, t.biz?.bands || "", t.style.width].join(" ");
 // No two business themes share a layout: later look-alikes get a different frame, menu bar, section titles, cards…

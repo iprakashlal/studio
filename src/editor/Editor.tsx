@@ -1,5 +1,6 @@
 import { MENU_LAYOUTS, applyLayout } from "./menuLayout";
-import { Natural } from "../themes/catalog";
+import { Layouts, Motifs, Natural } from "../themes/catalog";
+import { packMedia } from "../lib/pictures";
 import { pushPref } from "../lib/prefs";
 import { tourSections } from "../ui/Tour";
 import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from "react";
@@ -41,6 +42,27 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // Only natural looks: older mesh, blob and floating-shape settings take their nearest natural setting (src/fx/natural.js).
   if (draft?.theme && Natural) Object.assign(draft.theme, Natural.theme(draft.theme));
   const [cat, setCat] = useState(tpl.schema[0].id);
+  // A photo or video element pack fetches its pictures or clips once it is picked (kept in theme.motifMedia, so the site
+  // itself never asks for them); until then, and without a photo key, it shows its emoji.
+  const packNow = String(draft?.theme?.motif || ""), packKind = Motifs.kindOf?.(packNow) || "";
+  useEffect(() => {
+    const th = draft?.theme; if (!th || (packKind !== "photo" && packKind !== "video") || th.motifMedia?.pack === packNow) return;
+    let live = true;
+    packMedia(packNow, packKind).then((items) => { if (!live || !items.length || draft.theme?.motif !== packNow) return; draft.theme.motifMedia = { pack: packNow, items }; onChange(); });
+    return () => { live = false; };
+  }, [packNow]);
+  // A page layout built from parts (portfolio): when picked, it writes the motion, reveal, hover, scrolling and section
+  // layouts it suits into the theme (all still editable), and fetches its video loop when it has a video hero or page.
+  const kitNow = String(draft?.theme?.kit || ""), kitWas = useRef(kitNow);
+  useEffect(() => {
+    const th = draft?.theme, was = kitWas.current; kitWas.current = kitNow;
+    const L = Layouts.pl?.(kitNow); if (!th || !L || was === kitNow) return;
+    const before = Layouts.pl?.(was);
+    if (before && !L.values.animBg && th.animBg === before.live) th.animBg = "";
+    Object.assign(th, L.values); onChange();
+    if ((L.attrs.hero === "media" || L.attrs.bg === "video") && th.plMedia?.kit !== kitNow)
+      packMedia(L.clip, "video").then((items) => { const v = items[(kitNow.length) % Math.max(1, items.length)]; if (!v || draft.theme?.kit !== kitNow) return; draft.theme.plMedia = { kit: kitNow, url: v.url, poster: v.poster, auto: true, credit: v.credit }; onChange(); });
+  }, [kitNow]);
   // The site's own admin page leaves out the sections its Studio unticked for this site (content.cms.hide).
   const cmsHide: string[] = site && Array.isArray(draft?.cms?.hide) ? draft.cms.hide : [];
   const cmsAllow: string[] = Array.isArray(draft?.cms?.allow) ? draft.cms.allow : [];

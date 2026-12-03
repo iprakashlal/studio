@@ -9,7 +9,7 @@ import "../fx/layouts.js";
 import { LOOK_AXIS } from "./looks";
 
 /** The page layouts (src/fx/layouts.js) the portfolio template can use instead of the classic page. */
-export const Layouts: { list: [string, string][]; has: (id: string) => boolean } = (globalThis as any).SiteLayouts;
+export const Layouts: { list: [string, string][]; has: (id: string) => boolean; plList?: [string, string][]; pl?: (id: string) => { name: string; values: Record<string, any>; live: string; clip: string; attrs: Record<string, string> } | null } = (globalThis as any).SiteLayouts;
 
 /** The shared element packs (src/fx/motifs.js), also used by the templates. */
 export const Motifs: {
@@ -20,6 +20,9 @@ export const Motifs: {
   has: (pack: string) => boolean;
   names: (pack: string) => string[];
   resolve: (theme: any, fallback?: string) => string;
+  nameOf: (pack: string) => string;
+  kindOf: (pack: string) => "drawn" | "emoji" | "photo" | "video" | "custom" | "";
+  use: (theme: any, toUrl?: (img: any) => string, fallback?: string) => string;
 } = (globalThis as any).SiteMotifs;
 
 export type Axis = { key: string; label: string; hint?: string; options: [string, string][] };
@@ -74,13 +77,15 @@ export type Fx = Record<(typeof FX_KEYS)[number], string>;
 /** Illustrated elements that replace plain circles, squares and 3D solids. */
 export const MOTIF_AXIS: Axis = {
   key: "motif", label: "Element pack",
-  options: [...Motifs.order.map((k) => [k, Motifs.packs[k].name] as [string, string]), ["geometric", "Plain geometric shapes"]],
+  // Drawn illustrations, colourful animated emoji sets, photo sets, video-loop sets and your own: 99 packs, plus plain shapes.
+  options: [...Motifs.order.map((k: string) => [k, `${({ drawn: "Drawn", emoji: "Animated", photo: "Photos", video: "Video", custom: "Custom" } as Record<string, string>)[Motifs.kindOf(k)] || "Drawn"} · ${Motifs.nameOf(k)}`] as [string, string]), ["geometric", "Plain geometric shapes"]],
 };
 
 /** Whole-page layout for the portfolio (each Motion theme brings its own). */
 export const KIT_AXIS: Axis = {
   key: "kit", label: "Page layout",
-  options: [["classic", "Classic page"], ...Layouts.list],
+  // The classic page, the hand-made layouts, and 100 built from parts (hero, section flow, menu bar, background, colour, type).
+  options: [["classic", "Classic page"], ...Layouts.list, ...(Layouts.plList || [])],
 };
 
 /** Portfolio-only section layouts. */

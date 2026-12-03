@@ -29,7 +29,12 @@ export function themeCards(extra: Axis[], note: string, layout: Axis = AXES.layo
     { title: "Theme", fields: [{ t: "note", studio: true, text: `${THEMES.length} themes. Pick one to restyle the whole site: colours, fonts, layout, cards, buttons, animation and background. Your content stays as it is, and every setting below stays editable. Signature themes (marked ★) also change the page layout and add their own content section.` }, { t: "themes" }] },
     { title: "Element pack", fields: [
       { t: "note", text: "Every circle, square, triangle and 3D shape on the site is drawn as an illustrated element from this pack: sun and planets, leaves, coffee and croissants, film reels, tools… Each theme picks a pack that suits it. In shape pickers, each shape chooses a different element from the pack." },
-      sel(MOTIF_AXIS),
+      { ...sel(MOTIF_AXIS), also: { path: "theme.motifPicked", value: 2 } } as Field,
+      { t: "note", text: "Animated packs move gently and answer the pointer. Photos and Video packs fetch their pictures or short muted clips with your Studio's photo key (Settings → AI → Photos; clips need a Pexels key), and show their emoji until then. Clips show a still picture to visitors saving data." },
+      { t: "when", path: "theme.motif", is: "custom", fields: [
+        { t: "images", path: "theme.motifCustom", label: "Your elements (up to 8 pictures)", hint: "Square pictures work best: logos, products, stickers, patterns." },
+        { t: "videoFile", path: "theme.motifCustomVideo", label: "A short clip (optional)", hint: "MP4 or WebM, a few seconds, no sound: it plays muted and looped." },
+      ] },
     ] },
     { title: "Layout & elements", fields: [g(sel(layout), sel(AXES.heroArt), sel(AXES.nav), NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, sel(AXES.width), sel(AXES.heading), sel(AXES.shead), ...extra.map(sel)), { t: "note", text: NAV_MODE_NOTE }] },
     { title: "Cards, buttons & motion", fields: [g(sel(AXES.cards), sel(AXES.buttons), sel(AXES.motionStyle), sel(AXES.pattern), sel(AXES.ornament)), { t: "note", text: note }, ...ANIM_BG_FIELDS] },

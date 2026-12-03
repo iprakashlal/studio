@@ -1101,7 +1101,7 @@ function imgUrl(img){if(!img)return "";if(img.path)return ASSETS[img.path]||(HOS
 /* Theme element pack (assets/motifs.js): each shape name picks an illustrated element instead. */
 let MOTIF="geometric",CT={},KIT="classic";
 /* Page layout (assets/layouts.js): a theme's own layout, a chosen one, or the classic page. */
-function resolveKit(t){const L=window.SiteLayouts;if(!L)return "classic";if(t.kit==="classic")return "classic";if(t.kit&&L.has(t.kit))return t.kit;return L.has(t.preset)?t.preset:"classic"}
+function resolveKit(t){const L=window.SiteLayouts;if(!L)return "classic";if(t.kit==="classic"||/^pl-/.test(t.kit||""))return "classic";/* (a page layout built from parts is the classic page, restyled) */if(t.kit&&L.has(t.kit))return t.kit;return L.has(t.preset)?t.preset:"classic"}
 const PACK=()=>MOTIF==="geometric"||!window.SiteMotifs?"tech":MOTIF;
 function pimg(k,alt,w,cls){return window.SiteMotifs?SiteMotifs.img(PACK(),k,alt,w,cls):""}
 function itemImg(item,k,alt,w,cls){return item&&item.image?`<img src="${esc(imgUrl(item.image))}" alt="${esc(alt||"")}" loading="lazy" class="${cls||""}">`:pimg(k,alt,w,cls)}
@@ -1159,8 +1159,8 @@ function applyTheme(t){
     let l=document.getElementById(id);if(!l){l=document.createElement("link");l.id=id;l.rel="stylesheet";document.head.appendChild(l)}
     const href=f&&FOK?"https://fonts.googleapis.com/css2?family="+f+"&display=swap":"";if(href&&l.getAttribute("href")!==href)l.setAttribute("href",href);if(!FOK)l.removeAttribute("href")});
   if(!PREVIEW)try{localStorage.setItem("site-fonts:"+location.pathname.replace(/[^/]*$/,""),JSON.stringify(["fontlink","fontlink2"].map(id=>[id,(document.getElementById(id)||{}).href||""])))}catch(e){}
-  CT=t;MOTIF=window.SiteMotifs?SiteMotifs.resolve(t,"tech"):"geometric";
-  KIT=resolveKit(t);document.documentElement.dataset.kit=KIT;
+  CT=t;MOTIF=window.SiteMotifs?(SiteMotifs.use?SiteMotifs.use(t,imgUrl,"tech"):SiteMotifs.resolve(t,"tech")):"geometric";
+  KIT=resolveKit(t);document.documentElement.dataset.kit=KIT;if(window.SiteLayouts&&SiteLayouts.plApply)SiteLayouts.plApply(document.documentElement,t);
   const d=document.documentElement.dataset;d.motif=moOn()?MOTIF:"geometric";
   for(const k of ["layout","heroArt","nav","cards","buttons","motionStyle","pattern","ornament","heading","shead","width","about","skills","work","cursor","loader","textfx","hoverfx","scrollfx","overlay","herofx","loaderOn"])d[k]=String(t[k]||"");
   d.menu=String(t.navMode||"");d.menumob=String(t.navModeMob||"");
@@ -1596,7 +1596,8 @@ function renderSite(c){
   if(K){renderKit(c,K)}else{
   siteRoot.innerHTML=`<div id="siteInner">${siteHTML(c)}</div>`;
   if(SC&&SC.drawn)SC.drawn(siteRoot,c);
-  initSite(c);}
+  initSite(c);
+  if(window.SiteLayouts&&SiteLayouts.plMount)try{SiteLayouts.plMount(siteRoot,c.theme)}catch(e){}}
   heroSlides(c);heroLogo(c);video(c);wall(c);social(c);spLinks(c);menu(c);lang(c);consent(c);addons(c);extras(c);festival(c);
   if(window.SiteFX)try{window.SiteFX.init({root:$("#siteInner"),brand:c.theme.introTitle||c.brand.logoText,badge:c.poweredBy,bgs:c.sectionBg,asset:imgUrl,fonts:FONTS,c:c,policy:"",again:()=>renderSite(saved)})}catch(e){}
   setIcon(c);fitLines();

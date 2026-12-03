@@ -8,10 +8,10 @@ import { NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, NAV_MODE_NOTE, themeCards } from ".
 const SECTION_NAMES: Record<string, string> = { about: "About", skills: "Skills cube", work: "Work deck", projects: "Projects", learning: "Learning", testimonials: "Kind words", wall: "Social photo wall", contact: "Contact", message: "Message form" };
 /** Hero graphics: alternatives to the floating elements, drawn in the theme's colours. */
 export const HERO_GRAPHICS: [string, string][] = [
-  ["elements", "Floating elements (theme pack / 3D)"], ["orb", "Glossy orb with ring"], ["rings", "Orbit rings with initials"],
-  ["dots", "Interactive dot wave"], ["blob", "Morphing gradient blob"], ["monogram", "Giant monogram with text badge"],
+  
+  ["monogram", "Giant monogram with text badge"],
   ["cards", "Fanned work cards"], ["terminal", "Terminal typing about you"], ["chart", "Highlights as a live chart"],
-  ["photo", "Arch picture with spinning badge"], ["lines", "Flowing line waves"],
+  ["photo", "Arch picture with spinning badge"], 
 ];
 const SOLIDS: [string, string][] = [["sphere", "Sphere · element 1"], ["cube", "Cube · element 2"], ["pyramid", "Pyramid · element 3"], ["octahedron", "Octahedron · element 4"], ["torus", "Torus · element 5"], ["icosahedron", "Icosahedron · element 6"], ["cylinder", "Cylinder · element 8"]];
 const FONTS_D = DISPLAY_FONTS;
@@ -81,9 +81,8 @@ const schema: Category[] = [
       { title: "Shape & effects", fields: [
         { t: "range", path: "theme.radius", label: "Corner radius", min: 0, max: 40, step: 1, unit: "px" },
         { t: "range", path: "theme.logoRadius", label: "Logo icon and browser tab icon: 0 = square, 50 = circle", min: 0, max: 50, step: 1, unit: "%" },
-        g2({ t: "toggle", path: "theme.showGrid", label: "Blueprint grid" }, { t: "toggle", path: "theme.showGlow", label: "Corner glow" }, { t: "toggle", path: "theme.showNetwork", label: "Line network in hero" },
-          { t: "toggle", path: "theme.show3D", label: "3D shapes in hero" }, { t: "toggle", path: "theme.showSolids", label: "Floating background shapes" }, { t: "toggle", path: "theme.showTicker", label: "Scrolling skills band" },
-          { t: "toggle", path: "theme.motion", label: "Animations" })] },
+        // The blueprint grid, corner glow, line network, 3D shapes and floating shapes are gone (natural looks only: src/fx/natural.js).
+        g2({ t: "toggle", path: "theme.showTicker", label: "Scrolling skills band" }, { t: "toggle", path: "theme.motion", label: "Animations" })] },
       { title: "Logo icon", fields: [
         { t: "image", path: "brand.icon", label: "Logo icon", hint: "A square image works best (PNG, SVG or JPG). Its corners follow the logo shape under Shape & effects. It also becomes the browser tab icon." },
         { t: "toggle", path: "brand.iconInMenu", label: "Show the icon in the menu, before your name" },
@@ -298,7 +297,8 @@ export const portfolioTemplate: TemplateDef = {
   themeValues: portfolioThemeValues,
   prepare: (c) => {
     if (!c || typeof c !== "object") return;
-    if (c.hero && typeof c.hero === "object" && !c.hero.graphic) c.hero.graphic = "elements";
+    // Drawn hero graphics (floating elements, orb, rings, dots, blob, line waves) are gone: work photos as fanned cards, else the name as type.
+    if (c.hero && typeof c.hero === "object" && /^(|elements|orb|rings|dots|blob|lines)$/.test(String(c.hero.graphic || ""))) c.hero.graphic = (c.work?.items || []).some((w: any) => w?.image?.url) ? "cards" : "monogram";
     if (c.hero && typeof c.hero === "object") prepareSlides(c.hero, "#000000");
     prepareMaintenance(c);
     prepareI18n(c, () => schema);

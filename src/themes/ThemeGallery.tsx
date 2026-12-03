@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { THEMES, THEME_TAGS, hasFx, Motifs, type Theme } from "./catalog";
 import { themeCode } from "./codes";
 import { RestSwatch, restLine } from "./RestSwatch";
+import { kindPhoto } from "../lib/pictures";
 import { Logo } from "../ui/kit";
 import { BIZ_TYPES } from "./businessTypes";
 import { EVT_TYPES } from "./events";
@@ -35,17 +36,12 @@ export function ThemeSwatch({ t }: { t: Theme }) {
     boxShadow: t.style.cards === "brutal" ? `2px 2px 0 ${c.text}` : t.style.cards === "elevated" ? "0 6px 12px -6px rgba(0,0,0,.45)" : "none",
     borderRadius: r,
   };
-  const art = Motifs.has(t.motif) ? (
+  // A real photo when the Studio has a photo key, else a calm surface in the theme's colours (no drawn shapes).
+  const ph = kindPhoto("portfolio", t.id);
+  const art = (
     <div className="flex flex-1 items-center justify-center" style={{ minWidth: 0 }}>
-      {[[0, c.c1, c.c3, 26], [1, c.c2, c.c1, 20], [2, c.c3, c.c2, 18]].map(([i, col, acc, sz]) => (
-        <span key={i} className="block" style={{ width: sz, height: sz, color: col as string, ["--mo2" as any]: acc, marginLeft: i ? -4 : 0 }} dangerouslySetInnerHTML={{ __html: Motifs.svg(t.motif, i as number) }} />
-      ))}
-    </div>
-  ) : (
-    <div className="flex flex-1 items-center justify-center gap-1" style={{ minWidth: 0 }}>
-      <i className="block h-5 w-5 rounded-full" style={{ background: c.c1, filter: t.style.ornament === "soft" ? "blur(2px)" : undefined, boxShadow: t.style.ornament === "outline" ? `inset 0 0 0 2px ${c.c1}` : undefined, backgroundColor: t.style.ornament === "outline" ? "transparent" : c.c1 }} />
-      <i className="block h-4 w-4" style={{ background: c.c2, borderRadius: r / 2 }} />
-      <i className="block h-0 w-0" style={{ borderLeft: "8px solid transparent", borderRight: "8px solid transparent", borderBottom: `14px solid ${c.c3}` }} />
+      {ph ? <img src={ph} alt="" loading="lazy" className="block h-12 w-16 object-cover" style={{ borderRadius: Math.max(4, r) }} />
+        : <span className="block h-12 w-16" style={{ borderRadius: Math.max(4, r), background: `linear-gradient(160deg, ${c.c1}2e, ${c.surface})`, border: `1px solid ${c.line}` }} />}
     </div>
   );
   const text = (
@@ -55,7 +51,7 @@ export function ThemeSwatch({ t }: { t: Theme }) {
       <span className="mt-0.5 block h-3 w-10" style={{ background: t.style.buttons === "outline" ? "transparent" : c.c1, border: `1.5px solid ${t.style.buttons === "brutal" ? c.text : c.c1}`, borderRadius: btnRadius, boxShadow: t.style.buttons === "brutal" ? `2px 2px 0 ${c.text}` : t.style.buttons === "glow" ? `0 2px 8px ${c.c1}` : undefined }} />
     </div>
   );
-  const pattern = t.style.pattern === "grid" ? `linear-gradient(${c.line}55 1px,transparent 1px),linear-gradient(90deg,${c.line}55 1px,transparent 1px)` : t.style.pattern === "dots" ? `radial-gradient(${c.line} 1px,transparent 1.2px)` : t.style.pattern === "diagonal" ? `repeating-linear-gradient(45deg,${c.line}66 0 1px,transparent 1px 7px)` : t.style.pattern === "lines" ? `linear-gradient(${c.line}66 1px,transparent 1px)` : "none";
+  const pattern = ""; // natural looks only: no drawn background patterns
   return (
     <div className="relative flex h-[84px] flex-col gap-1.5 overflow-hidden p-2" style={{ background: c.bg, backgroundImage: pattern, backgroundSize: t.style.pattern === "lines" ? "100% 9px" : "10px 10px" }}>
       <div className="flex items-center gap-1" style={{ justifyContent: t.style.nav === "center" ? "center" : "space-between" }}>

@@ -282,6 +282,7 @@ function toast(html) { let t = $("#toast"); if (!t) { t = document.createElement
    ============================================================ */
 let MOTIF = "geometric";
 function applyTheme(t) {
+  if (window.SiteNatural) t = SiteNatural.theme(t);
   const r = document.documentElement.style;
   r.background = t.bg; r.colorScheme = onColor(t.bg) === "#FFFFFF" ? "dark" : "light";
   if (!PREVIEW) try { localStorage.setItem("site-bg:" + location.pathname.replace(/[^/]*$/, ""), t.bg); } catch (e) {}
@@ -873,6 +874,7 @@ function maintGate(again) {
 }
 let lastHtml = "", drawn = false;
 function render() {
+  if (window.SiteNatural) SiteNatural.content(C); // real photos and natural backgrounds (assets/natural.js)
   // A several-page link opened while the site is one page goes to that section.
   // A section's own page: only while its link still says so; otherwise the visitor goes to that section on the main page.
   if (PAGE === "section" && !PREVIEW && !soloSections().has(soloCur())) { location.replace(multi() ? href(soloCur()) : PAGES.home + (RENDER[soloCur()] ? "#" + soloCur() : "")); return; }

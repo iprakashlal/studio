@@ -549,6 +549,7 @@ function methods() {
    LAYOUT
    ============================================================ */
 function applyTheme(t) {
+  if (window.SiteNatural) t = SiteNatural.theme(t);
   const r = document.documentElement.style;
   r.background = t.bg; r.colorScheme = onColor(t.bg) === "#FFFFFF" ? "dark" : "light";
   if (!PREVIEW) try { localStorage.setItem("site-bg:" + location.pathname.replace(/[^/]*$/, ""), t.bg); } catch (e) {}
@@ -1015,6 +1016,7 @@ function maintGate(again) {
 let lastHtml = "", waitIdx = null;
 function keepWaiting() { waitIdx = new Set(); $$(".rv.wait").forEach((e) => { const i = +e.dataset.rvi; if (i >= 0) waitIdx.add(i); }); }
 function render() {
+  if (window.SiteNatural) SiteNatural.content(C); // real photos and natural backgrounds (assets/natural.js)
   stockMark();
   askCan(); previewAcct();
   if (langGate()) return;

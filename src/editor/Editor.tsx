@@ -1,4 +1,5 @@
 import { MENU_LAYOUTS, applyLayout } from "./menuLayout";
+import { Natural } from "../themes/catalog";
 import { pushPref } from "../lib/prefs";
 import { tourSections } from "../ui/Tour";
 import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from "react";
@@ -37,6 +38,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   cf?: EditorCtx["cf"];
 }) {
   tpl.prepare?.(draft);
+  // Only natural looks: older mesh, blob and floating-shape settings take their nearest natural setting (src/fx/natural.js).
+  if (draft?.theme && Natural) Object.assign(draft.theme, Natural.theme(draft.theme));
   const [cat, setCat] = useState(tpl.schema[0].id);
   // The site's own admin page leaves out the sections its Studio unticked for this site (content.cms.hide).
   const cmsHide: string[] = site && Array.isArray(draft?.cms?.hide) ? draft.cms.hide : [];

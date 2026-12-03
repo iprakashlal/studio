@@ -26,6 +26,7 @@ import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
+import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
 import { siteRepoFor } from "../lib/hosting";
 import { AccountPanel } from "../ui/gate";
@@ -278,7 +279,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // AI: the Studio's engine and (when DIY Studio is offered) the AI choices of DIY Studio, kept in this one place.
     if (tab === "ai") return shell(<><FoldAll /><FoldCards scope="ai">{showDesign
       ? <DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} part="ai" lead={<AiEngineCard studio={studio} index={index} onIndex={setIndex} />} />
-      : <AiEngineCard studio={studio} index={index} onIndex={setIndex} />}</FoldCards></>);
+      : <AiEngineCard studio={studio} index={index} onIndex={setIndex} />}<ThemePhotosCard /></FoldCards></>);
     // General → Social setup: what connects the Studio to social networks (Instagram for the photo walls, Google for signing in).
     if (tab === "social") return shell(<><FoldAll /><FoldCards scope="social" className="set-cols">
       <p className="text-sm text-ink-300">How your Studio connects to social networks: Instagram for every site's photo wall, and Google for signing in.</p>
@@ -529,6 +530,18 @@ function DashNumbersCard({ studio, index, onIndex }: { studio: Studio; index: St
       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
         {DASH_STATS.map((d) => <label key={d.key} className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-500" checked={chosen.includes(d.key)} disabled={busy} onChange={() => toggle(d.key)} /><span className="flex-1">{d.label}</span><span className="font-display text-base font-extrabold tabular-nums text-ink-200">{d.count(index.projects)}</span></label>)}
       </div>
+    </section>
+  );
+}
+
+/** Settings → AI → Photos for themes: the free Unsplash or Pexels key that gives every theme real photos for its business type. */
+function ThemePhotosCard() {
+  const where = useStudioWhere();
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-label="Photos for themes">
+      <h3 className="text-[15px] font-extrabold">Photos for themes</h3>
+      <p className="text-sm text-ink-300">Every theme shows real photos that suit the site's business, instead of drawn shapes. They come from Unsplash or Pexels with your own free key. The key stays in your database, encrypted, and is never sent to a browser. Each site keeps its photos, so the live site doesn't need the key.</p>
+      <UnsplashForm where={where} />
     </section>
   );
 }

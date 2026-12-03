@@ -7,7 +7,9 @@ import { SiteWords, Translations } from "./Translations";
 import type { Made } from "../lib/themefrom";
 import { LinkedInImport } from "./LinkedInImport";
 import { pdfToText } from "../lib/pdftext";
-import { Motifs, THEMES, type Theme } from "../themes/catalog";
+import { clearPhotos, fillPhotos, findPhotos, photosUsed, photoWords, type PhotoSet } from "../lib/photoset";
+import { accentFromImage } from "../lib/tint";
+import { Motifs, Natural, THEMES, type Theme } from "../themes/catalog";
 import { limitThemes } from "../themes/limit";
 import { themeCode } from "../themes/codes";
 import type { Field as F, TemplateDef } from "../schema/types";
@@ -724,6 +726,47 @@ function GrowText({ id, value, ph, onChange }: { id: string; value: string; ph?:
   return <textarea ref={ref} id={id} rows={1} className="input resize-none overflow-hidden leading-snug" value={value} placeholder={ph} onChange={(e) => onChange(e.target.value)} />;
 }
 
+/** The last thing the automatic photo search said (no key yet, a limit…), shown in the Photos panel instead of a pop-up. */
+let photoNote = "";
+async function autoPhotos(root: any, kind: string, words: string, bump: () => void) {
+  try { const r = await findPhotos(words); const used = fillPhotos(root, kind, { words, src: r.src, list: r.list, at: new Date().toISOString() }); photosUsed(used); photoNote = ""; }
+  catch (e: any) { photoNote = String(e?.message || e); }
+  bump();
+}
+/** Design → Theme: the site's real photos (Unsplash or Pexels with the Studio's key), what they were found with, and their colours. */
+function PhotosPanel() {
+  const { tpl, root, bump } = useCtx(), toast = useToast();
+  const set: PhotoSet | undefined = root.photos, cur = (tpl.themes || THEMES).find((t) => t.id === root.theme?.preset);
+  const [words, setWords] = useState(set?.words || photoWords(tpl.id, cur)), [busy, setBusy] = useState("");
+  useEffect(() => { setWords(root.photos?.words || photoWords(tpl.id, cur)); }, [root.photos?.words, root.theme?.preset]);
+  const find = async () => {
+    setBusy("find");
+    try { const r = await findPhotos(words.trim()); const used = fillPhotos(root, tpl.id, { words: words.trim(), src: r.src, list: r.list, at: new Date().toISOString(), own: true } as PhotoSet); photosUsed(used); photoNote = ""; bump(); toast(used.length ? `${used.length} photos placed on the site` : "Photos found. Every picture slot already has your own picture."); }
+    catch (e: any) { toast(String(e?.message || e), "bad"); }
+    setBusy("");
+  };
+  const colours = async () => {
+    setBusy("colours");
+    const a = set?.list[0] ? await accentFromImage(set.list[0].thumb || set.list[0].url) : null;
+    if (a) { root.theme = { ...root.theme, [tpl.id === "store" ? "accent" : "c1"]: a }; bump(); toast("The accent colour now comes from the photos"); } else toast("The photo's colours couldn't be read. Please try again.", "bad");
+    setBusy("");
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-ink-700 bg-ink-900/60 p-3.5">
+      <div className="flex flex-wrap items-baseline gap-2"><b className="text-[14px]">Photos</b><span className="text-[12.5px] text-ink-400">{set?.list.length ? `${set.list.length} real photos from ${set.src === "pexels" ? "Pexels" : "Unsplash"}, in the site's empty picture slots` : "Real photos that suit the business, in place of drawn shapes"}</span></div>
+      {set?.list.length ? <div className="scroll-thin flex gap-1.5 overflow-x-auto pb-1">{set.list.slice(0, 12).map((p) => <a key={p.url} href={p.page} target="_blank" rel="noopener noreferrer" title={`Photo by ${p.by}`} className="flex-none"><img src={p.thumb} alt={p.alt || ""} loading="lazy" className="h-14 w-20 rounded-md object-cover" /></a>)}</div> : null}
+      {photoNote && !set?.list.length && <p className="text-[12.5px] text-amber-200">{photoNote}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="input min-w-[12rem] flex-1 py-1.5" aria-label="What the photos should show" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && words.trim().length > 1 && !busy) { e.preventDefault(); find(); } }} placeholder="For example: south indian restaurant food" />
+        <button type="button" className="btn btn-sm btn-pri" disabled={words.trim().length < 2 || !!busy} onClick={find}>{busy === "find" ? "Finding…" : set ? "Find new photos" : "Find photos"}</button>
+        {!!set?.list.length && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={colours} title="Take the accent colour from the photos, for natural colours">{busy === "colours" ? "Reading…" : "Colours from photos"}</button>}
+        {set && <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => { clearPhotos(root, tpl.id); bump(); }}>Remove</button>}
+      </div>
+      <p className="text-[12px] leading-snug text-ink-500">Only empty picture slots get photos: your own pictures, logos and people's photos stay. Photographers are credited in the site's footer. Needs a free Unsplash or Pexels key under Settings → AI → Photos for themes.</p>
+    </div>
+  );
+}
+
 /** Which themes the site's own admin page offers: content.cms.themes = { mode, list }. Default: only the current one. */
 export function adminThemeChoice(root: any, all: Theme[]): { mode: "current" | "some" | "all"; themes: Theme[] } {
   const cfg = root?.cms?.themes || {}, cur = root?.theme?.preset;
@@ -743,6 +786,8 @@ function ThemesField() {
     const cfg = root.cms?.themes, prev = root.theme?.preset;
     if (cfg?.mode === "some" && prev && prev !== th.id) { const list: string[] = Array.isArray(cfg.list) ? cfg.list : []; if (!list.includes(prev)) cfg.list = [...list, prev]; }
     applyTheme(root, tpl, th); bump();
+    // Real photos for the new theme's business, once per business (a set the owner searched for themselves stays).
+    if (!site) { const words = photoWords(tpl.id, th); if (!root.photos || (!root.photos.own && root.photos.words !== words)) autoPhotos(root, tpl.id, words, bump); }
   };
   /** A theme made from a reference: its nearest Studio theme becomes the current one, with the measured look over it. */
   const useMade = (m: Made) => { const base = all.find((t) => t.id === m.base.id) || m.base; applyTheme(root, tpl, base); Object.assign(root.theme, m.values, { preset: base.id }); bump(); };
@@ -751,7 +796,7 @@ function ThemesField() {
   const tweaked = !!cur && themeTweaked(root, tpl, cur);
   const reset = tweaked && cur ? <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-400">Your changes to {cur.name} are kept when you switch themes and come back.<button type="button" className="text-brand-300 underline" onClick={() => { Object.assign(root.theme, tpl.themeValues(cur)); if (root.themeMemory) delete root.themeMemory[cur.id]; bump(); }}>Reset {cur.name} to its defaults</button></p> : null;
   if (locked) return <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100" role="note">The theme is locked: this site is running its own code (Code Update). {cur ? <>It stays on <b>{themeCode(cur)} · {cur.name}</b>. </> : null}{site ? "Code Update has to be switched off before the theme can be changed." : "Switch off “Use this code on the site” under Code Update to change the theme."}</p>;
-  if (!site) return <>{reset}{fromRef}<ThemeDrawer label={`Show ${all.length} themes`} summary={<>Current: <b className="text-ink-100">{cur ? `${themeCode(cur)} · ${cur.name}` : "the template's own look"}</b> · {all.length} themes to choose from</>}><ThemeGallery dense current={root.theme?.preset} themes={tpl.themes} tags={tpl.themeTags} onPick={pick} /></ThemeDrawer></>;
+  if (!site) return <>{reset}<PhotosPanel />{fromRef}<ThemeDrawer label={`Show ${all.length} themes`} summary={<>Current: <b className="text-ink-100">{cur ? `${themeCode(cur)} · ${cur.name}` : "the template's own look"}</b> · {all.length} themes to choose from</>}><ThemeGallery dense current={root.theme?.preset} themes={tpl.themes} tags={tpl.themeTags} onPick={pick} /></ThemeDrawer></>;
   const { mode, themes } = adminThemeChoice(root, all);
   const drawer = (list: Theme[], tags: string[]) => {
     const gallery = <ThemeGallery dense current={root.theme?.preset} themes={list} tags={tags} onPick={pick} />;
@@ -821,6 +866,7 @@ export function applyTheme(root: any, tpl: TemplateDef, th: Theme) {
   }
   Object.assign(root.theme, tpl.themeValues(th), root.themeMemory[th.id] || {});
   root.theme.preset = th.id;
+  if (Natural) Object.assign(root.theme, Natural.theme(root.theme)); // only natural settings (src/fx/natural.js)
   delete root.themeMemory[th.id]; // the current theme's settings live in content.theme
   if (!Object.keys(root.themeMemory).length) delete root.themeMemory;
 }

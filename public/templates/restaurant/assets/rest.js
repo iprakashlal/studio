@@ -347,6 +347,7 @@ function toast(html) { let t = $("#toast"); if (!t) { t = document.createElement
    ============================================================ */
 let MOTIF = "geometric";
 function applyTheme(t) {
+  if (window.SiteNatural) t = SiteNatural.theme(t);
   const r = document.documentElement.style;
   r.background = t.bg; r.colorScheme = onColor(t.bg) === "#FFFFFF" ? "dark" : "light";
   if (!PREVIEW) try { localStorage.setItem("site-bg:" + location.pathname.replace(/[^/]*$/, ""), t.bg); } catch (e) {}
@@ -909,6 +910,7 @@ function stockMark() { if (!STOCK) return; for (const k of (C.food && C.food.cat
 function stockLoad() { const on = !PREVIEW && C.inventory && C.inventory.on && HOST && HOST.api && HOST.site; if (!on) return Promise.resolve(false); return fetch(HOST.api + "/stock/" + encodeURIComponent(HOST.site), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.s) { STOCK = j.s; return true; } return false; }).catch(() => false); }
 let lastHtml = "", drawn = false;
 function render() {
+  if (window.SiteNatural) SiteNatural.content(C); // real photos and natural backgrounds (assets/natural.js)
   stockMark();
   // A several-page link opened while the site is one page goes to that section.
   if (PAGE === "order" && !PREVIEW && !orderOn()) { location.replace(PAGES.home); return; }

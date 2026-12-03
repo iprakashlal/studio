@@ -299,7 +299,8 @@ html[data-layout=stacked] #stage{height:340px}
 html[data-layout=minimal] .hero{min-height:min(780px,100svh)}
 html[data-layout=minimal] .h-name{font-size:clamp(48px,14cqw,190px)}
 html[data-layout=minimal] .stage-wrap{order:-1;position:static}
-html[data-layout=minimal] #stage{display:none}
+html[data-layout=minimal] #stage:not([data-gfx]),html[data-layout=minimal] #stage[data-gfx=none]{display:none}
+html[data-layout=minimal] .stage-wrap:has(#stage[data-gfx]:not([data-gfx=none])){order:0;width:min(100%,520px);margin-inline:auto}
 html[data-layout=minimal] .photo,html[data-layout=minimal] .photo.on-cube{display:block;position:relative;left:auto;bottom:auto;width:132px;margin-bottom:8px}
 /* menu */
 /* Menu when scrolling */
@@ -973,6 +974,11 @@ html[data-hero-art=none] .stage-wrap:has(.disc) #stage[data-gfx],.stage-wrap:has
 /* After the first screen, a graphic drawn again (an edit in the admin page, a language switch) shows at once instead of typing
    or drawing itself in again. */
 .gx-done .gx-ln{animation:none;opacity:1}.gx-done .gx-ch-line polyline{animation:none;stroke-dashoffset:0}.gx-done .gx-bar i{animation:none;transform:none}
+/* "No graphic": with no disc either, the hero text stands alone in the middle */
+.hero-grid:has(#stage[data-gfx=none]):not(:has(.disc)){grid-template-columns:1fr!important}
+.hero-grid:has(#stage[data-gfx=none]):not(:has(.disc)) .stage-wrap{display:none}
+.hero-grid:has(#stage[data-gfx=none]):not(:has(.disc)) .h-text{text-align:center;margin-inline:auto;width:100%;max-width:900px;display:flex;flex-direction:column;align-items:center}
+.hero-grid:has(#stage[data-gfx=none]):not(:has(.disc)) :is(.h-cta,.h-meta){justify-content:center}
 /* terminal */
 .gx-term{inset:8% 2%;height:auto;width:auto;background:color-mix(in srgb,var(--deep) 92%,#000);color:#E6E8EE;border-radius:14px;box-shadow:0 40px 80px -40px rgba(0,0,0,.7);border:1px solid color-mix(in srgb,var(--text) 14%,transparent);overflow:hidden;font:500 clamp(12px,1.25vw,15px)/1.7 var(--fm);display:flex;flex-direction:column}
 .gx-term-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;background:rgba(255,255,255,.05)}
@@ -1056,7 +1062,7 @@ html[data-cards=lined] .kw-q{padding-top:22px}
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="assets/badge.js"></script><script src="assets/fx.js"></script><script src="assets/natural.js"></script>
+<script src="assets/badge.js"></script><script src="assets/fx.js"></script><script src="assets/natural.js"></script><script src="assets/herogfx.js"></script>
 <script src="assets/motifs.js"></script>
 <script src="assets/layouts.js"></script>
 <script src="assets/pages.js"></script>
@@ -1293,6 +1299,9 @@ const GFX={
   none(c){return ""},
   lines(c){return `<svg class="gx gx-lines" viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="gxln" x1="0" x2="1"><stop offset="0" stop-color="var(--c1)"/><stop offset="1" stop-color="var(--c3)"/></linearGradient></defs>${Array.from({length:9},(_,i)=>{const y=70+i*30,a=40+i*9;return `<path d="M-20 ${y} C 100 ${y-a}, 180 ${y+a}, 260 ${y} S 380 ${y-a/2}, 430 ${y}" fill="none" stroke="url(#gxln)" stroke-width="${1.2+i%3*.6}" style="--i:${i}"/>`}).join("")}<circle cx="260" cy="190" r="10" fill="var(--c2)"/></svg>`},
 };
+// The shared hero graphics (assets/herogfx.js): drawn from your name, skills and highlights.
+const pfGfxData=c=>{const H=c.hero||{},m=H.meta||[];return{name:plain((H.firstName||"")+" "+(H.lastName||"")),role:plain(H.role),eyebrow:plain(H.eyebrow),items:(c.skills&&c.skills.items||[]).map(s=>s.title),stats:m.map(x=>({value:x.value,label:x.label})),image:heroPic(c)?imgUrl(heroPic(c)):"",city:(m.find(x=>/based|city|location/i.test(x.label))||{}).value||""}};
+if(window.SiteHeroGfx)for(const [id] of SiteHeroGfx.list)if(!GFX[id])GFX[id]=c=>SiteHeroGfx.render(id,pfGfxData(c));
 let gfxShown=0;
 function initGfx(c,stage,my,motion){
   const g=stage.dataset.gfx,t=c.theme;

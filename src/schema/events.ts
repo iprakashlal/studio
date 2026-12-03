@@ -1,4 +1,5 @@
 import { legalChecks } from "../lib/legal";
+import { heroGfxField } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { BODY_FONTS, DISPLAY_FONTS, FX_AXES, HERO_FX_AXIS, LOADER_ON_AXIS, LINE_BREAKS_AXIS, type Axis } from "../themes/catalog";
 import { EVT_AXES as BIZ_AXES, EVT_TAGS, EVT_THEMES, EVT_TYPES, REG_KINDS, eventThemeValues } from "../themes/events";
@@ -150,6 +151,7 @@ const schema: Category[] = [
       { title: "Text", fields: [{ t: "text", path: "hero.eyebrow", label: "Small label above" }, { t: "text", path: "hero.title", label: "Headline", ml: true, hint: "Enter starts a new line. Wrap words in *asterisks* to highlight them." }, { t: "textarea", path: "hero.lede", label: "Intro", rows: 3 }] },
       { title: "Buttons", fields: [g2({ t: "text", path: "hero.ctaPrimary", label: "Main button" }, { t: "select", path: "hero.ctaPrimaryTarget", label: "Goes to", options: GOES }, { t: "text", path: "hero.ctaSecondary", label: "Second button" }, { t: "select", path: "hero.ctaSecondaryTarget", label: "Goes to", options: GOES }), linkWhen("hero.ctaPrimaryTarget", "Custom link for the main button"), linkWhen("hero.ctaSecondaryTarget", "Custom link for the second button")] },
       { title: "Date, place and badges", fields: [{ t: "toggle", path: "hero.showMeta", label: "Show the date and place under the intro", def: true }, { t: "note", text: "The date, the place and the countdown come from Event details." }, { t: "strings", path: "hero.badges", label: "Short points under the buttons", addLabel: "Add point" }] },
+      { title: "Picture or graphic", fields: heroGfxField("hero.graphic") },
       { title: "Image", fields: [{ t: "image", path: "hero.image", label: "Hero image (optional)", hint: "A photo from the event, the venue or the artwork. Without one, the hero shows cards with the date, the first sessions and the lowest price." },
         { t: "videoFile", path: "hero.video", label: "Or a hero video", hint: "MP4 or WebM, up to 20 MB. It plays silently on a loop in the image's place; the image above is shown first, while it loads. A short clip works best." }] },
       { title: "Cards beside the headline", fields: [

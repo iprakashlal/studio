@@ -322,13 +322,14 @@ function heroPanel() {
   </div>`;
 }
 function heroHTML() {
-  const H = C.hero, vid = imgUrl(H.video), im = imgUrl(H.image);
+  const HG = window.SiteHeroGfx ? SiteHeroGfx.pick(C.hero.graphic) : "";
+  const H = C.hero, vid = HG ? "" : imgUrl(H.video), im = HG ? "" : imgUrl(H.image);
   // A hero video plays silently on a loop in the picture's place (the picture is its cover); still for visitors who asked for less motion.
   const film = vid ? `<video src="${esc(vid)}"${im ? ` poster="${esc(im)}"` : ""}${matchMedia("(prefers-reduced-motion: reduce)").matches ? "" : " autoplay"} muted loop playsinline aria-hidden="true"></video>` : "";
-  const media = vid ? `<div class="hero-media" data-edit="hero.video">${film}</div>` : im ? `<div class="hero-media" data-edit="hero.image"><img src="${esc(im)}" alt=""></div>` : (H.panel || {}).show === false ? "" : `<div class="hero-media none" data-edit="hero.panel.show">${heroPanel()}</div>`;
+  const media = HG === "none" ? "" : HG ? SiteHeroGfx.block(HG, { name: C.brand.name, role: C.brand.tagline, eyebrow: H.eyebrow, items: ((C.services || {}).items || []).map((x) => x.title), stats: ((C.stats || {}).items || []).map((x) => ({ value: x.value, label: x.label })), city: String((C.contact || {}).address || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(-1)[0] || "" }) : vid ? `<div class="hero-media" data-edit="hero.video">${film}</div>` : im ? `<div class="hero-media" data-edit="hero.image"><img src="${esc(im)}" alt=""></div>` : (H.panel || {}).show === false ? "" : `<div class="hero-media none" data-edit="hero.panel.show">${heroPanel()}</div>`;
   const badges = (H.badges || []).filter(Boolean).length ? `<ul class="badges">${H.badges.filter(Boolean).map((b) => `<li>${icon("shield", "bi")}${esc(b)}</li>`).join("")}</ul>` : "";
   const pic = im || vid;
-  return `<section class="hero${pic ? " has-img" : ""}" id="hero">${C.theme.layout === "full" && pic ? `<div class="hero-bg" data-edit="${vid ? "hero.video" : "hero.image"}"${im ? ` style="background-image:url('${esc(im)}')"` : ""}>${film}</div>` : ""}
+  return `<section class="hero${HG ? " has-gfx" : ""}${HG === "none" ? " hero-solo" : ""}${pic ? " has-img" : ""}" id="hero">${C.theme.layout === "full" && pic ? `<div class="hero-bg" data-edit="${vid ? "hero.video" : "hero.image"}"${im ? ` style="background-image:url('${esc(im)}')"` : ""}>${film}</div>` : ""}
     <div class="wrap hero-in"><div class="hero-text">${H.eyebrow ? `<p class="eyebrow">${esc(H.eyebrow)}</p>` : ""}<h1 class="h1 fit">${rich(H.title)}</h1>${H.lede ? `<p class="hero-lede">${rich(H.lede)}</p>` : ""}
       <div class="cta-row">${btn(H.ctaPrimary, H.ctaPrimaryTarget)}${btn(H.ctaSecondary, H.ctaSecondaryTarget, "sec")}</div>${badges}</div>
       ${C.theme.layout === "full" && pic ? "" : media}</div></section>`;

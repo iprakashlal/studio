@@ -282,14 +282,14 @@ html[data-layout=center] .hero .art{aspect-ratio:16/7;width:100%}
 html[data-layout=minimal] .hero .art{display:none}
 html[data-layout=minimal] .hero{padding-block:clamp(60px,10vw,140px)}
 html[data-layout=minimal] .hero h1{font-size:clamp(48px,9vw,120px);max-width:16ch}
-html[data-layout=stacked] .hero{min-height:min(620px,82svh);display:flex;align-items:flex-end;padding-block:0 clamp(40px,6vw,80px);color:#fff}
-html[data-layout=stacked] .hero .wrap{position:static;width:100%}
-html[data-layout=stacked] .hero .art{position:absolute;inset:0;aspect-ratio:auto;border-radius:0;z-index:0}
-html[data-layout=stacked] .hero .art::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.08) 70%),linear-gradient(180deg,rgba(0,0,0,.12) 15%,rgba(0,0,0,.78))}html[data-layout=stacked] .hero h1{text-shadow:0 2px 28px rgba(0,0,0,.35)}
-html[data-layout=stacked] .hero .htx{position:relative;z-index:2}
-html[data-layout=stacked] .hero .eyebrow,html[data-layout=stacked] .hero p.lead{color:rgba(255,255,255,.9)}
-html[data-layout=stacked] .hero .btn:not(.pri){border-color:#fff;color:#fff}
-html[data-layout=stacked] .hero .btn:not(.pri):hover{background:#fff;color:#111}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)){min-height:min(620px,82svh);display:flex;align-items:flex-end;padding-block:0 clamp(40px,6vw,80px);color:#fff}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .wrap{position:static;width:100%}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .art{position:absolute;inset:0;aspect-ratio:auto;border-radius:0;z-index:0}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .art::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.08) 70%),linear-gradient(180deg,rgba(0,0,0,.12) 15%,rgba(0,0,0,.78))}html[data-layout=stacked] .hero:not(:has(.hero-gfx)) h1{text-shadow:0 2px 28px rgba(0,0,0,.35)}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .htx{position:relative;z-index:2}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .eyebrow,html[data-layout=stacked] .hero:not(:has(.hero-gfx)) p.lead{color:rgba(255,255,255,.9)}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .btn:not(.pri){border-color:#fff;color:#fff}
+html[data-layout=stacked] .hero:not(:has(.hero-gfx)) .btn:not(.pri):hover{background:#fff;color:#111}
 /* header */
 html[data-nav=bar] .hdr{background:var(--deep);color:var(--on-deep);border-bottom-color:transparent}
 html[data-nav=bar] .hdr .cartlink,html[data-nav=bar] .hdr .menubtn{background:transparent;color:inherit;border-color:color-mix(in srgb,currentColor 30%,transparent)}
@@ -705,3 +705,5 @@ html:is([data-buttons=underline],[data-buttons=outline]) .banner .btn{color:inhe
 
 /* While the intro screen is up, the hero waits hidden and makes its entrance as the intro leaves. */
 @media (prefers-reduced-motion:no-preference){html.fx-loading:not(.lp-done) .hero :is(.hero-text,.htx,.h-text)>*,html.fx-loading:not(.lp-done) .hero :is(.hero-media:not(.none),.art,.stage-wrap){opacity:0}}
+/* A hero graphic on the stacked layout: the words and the graphic side by side (a photo would sit behind the words) */
+@media (min-width:881px){html[data-layout=stacked] .hero:has(.hero-gfx) .wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}}

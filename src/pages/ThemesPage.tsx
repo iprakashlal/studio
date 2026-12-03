@@ -3,6 +3,7 @@ import { BrandMark, useBrand } from "../lib/brand";
 import { STUDIO_BUILD } from "../build-info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { THEMES, THEME_TAGS, portfolioThemeValues, storeThemeValues, type Theme } from "../themes/catalog";
+import { sampleFor } from "../lib/themesample";
 import { defaultPicture, kindPhoto, kindPhotosNow, useKindPhotos } from "../lib/pictures";
 import { BIZ_STYLE_TAGS, BIZ_TYPES, BIZ_THEMES, businessThemeValues } from "../themes/business";
 import { REST_TAGS, REST_THEMES, restaurantThemeValues } from "../themes/restaurant";
@@ -53,6 +54,8 @@ const values = (k: Kind, t: Theme) => (k === "store" ? storeThemeValues(t) : k =
 const withTheme = (sample: any, k: Kind, t: Theme) => {
   if (!sample) return sample;
   if (k === "events") sample = eventSample(sample, (t as Partial<EvtTheme>).evt?.type || "", (t as Partial<EvtTheme>).evt?.regKind);
+  // The card names a business, cuisine, profession or kind of shop: the preview says the same.
+  else sample = sampleFor(k, sample, t);
   const out = { ...sample, theme: { ...(sample.theme || {}), ...values(k, t) } };
   // Real photos for the kind of website (the Studio's photo key), else a calm stand-in in the theme's colours.
   const kp = kindPhotosNow(k);

@@ -1,3 +1,4 @@
+import { sampleFor } from "../lib/themesample";
 import { fillPhotos, findPhotos, photosUsed, photoWords } from "../lib/photoset";
 import { eventSample } from "../lib/eventcopy";
 import { DesignsTab, useDrafts } from "./DesignsTab";
@@ -463,6 +464,8 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       const th = f.theme ? themeById(f.theme) : undefined;
       // An event theme belongs to a kind of event: the project starts with that kind's sample page (a wedding, a marathon…) instead of the conference.
       { const ev = (th as any)?.evt; if (f.template === "events" && ev?.type) { tpl.prepare?.(content); content = eventSample(content, ev.type, ev.regKind); } }
+      // Likewise a business, restaurant, portfolio or shop theme: the new site starts with content for the type its card names.
+      if (th && f.template !== "events" && (f.starter || "default") === "default") { tpl.prepare?.(content); content = sampleFor(f.template, content, { ...th, name: f.name.trim() || th.name }); }
       if (th) content.theme = { ...(content.theme || {}), ...tpl.themeValues(th) };
       // Real photos for the site's business in its empty picture slots (with the Studio's Unsplash or Pexels key; quietly skipped without one).
       try { const words = photoWords(f.template, th); const r = await findPhotos(words); photosUsed(fillPhotos(content, f.template, { words, src: r.src, list: r.list, at: new Date().toISOString() })); } catch { /* no key yet: the Photos panel in Theme says so */ }

@@ -89,6 +89,7 @@ function EnquiriesPanelIn({ cfg, cf, account, hosted, email: contactEmail, form,
 }
 
 function Connected({ cfg, hosted }: { cfg: SbCfg; hosted: boolean }) {
+  const only = useContext(OnlyCtx);
   const toast = useToast();
   const confirm = useConfirm();
   const [me, setMe] = useState<string | null | undefined>(undefined);
@@ -143,7 +144,7 @@ function Connected({ cfg, hosted }: { cfg: SbCfg; hosted: boolean }) {
       <div className="flex gap-2"><button className="btn" onClick={() => { navigator.clipboard?.writeText(hosted ? setupSql(cfg.site, me) : enquiriesSql(cfg.site, me)); toast("SQL copied"); }}>Copy SQL</button><button className="btn btn-pri" onClick={load}>Check again</button></div>
     </section>
   );
-  return <EnquiryList rows={rows || []} setStatus={setStatus} remove={remove} load={load} name={cfg.site} who={<>Signed in as {me} · {rows?.length || 0} enquir{rows?.length === 1 ? "y" : "ies"} for <b className="text-ink-200">{cfg.site}</b></>} />;
+  return <EnquiryList rows={rows || []} setStatus={setStatus} remove={remove} load={load} name={cfg.site} who={<>Signed in as {me} · {countOf(rows || [], only)} for <b className="text-ink-200">{cfg.site}</b></>} />;
 }
 
 function SignIn({ cfg, onIn }: { cfg: SbCfg; onIn: (email: string) => void }) {
@@ -207,6 +208,11 @@ function ShipBox({ r, ship }: { r: Row; ship: Ship }) {
 type Row = { id: string | number; data: Record<string, string>; page?: string; status: string; created_at: string };
 
 /** The list of enquiries with filters, search, status, reply, delete and CSV, for either store. */
+/** "3 orders", "1 enquiry": what this inbox shows (Purchased orders, or the enquiries without the orders). */
+function countOf(rows: Row[], only: Only | undefined): string {
+  const n = only === "orders" ? rows.filter((r) => isOrder(r.data)).length : only === "enquiries" ? rows.filter((r) => !isOrder(r.data)).length : rows.length;
+  return only === "orders" ? `${n} ${n === 1 ? "order" : "orders"}` : `${n} ${n === 1 ? "enquiry" : "enquiries"}`;
+}
 function EnquiryList<R extends Row>({ rows: every, setStatus, remove, load, name, who, orders, setPaid, ship }: { /** Shop orders can carry a shipment (the site's database keeps it). */ ship?: Ship; rows: R[]; setStatus: (r: R, s: string) => void; remove: (r: R) => void; load: () => void; name: string; who: React.ReactNode; /** This inbox keeps an order's steps (the Cloudflare database does). */ orders?: boolean; setPaid?: (r: R, paid: boolean) => void }) {
   const only = useContext(OnlyCtx);
   const rows = useMemo(() => (only === "orders" ? every.filter((r) => isOrder(r.data)) : only === "enquiries" ? every.filter((r) => !isOrder(r.data)) : every), [every, only]);
@@ -322,6 +328,7 @@ function FileInbox({ url, token }: { url: string; token: string }) {
 
 /** Enquiries kept in the Studio's Cloudflare database (sites hosted there). */
 function CfInbox({ cf, account }: { cf: CfSiteCfg; account?: string }) {
+  const only = useContext(OnlyCtx);
   const toast = useToast();
   const confirm = useConfirm();
   const [rows, setRows] = useState<Row[] | null>(null), [err, setErr] = useState(""), [who, setWho] = useState("");
@@ -350,5 +357,5 @@ function CfInbox({ cf, account }: { cf: CfSiteCfg; account?: string }) {
     save: async (r, b) => { try { const g = await (await siteEnquiries(cf, account)).track(Number(r.id), b); setRows((x) => (x || []).map((y) => (y.id === r.id ? { ...y, status: g.status, data: g.data } : y))); toast(b.ship ? (g.mail && !/^Not emailed/.test(g.mail) ? "Marked as shipped. The customer has been emailed." : "Marked as shipped.") : b.awb || b.url ? "Tracking saved." : "Tracking removed."); return g; } catch (e: any) { toast(e?.message || "Couldn't save the tracking.", "bad"); return null; } },
     live: async (r) => { try { const g = await (await siteEnquiries(cf, account)).live(Number(r.id)); if (g.live) setRows((x) => (x || []).map((y) => (y.id === r.id ? { ...y, status: g.status, data: { ...y.data, _trk: JSON.stringify(g.live) } } : y))); return g; } catch (e: any) { toast(e?.message || "Couldn't check the tracking.", "bad"); return null; } },
   };
-  return <EnquiryList rows={rows} ship={ship} setStatus={setStatus} setPaid={setPaid} remove={remove} load={load} orders name={cf.site} who={<>Signed in as {who} · {rows.length} enquir{rows.length === 1 ? "y" : "ies"} for <b className="text-ink-200">{cf.site}</b></>} />;
+  return <EnquiryList rows={rows} ship={ship} setStatus={setStatus} setPaid={setPaid} remove={remove} load={load} orders name={cf.site} who={<>Signed in as {who} · {countOf(rows, only)} for <b className="text-ink-200">{cf.site}</b></>} />;
 }

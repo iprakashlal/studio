@@ -29,11 +29,11 @@ const schema: Category[] = [
     id: "look", label: "Theme & layout", group: "Design", desc: `Choose from ${BIZ_THEMES.length} business themes, then fine-tune the layout and style.`,
     cards: [
       { title: "Theme", fields: [{ t: "note", studio: true, text: `${BIZ_THEMES.length} business themes (B-01 to B-${BIZ_THEMES.length}). Picking one restyles the whole site: colours, fonts, hero layout, menu, cards, buttons and section style. Your content stays as it is, and every setting below stays editable.` }, { t: "themes" }] },
-      { title: "Scroll video", fields: [
+      { title: "Layout", fields: [g2(sel(BIZ_AXES.look), sel(BIZ_AXES.layout), sel(BIZ_AXES.heroArt), sel(BIZ_AXES.nav), NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, sel(BIZ_AXES.width), sel(BIZ_AXES.bands)), { t: "when", path: "theme.look", is: "world", fields: [sel(BIZ_AXES.world)] }] },
+      { title: "Scroll video", showIf: (c: any) => c?.theme?.look === "world", fields: [
         { t: "text", path: "worldVideo.url", label: "Scroll video link", ph: "/videos/path-flythrough.mp4", hint: "With the 3D world page style: a real-world video plays forward and back as visitors scroll, in place of the 3D world. Leave empty to try /videos/path-flythrough.mp4 on your site; without a video the 3D world shows." },
         { t: "videoFile", path: "worldVideo.file", label: "Or upload the scroll video", hint: "MP4, up to 20 MB, about 6–10 seconds, no sound. For smooth scrubbing export it with a keyframe on every frame (ffmpeg: -g 1). Used instead of the link above." },
       ] },
-      { title: "Layout", fields: [g2(sel(BIZ_AXES.look), sel(BIZ_AXES.world), sel(BIZ_AXES.layout), sel(BIZ_AXES.heroArt), sel(BIZ_AXES.nav), NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, sel(BIZ_AXES.width), sel(BIZ_AXES.bands))] },
       { title: "Style", fields: [g2(sel(BIZ_AXES.heading), sel(BIZ_AXES.shead), sel(BIZ_AXES.cards), sel(BIZ_AXES.buttons), sel(BIZ_AXES.pattern), sel(BIZ_AXES.motionStyle)),
         { t: "note", text: "“Full-width photo” needs a hero image (Hero → Image); without one the hero uses the split layout. Visitors who ask their device for reduced motion always get a still page." }, ...ANIM_BG_FIELDS] },
       { title: "Interactions (optional)", fields: [{ t: "note", text: "Business themes keep these off for a calm, professional feel. Switch one on if it suits your brand." },

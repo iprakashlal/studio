@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
 import { TourHost, type TourStep } from "../ui/Tour";
 import { brand } from "../lib/brand";
@@ -310,6 +311,12 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
   };
 
   /** Save: keeps the edits in the repository as a draft. The live site doesn't change. */
+  // Ctrl+S (⌘S on a Mac) saves a draft, as in any editor, instead of the browser saving the page as a file.
+  const draftRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); draftRef.current(); } };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, []);
   const saveDraft = async () => {
     setSaving(true);
     const at = v;
@@ -327,6 +334,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
     setSaving(false);
   };
 
+  draftRef.current = () => { if (dirty && !saving) saveDraft(); };
   /** Save & publish: writes content.json (the live site), clears the draft, and moves the CMS page if its name changed. */
   const save = async () => {
     setSaving(true);
@@ -504,7 +512,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
           <Editor site menu={cleanMenu(info.menu)} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} />
         </div>
         <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
-          <Preview tpl={tpl} base="" content={draft} version={v} assets={assets} />
+          <Preview follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
         </div>
       </div>
       <TourHost intro={TOUR_INTRO} outro={TOUR_OUTRO} />

@@ -114,6 +114,11 @@ const checked = new Map<string, number>();
 
 /** A starter still carrying its sample business name. */
 const starterBrand = (c: any) => /^Picaffectz\b/.test(String(c?.brand?.name || ""));
+/** Every text in content that names `from`, naming `to` instead (a copy). */
+const renameAll = (c: any, from: string, to: string): any => {
+  const walk = (v: any): any => typeof v === "string" ? v.split(from).join(to) : Array.isArray(v) ? v.map(walk) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v;
+  return walk(c);
+};
 
 /** A summary that only repeats the project's name (or its client's), as older portfolio summaries did ("Hisham Sait" under
  *  "Hisham"): not shown, since the card's title already says it. */
@@ -470,6 +475,8 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       // Real photos for the site's business in its empty picture slots (with the Studio's Unsplash or Pexels key; quietly skipped without one).
       try { const words = photoWords(f.template, th); const r = await findPhotos(words); photosUsed(fillPhotos(content, f.template, { words, src: r.src, list: r.list, at: new Date().toISOString() })); } catch { /* no key yet: the Photos panel in Theme says so */ }
       // The site is called what the project is called (not the sample's "Picaffectz Café"); a portfolio keeps its own (it's a person's name).
+      // An event's sample is a named event (Horizon Summit, a wedding…): the new site is the project's event, everywhere it's named.
+      if (f.template === "events" && content.brand && typeof content.brand === "object" && f.name.trim() && content.brand.name && content.brand.name !== f.name.trim()) content = renameAll(content, String(content.brand.name), f.name.trim());
       if (f.template !== "portfolio" && content.brand && typeof content.brand === "object" && starterBrand(content) && f.name.trim()) { const old = String(content.brand.name || ""), now = f.name.trim(); content.brand.name = now; if (content.seo?.title && old) content.seo.title = String(content.seo.title).split(old).join(now); if (content.footer?.legal && old) content.footer.legal = String(content.footer.legal).split(old).join(now); }
       let { index: i, id } = await studio.createProject({ name: f.name.trim(), template: f.template, category: f.category, client: f.client.trim(), content, summary: tpl.summary(content) });
       // From the owner's file: its pictures are saved with the project, then its words, prices and pictures go into the site.
@@ -554,7 +561,7 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
             <button type="button" className={`rounded-full border px-2.5 py-1 text-xs font-semibold normal-case tracking-normal ${!f.theme ? "border-brand-500 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-400"}`} aria-pressed={!f.theme} onClick={() => setF({ ...f, theme: "" })}>Template's own look</button>
           </span>
           <div className="scroll-thin min-h-[320px] flex-1 overflow-y-auto pr-1 lg:min-h-0">
-            <ThemeGallery compact current={f.theme || (TEMPLATES[f.template].themes ? offered[0]?.id : "")} themes={offered} tags={TEMPLATES[f.template].themeTags} onPick={(t) => setF({ ...f, theme: t.id })} />
+            <ThemeGallery compact live={f.template} current={f.theme || (TEMPLATES[f.template].themes ? offered[0]?.id : "")} themes={offered} tags={TEMPLATES[f.template].themeTags} onPick={(t) => setF({ ...f, theme: t.id })} />
           </div>
           <p className="text-xs text-ink-500">You can change the theme any time in Design → Theme &amp; layout.</p>
         </div>

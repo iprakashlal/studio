@@ -84,8 +84,8 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
         </>}
       </div>
       {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" /></div> :
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-        <nav className="card flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label="Sections">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+        <nav className="card relative flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label="Sections">
           {secs.map((id) => { const on = secOn(pd[kind]?.[id]), m = PD_SECTIONS.find((s) => s.id === id)!; return (
             <button key={id} type="button" aria-current={sec === id ? "true" : undefined} onClick={() => setSec(id)}
               className={`flex flex-none items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold transition ${sec === id ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-800/60"}`}>

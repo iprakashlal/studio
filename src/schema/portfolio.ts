@@ -288,7 +288,7 @@ export const portfolioTemplate: TemplateDef = {
   id: "portfolio",
   name: "Personal portfolio",
   kind: "Single page",
-  description: "Geometric 3D portfolio: hero with 3D shapes, bento about, skills cube, stacked work deck, projects, learning and contact.",
+  description: "A one-page personal site: a hero with your name and photo, about, skills, work, projects, learning and contact, with 50 page layouts to choose from.",
   pages: [{ file: "index.html", label: "Home" }],
   pageFile: "index.html",
   schema,

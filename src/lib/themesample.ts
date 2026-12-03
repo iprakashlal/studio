@@ -1,3 +1,4 @@
+import { THEME_CATS, THEME_PEOPLE, THEME_SHOPS, themeCat } from "./catalogsubjects";
 // What a theme's preview (and a new project started from it) says: the business, cuisine, profession or kind of shop the
 // theme's card names. The card shows a theme's first type tag (Dietitian, Italian, YouTuber, Craft…); the sample content is
 // rewritten for that type, so the card and what is inside agree. Events do the same in lib/eventcopy (eventSample).
@@ -239,35 +240,7 @@ export function restSample(sample: any, t: { name: string; tags?: string[] }): a
 }
 
 /* ============================ Personal portfolio & shop ============================ */
-const P: Record<string, [string, string, [string, string][]]> = {
-  YouTuber: ["YouTuber · Mumbai", "I make *videos* about tech, travel and the things I'm learning.", [["1.2M", "Subscribers"], ["450", "Videos"], ["Mumbai", "Based in"]]],
-  Influencer: ["Content creator · Delhi", "I share *style, food and travel* with a community that's grown every year.", [["850K", "Followers"], ["120+", "Brand collabs"], ["Delhi", "Based in"]]],
-  Model: ["Model · Mumbai", "Fashion, editorial and commercial work for *brands I believe in*.", [["6+", "Years"], ["80+", "Campaigns"], ["Mumbai", "Based in"]]],
-  Sports: ["Athlete · Bengaluru", "Training, competing and coaching the *next generation* of players.", [["12", "National medals"], ["10+", "Years"], ["Bengaluru", "Based in"]]],
-  Education: ["Educator · Pune", "I teach *maths and science* in ways that finally make sense.", [["15+", "Years teaching"], ["20K+", "Students"], ["Pune", "Based in"]]],
-  Trading: ["Trader & analyst · Mumbai", "I share *market analysis* and teach disciplined trading.", [["10+", "Years in markets"], ["50K+", "Students"], ["Mumbai", "Based in"]]],
-};
-type Prod = [string, string, string, number, string, string[], string, string[]]; // name, short, description, price, category id, features, option name, options
-const ST: Record<string, [string, string, string, string, [string, string, string][], Prod[]] | [string, string, string, string]> = {
-  Craft: ["Hand-made", "Objects for\nslow mornings", "Hand-made ceramics, linen and paper goods, made in small batches and shipped with care.", "Small-batch goods for slow mornings"],
-  Homemade: ["Made at home", "Homemade,\nwith love", "Pickles, sweets, masalas and snacks made in small batches from family recipes.", "Family recipes, made fresh",
-    [["pickles", "Pickles", "Sun-cured, oil and spice"], ["sweets", "Sweets", "Laddoos, barfi and more"], ["masalas", "Masalas & snacks", "Ground fresh every week"]],
-    [["Mango pickle", "Sun-cured, 400 g", "Raw mangoes, mustard oil and our grandmother's spice mix.\n\nMade in small batches, so every jar tastes like home.", 320, "pickles", ["No preservatives", "400 g glass jar", "Keeps 6 months"], "Spice", ["Medium", "Hot"]],
-     ["Besan laddoo", "Pure ghee, box of 12", "Slow-roasted gram flour, desi ghee and a little cardamom.", 450, "sweets", ["Pure ghee", "12 pieces", "Fresh for 15 days"], "Box", ["12 pieces", "24 pieces"]],
-     ["Garam masala", "Stone-ground, 100 g", "Whole spices roasted and ground by hand every week.", 180, "masalas", ["No fillers", "100 g pouch", "Ground weekly"], "Pack", ["100 g", "250 g"]],
-     ["Banana chips", "Kerala style, 250 g", "Thin slices fried in coconut oil with a pinch of salt.", 160, "masalas", ["Coconut oil", "250 g", "Crisp and light"], "Flavour", ["Salted", "Pepper"]],
-     ["Coconut barfi", "Box of 10", "Fresh coconut, milk and sugar, set in a tray and cut by hand.", 380, "sweets", ["Fresh coconut", "10 pieces", "Fresh for 10 days"], "Box", ["10 pieces", "20 pieces"]],
-     ["Lemon pickle", "Sweet & tangy, 400 g", "Lemons cured in salt and sun, with jaggery and chilli.", 300, "pickles", ["No preservatives", "400 g glass jar", "Keeps 6 months"], "Taste", ["Sweet", "Spicy"]]]],
-  Products: ["New arrivals", "Everyday things,\ndone well", "Thoughtfully designed products for home and work, with free shipping and easy returns.", "Everyday products, done well",
-    [["home", "Home", "Things for every room"], ["work", "Work", "Desk and office"], ["travel", "Travel", "On the move"]],
-    [["Steel water bottle", "Insulated, 750 ml", "Keeps drinks cold for 24 hours and hot for 12.", 1299, "travel", ["Leak-proof", "750 ml", "BPA-free"], "Colour", ["Black", "Sage", "Sand"]],
-     ["Desk organiser", "Bamboo, 3 sections", "A tidy home for pens, cards and your phone.", 899, "work", ["Solid bamboo", "3 sections", "Phone slot"], "Finish", ["Natural", "Dark"]],
-     ["Canvas tote", "Heavy cotton", "A roomy everyday bag with an inner pocket.", 699, "travel", ["12 oz canvas", "Inner pocket", "Machine washable"], "Colour", ["Natural", "Black"]],
-     ["Wireless charger", "15 W fast charge", "A slim pad that charges your phone through most cases.", 1499, "work", ["15 W", "USB-C cable", "1-year warranty"], "Colour", ["White", "Black"]],
-     ["Ceramic planter", "With drainage tray", "A matte planter for herbs and small plants.", 799, "home", ["Drainage hole", "Tray included", "15 cm"], "Colour", ["White", "Terracotta"]],
-     ["Travel pouch", "Water-resistant", "Keeps cables, chargers and small things in order.", 599, "travel", ["Water-resistant", "Zip closure", "4 pockets"], "Colour", ["Grey", "Navy"]]]],
-};
-const firstOf = (t: { tags?: string[] }, m: Record<string, unknown>) => (t.tags || []).find((x) => m[x]) || "";
+// Catalog themes named for a person or a shop (Gamer Rig, Mithai Ghar…): lib/catalogsubjects says who or what they are.
 /** The portfolio hero graphic a theme is shown with, so themes don't all open on the same monogram: by its profession, else
  *  spread across the five by the theme's id. */
 const GFX = ["monogram", "cards", "terminal", "chart", "photo"];
@@ -279,23 +252,36 @@ export function portfolioGraphic(t: { id?: string; tags?: string[] }): string {
   if (g.includes("Education") || g.includes("Sports")) return "cards";
   let h = 0; const id = String(t.id || ""); for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return GFX[h % GFX.length];
 }
-export function portfolioSample(sample: any, t: { id?: string; tags?: string[] }): any {
+const num = (v: string) => { const m = /[\d.]+/.exec(v.replace(/,/g, "")); return m ? +m[0] : 0; };
+export function portfolioSample(sample: any, t: { id?: string; name?: string; tags?: string[] }): any {
   if (!sample || !sample.hero) return sample;
-  const k = firstOf(t, P), r = P[k], c = clone(sample);
-  c.hero = { ...c.hero, graphic: portfolioGraphic(t), ...(r ? { eyebrow: r[0], role: r[1], meta: r[2].map(([value, label]) => ({ value, label })) } : {}) }; return c;
+  const c = clone(sample); c.hero = { ...c.hero, graphic: portfolioGraphic(t) };
+  const cat = themeCat(t), C = THEME_CATS[cat]; if (!C) return c;
+  const [eyebrow, role] = THEME_PEOPLE[String(t.id || "")] || [`${cat} · Mumbai`, C.story];
+  const name = String(t.name || "");
+  c.hero = { ...c.hero, eyebrow, role, meta: C.meta.map(([value, label]) => ({ value, label })) };
+  if (name) c.brand = { ...(c.brand || {}), logoText: name };
+  if (c.about) c.about = { ...c.about, storyHeading: C.story, stats: (c.about.stats || []).map((x: any, i: number) => (C.meta[i] && num(C.meta[i][0]) ? { ...x, value: num(C.meta[i][0]), suffix: /\+/.test(C.meta[i][0]) ? "+" : /K/.test(C.meta[i][0]) ? "K" : "", label: C.meta[i][1] } : x)) };
+  if (c.skills?.items) c.skills = { ...c.skills, title: "Six sides of the work.", items: c.skills.items.map((it: any, i: number) => (C.skills[i] ? { ...it, tag: `0${i + 1} / ${C.skills[i][0]}`, title: C.skills[i][0], body: C.skills[i][1], detail: C.skills[i][2] } : it)) };
+  if (c.work?.items) c.work = { ...c.work, items: c.work.items.map((it: any, i: number) => (C.work[i] ? { ...it, period: C.work[i][0], title: C.work[i][1], org: C.work[i][2] } : it)) };
+  if (c.learning?.items) c.learning = { ...c.learning, items: c.learning.items.map((it: any, i: number) => (C.learn[i] ? { ...it, period: C.learn[i][0], title: C.learn[i][1], sub: C.learn[i][2] } : it)) };
+  if (c.contact) c.contact = { ...c.contact, title: C.contact[0], body: C.contact[1], footerLeft: `© {year} ${name || "Your Name"}` };
+  c.seo = { ...(c.seo || {}), title: `${name || "Your Name"} · ${eyebrow.split(" · ")[0]}`, description: role.replace(/\*/g, "").slice(0, 155) };
+  return c;
 }
-export function storeSample(sample: any, t: { name: string; tags?: string[] }): any {
-  const k = firstOf(t, ST), r = ST[k]; if (!sample || !r || !sample.home) return sample;
-  const c = clone(sample); c.brand = { ...(c.brand || {}), name: t.name, tagline: r[3] };
-  c.home = { ...c.home, hero: { ...(c.home.hero || {}), eyebrow: r[0], title: r[1], text: r[2] } };
-  c.seo = { ...(c.seo || {}), description: r[2].slice(0, 155) };
-  if (r.length > 4) {
-    const cats = r[4] as [string, string, string][], items = r[5] as Prod[];
-    c.categories = cats.map(([id, name, description], i) => ({ ...(c.categories?.[i] || {}), id, name, description }));
-    if (Array.isArray(c.products)) c.products = c.products.map((p: any, i: number) => { const x = items[i]; if (!x) return p; const [name, short, description, price, category, features, optionName, options] = x;
-      return { ...p, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), short, description, price, compareAt: p.compareAt ? Math.round(price * 1.25) : p.compareAt, category, features, optionName, options }; });
-    if (c.portfolio) c.portfolio = { ...c.portfolio, intro: `${t.name} started small, with a few ${k === "Homemade" ? "family recipes and a stall at the weekend market" : "products we wanted for ourselves"}. Today we ship across India.`, title: k === "Homemade" ? "A family kitchen, grown up" : "A small team making useful things", story: k === "Homemade" ? "Everything is made in small batches in our own kitchen, from recipes passed down the family.\n\nNo preservatives, no shortcuts, and every order packed by hand." : "Every product starts as something we wanted and couldn't find.\n\nWe test each one for months before it goes on sale, and stand behind it after." };
-  }
+const SHOP_EYEBROW: Record<string, string> = { Homemade: "Made at home", Craft: "Hand-made", Products: "New arrivals", Trading: "Wholesale", YouTuber: "Merch", Influencer: "My picks", Model: "Prints", Sports: "Gear", Education: "Learn" };
+export function storeSample(sample: any, t: { id?: string; name: string; tags?: string[] }): any {
+  const cat = themeCat(t), C = THEME_CATS[cat], shop = THEME_SHOPS[String(t.id || "")] || C?.shop;
+  if (!sample || !sample.home || !shop) return sample;
+  const [title, text, items] = shop, c = clone(sample);
+  c.brand = { ...(c.brand || {}), name: t.name, tagline: text.split(/[.,]/)[0] };
+  c.home = { ...c.home, hero: { ...(c.home.hero || {}), eyebrow: SHOP_EYEBROW[cat] || "New arrivals", title, text } };
+  c.seo = { ...(c.seo || {}), title: `${t.name} · Shop`, description: text.slice(0, 155) };
+  c.categories = [{ ...(c.categories?.[0] || {}), id: "shop", name: "Shop all", description: text.split(/[.,]/)[0], image: null }];
+  if (Array.isArray(c.products)) c.products = c.products.map((p: any, i: number) => { const x = items[i]; if (!x) return { ...p, category: "shop" }; const [pn, price] = x;
+    return { ...p, name: pn, slug: pn.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), short: "", description: `${pn}, from ${t.name}.`, price, compareAt: p.compareAt ? Math.round(price * 1.25) : null, category: "shop", features: [], optionName: "", options: [] }; });
+  if (c.portfolio) c.portfolio = { ...c.portfolio, title: `The story of ${t.name}`, intro: C?.story.replace(/\*/g, "") || text, story: `${text}\n\nEvery order is packed with care and shipped across India.`, work: (c.portfolio.work || []).map((w: any, i: number) => (items[i] ? { ...w, title: items[i][0], text: `${items[i][0]}, one of our favourites.`, tag: i === 0 ? "Best seller" : "Popular" } : w)) };
+  if (c.footer) c.footer = { ...c.footer, text: text.split(/[.]/)[0] + "." };
   return c;
 }
 

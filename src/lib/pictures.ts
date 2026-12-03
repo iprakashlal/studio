@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { photoKey } from "./photowords";
-import { designHost, engineImage, siteDrawDb, stockPhotos, stockPhotoUsed, type StockPhoto } from "./designapi";
-import { cfCall } from "./cfdb";
+import { designHost, engineImage, stockPhotos, stockPhotoUsed, type StockPhoto } from "./designapi";
 // Pictures for new sites: real photos for the kind of website (from the Studio's photo key), and a calm natural stand-in
 // where none is there yet. They stay until the person adds their own.
 
@@ -67,9 +66,6 @@ export async function generateImages(prompt: string, o: { /** "unsplash": real p
   }
   // Drawn by the Studio's own AI engine (Cloudflare AI or the owner's own AI API). There is no other generator behind it.
   const h = await designHost().catch(() => null);
-  // A site's own admin page: its site is kept on the Studio's database, which draws (or finds) it with the Studio's settings.
-  const sd = !h ? siteDrawDb() : null;
-  if (!h && sd) return siteDraw(sd, full, what, n, o);
   if (!h) throw new Error("Pictures are drawn by the Studio's AI engine, which needs the Studio's database. Please upload a picture instead.");
   o.status?.("Drawing…");
   const res = await Promise.all(Array.from({ length: n }, () => engineImage(h, full)));
@@ -78,29 +74,6 @@ export async function generateImages(prompt: string, o: { /** "unsplash": real p
   if (got.length) return got;
   const why = res.find((x) => x.error)?.error;
   throw new Error(why ? "The Studio's AI engine couldn't draw this: " + why : "This Studio's AI engine can't draw pictures. Choose Cloudflare AI or your own AI API under Settings → AI, or use photos from Unsplash. You can also upload a picture.");
-}
-
-/** Pictures for a site's own admin page, through the site's database (/ai/draw): drawn by the Studio's AI engine, or photos found
- *  on Unsplash when that is the Studio's choice. */
-async function siteDraw(sd: { api: string; site: string }, full: string, words: string, n: number, o: { signal?: AbortSignal; status?: (t: string) => void }): Promise<Blob[]> {
-  o.status?.("Drawing…");
-  const call = () => cfCall<{ engine?: string; image?: string; photos?: StockPhoto[]; error?: string }>(sd.api, "/ai/draw", { method: "POST", body: JSON.stringify({ site: sd.site, prompt: full, words, n: Math.max(n, 4) }) }).catch((e: any) => ({ error: String(e?.message || "The database didn't answer.") } as any));
-  const first = await call();
-  if (first.photos?.length) {
-    o.status?.("Fetching the photos…");
-    const used = (dl: string) => { if (dl) cfCall(sd.api, "/ai/photo-used", { method: "POST", body: JSON.stringify({ dl }) }).catch(() => {}); };
-    const got = (await Promise.all(first.photos!.slice(0, 4).map(async (ph: StockPhoto) => { try { const x = await fetch(ph.url, { signal: o.signal }); if (!x.ok) return null; return Object.assign(await x.blob(), { credit: ph, used: () => used(ph.dl) }) as PhotoBlob; } catch { return null; } }))).filter(Boolean) as PhotoBlob[];
-    if (got.length) return got;
-    throw new Error("The photos couldn't be fetched. Please try again.");
-  }
-  if (first.engine === "unsplash") throw new Error(first.error || "Unsplash found nothing.");
-  const res = [first, ...(await Promise.all(Array.from({ length: n - 1 }, call)))];
-  if (o.signal?.aborted) throw new Error("Stopped.");
-  const got = res.filter((x) => x.image).map((x) => b64Blob(x.image!, "image/jpeg"));
-  if (got.length) return got;
-  const why = res.find((x) => x.error && x.error !== "empty")?.error;
-  if (why === "busy") throw new Error("Too many pictures were asked for in the last hour. Please try again a little later, or upload a picture.");
-  throw new Error(why ? "The picture couldn't be drawn: " + why : "The Studio's AI engine can't draw pictures right now. Please upload a picture instead.");
 }
 
 /** The pictures or clips of a photo or video element pack (fx/motifs.js), from the Studio's own photo keys: what

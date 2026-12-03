@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 173;
+var CFDB_VERSION = 172;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -5714,18 +5714,14 @@ async function dqImage(env, id, req) {
   if (!await dqRate(env, "dqimg:" + id, 120, 3600) || !await dqRate(env, "dqimgip:" + ip, 16, 3600)) return json({ engine: "system", error: "busy" });
   const idx = await studioIndex(env, id);
   if (!idx) return err(404, "Not found.");
-  let body;
-  try {
-    body = JSON.parse((await req.text()).slice(0, 2e3) || "{}");
-  } catch {
-    return err(400, "Couldn't read the request.");
-  }
-  return drawPicture(env, idx, body);
-}
-async function drawPicture(env, idx, body) {
   const d = idx?.prefs?.design;
   if (d?.images?.source === "unsplash") {
-    const b = body || {};
+    let b;
+    try {
+      b = JSON.parse((await req.text()).slice(0, 2e3) || "{}");
+    } catch {
+      return err(400, "Couldn't read the request.");
+    }
     const words2 = clip(b.words || b.prompt, 120);
     if (words2.length < 2) return err(400, "Describe the picture first.");
     const c = await anySetting(env, "un");
@@ -5734,7 +5730,12 @@ async function drawPicture(env, idx, body) {
   }
   const { choice, ai } = await dqEngine(env, idx);
   if (choice !== "cloudflare" && choice !== "custom" || !ai) return json({ engine: "system" });
-  const q = body || {};
+  let q;
+  try {
+    q = JSON.parse((await req.text()).slice(0, 2e3) || "{}");
+  } catch {
+    return err(400, "Couldn't read the request.");
+  }
   const prompt = clip(q.prompt, 400);
   if (prompt.length < 3) return err(400, "Describe the picture first.");
   if (choice === "custom") {
@@ -7029,24 +7030,6 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!email2) return err(401, "Sign in first.");
         if (!await env.DB.prepare("select 1 from members where email = ? and role in ('owner', 'partner') limit 1").bind(email2).first()) return err(403, "Only owners can use this.");
         return json(await googleReviews(await req.json()));
-      }
-      if (p === "/ai/draw" && req.method === "POST") {
-        const email2 = await who(env, req);
-        if (!email2) return err(401, "Sign in first.");
-        let b;
-        try {
-          b = JSON.parse((await req.text()).slice(0, 2e3) || "{}");
-        } catch {
-          return err(400, "Couldn't read the request.");
-        }
-        const site = String(b.site || "").slice(0, 80);
-        const ok = await env.DB.prepare("select 1 from members where email = ? and (scope = ? or scope like 'studio:%') limit 1").bind(email2, "site:" + site).first();
-        if (!ok) return err(403, "Only people who can edit this site can use this.");
-        if (!await dqRate(env, "draw:" + email2, 60, 3600)) return json({ engine: "system", error: "busy" });
-        const st = await env.DB.prepare("select scope from files where path = 'studio.json' and scope like 'studio:%' order by scope limit 1").first();
-        const idx = st ? await studioIndex(env, String(st.scope).slice(7)) : null;
-        if (!idx) return json({ engine: "system", error: "This database has no Studio to draw pictures with." });
-        return drawPicture(env, idx, b);
       }
       if ((p === "/ai/photos" || p === "/ai/photo-used") && req.method === "POST") {
         const email2 = await who(env, req);

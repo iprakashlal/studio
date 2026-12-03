@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { THEMES, THEME_TAGS, hasFx, Motifs, type Theme } from "./catalog";
 import { themeCode } from "./codes";
 import { RestSwatch, restLine } from "./RestSwatch";
-import { kindPhoto } from "../lib/pictures";
+import { themePhoto } from "../lib/pictures";
 import { Logo } from "../ui/kit";
 import { BIZ_TYPES } from "./businessTypes";
 import { EVT_TYPES } from "./events";
@@ -37,7 +37,9 @@ export function ThemeSwatch({ t }: { t: Theme }) {
     borderRadius: r,
   };
   // A real photo when the Studio has a photo key, else a calm surface in the theme's colours (no drawn shapes).
-  const ph = kindPhoto("portfolio", t.id);
+  // Of what the theme's card names when there are photos for it (a YouTuber, a homemade shop…), else of its kind of website.
+  const pk = t.id.startsWith("biz-") ? "business" : t.id.startsWith("rest-") ? "restaurant" : t.id.startsWith("evt-") ? "events" : (t.tags || []).some((x) => x === "Craft" || x === "Homemade" || x === "Products") ? "store" : "portfolio";
+  const ph = themePhoto(pk, t as any);
   const art = (
     <div className="flex flex-1 items-center justify-center" style={{ minWidth: 0 }}>
       {ph ? <img src={ph} alt="" loading="lazy" className="block h-12 w-16 object-cover" style={{ borderRadius: Math.max(4, r) }} />

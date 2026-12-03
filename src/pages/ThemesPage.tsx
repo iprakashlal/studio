@@ -4,7 +4,7 @@ import { STUDIO_BUILD } from "../build-info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { THEMES, THEME_TAGS, portfolioThemeValues, storeThemeValues, type Theme } from "../themes/catalog";
 import { sampleFor } from "../lib/themesample";
-import { defaultPicture, kindPhoto, kindPhotosNow, useKindPhotos } from "../lib/pictures";
+import { defaultPicture, themePhoto, themePhotosNow, useKindPhotos } from "../lib/pictures";
 import { BIZ_STYLE_TAGS, BIZ_TYPES, BIZ_THEMES, businessThemeValues } from "../themes/business";
 import { REST_TAGS, REST_THEMES, restaurantThemeValues } from "../themes/restaurant";
 import { EVT_GROUPS, EVT_THEMES, EVT_TYPES, eventThemeValues, type EvtTheme } from "../themes/events";
@@ -57,11 +57,12 @@ const withTheme = (sample: any, k: Kind, t: Theme) => {
   // The card names a business, cuisine, profession or kind of shop: the preview says the same.
   else sample = sampleFor(k, sample, t);
   const out = { ...sample, theme: { ...(sample.theme || {}), ...values(k, t) } };
-  // Real photos for the kind of website (the Studio's photo key), else a calm stand-in in the theme's colours.
-  const kp = kindPhotosNow(k);
+  // Real photos of what the card names (a pharmacy, an Italian kitchen, a wedding…), else of the kind of website, from the
+  // Studio's photo key; else a calm stand-in in the theme's colours.
+  const kp = themePhotosNow(k, t as any), pick = () => themePhoto(k, t as any);
   if (kp.length) out.photos = { words: "", src: kp[0].src, list: kp, at: "" };
-  if (k === "store" && !sample.home?.hero?.image && kp.length) out.home = { ...(sample.home || {}), hero: { ...(sample.home?.hero || {}), image: { url: kindPhoto(k, t.id), auto: true, credit: kp[0] && { by: kp[0].by, link: kp[0].link, src: kp[0].src } } } };
-  if ((k === "business" || k === "restaurant" || k === "events") && !sample.hero?.image?.url && !sample.hero?.video) out.hero = { ...(sample.hero || {}), image: kp.length ? { url: kindPhoto(k, t.id), auto: true } : { url: defaultPicture(k === "events" ? `${(t as Partial<EvtTheme>).evt?.type || ""} event` : [...(t.tags || [])].join(" "), { c1: t.colors.c1, c2: t.colors.c3 || t.colors.c2, bg: t.colors.surface }) } };
+  if (k === "store" && !sample.home?.hero?.image && kp.length) out.home = { ...(sample.home || {}), hero: { ...(sample.home?.hero || {}), image: { url: pick(), auto: true, credit: kp[0] && { by: kp[0].by, link: kp[0].link, src: kp[0].src } } } };
+  if ((k === "business" || k === "restaurant" || k === "events") && !sample.hero?.image?.url && !sample.hero?.video) out.hero = { ...(sample.hero || {}), image: kp.length ? { url: pick(), auto: true } : { url: defaultPicture(k === "events" ? `${(t as Partial<EvtTheme>).evt?.type || ""} event` : [...(t.tags || [])].join(" "), { c1: t.colors.c1, c2: t.colors.c3 || t.colors.c2, bg: t.colors.surface }) } };
   return out;
 };
 const readList = (): string[] => { try { return JSON.parse(localStorage.getItem(LS) || "[]").filter((id: string) => ALL.some((t) => t.id === id)); } catch { return []; } };

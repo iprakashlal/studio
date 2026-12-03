@@ -316,7 +316,11 @@
     if (c.loaderOn === "load" && !PREVIEW) { try { return sessionStorage.getItem("fx-intro-seen") === "1"; } catch (x) {} }
     return false;
   }
+  function letterSpans(brand) { return chars(String(brand || "")).slice(0, 24).map(function (ch, i) { return '<span style="--i:' + i + '">' + (ch === " " ? "&nbsp;" : escHtml(ch)) + "</span>"; }).join(""); }
   function playLoader(kind, brand) {
+    st.loaderBrand = String(brand || "");
+    // In a preview, a newer intro replaces one still running (the sample's, drawn before the theme's content arrived).
+    if (PREVIEW) Array.prototype.forEach.call(document.querySelectorAll(".fx-load"), function (n) { n.remove(); });
     var c = colors();
     var letters = chars(String(brand || "")).slice(0, 24).map(function (ch, i) { return '<span style="--i:' + i + '">' + (ch === " " ? "&nbsp;" : escHtml(ch)) + "</span>"; }).join("");
     var html = kind === "split" ? '<div class="fx-p fx-pt"></div><div class="fx-p fx-pb"></div>' : kind === "columns" ? [0, 1, 2, 3, 4].map(function (n) { return '<div class="fx-p" style="--n:' + n + '"></div>'; }).join("") : '<div class="fx-p"></div>';
@@ -1820,6 +1824,9 @@
     // entrance: page cover from the previous page, or the theme's loader
     // The entrance plays once per page load: a later render of the same page (after the database answers, a sign-in, a language change) keeps what is already shown instead of playing it again.
     var animate = !RM && (PREVIEW ? changed : !st.animated), delay = 0; if (animate && !PREVIEW) st.animated = true;
+    // A preview first draws the template's sample (its name: Horizon Summit, Picaffectz…) and the chosen theme's content a moment
+    // later: the intro still on screen takes the new name instead of finishing with the sample's.
+    if (PREVIEW) { var nb = String(opts.brand || document.title), lb = document.querySelector(".fx-load:not(.out) .fx-brand"); if (lb && nb && st.loaderBrand !== nb) { lb.innerHTML = letterSpans(nb); st.loaderBrand = nb; } }
     if (cover && c.loader !== "none" && !RM) {
       // Arriving from another page of the site: the panels are already closed, so play the site's full intro
       // (the name rises in letter by letter, then the panels open) exactly as on the first visit.

@@ -967,5 +967,119 @@
     ".k-spatial-ui .sw-g{gap:14px}.k-spatial-ui .sw-t{border-radius:22px;border:1px solid var(--rim)}",
   ]);
 
-  root.SiteLayouts = { kits: K, has: function (id) { return !!K[id]; }, list: Object.keys(K).map(function (k) { return [k, K[k].name]; }) };
+
+  /* ================================================================================================================
+     Page layouts built from parts (100 of them): each is the classic page with its own hero, section flow, menu bar,
+     background, colour treatment and heading type (set on <html> as data-pl-*), plus the motion, heading reveal, hover,
+     scrolling and section layouts it suits (written into the theme by the Studio's editor when it is picked, so every
+     one stays editable). Media: a hero or page video loop (content.theme.plMedia, fetched by the editor with the
+     Studio's Pexels key) and, without one, a moving background drawn by fx.js.
+     ================================================================================================================ */
+  var PL_HERO = ["left", "center", "giant", "poster", "frame", "panel", "media", "live"];
+  var PL_FLOW = ["stack", "bands", "cards", "rail", "snap", "zigzag", "overlap"];
+  var PL_NAV = ["pill", "bar", "dock", "side", "clear"];
+  var PL_BG = ["plain", "grain", "glow", "grid", "wash", "live", "video"];
+  var PL_COLOR = ["classic", "tint", "dark", "duo", "neon", "ink"];
+  var PL_TYPE = ["normal", "big", "caps", "outline"];
+  var PL_MOTION = ["rise", "blur", "mask", "zoom", "slide", "flip", "skew", "drift"];
+  var PL_TEXT = ["lines", "words", "letters", "wipe", "flip", "wave", "scramble", "none"];
+  var PL_HOVER = ["lift", "tilt", "shine", "spot", "zoom", "offset", "magnetic"];
+  var PL_SCROLL = ["progress", "reveal", "smooth", "ring", "dots", "none"];
+  var PL_ABOUT = ["bento", "stack", "columns"], PL_SKILLS = ["cube", "grid", "rows"], PL_WORK = ["stack", "timeline", "grid"];
+  var PL_LIVE = ["aurora", "silk", "bubbles", "stars", "flow", "liquid", "terrain", "fireflies", "ripple", "petals", "hex", "orbit"];
+  var PL_CLIP = ["v-abstract", "v-ink", "v-light", "v-sky", "v-ocean", "v-city", "v-nature", "v-rain"];
+  var PL_NAMES = ["Atlas", "Bloom", "Cascade", "Drift", "Ember", "Fable", "Glint", "Harbor", "Iris", "Jetty", "Kite", "Lumen", "Mosaic", "Nimbus", "Orbit", "Prism", "Quill", "Ripple", "Sable", "Tidal",
+    "Umbra", "Vista", "Willow", "Xenon", "Yonder", "Zephyr", "Aster", "Brio", "Canvas", "Dune", "Echo", "Flare", "Grove", "Halo", "Indigo", "Jasper", "Kinetic", "Lyric", "Meridian", "Nova",
+    "Opal", "Pulse", "Quartz", "Radiant", "Solstice", "Tempo", "Ultra", "Velvet", "Wave", "Axis", "Bolt", "Cirrus", "Delta", "Eclipse", "Fresco", "Gleam", "Horizon", "Ion", "Juno", "Kaleido",
+    "Lagoon", "Mirage", "Neon", "Onyx", "Petal", "Quest", "Rhythm", "Saffron", "Terra", "Unity", "Vivid", "Wren", "Xylo", "Yarrow", "Zenith", "Arc", "Beacon", "Cove", "Dawn", "Elixir",
+    "Fjord", "Glow", "Hush", "Isle", "Jade", "Karma", "Loom", "Monsoon", "Nectar", "Oasis", "Pixel", "Quasar", "Reef", "Spark", "Tango", "Uplift", "Verve", "Whirl", "Xanadu", "Zest"];
+  var PL_SAY = { left: "split hero", center: "centred hero", giant: "giant name", poster: "colour-block hero", frame: "framed hero", panel: "dark panel hero", media: "video hero", live: "live hero",
+    stack: "", bands: "banded sections", cards: "floating cards", rail: "sticky titles", snap: "full-screen sections", zigzag: "zigzag titles", overlap: "overlapping sheets",
+    pill: "", bar: "bar menu", dock: "bottom dock", side: "side rail", clear: "clear menu",
+    plain: "", grain: "grain", glow: "glow", grid: "grid", wash: "colour wash", live: "live background", video: "video background",
+    classic: "", tint: "tinted", dark: "dark", duo: "duotone", neon: "neon", ink: "ink" };
+  var PL = {}, PL_LIST = [], seenPl = {};
+  for (var pi = 0, n = 0; PL_LIST.length < 100 && n < 5000; n++) {
+    var hero = PL_HERO[n % 8], flow = PL_FLOW[(n * 3 + 1) % 7], nav = PL_NAV[(n * 2 + Math.floor(n / 7)) % 5], bg = PL_BG[(n * 5 + Math.floor(n / 8)) % 7], col = PL_COLOR[(n * 7 + Math.floor(n / 5)) % 6], type = PL_TYPE[(n * 3 + Math.floor(n / 4)) % 4];
+    if (hero === "media" && bg === "video") bg = "glow"; if (hero === "live" && bg === "live") bg = "grain"; if (flow === "snap" && nav === "side") nav = "dock";
+    var sig = [hero, flow, nav, bg, col, type].join(); if (seenPl[sig]) continue; seenPl[sig] = 1;
+    var id = "pl-" + PL_NAMES[pi].toLowerCase(), say = [PL_SAY[hero], PL_SAY[flow], PL_SAY[nav], PL_SAY[bg], PL_SAY[col]].filter(Boolean).slice(0, 4).join(", ");
+    PL[id] = { name: PL_NAMES[pi], attrs: { hero: hero, flow: flow, nav: nav, bg: bg, color: col, type: type },
+      values: { motionStyle: PL_MOTION[pi % 8], textfx: PL_TEXT[(pi * 3) % 8], hoverfx: PL_HOVER[(pi * 5) % 7], scrollfx: flow === "snap" ? "dots" : PL_SCROLL[(pi * 7) % 6], about: PL_ABOUT[pi % 3], skills: PL_SKILLS[(pi + 1) % 3], work: PL_WORK[(pi + 2) % 3] },
+      live: PL_LIVE[pi % PL_LIVE.length], clip: PL_CLIP[pi % PL_CLIP.length] };
+    // A live hero or page brings its moving background (drawn by fx.js; the owner can change it under Animated background).
+    if (hero === "live" || bg === "live") { PL[id].values.animBg = PL[id].live; PL[id].values.animBgWhere = hero === "live" ? "" : "page"; PL[id].values.animBgPicked = 2; }
+    PL_LIST.push([id, PL_NAMES[pi] + " — " + say]); pi++;
+  }
+  function plOf(id) { return PL[id] || null; }
+  /** Puts a page layout on the page: its data-pl-* attributes, and its hero or page video (or, without one, nothing: the
+      moving background comes from the theme the editor wrote). Returns the layout, or null for any other page layout. */
+  function plApply(el, theme) {
+    var p = PL[theme && theme.kit], d = el.dataset, k;
+    for (k in { hero: 1, flow: 1, nav: 1, bg: 1, color: 1, type: 1 }) { if (p) d["pl" + k[0].toUpperCase() + k.slice(1)] = p.attrs[k]; else delete d["pl" + k[0].toUpperCase() + k.slice(1)]; }
+    return p;
+  }
+  function plMount(root, theme) {
+    var p = PL[theme && theme.kit]; if (!p || !root) return;
+    var m = theme.plMedia && theme.plMedia.kit === theme.kit ? theme.plMedia : null;
+    var wantHero = p.attrs.hero === "media", wantPage = p.attrs.bg === "video"; if (!wantHero && !wantPage) return;
+    var save = typeof navigator !== "undefined" && navigator.connection && navigator.connection.saveData, still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var el = (m && m.url && !save && !still) ? '<video src="' + m.url.replace(/"/g, "&quot;") + '"' + (m.poster ? ' poster="' + m.poster.replace(/"/g, "&quot;") + '"' : "") + ' autoplay muted loop playsinline preload="metadata"></video>' : m && m.poster ? '<img src="' + m.poster.replace(/"/g, "&quot;") + '" alt="">' : "";
+    var box = document.createElement("div"); box.className = "pl-media" + (el ? "" : " pl-none"); box.setAttribute("aria-hidden", "true"); box.innerHTML = el;
+    if (wantHero) { var h = root.querySelector(".hero"); if (h) h.insertBefore(box, h.firstChild); }
+    else { var inner = root.querySelector("#siteInner") || root; box.className += " pl-page"; inner.insertBefore(box, inner.firstChild); }
+  }
+  var P = "html[data-kit=classic]";
+  var PL_CSS = [
+    /* hero */
+    P + "[data-pl-hero=left] .hero-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);text-align:left}",
+    P + "[data-pl-hero=center] .hero-grid{grid-template-columns:1fr;text-align:center;justify-items:center}" + P + "[data-pl-hero=center] .h-cta," + P + "[data-pl-hero=center] .h-meta{justify-content:center}" + P + "[data-pl-hero=center] .stage-wrap{max-width:520px;width:100%}" + P + "[data-pl-hero=center] .h-text{width:100%;max-width:880px;display:flex;flex-direction:column;align-items:center}",
+    P + "[data-pl-hero=giant] .hero-grid{grid-template-columns:1fr}" + P + "[data-pl-hero=giant] .h-name{font-size:clamp(64px,14vw,230px)!important;line-height:.86;letter-spacing:-.04em}" + P + "[data-pl-hero=giant] .stage-wrap{position:absolute;right:clamp(8px,4vw,60px);bottom:6%;width:min(30vw,340px);opacity:.9}",
+    P + "[data-pl-hero=poster] .hero{background:var(--c1);color:var(--on-c1,#fff);border-radius:0 0 clamp(28px,5vw,64px) clamp(28px,5vw,64px)}" + P + "[data-pl-hero=poster] .hero :is(.eyebrow,.h-role,.h-meta,.h-meta *){color:inherit}",
+    P + "[data-pl-hero=frame] .hero{margin:clamp(70px,9vw,96px) clamp(10px,2.4vw,28px) 0;min-height:min(780px,88svh);border:1.5px solid var(--line);border-radius:clamp(20px,3vw,40px);background:var(--surface)}",
+    P + "[data-pl-hero=panel] .hero{background:linear-gradient(90deg,var(--deep) 0 56%,transparent 56%);color:var(--on-deep,#fff)}" + P + "[data-pl-hero=panel] .h-text :is(.eyebrow,.h-role,.h-meta,.h-meta *){color:inherit}" +
+      "@media(max-width:860px){" + P + "[data-pl-hero=panel] .hero{background:var(--deep)}}",
+    P + "[data-pl-hero=media] .hero{color:#fff;overflow:hidden}" + P + "[data-pl-hero=media] .hero .h-text :is(.eyebrow,.h-role,.h-meta,.h-meta *){color:inherit}" + P + "[data-pl-hero=media] .hero .h-name{text-shadow:0 2px 30px rgba(0,0,0,.35)}" +
+      P + "[data-pl-hero=media] .hero .pl-media{position:absolute;inset:0;z-index:0}" + P + "[data-pl-hero=media] .hero .pl-media::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.62))}" +
+      P + "[data-pl-hero=media] .hero .pl-media.pl-none{background:radial-gradient(120% 90% at 20% 10%,var(--c1),transparent 60%),radial-gradient(90% 80% at 90% 90%,var(--c2),transparent 60%),var(--deep)}",
+    ".pl-media :is(video,img){width:100%;height:100%;object-fit:cover;display:block}",
+    P + "[data-pl-hero=live] .hero{isolation:isolate}",
+    /* section flow */
+    P + "[data-pl-flow=bands] main>section.sec:nth-of-type(even){background:var(--surface)}",
+    P + "[data-pl-flow=cards] main>section.sec{margin:clamp(14px,2.4vw,28px) clamp(10px,2.4vw,28px);border-radius:clamp(22px,3vw,40px);background:var(--surface);border:1px solid color-mix(in srgb,var(--line) 70%,transparent);box-shadow:0 30px 60px -44px color-mix(in srgb,var(--text) 40%,transparent)}",
+    "@media(min-width:980px){" + P + "[data-pl-flow=rail] main>section.sec>.wrap{display:grid;grid-template-columns:minmax(220px,.36fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:start}" + P + "[data-pl-flow=rail] main>section.sec>.wrap>.head{position:sticky;top:110px;flex-direction:column;align-items:flex-start;margin:0}" + P + "[data-pl-flow=rail] main>section.sec>.wrap>:not(.head){grid-column:2}}",
+    P + "[data-pl-flow=snap]{scroll-snap-type:y proximity}" + P + "[data-pl-flow=snap] main>:is(.hero,section.sec){scroll-snap-align:start;min-height:100svh;display:flex;flex-direction:column;justify-content:center}",
+    "@media(min-width:760px){" + P + "[data-pl-flow=zigzag] main>section.sec:nth-of-type(even) .head{flex-direction:row-reverse;text-align:right}}",
+    P + "[data-pl-flow=overlap] main>section.sec{border-radius:clamp(28px,4vw,56px) clamp(28px,4vw,56px) 0 0;margin-top:clamp(-56px,-4vw,-28px);background:var(--bg);box-shadow:0 -24px 50px -40px color-mix(in srgb,var(--text) 50%,transparent)}" + P + "[data-pl-flow=overlap] main>section.sec:nth-of-type(odd){background:var(--surface)}",
+    /* menu bar */
+    P + "[data-pl-nav=bar] .nav{padding:0}" + P + "[data-pl-nav=bar] .nav-in{max-width:none;margin:0;border-radius:0;border-width:0 0 1px;padding-inline:clamp(16px,4vw,48px)}",
+    P + "[data-pl-nav=clear] .nav-in{background:transparent;border-color:transparent;backdrop-filter:none}",
+    "@media(min-width:760px){" + P + "[data-pl-nav=dock] .nav{top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px))}" + P + "[data-pl-nav=dock] .nav-in{max-width:max-content;margin:0 auto;gap:18px;box-shadow:0 18px 40px -20px rgba(0,0,0,.45)}}",
+    "@media(min-width:1100px){" + P + "[data-pl-nav=side] .nav{inset:0 auto 0 0;width:96px;padding:0}" + P + "[data-pl-nav=side] .nav-in{height:calc(100% - 24px);margin:12px;flex-direction:column;justify-content:space-between;border-radius:28px;padding:18px 8px}" +
+      P + "[data-pl-nav=side] .nav-in ul{flex-direction:column;gap:14px;writing-mode:vertical-rl;transform:rotate(180deg)}" + P + "[data-pl-nav=side] .nav-in .pill-btn{writing-mode:vertical-rl;transform:rotate(180deg);padding:14px 8px}" + P + "[data-pl-nav=side] #siteInner{padding-left:96px}}",
+    /* background */
+    P + ":is([data-pl-bg=grain],[data-pl-bg=glow],[data-pl-bg=grid],[data-pl-bg=wash]) body::after{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none}",
+    P + "[data-pl-bg=grain] body::after{opacity:.09;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")}",
+    P + "[data-pl-bg=glow] body::after{background:radial-gradient(40vw 40vw at 12% 8%,color-mix(in srgb,var(--c1) 22%,transparent),transparent 70%),radial-gradient(36vw 36vw at 92% 60%,color-mix(in srgb,var(--c2) 18%,transparent),transparent 70%)}",
+    P + "[data-pl-bg=grid] body::after{background-image:linear-gradient(color-mix(in srgb,var(--text) 7%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--text) 7%,transparent) 1px,transparent 1px);background-size:56px 56px;mask-image:linear-gradient(180deg,#000,transparent 85%)}",
+    P + "[data-pl-bg=wash] body::after{background:linear-gradient(180deg,color-mix(in srgb,var(--c1) 14%,transparent),transparent 40%,color-mix(in srgb,var(--c3) 12%,transparent))}",
+    ".pl-media.pl-page{position:fixed;inset:0;z-index:-1}.pl-media.pl-page::after{content:'';position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 78%,transparent)}.pl-media.pl-page.pl-none{display:none}",
+    P + "[data-pl-bg=video] :is(main>section.sec){background:transparent}",
+    /* colour treatment */
+    P + "[data-pl-color=tint] main>section.sec:nth-of-type(3n+1){background:color-mix(in srgb,var(--c1) 9%,var(--bg))}" + P + "[data-pl-color=tint] main>section.sec:nth-of-type(3n+2){background:color-mix(in srgb,var(--c2) 9%,var(--bg))}" + P + "[data-pl-color=tint] main>section.sec:nth-of-type(3n){background:color-mix(in srgb,var(--c3) 9%,var(--bg))}",
+    P + "[data-pl-color=dark] :is(.hero,.foot,#contact){background:var(--deep);color:var(--on-deep,#fff)}" + P + "[data-pl-color=dark] :is(.hero,#contact) :is(.eyebrow,.h-role,.m,.lede,.h-meta *){color:inherit}",
+    P + "[data-pl-color=duo] .s-h2 em," + P + "[data-pl-color=duo] .h-name em{color:var(--c1)}" + P + "[data-pl-color=duo] .head .m{color:var(--c2)}" + P + "[data-pl-color=duo] .s-h2{background:linear-gradient(90deg,var(--text) 55%,var(--c1));-webkit-background-clip:text;background-clip:text;color:transparent}",
+    P + "[data-pl-color=neon] :is(.h-name,.s-h2){text-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent),0 0 42px color-mix(in srgb,var(--c1) 30%,transparent)}",
+    P + "[data-pl-color=ink] main>section.sec .head{border-bottom:2px solid var(--text);padding-bottom:18px;margin-bottom:clamp(28px,4vw,48px)}" + P + "[data-pl-color=ink] .tile{box-shadow:6px 6px 0 var(--text)}",
+    /* heading type */
+    P + "[data-pl-type=big] .s-h2{font-size:clamp(40px,7vw,104px)!important;line-height:.95;letter-spacing:-.03em}",
+    P + "[data-pl-type=caps] :is(.s-h2,.h-name){text-transform:uppercase;letter-spacing:-.01em}",
+    P + "[data-pl-type=outline] .h-name{-webkit-text-stroke:1.6px var(--pl-ink,var(--text));color:transparent}" + P + "[data-pl-type=outline] .h-name *{color:transparent}" +
+      P + "[data-pl-hero=poster] .hero{--pl-ink:var(--on-c1,#fff)}" + P + ":is([data-pl-hero=panel],[data-pl-color=dark]) .hero{--pl-ink:var(--on-deep,#fff)}" + P + "[data-pl-hero=media] .hero{--pl-ink:#fff}" + P + "[data-pl-type=outline] .h-name em{-webkit-text-stroke:0;color:var(--c1)}",
+    /* every one: never wider than the screen */
+    "@media(max-width:760px){" + P + "[data-pl-hero] .hero-grid{grid-template-columns:1fr}" + P + "[data-pl-hero=giant] .stage-wrap{position:relative;right:auto;bottom:auto;width:100%}}",
+  ];
+  if (typeof document !== "undefined" && !document.getElementById("pl-css")) { var plc = document.createElement("style"); plc.id = "pl-css"; plc.textContent = PL_CSS.join("\n"); (document.head || document.documentElement).appendChild(plc); }
+
+  root.SiteLayouts = { kits: K, has: function (id) { return !!K[id]; }, list: Object.keys(K).map(function (k) { return [k, K[k].name]; }), pl: plOf, plList: PL_LIST, plApply: plApply, plMount: plMount };
 })(typeof window !== "undefined" ? window : globalThis);

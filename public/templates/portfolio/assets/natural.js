@@ -77,12 +77,16 @@
   function patchMotifs() {
     var M = G.SiteMotifs; if (!M || M.__natural) return;
     M.__natural = true;
-    M.svg = function (pack, key) {
+    var baseSvg = M.svg;
+    M.svg = function (pack, key, title, gloss) {
+      // An element pack the owner picked (theme.motifPicked, set by the editor) shows as itself.
+      if (C0 && C0.theme && C0.theme.motifPicked === 2 && pack !== "geometric") return baseSvg(pack, key, title, gloss);
       var u = photo(key);
       return u ? '<img class="nat-ph" src="' + u.replace(/"/g, "&quot;") + '" alt="" loading="lazy" decoding="async">' : '<span class="nat-plain" aria-hidden="true"></span>';
     };
     var base = M.photo;
-    M.photo = function (pack, key, w) { return photo(key) || base(pack, key, w); };
+    // (A picked photo, clip or custom pack's own pictures come first.)
+    M.photo = function (pack, key, w) { var own = C0 && C0.theme && C0.theme.motifPicked === 2 && M.media && M.media[pack]; return (own ? "" : photo(key)) || base(pack, key, w); };
   }
 
   /* ---------------- the page ---------------- */

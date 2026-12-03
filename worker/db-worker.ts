@@ -3181,6 +3181,28 @@ async function pexelsFind(key: string, words: string, n: number): Promise<{ phot
     return photos.length ? { photos } : { error: "Pexels has no photo for those words. Try simpler words." };
   } catch { return { error: "Pexels didn't answer in time. Please try again." }; }
 }
+/** Short looping clips for a video element pack, from Pexels videos with the Studio's saved Pexels key: the smallest MP4 that is
+ *  still sharp (about 640 px), with its poster picture; each search kept 30 days (photo_cache). */
+async function packVideos(env: Env, words: string): Promise<{ videos?: any[]; error?: string }> {
+  const px: any = await anySetting(env, "px");
+  if (!px?.key) return { error: "Video packs need a free Pexels key under Settings → AI → Photos." };
+  const k = `pexels-video|${words.toLowerCase()}`, cached = (await upgradedTo(env, "photo_cache")) ? ((await env.DB.prepare("select v, at from photo_cache where k = ?").bind(k).first()) as any) : null;
+  if (cached && Date.now() - +cached.at < 30 * 86400e3) { try { return { videos: JSON.parse(cached.v) }; } catch { /* fetch again */ } }
+  try {
+    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(words)}&per_page=12&size=small`, { signal: AbortSignal.timeout(15000), headers: { Authorization: String(px.key) } });
+    if (r.status === 401 || r.status === 403) return { error: "Pexels didn't accept the API key. Check it under Settings → AI → Photos." };
+    if (r.status === 429) return { error: "Pexels' hourly limit for this key is used up. Please try again later." };
+    const j: any = await r.json().catch(() => null);
+    if (!r.ok) return { error: `Pexels answered ${r.status}` };
+    const videos = (j?.videos || []).filter((v: any) => (v?.duration || 0) <= 30).map((v: any) => {
+      const files = (v.video_files || []).filter((f: any) => f?.file_type === "video/mp4" && /^https:\/\//.test(String(f.link || "")) && (f.width || 0) >= 360).sort((a: any, b: any) => Math.abs((a.width || 0) - 640) - Math.abs((b.width || 0) - 640));
+      return files[0] ? { url: String(files[0].link), poster: String(v.image || ""), by: String(v.user?.name || ""), link: String(v.url || ""), kind: "video" } : null;
+    }).filter(Boolean).slice(0, 8);
+    if (!videos.length) return { error: "Pexels has no clip for those words." };
+    if (await upgradedTo(env, "photo_cache")) await env.DB.prepare("insert into photo_cache (k, v, at) values (?, ?, ?) on conflict (k) do update set v = excluded.v, at = excluded.at").bind(k, JSON.stringify(videos), Date.now()).run().catch(() => {});
+    return { videos };
+  } catch { return { error: "Pexels didn't answer in time. Please try again." }; }
+}
 /** Photos for a site's theme: from the saved Unsplash key, else the Pexels key; each search is kept 30 days (photo_cache). */
 async function themePhotos(env: Env, words: string, n: number): Promise<{ photos?: any[]; error?: string; source?: string }> {
   const un: any = await anySetting(env, "un"), px: any = await anySetting(env, "px");
@@ -4005,6 +4027,14 @@ export default {
         if (!(await dqRate(env, "dqkp:" + id, 3000, 3600))) return json({ photos: [] });
         const r = await themePhotos(env, words, 12);
         return new Response(JSON.stringify({ photos: (r.photos || []).map((x: any) => ({ url: x.url, thumb: x.thumb, by: x.by, link: x.link, page: x.page, alt: x.alt, src: x.src })) }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", ...cors } });
+      }
+      // Clips for a video element pack (t=pack:<id>): fixed searches only (lib/photowords), with the Studio's own Pexels key.
+      if (p.startsWith("/dq/packvideos/") && req.method === "GET") {
+        const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found.");
+        const t = String(u.searchParams.get("t") || "").slice(0, 60), words = t.startsWith("pack:v-") ? photoKeyWords(t) : ""; if (!words) return err(400, "Unknown pack.");
+        if (!(await dqRate(env, "dqpv:" + id, 600, 3600))) return json({ videos: [] });
+        const r = await packVideos(env, words);
+        return new Response(JSON.stringify({ videos: r.videos || [], error: r.error || undefined }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", ...cors } });
       }
       if (p.startsWith("/dq/image/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqImage(env, id, req); }
       if (p.startsWith("/dq/understand/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqUnderstand(env, id, req); }

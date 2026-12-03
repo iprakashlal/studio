@@ -75,3 +75,16 @@ export async function generateImages(prompt: string, o: { /** "unsplash": real p
   const why = res.find((x) => x.error)?.error;
   throw new Error(why ? "The Studio's AI engine couldn't draw this: " + why : "This Studio's AI engine can't draw pictures. Choose Cloudflare AI or your own AI API under Settings → AI, or use photos from Unsplash. You can also upload a picture.");
 }
+
+/** The pictures or clips of a photo or video element pack (fx/motifs.js), from the Studio's own photo keys: what
+ *  content.theme.motifMedia keeps for the site. Empty when the Studio has no key (the pack then shows its emoji). */
+// (auto + credit: the site's footer credits the photographers, as it does for its other found photos; see fx/natural.js.)
+export async function packMedia(pack: string, kind: string): Promise<{ url: string; kind: "img" | "video"; poster?: string; auto: true; credit: { by: string; link: string; src: string } }[]> {
+  if (kind === "photo") return (await kindPhotos("pack:" + pack)).slice(0, 8).map((p) => ({ url: p.url.replace(/([?&]w=)\d+/, "$1720"), kind: "img" as const, auto: true as const, credit: { by: p.by, link: p.page || p.link, src: p.src } }));
+  if (kind !== "video") return [];
+  try {
+    const h = await designHost(); if (!h) return [];
+    const r = await fetch(`${h.api}/dq/packvideos/${encodeURIComponent(h.studio)}?t=${encodeURIComponent("pack:" + pack)}`); const j: any = r.ok ? await r.json() : null;
+    return Array.isArray(j?.videos) ? j.videos.slice(0, 8).map((v: any) => ({ url: String(v.url), kind: "video" as const, poster: String(v.poster || ""), auto: true as const, credit: { by: String(v.by || ""), link: String(v.link || ""), src: "pexels" } })) : [];
+  } catch { return []; }
+}

@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 170;
+var CFDB_VERSION = 171;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1073,10 +1073,12 @@ var PORT = { YouTuber: "youtuber filming camera", Influencer: "influencer lifest
 var SHOP = { Craft: "handmade ceramics", Homemade: "homemade pickles jars", Products: "lifestyle products flat lay" };
 var EVT = { Wedding: "indian wedding", Reception: "wedding reception", Engagement: "engagement ceremony", "Blood Donation Camp": "blood donation", "IT Seminar": "technology seminar", "LAN Party": "gaming tournament", "Esports Tournament": "esports gaming", "Open Mic Night": "open mic stage", "Fun Run": "fun run race", "Annual General Meeting": "business meeting", "All-Hands Meeting": "company meeting", "Civic Town Hall": "town hall meeting", "Public Hearing": "public meeting" };
 var THEME_WORDS = { "pz-subscribe": "youtuber filming camera setup", "pz-studio-stream": "streaming studio microphone lights", "pz-vlog-life": "vlogger camera travel beach", "pz-play-button": "youtube creator recording video", "pz-creator-cut": "video editing timeline monitor", "pz-gamer-rig": "gaming pc setup rgb", "pz-thumbnail": "graphic designer laptop colourful", "pz-channel-one": "filmmaker camera street", "pz-reel-rush": "smartphone filming reels", "pz-livestream": "live stream host camera", "pz-tech-tuber": "tech gadgets review desk", "pz-glow-feed": "skincare beauty products", "pz-insta-muse": "instagram lifestyle photo", "pz-collab-club": "influencer brand collaboration", "pz-brand-deck": "creator laptop planning", "pz-lifestyle-lens": "lifestyle home cozy", "pz-trend-setter": "street style fashion", "pz-social-spark": "social media creator phone", "pz-aesthetic": "aesthetic flat lay neutral", "pz-creator-kit": "creator kit camera microphone", "pz-fluence": "influencer travel lifestyle", "pz-story-frame": "storytelling smartphone photography", "pz-runway": "runway fashion show", "pz-portfolio-noir": "black and white fashion portrait", "pz-catwalk": "catwalk model fashion", "pz-lookbook": "lookbook fashion shoot", "pz-muse-studio": "studio portrait model", "pz-editorial-model": "editorial fashion photoshoot", "pz-headshot": "actor headshot portrait", "pz-vogue-light": "summer fashion model outdoor", "pz-agency-card": "model comp card fashion", "pz-silhouette": "fitness model sportswear", "pz-polaroid-muse": "polaroid model beach", "pz-athlete-pro": "athlete training track", "pz-trackside": "sprinter running track", "pz-pitch-perfect": "football player pitch", "pz-court-vision": "basketball court player", "pz-gym-rat": "powerlifting gym barbell", "pz-champion": "badminton player court", "pz-marathon": "marathon runners road", "pz-fight-night": "boxer boxing gloves ring", "pz-team-captain": "cricket batsman stadium", "pz-scoreboard": "sports analytics stadium", "pz-podium": "swimmer pool race", "pz-faculty": "professor lecture hall", "pz-scholar-cv": "researcher laboratory", "pz-lecturer": "lecturer classroom teaching", "pz-research-lab": "science laboratory microscope", "pz-tutor-profile": "tutor student studying", "pz-mentor": "mentor student conversation", "pz-campus-portfolio": "university campus student", "pz-syllabus": "school teacher classroom", "pz-thesis": "student writing thesis library", "pz-coach-teach": "coach teaching children sports", "pz-academic-ink": "books writing desk library", "pz-bulk-trader": "grain sacks warehouse", "pz-wholesale-hub": "wholesale warehouse shelves", "pz-export-house": "textile export warehouse", "pz-commodity-co": "commodity grain market", "pz-merchant-row": "fabric shop rolls", "pz-import-lane": "shipping containers port", "pz-distributor": "delivery truck distribution", "pz-stockroom": "stockroom shelves boxes", "pz-trade-desk": "trade office desk", "pz-cargo-mart": "cargo ship containers", "pz-supply-chain": "supply chain logistics", "pz-dealers-den": "hardware tools store", "pz-bazaar-trade": "spice bazaar market", "pz-mandi-direct": "vegetable mandi market", "pz-handmade-studio": "handmade crafts studio", "pz-clay-and-kiln": "pottery wheel clay", "pz-woven": "handloom weaving", "pz-pottery-row": "ceramic pottery glaze", "pz-artisan-market": "kutch embroidery textile", "pz-leatherworks": "leather craft workshop", "pz-candle-craft": "handmade candles", "pz-wood-and-whittle": "woodworking carving", "pz-jewel-bench": "silver jewellery making", "pz-paper-and-ink": "handmade paper stationery", "pz-batik-house": "batik fabric dyeing", "pz-macrame-hall": "macrame wall hanging", "pz-craft-fair": "craft fair stalls", "pz-loom-room": "loom weaving shawl", "pz-grandmas-pantry": "homemade pantry jars", "pz-home-kitchen": "home cooked indian meal", "pz-pickle-jar": "indian pickle jar", "pz-cake-corner": "custom birthday cake", "pz-mithai-ghar": "indian sweets mithai", "pz-masala-box": "indian spices masala", "pz-jam-jar": "fruit jam jars", "pz-bake-at-home": "homemade bread baking", "pz-tiffin-treats": "indian tiffin lunch box", "pz-sweet-home": "homemade desserts", "pz-achaar-co": "achaar pickle indian", "pz-farm-fresh": "fresh farm vegetables", "pz-cookie-jar": "homemade cookies jar", "pz-ghar-ka-khana": "indian home food thali", "pz-shopfront": "retail shopfront", "pz-gadget-store": "gadgets electronics store", "pz-fashion-rack": "clothing rack fashion store", "pz-daily-deals": "online shopping deals", "pz-boutique-one": "boutique festive clothing", "pz-cart-rush": "ecommerce packages shipping", "pz-fresh-arrivals": "new arrivals store display", "pz-electro-mart": "electronics appliances store", "pz-sneaker-drop": "sneakers collection", "pz-beauty-aisle": "beauty products shelf", "pz-home-goods": "home goods kitchen", "pz-kids-corner": "kids toys store", "pz-gift-shop": "gift shop hampers", "pz-flash-sale": "sale shopping bags" };
+var PACK_WORDS = { "p-coffee": "coffee cup cafe", "p-food": "plated food dish", "p-indian": "indian food thali", "p-bakes": "bakery pastries", "p-flowers": "flowers close up", "p-plants": "green plants leaves", "p-nature": "nature landscape", "p-ocean": "ocean beach waves", "p-city": "city street night", "p-india": "india travel colorful", "p-texture": "abstract texture", "p-colour": "colorful abstract paint", "p-tech": "technology gadgets desk", "p-workspace": "minimal workspace desk", "p-fashion": "fashion clothing", "p-beauty": "skincare beauty", "p-fitness": "fitness workout", "p-sport": "sports action", "p-music": "music instruments", "p-art": "art studio painting", "p-craft": "handmade crafts", "p-home": "interior design home", "p-travel": "travel adventure", "p-wedding": "indian wedding decor", "v-coffee": "coffee pouring", "v-cooking": "cooking food kitchen", "v-nature": "nature forest leaves", "v-ocean": "ocean waves", "v-sky": "clouds timelapse sky", "v-city": "city night timelapse", "v-ink": "ink in water", "v-light": "bokeh lights", "v-abstract": "abstract motion background", "v-fire": "candle flame", "v-rain": "rain drops window", "v-tech": "technology digital", "v-fitness": "workout gym", "v-flowers": "flowers blooming" };
 var EVT_TYPES = new Set("Conference|Summit|Seminar|Symposium|Trade Show|Expo|Exhibition|Product Launch|Networking Event|Mixer|Corporate Retreat|Offsite|Town Hall|All-Hands Meeting|Annual General Meeting|Award Ceremony|Gala Dinner|Press Conference|Media Briefing|Workshop|Bootcamp|Training Session|Webinar|Panel Discussion|Fireside Chat|Lecture|Keynote|Hackathon|Ideathon|Case Competition|Job Fair|Career Expo|Concert|Live Music Gig|Festival|Music Festival|Arts Festival|Film Festival|Literature Festival|Theater|Musical|Dance Performance|Opera|Comedy Show|Open Mic Night|Art Exhibition|Gallery Opening|Film Screening|Premiere|Book Launch|Author Reading|Fashion Show|Wedding|Reception|Engagement|Birthday Party|Anniversary Party|Baby Shower|Bridal Shower|Reunion|Holiday Party|Seasonal Party|Graduation Party|Tournament|Championship|League Match|Marathon|Fun Run|Cycling Race|Fitness Class|Wellness Retreat|Esports Tournament|LAN Party|Watch Party|Fundraiser|Charity Auction|Benefit Gala|Community Meetup|Club Gathering|Volunteer Drive|Blood Donation Camp|Farmers Market|Pop-Up Market|Flea Market|Parade|Cultural Festival|Religious Festival|Public Hearing|Civic Town Hall|Food Festival|Street Food Fair|Tasting Event|Pop-Up Dining|Supper Club|Cooking Class|Culinary Demo|IT Seminar".split("|"));
 function photoKeyWords(key) {
   const i = key.indexOf(":"), kind = key.slice(0, i), type = key.slice(i + 1);
   if (i < 1 || !type) return "";
+  if (kind === "pack") return Object.prototype.hasOwnProperty.call(PACK_WORDS, type) ? PACK_WORDS[type] : "";
   if (type.startsWith("@")) return (kind === "portfolio" || kind === "store") && Object.prototype.hasOwnProperty.call(THEME_WORDS, type.slice(1)) ? THEME_WORDS[type.slice(1)] : "";
   if (kind === "events") return EVT_TYPES.has(type) ? EVT[type] || type.toLowerCase() : "";
   const m = kind === "business" ? BIZ : kind === "restaurant" ? REST : kind === "portfolio" ? PORT : kind === "store" ? SHOP : null;
@@ -5576,6 +5578,34 @@ async function pexelsFind(key, words2, n) {
     return { error: "Pexels didn't answer in time. Please try again." };
   }
 }
+async function packVideos(env, words2) {
+  const px = await anySetting(env, "px");
+  if (!px?.key) return { error: "Video packs need a free Pexels key under Settings \u2192 AI \u2192 Photos." };
+  const k = `pexels-video|${words2.toLowerCase()}`, cached = await upgradedTo(env, "photo_cache") ? await env.DB.prepare("select v, at from photo_cache where k = ?").bind(k).first() : null;
+  if (cached && Date.now() - +cached.at < 30 * 864e5) {
+    try {
+      return { videos: JSON.parse(cached.v) };
+    } catch {
+    }
+  }
+  try {
+    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(words2)}&per_page=12&size=small`, { signal: AbortSignal.timeout(15e3), headers: { Authorization: String(px.key) } });
+    if (r.status === 401 || r.status === 403) return { error: "Pexels didn't accept the API key. Check it under Settings \u2192 AI \u2192 Photos." };
+    if (r.status === 429) return { error: "Pexels' hourly limit for this key is used up. Please try again later." };
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return { error: `Pexels answered ${r.status}` };
+    const videos = (j?.videos || []).filter((v) => (v?.duration || 0) <= 30).map((v) => {
+      const files = (v.video_files || []).filter((f) => f?.file_type === "video/mp4" && /^https:\/\//.test(String(f.link || "")) && (f.width || 0) >= 360).sort((a, b) => Math.abs((a.width || 0) - 640) - Math.abs((b.width || 0) - 640));
+      return files[0] ? { url: String(files[0].link), poster: String(v.image || ""), by: String(v.user?.name || ""), link: String(v.url || ""), kind: "video" } : null;
+    }).filter(Boolean).slice(0, 8);
+    if (!videos.length) return { error: "Pexels has no clip for those words." };
+    if (await upgradedTo(env, "photo_cache")) await env.DB.prepare("insert into photo_cache (k, v, at) values (?, ?, ?) on conflict (k) do update set v = excluded.v, at = excluded.at").bind(k, JSON.stringify(videos), Date.now()).run().catch(() => {
+    });
+    return { videos };
+  } catch {
+    return { error: "Pexels didn't answer in time. Please try again." };
+  }
+}
 async function themePhotos(env, words2, n) {
   const un = await anySetting(env, "un"), px = await anySetting(env, "px");
   const src = un?.key ? "unsplash" : px?.key ? "pexels" : "";
@@ -6720,6 +6750,15 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!await dqRate(env, "dqkp:" + id, 3e3, 3600)) return json({ photos: [] });
         const r = await themePhotos(env, words2, 12);
         return new Response(JSON.stringify({ photos: (r.photos || []).map((x) => ({ url: x.url, thumb: x.thumb, by: x.by, link: x.link, page: x.page, alt: x.alt, src: x.src })) }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", ...cors } });
+      }
+      if (p.startsWith("/dq/packvideos/") && req.method === "GET") {
+        const id = studioId(p.split("/")[3] || "");
+        if (!id) return err(404, "Not found.");
+        const t = String(u.searchParams.get("t") || "").slice(0, 60), words2 = t.startsWith("pack:v-") ? photoKeyWords(t) : "";
+        if (!words2) return err(400, "Unknown pack.");
+        if (!await dqRate(env, "dqpv:" + id, 600, 3600)) return json({ videos: [] });
+        const r = await packVideos(env, words2);
+        return new Response(JSON.stringify({ videos: r.videos || [], error: r.error || void 0 }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", ...cors } });
       }
       if (p.startsWith("/dq/image/") && req.method === "POST") {
         const id = studioId(p.split("/")[3] || "");

@@ -488,17 +488,18 @@ function heroEmblem() {
     <text class="pl-t" x="200" y="${line ? 162 : 172}" text-anchor="middle">${ini}</text>${line ? `<text class="pl-l" x="200" y="192" text-anchor="middle" textLength="${Math.min(128, line.length * 7.2).toFixed(0)}" lengthAdjust="spacingAndGlyphs">${esc(line.toUpperCase().slice(0, 26))}</text>` : ""}</svg></div>`;
 }
 function heroHTML() {
-  const H = C.hero, T = C.theme, vid = imgUrl(H.video), im = imgUrl(H.image);
+  const HG = window.SiteHeroGfx ? SiteHeroGfx.pick(C.hero.graphic) : "";
+  const H = C.hero, T = C.theme, vid = HG ? "" : imgUrl(H.video), im = HG ? "" : imgUrl(H.image);
   // A hero video plays silently on a loop in the picture's place (the picture is its cover); still for visitors who asked for less motion.
   const film = vid ? `<video src="${esc(vid)}"${im ? ` poster="${esc(im)}"` : ""}${matchMedia("(prefers-reduced-motion: reduce)").matches ? "" : " autoplay"} muted loop playsinline aria-hidden="true"></video>` : "";
   const more = (Array.isArray(H.images) ? H.images : []).map(imgUrl).filter(Boolean).slice(0, 2);
   const collage = T.layout === "collage" && im && more.length && !vid;
-  const media = vid ? `<div class="hero-media" data-edit="hero.video">${film}</div>`
+  const media = HG === "none" ? "" : HG ? SiteHeroGfx.block(HG, { name: C.brand.name, role: C.brand.tagline, eyebrow: H.eyebrow, items: ((C.food || {}).categories || []).map((x) => x.name).concat(((C.specials || {}).items || []).map((x) => x.name)), stats: ((C.about || {}).facts || []).map((x) => ({ value: x.value, label: x.label })), city: String((C.contact || {}).address || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(-1)[0] || "" }) : vid ? `<div class="hero-media" data-edit="hero.video">${film}</div>`
     : collage ? `<div class="hero-media col n${more.length + 1}" data-edit="hero.images"><img src="${esc(im)}" alt="">${more.map((u) => `<img src="${esc(u)}" alt="">`).join("")}</div>`
     : im ? `<div class="hero-media" data-edit="hero.image"><img src="${esc(im)}" alt=""></div>` : `<div class="hero-media none" data-edit="hero.stamp">${heroEmblem()}</div>`;
   const badges = (H.badges || []).filter(Boolean).length ? `<ul class="badges">${H.badges.filter(Boolean).map((b) => `<li>${icon("star", "bi")}${esc(b)}</li>`).join("")}</ul>` : "";
   const pic = im || vid, bg = (T.layout === "full" || T.layout === "framed") && pic;
-  return `<section class="hero${pic ? " has-img" : " no-img"}" id="hero">${bg ? `<div class="hero-bg" data-edit="${vid ? "hero.video" : "hero.image"}"${im ? ` style="background-image:url('${esc(im)}')"` : ""}>${film}</div>` : ""}
+  return `<section class="hero${HG ? " has-gfx" : ""}${HG === "none" ? " hero-solo" : ""}${pic ? " has-img" : " no-img"}" id="hero">${bg ? `<div class="hero-bg" data-edit="${vid ? "hero.video" : "hero.image"}"${im ? ` style="background-image:url('${esc(im)}')"` : ""}>${film}</div>` : ""}
     <div class="wrap hero-in"><div class="hero-text">${H.showStatus !== false ? statusChip() : ""}${H.eyebrow ? `<p class="eyebrow">${esc(H.eyebrow)}</p>` : ""}<h1 class="h1 fit">${rich(H.title)}</h1>${H.lede ? `<p class="hero-lede">${rich(H.lede)}</p>` : ""}
       <div class="cta-row">${btn(H.ctaPrimary, H.ctaPrimaryTarget)}${btn(H.ctaSecondary, H.ctaSecondaryTarget, "sec")}</div>${badges}</div>
       ${bg ? "" : media}</div></section>`;

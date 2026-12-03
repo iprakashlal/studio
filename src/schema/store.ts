@@ -1,4 +1,5 @@
 import { legalChecks } from "../lib/legal";
+import { heroGfxField } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { uid, vpaOk, paypalOk, httpsOk } from "../lib/util";
 import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, STORE_AXES, THEMES, onColor, storeThemeValues } from "../themes/catalog";
@@ -53,6 +54,7 @@ const schema: Category[] = [
       { title: "Hero", fields: [{ t: "text", path: "home.hero.eyebrow", label: "Small label", ml: true }, { t: "text", path: "home.hero.title", label: "Headline", ml: true }, { t: "textarea", path: "home.hero.text", label: "Text", hint: "Line breaks you type show on the site." },
         { t: "text", path: "home.hero.cta", label: "Button label" }, { t: "image", path: "home.hero.image", label: "Hero image", hint: "Wide images look best. Without one, a pattern in your colours is used." },
         { t: "videoFile", path: "home.hero.video", label: "Or a hero video", hint: "MP4 or WebM, up to 20 MB. It plays silently on a loop in the image's place; the image is shown first, while it loads. A short clip works best." }] },
+      { title: "Picture or graphic", fields: heroGfxField("home.hero.graphic", "Your picture, video or collage (as set above)") },
       heroSlidesCard("home.hero", "the hero image or collage"),
       { title: "Featured products", fields: [g2({ t: "text", path: "home.featuredTitle", label: "Title", ml: true }, { t: "text", path: "home.featuredText", label: "Line under the title", ml: true }),
         { t: "note", text: "Mark products as featured under Products. Up to 8 are shown." }] },

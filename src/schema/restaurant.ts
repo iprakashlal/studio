@@ -1,4 +1,5 @@
 import { legalChecks } from "../lib/legal";
+import { heroGfxField } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { FX_AXES, HERO_FX_AXIS, LOADER_ON_AXIS, LINE_BREAKS_AXIS, type Axis } from "../themes/catalog";
 import { REST_AXES, REST_BODY_FONTS, REST_DISPLAY_FONTS, REST_TAGS, REST_THEMES, restaurantThemeValues } from "../themes/restaurant";
@@ -89,6 +90,7 @@ const schema: Category[] = [
       { title: "Buttons", fields: [g2({ t: "text", path: "hero.ctaPrimary", label: "Main button" }, { t: "select", path: "hero.ctaPrimaryTarget", label: "Goes to", options: GOES }, { t: "text", path: "hero.ctaSecondary", label: "Second button" }, { t: "select", path: "hero.ctaSecondaryTarget", label: "Goes to", options: GOES }), linkWhen("hero.ctaPrimaryTarget", "Custom link for the main button"), linkWhen("hero.ctaSecondaryTarget", "Custom link for the second button")] },
       { title: "Open now & points", fields: [{ t: "toggle", path: "hero.showStatus", label: "Show “Open now” or “Closed now” above the headline" },
         { t: "strings", path: "hero.badges", label: "Short points under the buttons", addLabel: "Add point" }] },
+      { title: "Picture or graphic", fields: heroGfxField("hero.graphic") },
       { title: "Picture", fields: [{ t: "image", path: "hero.image", label: "Hero photo (optional)", hint: "Your best dish, the dining room or the shopfront. Without one, the hero shows a round stamp with the line below." },
         { t: "images", path: "hero.images", label: "More photos for the collage layout (up to 2)", hint: "Used by the “Three-photo collage” hero layout, beside the hero photo." },
         { t: "videoFile", path: "hero.video", label: "Or a hero video", hint: "MP4 or WebM, up to 20 MB. It plays silently on a loop in the photo's place; the photo above is shown first, while it loads. A short clip works best." },

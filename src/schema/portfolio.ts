@@ -1,4 +1,5 @@
 import { legalChecks } from "../lib/legal";
+import { HERO_GFX } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { AXES, BODY_FONTS, DISPLAY_FONTS, KIT_AXIS, LINE_BREAKS_AXIS, PORTFOLIO_AXES, THEMES, onColor, portfolioThemeValues } from "../themes/catalog";
 import { adminCategory, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, customFontsCard, customFontFields } from "./common";
@@ -11,7 +12,8 @@ export const HERO_GRAPHICS: [string, string][] = [
   
   ["monogram", "Giant monogram with text badge"],
   ["cards", "Fanned work cards"], ["terminal", "Terminal typing about you"], ["chart", "Highlights as a live chart"],
-  ["photo", "Your picture in an arch, with a spinning badge"], ["none", "No graphic (text only; your disc stays if it is on)"],
+  ["photo", "Your picture in an arch, with a spinning badge"], ...HERO_GFX,
+  ["none", "None: the text alone, in the centre (your disc stays if it is on)"],
 ];
 const FONTS_D = DISPLAY_FONTS;
 const FONTS_B = BODY_FONTS;

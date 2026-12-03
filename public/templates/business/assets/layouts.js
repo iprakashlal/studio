@@ -969,66 +969,289 @@
 
 
   /* ================================================================================================================
-     Page layouts built from parts (100 of them): each is the classic page with its own hero, section flow, menu bar,
-     background, colour treatment and heading type (set on <html> as data-pl-*), plus the motion, heading reveal, hover,
-     scrolling and section layouts it suits (written into the theme by the Studio's editor when it is picked, so every
-     one stays editable). Media: a hero or page video loop (content.theme.plMedia, fetched by the editor with the
-     Studio's Pexels key) and, without one, a moving background drawn by fx.js.
+     50 page layouts for the classic portfolio page, each with its own structure and behaviour (researched from
+     award-winning and archived sites: sideways-scrolling stories, stacking cards, split screens, index lists that
+     reveal, tabs, accordions, full-screen slides, zoom tunnels, bento boards, timelines, desks, windows, newspapers…).
+     A layout sets data-pl (its own look) and data-pl-beh (its behaviour) on <html>, plus the hero, menu, background,
+     colour and heading treatments below; behaviours that move sections around run in plMount, after each render.
+     On phones every behaviour falls back to a plain, readable column. Nothing moves for reduced motion.
      ================================================================================================================ */
-  var PL_HERO = ["left", "center", "giant", "poster", "frame", "panel", "media", "live"];
-  var PL_FLOW = ["stack", "bands", "cards", "rail", "snap", "zigzag", "overlap"];
-  var PL_NAV = ["pill", "bar", "dock", "side", "clear"];
-  var PL_BG = ["plain", "grain", "glow", "grid", "wash", "live", "video"];
-  var PL_COLOR = ["classic", "tint", "dark", "duo", "neon", "ink"];
-  var PL_TYPE = ["normal", "big", "caps", "outline"];
+  var PL = {}, PL_LIST = [];
   var PL_MOTION = ["rise", "blur", "mask", "zoom", "slide", "flip", "skew", "drift"];
   var PL_TEXT = ["lines", "words", "letters", "wipe", "flip", "wave", "scramble", "none"];
   var PL_HOVER = ["lift", "tilt", "shine", "spot", "zoom", "offset", "magnetic"];
-  var PL_SCROLL = ["progress", "reveal", "smooth", "ring", "dots", "none"];
   var PL_ABOUT = ["bento", "stack", "columns"], PL_SKILLS = ["cube", "grid", "rows"], PL_WORK = ["stack", "timeline", "grid"];
   var PL_LIVE = ["aurora", "silk", "bubbles", "stars", "flow", "liquid", "terrain", "fireflies", "ripple", "petals", "hex", "orbit"];
   var PL_CLIP = ["v-abstract", "v-ink", "v-light", "v-sky", "v-ocean", "v-city", "v-nature", "v-rain"];
-  var PL_NAMES = ["Atlas", "Bloom", "Cascade", "Drift", "Ember", "Fable", "Glint", "Harbor", "Iris", "Jetty", "Kite", "Lumen", "Mosaic", "Nimbus", "Orbit", "Prism", "Quill", "Ripple", "Sable", "Tidal",
-    "Umbra", "Vista", "Willow", "Xenon", "Yonder", "Zephyr", "Aster", "Brio", "Canvas", "Dune", "Echo", "Flare", "Grove", "Halo", "Indigo", "Jasper", "Kinetic", "Lyric", "Meridian", "Nova",
-    "Opal", "Pulse", "Quartz", "Radiant", "Solstice", "Tempo", "Ultra", "Velvet", "Wave", "Axis", "Bolt", "Cirrus", "Delta", "Eclipse", "Fresco", "Gleam", "Horizon", "Ion", "Juno", "Kaleido",
-    "Lagoon", "Mirage", "Neon", "Onyx", "Petal", "Quest", "Rhythm", "Saffron", "Terra", "Unity", "Vivid", "Wren", "Xylo", "Yarrow", "Zenith", "Arc", "Beacon", "Cove", "Dawn", "Elixir",
-    "Fjord", "Glow", "Hush", "Isle", "Jade", "Karma", "Loom", "Monsoon", "Nectar", "Oasis", "Pixel", "Quasar", "Reef", "Spark", "Tango", "Uplift", "Verve", "Whirl", "Xanadu", "Zest"];
-  var PL_SAY = { left: "split hero", center: "centred hero", giant: "giant name", poster: "colour-block hero", frame: "framed hero", panel: "dark panel hero", media: "video hero", live: "live hero",
-    stack: "", bands: "banded sections", cards: "floating cards", rail: "sticky titles", snap: "full-screen sections", zigzag: "zigzag titles", overlap: "overlapping sheets",
-    pill: "", bar: "bar menu", dock: "bottom dock", side: "side rail", clear: "clear menu",
-    plain: "", grain: "grain", glow: "glow", grid: "grid", wash: "colour wash", live: "live background", video: "video background",
-    classic: "", tint: "tinted", dark: "dark", duo: "duotone", neon: "neon", ink: "ink" };
-  var PL = {}, PL_LIST = [], seenPl = {};
-  for (var pi = 0, n = 0; PL_LIST.length < 100 && n < 5000; n++) {
-    var hero = PL_HERO[n % 8], flow = PL_FLOW[(n * 3 + 1) % 7], nav = PL_NAV[(n * 2 + Math.floor(n / 7)) % 5], bg = PL_BG[(n * 5 + Math.floor(n / 8)) % 7], col = PL_COLOR[(n * 7 + Math.floor(n / 5)) % 6], type = PL_TYPE[(n * 3 + Math.floor(n / 4)) % 4];
-    if (hero === "media" && bg === "video") bg = "glow"; if (hero === "live" && bg === "live") bg = "grain"; if (flow === "snap" && nav === "side") nav = "dock";
-    var sig = [hero, flow, nav, bg, col, type].join(); if (seenPl[sig]) continue; seenPl[sig] = 1;
-    var id = "pl-" + PL_NAMES[pi].toLowerCase(), say = [PL_SAY[hero], PL_SAY[flow], PL_SAY[nav], PL_SAY[bg], PL_SAY[col]].filter(Boolean).slice(0, 4).join(", ");
-    PL[id] = { name: PL_NAMES[pi], attrs: { hero: hero, flow: flow, nav: nav, bg: bg, color: col, type: type },
-      values: { motionStyle: PL_MOTION[pi % 8], textfx: PL_TEXT[(pi * 3) % 8], hoverfx: PL_HOVER[(pi * 5) % 7], scrollfx: flow === "snap" ? "dots" : PL_SCROLL[(pi * 7) % 6], about: PL_ABOUT[pi % 3], skills: PL_SKILLS[(pi + 1) % 3], work: PL_WORK[(pi + 2) % 3] },
-      live: PL_LIVE[pi % PL_LIVE.length], clip: PL_CLIP[pi % PL_CLIP.length] };
-    // A live hero or page brings its moving background (drawn by fx.js; the owner can change it under Animated background).
-    if (hero === "live" || bg === "live") { PL[id].values.animBg = PL[id].live; PL[id].values.animBgWhere = hero === "live" ? "" : "page"; PL[id].values.animBgPicked = 2; }
-    PL_LIST.push([id, PL_NAMES[pi] + " — " + say]); pi++;
+  /** id, name, description, behaviour, [hero, nav, bg, colour, type], extra CSS (with & for this layout's selector). */
+  function def(id, name, say, beh, a, css) {
+    var i = PL_LIST.length, attrs = { hero: a[0], nav: a[1], bg: a[2], color: a[3], type: a[4] };
+    var v = { motionStyle: PL_MOTION[i % 8], textfx: PL_TEXT[(i * 3) % 8], hoverfx: PL_HOVER[(i * 5) % 7], scrollfx: beh === "slides" || beh === "dots" ? "none" : ["progress", "none", "ring", "progress", "none"][i % 5], about: PL_ABOUT[i % 3], skills: PL_SKILLS[(i + 1) % 3], work: PL_WORK[(i + 2) % 3] };
+    if (a[0] === "live" || a[2] === "live") { v.animBg = PL_LIVE[i % PL_LIVE.length]; v.animBgWhere = a[0] === "live" ? "" : "page"; v.animBgPicked = 2; }
+    PL["pl-" + id] = { name: name, beh: beh, attrs: attrs, css: (css || "").split("&").join('html[data-pl="pl-' + id + '"]'), values: v, live: v.animBg || "", clip: PL_CLIP[i % PL_CLIP.length] };
+    PL_LIST.push(["pl-" + id, name + " — " + say]);
   }
+  // Sideways stories
+  def("panorama", "Panorama", "sections scroll sideways as you scroll down", "hz", ["left", "pill", "glow", "classic", "big"], "& .pl-hz-track>section.sec{border-right:1px solid var(--line)}");
+  def("filmreel", "Film reel", "sideways film strip with sprocket edges", "hz", ["giant", "bar", "grain", "dark", "caps"], "& .pl-hz-track{background:var(--deep);color:var(--on-deep,#fff)}& .pl-hz-track>section.sec{border-inline:14px solid transparent;border-image:repeating-linear-gradient(0deg,var(--deep) 0 14px,color-mix(in srgb,var(--on-deep,#fff) 35%,transparent) 14px 28px) 14}& .pl-hz-track :is(.m,.lede,h2,h3,p){color:inherit}");
+  def("gallerywalk", "Gallery walk", "a sideways walk past framed sections", "hz", ["frame", "clear", "plain", "classic", "normal"], "& .pl-hz-track>section.sec>.wrap{background:var(--surface);border:10px solid var(--text);box-shadow:0 30px 60px -30px rgba(0,0,0,.4);padding:clamp(20px,3vw,44px)}");
+  def("swipe", "Swipe deck", "sections are cards you swipe through sideways", "strip", ["center", "dock", "wash", "tint", "normal"], "& .pl-strip>section.sec{border-radius:32px;background:var(--surface);box-shadow:0 24px 50px -30px rgba(0,0,0,.35)}");
+  def("contact-sheet", "Contact sheet", "a photographer's strip of numbered frames", "strip", ["poster", "bar", "plain", "ink", "caps"], "& .pl-strip>section.sec{border:2px solid var(--text);border-radius:0;background:var(--bg)}& .pl-strip>section.sec::before{content:counter(plsec,decimal-leading-zero) ' ▸';counter-increment:plsec;display:block;font:700 12px/1 ui-monospace,monospace;letter-spacing:.2em;padding:14px 18px;border-bottom:2px solid var(--text)}& .pl-strip{counter-reset:plsec}");
+  // Stacks and sheets
+  def("stack", "Card stack", "each section stacks over the last like cards", "stack", ["left", "pill", "plain", "tint", "normal"], "& main>section.sec{border-radius:36px 36px 0 0;box-shadow:0 -20px 40px -30px rgba(0,0,0,.35)}");
+  def("curtain", "Curtain", "full-height sections slide up like curtains", "curtain", ["giant", "clear", "grain", "dark", "caps"], "");
+  def("deck", "Shuffled deck", "stacked cards, each a little turned", "stack", ["poster", "dock", "glow", "classic", "big"], "& main>section.sec:nth-of-type(odd){rotate:-.6deg}& main>section.sec:nth-of-type(even){rotate:.6deg}& main>section.sec{border-radius:28px;margin-inline:clamp(8px,2vw,24px)}");
+  def("folders", "File folders", "sections are folders with tabs, stacking as you scroll", "stack", ["frame", "bar", "plain", "duo", "normal"], "& main>section.sec{border-radius:0 22px 0 0;margin-top:44px;overflow:visible}& main>section.sec::before{content:attr(id);position:absolute;top:-38px;left:clamp(16px,4vw,48px);padding:10px 22px 8px;border-radius:14px 14px 0 0;background:inherit;font:700 12px/1 var(--fb);letter-spacing:.16em;text-transform:uppercase}");
+  // Split screens
+  def("split", "Split screen", "your name stays fixed on one half; the rest scrolls beside it", "split", ["panel", "clear", "plain", "classic", "big"], "");
+  def("split-photo", "Split portrait", "a fixed half in your accent colour, sections scrolling on the other", "split", ["poster", "clear", "grain", "classic", "caps"], "@media(min-width:1000px){& .hero{background:var(--c1);color:var(--on-c1,#fff)}}");
+  def("ledger", "Ledger", "a fixed index column with ruled sections beside it", "split", ["left", "bar", "grid", "ink", "normal"], "& main>section.sec{border-bottom:1px solid var(--text)}");
+  // Lists that reveal
+  def("index", "Index", "an index of numbered rows; each reveals its element as you pass it", "index", ["giant", "clear", "plain", "classic", "caps"], "");
+  def("archive", "Archive", "a catalogue index with years and codes, like an archive drawer", "index", ["left", "bar", "grid", "ink", "normal"], "& .pl-index li{font-family:ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em}");
+  def("credits", "Credits", "rolling film credits, then the sections", "index", ["center", "clear", "grain", "dark", "caps"], "& .pl-index{text-align:center}& .pl-index ol{max-width:760px;margin-inline:auto}");
+  // One at a time
+  def("tabs", "Tabs", "one section at a time, picked from tabs", "tabs", ["left", "pill", "glow", "classic", "normal"], "");
+  def("browser", "Browser", "sections open as tabs in a browser window", "tabs", ["frame", "bar", "grid", "classic", "normal"], "& .pl-tabbed{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 30px 70px -40px rgba(0,0,0,.5)}& .pl-tabs{background:var(--surface);padding:10px 10px 0;border-bottom:1px solid var(--line)}& .pl-tabs button{border-radius:12px 12px 0 0}");
+  def("binder", "Binder", "a ring binder with coloured divider tabs", "tabs", ["poster", "clear", "plain", "tint", "caps"], "& .pl-tabs button:nth-child(3n+1){background:color-mix(in srgb,var(--c1) 22%,var(--surface))}& .pl-tabs button:nth-child(3n+2){background:color-mix(in srgb,var(--c2) 22%,var(--surface))}& .pl-tabs button:nth-child(3n){background:color-mix(in srgb,var(--c3) 22%,var(--surface))}");
+  def("accordion", "Accordion", "sections fold open one at a time", "accordion", ["giant", "clear", "plain", "classic", "big"], "");
+  def("drawers", "Drawers", "sections pull out like drawers in a cabinet", "accordion", ["frame", "bar", "grain", "ink", "caps"], "& main>section.pl-acc{border:2px solid var(--text);border-radius:10px;margin:10px clamp(10px,3vw,40px)}& main>section.pl-acc>.wrap>.head::after{content:'';width:46px;height:8px;border-radius:8px;background:var(--text);margin-left:auto}");
+  def("slides", "Slides", "full-screen slides with arrow keys and dots", "slides", ["center", "dock", "glow", "classic", "big"], "");
+  def("keynote", "Keynote", "a talk deck: one bold idea per screen", "slides", ["poster", "clear", "plain", "dark", "caps"], "& main>section.sec:nth-of-type(odd){background:var(--deep);color:var(--on-deep,#fff)}& main>section.sec:nth-of-type(odd) :is(.m,.lede,h2,h3,p){color:inherit}");
+  def("dots", "Dot navigation", "a dot rail that tracks where you are", "dots", ["left", "clear", "wash", "classic", "normal"], "");
+  // Depth
+  def("tunnel", "Tunnel", "sections zoom up from the depths as you scroll", "tunnel", ["live", "clear", "plain", "dark", "caps"], "");
+  def("aperture", "Aperture", "each section opens through a growing circle", "circle", ["media", "dock", "plain", "classic", "big"], "");
+  def("parallax", "Parallax layers", "headings drift slower than the content", "parallax", ["giant", "pill", "glow", "duo", "big"], "");
+  def("scrolly", "Scrollytelling", "paragraphs light up word by word as you read", "scrolly", ["center", "clear", "grain", "classic", "normal"], "");
+  def("spotlight", "Spotlight", "the section in view is lit; the rest dims", "spot", ["panel", "clear", "plain", "dark", "normal"], "");
+  // Boards and grids
+  def("bento", "Bento board", "every section is a tile on one board", "bento", ["frame", "pill", "glow", "classic", "normal"], "");
+  def("dashboard", "Dashboard", "a control-room grid of panels", "bento", ["left", "side", "grid", "dark", "caps"], "& main>.pl-board>section.sec{background:color-mix(in srgb,var(--surface) 70%,transparent);border:1px solid color-mix(in srgb,var(--c1) 40%,var(--line))}");
+  def("magazine", "Magazine", "a magazine spread with columns of different widths", "magazine", ["giant", "bar", "plain", "ink", "big"], "");
+  def("newspaper", "Newspaper", "a front page: masthead, rules and columns", "news", ["center", "bar", "grain", "ink", "caps"], "");
+  def("masonry", "Masonry", "sections packed like stonework", "masonry", ["left", "pill", "wash", "tint", "normal"], "");
+  def("swiss", "Swiss grid", "a strict twelve-column grid with big numbers", "numbers", ["left", "bar", "grid", "classic", "big"], "");
+  // Lines and journeys
+  def("timeline", "Timeline", "sections hang off a centre line, left and right", "timeline", ["center", "pill", "plain", "classic", "normal"], "");
+  def("metro", "Metro map", "a coloured route line with stops for each section", "timeline", ["poster", "dock", "plain", "duo", "caps"], "& .pl-line{background:linear-gradient(var(--c1),var(--c2),var(--c3))!important;width:8px!important}& main>section.sec::before{width:26px!important;height:26px!important;border-width:6px!important}");
+  def("chapters", "Chapters", "numbered chapters with giant numerals", "numbers", ["giant", "clear", "grain", "classic", "caps"], "& main>section.sec::after{opacity:.12!important}");
+  def("marquee", "Marquee", "giant scrolling titles announce each section", "marquee", ["giant", "bar", "plain", "neon", "caps"], "");
+  def("diagonal", "Diagonal", "sections cut on a slant, alternating colours", "diagonal", ["poster", "clear", "plain", "tint", "big"], "");
+  // Objects and places
+  def("desk", "Desk", "sections scattered like papers on a desk, straightening as you reach them", "desk", ["frame", "dock", "grain", "classic", "normal"], "");
+  def("zine", "Zine", "cut-and-paste pages with tape and stickers", "zine", ["poster", "clear", "grain", "neon", "caps"], "");
+  def("windows", "Windows", "sections open as windows on a desktop", "windows", ["center", "dock", "grid", "classic", "normal"], "");
+  def("museum", "Museum", "quiet rooms with wall labels and wide margins", "museum", ["frame", "clear", "plain", "classic", "normal"], "");
+  def("postcards", "Postcards", "sections are postcards with stamps", "postcards", ["left", "pill", "wash", "tint", "normal"], "");
+  def("receipts", "Receipt roll", "a long till receipt, perforated between sections", "receipt", ["center", "bar", "plain", "ink", "caps"], "");
+  // Menus that change the page
+  def("overlay", "Overlay menu", "a single button opens a full-screen menu of giant links", "overlay", ["giant", "clear", "glow", "classic", "big"], "");
+  def("orbit", "Orbit menu", "a round menu that orbits your name", "orbit", ["center", "clear", "live", "dark", "normal"], "");
+  def("video-reel", "Video reel", "a full-screen video hero, then a sideways reel", "hz", ["media", "clear", "plain", "dark", "caps"], "");
+  def("book", "Open book", "each section is an open book spread with a centre fold", "book", ["frame", "clear", "grain", "classic", "normal"], "");
+  def("live-wall", "Live wall", "a moving background behind glass tiles", "bento", ["live", "pill", "plain", "classic", "normal"], "& main>.pl-board>section.sec{background:color-mix(in srgb,var(--surface) 55%,transparent);backdrop-filter:blur(14px)}");
+
   function plOf(id) { return PL[id] || null; }
-  /** Puts a page layout on the page: its data-pl-* attributes, and its hero or page video (or, without one, nothing: the
-      moving background comes from the theme the editor wrote). Returns the layout, or null for any other page layout. */
+  /** Puts a page layout's attributes on <html> (or takes them off for any other layout). */
   function plApply(el, theme) {
     var p = PL[theme && theme.kit], d = el.dataset, k;
-    for (k in { hero: 1, flow: 1, nav: 1, bg: 1, color: 1, type: 1 }) { if (p) d["pl" + k[0].toUpperCase() + k.slice(1)] = p.attrs[k]; else delete d["pl" + k[0].toUpperCase() + k.slice(1)]; }
+    for (k in { hero: 1, nav: 1, bg: 1, color: 1, type: 1 }) { var nk = "pl" + k[0].toUpperCase() + k.slice(1); if (p) d[nk] = p.attrs[k]; else delete d[nk]; }
+    if (p) { d.pl = theme.kit; d.plBeh = p.beh; } else { delete d.pl; delete d.plBeh; delete d.plFlow; }
+    var st = typeof document !== "undefined" && document.getElementById("pl-own");
+    if (typeof document !== "undefined") { if (!st) { st = document.createElement("style"); st.id = "pl-own"; (document.head || document.documentElement).appendChild(st); } st.textContent = p ? p.css : ""; }
     return p;
   }
+
+  /* ---------------- behaviours (after each render) ---------------- */
+  var plOff = [];
+  function plClean() { while (plOff.length) { try { plOff.pop()(); } catch (e) {} } }
+  function on(t, ev, f, o) { t.addEventListener(ev, f, o); plOff.push(function () { t.removeEventListener(ev, f, o); }); }
+  function titleOf(s) { var h = s.querySelector(".s-h2,h2"); return (h ? h.textContent : s.id || "").replace(/\s+/g, " ").trim(); }
+  function wide(n) { return typeof innerWidth === "number" && innerWidth >= (n || 900); }
+  var still = function () { return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches; };
+  function jumpTo(id, f) { on(document, "click", function (e) { var a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return; var t = (a.getAttribute("href") || "").slice(1); if (!t) return; var r = f(t); if (r) { e.preventDefault(); } }); }
+  var BEH = {
+    hz: function (main, secs) {
+      if (!wide(900) || secs.length < 2) return;
+      var box = document.createElement("div"), track = document.createElement("div"); box.className = "pl-hz"; track.className = "pl-hz-track";
+      secs[0].parentNode.insertBefore(box, secs[0]); box.appendChild(track); secs.forEach(function (s) { track.appendChild(s); });
+      var size = function () { box.style.height = (track.scrollWidth - innerWidth + innerHeight) + "px"; };
+      var move = function () { var max = track.scrollWidth - innerWidth, p = Math.min(1, Math.max(0, (scrollY - box.offsetTop) / Math.max(1, box.offsetHeight - innerHeight))); track.style.transform = "translate3d(" + (-p * max) + "px,0,0)"; };
+      size(); move(); on(window, "scroll", move, { passive: true }); on(window, "resize", function () { size(); move(); });
+      jumpTo("", function (id) { var s = track.querySelector("#" + CSS.escape(id)); if (!s) return false; var max = track.scrollWidth - innerWidth; scrollTo({ top: box.offsetTop + (s.offsetLeft / Math.max(1, max)) * (box.offsetHeight - innerHeight), behavior: still() ? "auto" : "smooth" }); return true; });
+    },
+    strip: function (main, secs) {
+      if (secs.length < 2) return;
+      var box = document.createElement("div"); box.className = "pl-strip"; box.tabIndex = 0; box.setAttribute("aria-label", "Sections: scroll sideways");
+      secs[0].parentNode.insertBefore(box, secs[0]); secs.forEach(function (s) { box.appendChild(s); });
+    },
+    split: function () {},
+    stack: function () {}, book: function () {}, curtain: function () {}, tunnel: function () {}, circle: function () {}, parallax: function () {}, numbers: function () {}, diagonal: function () {}, magazine: function () {}, masonry: function () {}, museum: function () {}, postcards: function () {}, receipt: function () {}, zine: function () {}, desk: function () {},
+    index: function (main, secs) {
+      var nav = document.createElement("nav"); nav.className = "pl-index wrap"; nav.setAttribute("aria-label", "Sections");
+      nav.innerHTML = "<ol>" + secs.map(function (s, i) { var mo = s.querySelector("svg.mo-anim,.mo-media,svg"); return '<li><a href="#' + s.id + '"><span class="n">' + String(i + 1).padStart(2, "0") + '</span><span class="t">' + titleOf(s).replace(/</g, "&lt;") + '</span><span class="pv" aria-hidden="true">' + (mo ? mo.outerHTML : "") + "</span></a></li>"; }).join("") + "</ol>";
+      secs[0].parentNode.insertBefore(nav, secs[0]);
+    },
+    tabs: function (main, secs) {
+      if (secs.length < 2) return;
+      var box = document.createElement("div"); box.className = "pl-tabbed wrap";
+      var bar = document.createElement("div"); bar.className = "pl-tabs"; bar.setAttribute("role", "tablist");
+      secs[0].parentNode.insertBefore(box, secs[0]); box.appendChild(bar);
+      var pick = function (i) { secs.forEach(function (s, j) { s.hidden = j !== i; bar.children[j].setAttribute("aria-selected", j === i); }); };
+      secs.forEach(function (s, i) { var b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.textContent = titleOf(s); b.onclick = function () { pick(i); }; bar.appendChild(b); box.appendChild(s); });
+      pick(0);
+      jumpTo("", function (id) { var i = secs.findIndex(function (s) { return s.id === id; }); if (i < 0) return false; pick(i); box.scrollIntoView({ behavior: still() ? "auto" : "smooth" }); return true; });
+    },
+    accordion: function (main, secs) {
+      var open = function (i) { secs.forEach(function (s, j) { s.classList.toggle("open", j === i); var h = s.querySelector(".head"); if (h) h.setAttribute("aria-expanded", j === i); }); };
+      secs.forEach(function (s, i) { s.classList.add("pl-acc"); var h = s.querySelector(".head"); if (h) { h.setAttribute("role", "button"); h.tabIndex = 0; h.onclick = function () { open(s.classList.contains("open") ? -1 : i); }; h.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); h.click(); } }; } });
+      open(0);
+      jumpTo("", function (id) { var i = secs.findIndex(function (s) { return s.id === id; }); if (i < 0) return false; open(i); secs[i].scrollIntoView({ behavior: still() ? "auto" : "smooth" }); return true; });
+    },
+    slides: function (main, secs) { BEH.dots(main, secs); on(document, "keydown", function (e) { if (e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return; var k = e.key, dir = k === "ArrowDown" || k === "PageDown" ? 1 : k === "ArrowUp" || k === "PageUp" ? -1 : 0; if (!dir) return; var all = [main.querySelector(".hero")].concat(secs).filter(Boolean), y = scrollY + 10, i = 0; all.forEach(function (s, j) { if (s.offsetTop <= y) i = j; }); var t = all[Math.max(0, Math.min(all.length - 1, i + dir))]; if (t) { e.preventDefault(); t.scrollIntoView({ behavior: still() ? "auto" : "smooth" }); } }); },
+    dots: function (main, secs) {
+      var nav = document.createElement("nav"); nav.className = "pl-dots"; nav.setAttribute("aria-label", "Sections");
+      nav.innerHTML = secs.map(function (s) { return '<a href="#' + s.id + '" title="' + titleOf(s).replace(/"/g, "&quot;") + '"><span>' + titleOf(s).replace(/</g, "&lt;") + "</span></a>"; }).join("");
+      document.body.appendChild(nav); plOff.push(function () { nav.remove(); });
+      if (typeof IntersectionObserver === "function") { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { var a = nav.querySelector('a[href="#' + e.target.id + '"]'); nav.querySelectorAll("a").forEach(function (x) { x.classList.toggle("on", x === a); }); } }); }, { rootMargin: "-45% 0px -45% 0px" }); secs.forEach(function (s) { io.observe(s); }); plOff.push(function () { io.disconnect(); }); }
+    },
+    spot: function (main, secs) { if (typeof IntersectionObserver !== "function") return; var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle("pl-lit", e.isIntersecting); }); }, { rootMargin: "-35% 0px -35% 0px" }); secs.forEach(function (s) { io.observe(s); }); plOff.push(function () { io.disconnect(); }); },
+    scrolly: function (main, secs) {
+      secs.forEach(function (s) { s.querySelectorAll(".lede, .body p, .story p").forEach(function (p) { if (p.dataset.plw || p.querySelector("a,b,em,strong,span")) return; p.dataset.plw = "1"; p.innerHTML = p.textContent.split(/(\s+)/).map(function (w) { return /\S/.test(w) ? '<span class="pl-w">' + w.replace(/</g, "&lt;") + "</span>" : w; }).join(""); }); });
+    },
+    bento: function (main, secs) { var b = document.createElement("div"); b.className = "pl-board"; secs[0].parentNode.insertBefore(b, secs[0]); secs.forEach(function (s, i) { s.style.setProperty("--pli", i); b.appendChild(s); }); },
+    news: function (main, secs) { var m = document.createElement("div"); m.className = "pl-mast wrap"; var d = new Date(); m.innerHTML = '<span>' + d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + "</span><span>Edition No. " + (d.getMonth() + 1) + "</span><span>" + secs.length + " sections</span>"; secs[0].parentNode.insertBefore(m, secs[0]); },
+    timeline: function (main, secs) { var l = document.createElement("div"); l.className = "pl-line"; l.setAttribute("aria-hidden", "true"); secs[0].parentNode.insertBefore(l, secs[0]); var sync = function () { var a = secs[0], z = secs[secs.length - 1]; l.style.top = a.offsetTop + "px"; l.style.height = (z.offsetTop + z.offsetHeight - a.offsetTop) + "px"; }; sync(); on(window, "resize", sync); setTimeout(sync, 800); },
+    marquee: function (main, secs) { secs.forEach(function (s) { var t = titleOf(s).replace(/</g, "&lt;"); if (!t) return; var m = document.createElement("div"); m.className = "pl-mq"; m.setAttribute("aria-hidden", "true"); m.innerHTML = "<div>" + Array(6).join("<span>" + t + "</span><i>✺</i>") + "</div>"; s.parentNode.insertBefore(m, s); }); },
+    windows: function (main, secs) { secs.forEach(function (s) { var bar = document.createElement("div"); bar.className = "pl-winbar"; bar.setAttribute("aria-hidden", "true"); bar.innerHTML = "<i></i><i></i><i></i><span>" + titleOf(s).replace(/</g, "&lt;") + "</span>"; s.insertBefore(bar, s.firstChild); }); },
+    overlay: function () {
+      var nav = document.querySelector("header.nav .nav-in"); if (!nav) return;
+      var b = document.createElement("button"); b.type = "button"; b.className = "pl-menubtn"; b.setAttribute("aria-expanded", "false"); b.textContent = "Menu";
+      var ov = document.createElement("div"); ov.className = "pl-ov"; ov.hidden = true;
+      var links = [].slice.call(nav.querySelectorAll("ul a, .pill-btn")).map(function (a) { return '<a href="' + a.getAttribute("href") + '">' + a.textContent.replace(/</g, "&lt;") + "</a>"; }).join("");
+      ov.innerHTML = '<button type="button" class="pl-ovx" aria-label="Close menu">✕</button><nav aria-label="Menu">' + links + "</nav>";
+      nav.appendChild(b); document.body.appendChild(ov); plOff.push(function () { ov.remove(); });
+      var set = function (o) { ov.hidden = !o; b.setAttribute("aria-expanded", o); document.documentElement.classList.toggle("pl-ov-on", o); };
+      b.onclick = function () { set(true); }; ov.onclick = function (e) { if (e.target.closest("a,.pl-ovx")) set(false); };
+      on(document, "keydown", function (e) { if (e.key === "Escape") set(false); });
+    },
+    orbit: function () {
+      var nav = document.querySelector("header.nav ul"), hero = document.querySelector(".hero .wrap"); if (!nav || !hero) return;
+      var o = document.createElement("nav"); o.className = "pl-orbit"; o.setAttribute("aria-label", "Sections");
+      var as = [].slice.call(nav.querySelectorAll("a")); o.innerHTML = as.map(function (a, i) { return '<a href="' + a.getAttribute("href") + '" style="--a:' + Math.round(i * 360 / Math.max(1, as.length)) + 'deg">' + a.textContent.replace(/</g, "&lt;") + "</a>"; }).join("");
+      hero.appendChild(o);
+    },
+  };
   function plMount(root, theme) {
+    plClean();
     var p = PL[theme && theme.kit]; if (!p || !root) return;
     var m = theme.plMedia && theme.plMedia.kit === theme.kit ? theme.plMedia : null;
-    var wantHero = p.attrs.hero === "media", wantPage = p.attrs.bg === "video"; if (!wantHero && !wantPage) return;
-    var save = typeof navigator !== "undefined" && navigator.connection && navigator.connection.saveData, still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var el = (m && m.url && !save && !still) ? '<video src="' + m.url.replace(/"/g, "&quot;") + '"' + (m.poster ? ' poster="' + m.poster.replace(/"/g, "&quot;") + '"' : "") + ' autoplay muted loop playsinline preload="metadata"></video>' : m && m.poster ? '<img src="' + m.poster.replace(/"/g, "&quot;") + '" alt="">' : "";
-    var box = document.createElement("div"); box.className = "pl-media" + (el ? "" : " pl-none"); box.setAttribute("aria-hidden", "true"); box.innerHTML = el;
-    if (wantHero) { var h = root.querySelector(".hero"); if (h) h.insertBefore(box, h.firstChild); }
-    else { var inner = root.querySelector("#siteInner") || root; box.className += " pl-page"; inner.insertBefore(box, inner.firstChild); }
+    if (p.attrs.hero === "media" || p.attrs.bg === "video") {
+      var save = typeof navigator !== "undefined" && navigator.connection && navigator.connection.saveData;
+      var el = (m && m.url && !save && !still()) ? '<video src="' + m.url.replace(/"/g, "&quot;") + '"' + (m.poster ? ' poster="' + m.poster.replace(/"/g, "&quot;") + '"' : "") + ' autoplay muted loop playsinline preload="metadata"></video>' : m && m.poster ? '<img src="' + m.poster.replace(/"/g, "&quot;") + '" alt="">' : "";
+      var box = document.createElement("div"); box.className = "pl-media" + (el ? "" : " pl-none"); box.setAttribute("aria-hidden", "true"); box.innerHTML = el;
+      if (p.attrs.hero === "media") { var h = root.querySelector(".hero"); if (h) h.insertBefore(box, h.firstChild); }
+      else { var inner = root.querySelector("#siteInner") || root; box.className += " pl-page"; inner.insertBefore(box, inner.firstChild); }
+    }
+    var main = root.querySelector("main#top") || root.querySelector("main"); if (!main) return;
+    var secs = [].slice.call(main.querySelectorAll(":scope>section.sec")).filter(function (s) { return !s.hidden && s.id; }); if (!secs.length) return;
+    try { (BEH[p.beh] || function () {})(main, secs); } catch (e) { /* a layout's behaviour never breaks the page */ }
   }
+  function B(b) { return "html[data-kit=classic][data-pl-beh=" + b + "]"; }
+  var SDA = "@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){";
+  var PL_BEH_CSS = [
+    /* sideways story (pinned) */
+    ".pl-hz{position:relative}.pl-hz-track{position:sticky;top:0;height:100svh;display:flex;align-items:stretch;will-change:transform;width:max-content}",
+    ".pl-hz-track>section.sec{flex:0 0 min(100vw,1180px);width:min(100vw,1180px);height:100svh;overflow:auto;padding-block:clamp(90px,10vh,120px) 40px;scrollbar-width:thin}",
+    /* sideways strip (native swipe) */
+    ".pl-strip{display:flex;gap:clamp(14px,2vw,28px);overflow-x:auto;scroll-snap-type:x mandatory;padding:clamp(20px,4vw,48px) clamp(14px,4vw,48px) 30px;scrollbar-width:thin}",
+    ".pl-strip>section.sec{flex:0 0 min(88vw,860px);scroll-snap-align:center;max-height:min(86svh,900px);overflow:auto;padding-block:clamp(36px,5vw,64px)}",
+    /* stacking cards */
+    "@media(min-width:760px){" + B("stack") + " main>section.sec{position:sticky;top:calc(70px + var(--pli,0) * 0px);min-height:70svh;background:var(--bg)}" + B("stack") + " main>section.sec:nth-of-type(even){background:var(--surface)}}",
+    /* curtain */
+    "@media(min-width:760px){" + B("curtain") + " main>section.sec{position:sticky;top:0;min-height:100svh;background:var(--bg);box-shadow:0 -30px 60px -40px rgba(0,0,0,.6)}" + B("curtain") + " main>section.sec:nth-of-type(even){background:var(--surface)}}",
+    /* split screen */
+    "@media(min-width:1000px){" + B("split") + " .hero{position:fixed;inset:0 auto 0 0;width:42vw;min-height:100svh;padding-inline:clamp(24px,3vw,48px);overflow:hidden;z-index:1}" + B("split") + " .hero-grid{grid-template-columns:1fr!important}" + B("split") + " .hero .stage-wrap{max-width:300px}" +
+      B("split") + " main>:not(.hero),"+ B("split") + " .foot{margin-left:42vw}" + B("split") + " main>:not(.hero) .wrap," + B("split") + " .foot .wrap{max-width:calc(58vw - 20px)}" + B("split") + " .belt{display:none}" + B("split") + " .nav{left:42vw}}",
+    /* index */
+    ".pl-index{padding-block:clamp(40px,6vw,90px)}.pl-index ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--text)}",
+    ".pl-index li a{display:grid;grid-template-columns:4ch 1fr auto;align-items:center;gap:18px;padding:clamp(14px,2.4vw,26px) 4px;border-bottom:1px solid var(--text);color:inherit;text-decoration:none;font:600 clamp(22px,4.4vw,64px)/1 var(--fd);letter-spacing:-.02em;transition:padding .35s,color .35s}",
+    ".pl-index li a .n{font:600 12px/1 ui-monospace,monospace;letter-spacing:.1em;opacity:.6}.pl-index .pv{width:clamp(40px,6vw,84px);height:clamp(40px,6vw,84px);opacity:0;transform:scale(.6) rotate(-8deg);transition:.4s cubic-bezier(.3,1.4,.5,1)}.pl-index .pv>*{width:100%;height:100%}",
+    ".pl-index li a:is(:hover,:focus-visible){padding-left:clamp(12px,3vw,40px);color:var(--c1)}.pl-index li a:is(:hover,:focus-visible) .pv{opacity:1;transform:none}",
+    /* tabs */
+    ".pl-tabbed{padding-block:clamp(30px,5vw,70px)}.pl-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}",
+    ".pl-tabs button{font:600 14px/1 var(--fb);padding:12px 18px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;cursor:pointer}.pl-tabs button[aria-selected=true]{background:var(--c1);color:var(--on-c1,#fff);border-color:var(--c1)}",
+    ".pl-tabbed>section.sec{padding-block:clamp(30px,4vw,60px)}",
+    /* accordion */
+    "main>section.pl-acc{padding-block:0;border-bottom:1px solid var(--line)}main>section.pl-acc>.wrap>.head{cursor:pointer;padding-block:clamp(22px,3vw,40px);margin:0;align-items:center}",
+    "main>section.pl-acc:not(.open)>.wrap>:not(.head){display:none}main>section.pl-acc.open{padding-bottom:clamp(30px,4vw,60px)}main>section.pl-acc>.wrap>.head:focus-visible{outline:2px solid var(--c1);outline-offset:4px}",
+    /* slides */
+    B("slides") + "{scroll-snap-type:y mandatory}" + B("slides") + " main>:is(.hero,section.sec){scroll-snap-align:start;min-height:100svh;display:flex;flex-direction:column;justify-content:center}",
+    ".pl-dots{position:fixed;right:clamp(10px,2vw,24px);top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:12px}",
+    ".pl-dots a{width:12px;height:12px;border-radius:50%;border:2px solid var(--text);display:block;position:relative;transition:.3s}.pl-dots a.on{background:var(--c1);border-color:var(--c1);transform:scale(1.3)}",
+    ".pl-dots a span{position:absolute;right:22px;top:50%;transform:translateY(-50%);white-space:nowrap;font:600 12px/1 var(--fb);background:var(--surface);color:var(--text);padding:6px 10px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s}.pl-dots a:hover span{opacity:1}",
+    "@media(max-width:760px){.pl-dots{display:none}}",
+    /* depth: scroll-driven (browsers that have it; others show the page plain) */
+    SDA + B("tunnel") + " main>section.sec>.wrap{animation:plTunnel linear both;animation-timeline:view();animation-range:entry 0% cover 40%}" +
+      B("circle") + " main>section.sec{animation:plCircle linear both;animation-timeline:view();animation-range:entry 0% cover 35%}" +
+      B("parallax") + " main>section.sec .head{animation:plPar linear both;animation-timeline:view()}" +
+      B("scrolly") + " .pl-w{animation:plWord linear both;animation-timeline:view();animation-range:cover 20% cover 45%}" +
+      B("desk") + " main>section.sec>.wrap{animation:plDesk linear both;animation-timeline:view();animation-range:entry 0% cover 40%}" +
+      "}}",
+    "@keyframes plTunnel{from{transform:scale(.72);opacity:0;filter:blur(8px)}}@keyframes plCircle{from{clip-path:circle(8% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}@keyframes plPar{from{transform:translateY(90px)}to{transform:translateY(-90px)}}",
+    "@keyframes plWord{from{opacity:.18}}@keyframes plDesk{from{transform:rotate(var(--rot,-3deg)) translate(var(--dx,-30px),40px)}}",
+    B("desk") + " main>section.sec:nth-of-type(3n+1){--rot:-4deg;--dx:-40px}" + B("desk") + " main>section.sec:nth-of-type(3n+2){--rot:3deg;--dx:30px}" + B("desk") + " main>section.sec:nth-of-type(3n){--rot:-2deg;--dx:10px}",
+    B("desk") + " main>section.sec>.wrap{background:var(--surface);border-radius:6px;box-shadow:0 2px 0 var(--line),0 30px 50px -30px rgba(0,0,0,.45);padding:clamp(22px,3vw,48px)}",
+    /* spotlight */
+    B("spot") + " main>section.sec{transition:opacity .6s,filter .6s}" + B("spot") + " main>section.sec:not(.pl-lit){opacity:.28;filter:saturate(.3)}",
+    /* boards */
+    ".pl-board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(10px,1.4vw,18px);padding:clamp(14px,2.4vw,30px);max-width:1400px;margin:0 auto}",
+    ".pl-board>section.sec{grid-column:span 6;padding-block:clamp(22px,3vw,40px);border-radius:28px;background:var(--surface);border:1px solid var(--line);max-height:640px;overflow:auto}",
+    ".pl-board>section.sec:nth-child(4n+1){grid-column:span 7}.pl-board>section.sec:nth-child(4n+2){grid-column:span 5}.pl-board>section.sec:nth-child(4n+3){grid-column:span 5}.pl-board>section.sec:nth-child(4n){grid-column:span 7}.pl-board>section.sec:last-child:nth-child(odd){grid-column:1/-1}",
+    "@media(max-width:900px){.pl-board{display:block}.pl-board>section.sec{margin-bottom:14px;max-height:none}}",
+    /* magazine, masonry, newspaper, swiss numbers */
+    "@media(min-width:980px){" + B("magazine") + " main>section.sec:nth-of-type(odd)>.wrap{max-width:1300px;display:grid;grid-template-columns:2fr 1fr;gap:48px}" + B("magazine") + " main>section.sec:nth-of-type(odd)>.wrap>.head{grid-column:2;grid-row:1;position:sticky;top:100px;align-self:start;flex-direction:column;align-items:flex-start}" + B("magazine") + " main>section.sec:nth-of-type(odd)>.wrap>:not(.head){grid-column:1}}",
+    B("magazine") + " .s-h2{font-style:italic}" + B("magazine") + " main>section.sec .head .lede::first-letter{float:left;font:700 3.4em/.8 var(--fd);margin:6px 8px 0 0;color:var(--c1)}",
+    "@media(min-width:980px){" + B("masonry") + " main{columns:2;column-gap:22px;padding-inline:clamp(14px,2vw,26px)}" + B("masonry") + " main>:is(.hero,.belt){column-span:all}" + B("masonry") + " main>section.sec{break-inside:avoid;margin-bottom:22px;border-radius:26px;background:var(--surface);border:1px solid var(--line);padding-block:clamp(28px,3vw,44px)}}",
+    ".pl-mast{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-block:3px double var(--text);padding:10px 0;margin-block:24px;font:600 12px/1.4 var(--fb);letter-spacing:.12em;text-transform:uppercase}",
+    B("news") + " .s-h2{font-family:Georgia,'Times New Roman',serif;font-weight:900}" + B("news") + " main>section.sec{border-top:1px solid var(--text);padding-block:clamp(40px,6vw,80px)}" +
+      "@media(min-width:980px){" + B("news") + " main>section.sec .head .lede{column-count:2;column-gap:28px;column-rule:1px solid var(--line)}}",
+    B("numbers") + "{counter-reset:plsec}" + B("numbers") + " main>section.sec{counter-increment:plsec;overflow:hidden}" + B("numbers") + " main>section.sec::after{content:counter(plsec,decimal-leading-zero);position:absolute;right:clamp(8px,3vw,40px);top:clamp(10px,3vw,40px);font:800 clamp(90px,18vw,260px)/.8 var(--fd);color:var(--c1);opacity:.16;pointer-events:none;z-index:0}" + B("numbers") + " main>section.sec>.wrap{z-index:1}",
+    /* timeline */
+    B("timeline") + " main{position:relative}.pl-line{position:absolute;left:50%;width:2px;margin-left:-1px;background:var(--line);pointer-events:none;z-index:0}",
+    "@media(min-width:980px){" + B("timeline") + " main>section.sec>.wrap{max-width:none;width:auto}" + B("timeline") + " main>section.sec:nth-of-type(odd)>.wrap{margin-left:max(20px,calc(50% - 620px));margin-right:calc(50% + 44px)}" + B("timeline") + " main>section.sec:nth-of-type(even)>.wrap{margin-left:calc(50% + 44px);margin-right:max(20px,calc(50% - 620px))}" +
+      B("timeline") + " main>section.sec::before{content:'';position:absolute;left:50%;top:clamp(90px,13vw,150px);width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--bg);border:4px solid var(--c1);z-index:2}}",
+    "@media(max-width:979px){.pl-line{display:none}}",
+    /* marquee titles */
+    ".pl-mq{overflow:hidden;border-block:1px solid var(--line);padding:12px 0;font:800 clamp(34px,7vw,96px)/1 var(--fd);text-transform:uppercase;white-space:nowrap}.pl-mq>div{display:inline-flex;gap:28px;animation:plMq 26s linear infinite}.pl-mq i{font-style:normal;color:var(--c1)}",
+    "@keyframes plMq{to{transform:translateX(-50%)}}@media (prefers-reduced-motion:reduce){.pl-mq>div{animation:none}}",
+    /* diagonal */
+    B("diagonal") + " main>section.sec{clip-path:polygon(0 4vw,100% 0,100% calc(100% - 4vw),0 100%);margin-block:-2vw;padding-block:calc(clamp(90px,13vw,150px) + 3vw)}" + B("diagonal") + " main>section.sec:nth-of-type(odd){background:color-mix(in srgb,var(--c1) 12%,var(--bg))}" + B("diagonal") + " main>section.sec:nth-of-type(even){background:color-mix(in srgb,var(--c2) 12%,var(--bg))}",
+    /* zine */
+    B("zine") + " main>section.sec>.wrap{background:var(--surface);padding:clamp(22px,3vw,44px);box-shadow:6px 8px 0 var(--text);border:2px solid var(--text)}" + B("zine") + " main>section.sec:nth-of-type(odd)>.wrap{rotate:-1deg}" + B("zine") + " main>section.sec:nth-of-type(even)>.wrap{rotate:1.2deg}" +
+      B("zine") + " main>section.sec>.wrap::before{content:'';position:absolute;top:-14px;left:40%;width:110px;height:28px;background:color-mix(in srgb,var(--c3) 70%,transparent);rotate:-4deg}" + B("zine") + " .s-h2{background:var(--c1);color:var(--on-c1,#fff);display:inline;padding:0 .2em;box-decoration-break:clone;-webkit-box-decoration-break:clone}",
+    /* windows */
+    ".pl-winbar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surface) 80%,var(--line));font:600 12px/1 var(--fb);border-radius:16px 16px 0 0}.pl-winbar i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.pl-winbar i+i{background:#febc2e}.pl-winbar i+i+i{background:#28c840}.pl-winbar span{margin-left:10px;opacity:.7}",
+    B("windows") + " main>section.sec{margin:clamp(18px,3vw,40px) auto;max-width:1180px;width:calc(100% - 24px);border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 30px 70px -40px rgba(0,0,0,.5);padding-block:0 clamp(28px,3vw,44px)}" + B("windows") + " main>section.sec>.wrap{padding-top:clamp(24px,3vw,40px)}",
+    /* museum, postcards, receipt */
+    B("museum") + " main>section.sec>.wrap{max-width:900px}" + B("museum") + " main>section.sec{padding-block:clamp(120px,16vw,220px)}" + B("museum") + " main>section.sec .head{flex-direction:column;align-items:flex-start;border-left:3px solid var(--text);padding-left:18px}" + B("museum") + " main>section.sec .head .m::after{content:' · Room ' counter(plsec,upper-roman)}" + B("museum") + "{counter-reset:plsec}" + B("museum") + " main>section.sec{counter-increment:plsec}",
+    B("postcards") + " main>section.sec>.wrap{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:clamp(22px,3vw,44px);box-shadow:0 20px 40px -26px rgba(0,0,0,.4);max-width:1060px}" + B("postcards") + " main>section.sec>.wrap::after{content:'';position:absolute;top:18px;right:18px;width:62px;height:74px;border:3px dashed var(--c1);border-radius:4px;background:color-mix(in srgb,var(--c2) 25%,transparent)}",
+    B("receipt") + " main>section.sec>.wrap{max-width:640px;background:var(--surface);padding:clamp(22px,3vw,40px);font-family:ui-monospace,monospace;box-shadow:0 10px 30px -20px rgba(0,0,0,.35)}" + B("receipt") + " main>section.sec>.wrap::after{content:'';position:absolute;left:0;right:0;bottom:-10px;height:10px;background:radial-gradient(circle at 10px -2px,transparent 8px,var(--surface) 8.5px) 0 0/20px 10px repeat-x}" + B("receipt") + " .s-h2{font-family:ui-monospace,monospace;text-transform:uppercase;font-size:clamp(22px,3vw,34px)!important}",
+    /* open book */
+    B("book") + " main>section.sec>.wrap{max-width:1160px;background:linear-gradient(90deg,var(--surface) 0 calc(50% - 18px),color-mix(in srgb,var(--text) 14%,var(--surface)) 50%,var(--surface) calc(50% + 18px));border-radius:8px 8px 14px 14px;padding:clamp(24px,3.4vw,56px);box-shadow:0 26px 50px -30px rgba(0,0,0,.5),0 6px 0 -2px var(--line),0 12px 0 -4px color-mix(in srgb,var(--line) 70%,transparent)}" +
+      "@media(min-width:980px){" + B("book") + " main>section.sec>.wrap>.head{display:grid;grid-template-columns:1fr 1fr;gap:72px}}",
+    /* overlay menu */
+    B("overlay") + " header.nav .nav-in>ul," + B("overlay") + " header.nav .nav-in>.pill-btn{display:none}",
+    ".pl-menubtn{font:700 14px/1 var(--fb);letter-spacing:.1em;text-transform:uppercase;padding:12px 20px;border-radius:999px;border:0;background:var(--c1);color:var(--on-c1,#fff);cursor:pointer}",
+    ".pl-ov{position:fixed;inset:0;z-index:90;background:var(--deep);color:var(--on-deep,#fff);display:grid;place-items:center;padding:40px}.pl-ov[hidden]{display:none}.pl-ov nav{display:flex;flex-direction:column;gap:4px;text-align:center}",
+    ".pl-ov nav a{font:800 clamp(40px,9vw,120px)/1 var(--fd);color:inherit;text-decoration:none;letter-spacing:-.03em;transition:color .25s,transform .25s}.pl-ov nav a:hover{color:var(--c1);transform:skewX(-6deg)}.pl-ovx{position:absolute;top:20px;right:20px;font-size:22px;background:none;border:0;color:inherit;cursor:pointer;padding:10px}",
+    "@media (prefers-reduced-motion:no-preference){.pl-ov:not([hidden]) nav a{animation:plIn .5s cubic-bezier(.2,.8,.2,1) both}.pl-ov nav a:nth-child(2){animation-delay:.06s}.pl-ov nav a:nth-child(3){animation-delay:.12s}.pl-ov nav a:nth-child(4){animation-delay:.18s}.pl-ov nav a:nth-child(n+5){animation-delay:.24s}}@keyframes plIn{from{opacity:0;transform:translateY(40px)}}",
+    /* orbit menu */
+    ".pl-orbit{position:absolute;left:50%;top:50%;width:min(80vw,620px);aspect-ratio:1;translate:-50% -50%;pointer-events:none;z-index:0}.pl-orbit a{position:absolute;left:50%;top:50%;transform:rotate(var(--a)) translateY(calc(min(80vw,620px) / -2)) rotate(calc(var(--a) * -1));translate:-50% -50%;pointer-events:auto;font:600 13px/1 var(--fb);letter-spacing:.12em;text-transform:uppercase;color:var(--text);text-decoration:none;background:var(--surface);padding:9px 14px;border-radius:999px;border:1px solid var(--line)}",
+    "@media (prefers-reduced-motion:no-preference){.pl-orbit{animation:plSpin 60s linear infinite}.pl-orbit a{animation:plSpinBack 60s linear infinite}}@keyframes plSpin{to{rotate:360deg}}@keyframes plSpinBack{from{rotate:0deg}to{rotate:-360deg}}",
+    "@media(max-width:760px){.pl-orbit{display:none}}" + B("orbit") + " .hero .h-text{position:relative;z-index:1}",
+  ];
   var P = "html[data-kit=classic]";
   var PL_CSS = [
     /* hero */
@@ -1079,7 +1302,7 @@
     /* every one: never wider than the screen */
     "@media(max-width:760px){" + P + "[data-pl-hero] .hero-grid{grid-template-columns:1fr}" + P + "[data-pl-hero=giant] .stage-wrap{position:relative;right:auto;bottom:auto;width:100%}}",
   ];
-  if (typeof document !== "undefined" && !document.getElementById("pl-css")) { var plc = document.createElement("style"); plc.id = "pl-css"; plc.textContent = PL_CSS.join("\n"); (document.head || document.documentElement).appendChild(plc); }
+  if (typeof document !== "undefined" && !document.getElementById("pl-css")) { var plc = document.createElement("style"); plc.id = "pl-css"; plc.textContent = PL_CSS.concat(PL_BEH_CSS).join("\n"); (document.head || document.documentElement).appendChild(plc); }
 
   root.SiteLayouts = { kits: K, has: function (id) { return !!K[id]; }, list: Object.keys(K).map(function (k) { return [k, K[k].name]; }), pl: plOf, plList: PL_LIST, plApply: plApply, plMount: plMount };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -92,12 +92,12 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
       if (d.path) {
         const loc = locateField(tpl.schema, d.path, draft);
         // A place that isn't one field (a line inside a list): its section, when one was given.
-        if (!loc) { if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); } return; }
+        if (!loc) { if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); } return; }
         loc.open.forEach(openListItem);
         setFocus({ id: loc.domId || "", n: Date.now() });
         const to = entryOf(loc.cat)?.id || loc.cat;
         if (to !== curId) { setCat(to); onCategory?.(to); } else onChange();
-      } else if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }
+      } else if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }
     };
     addEventListener(GOTO_EVENT, on);
     return () => removeEventListener(GOTO_EVENT, on);

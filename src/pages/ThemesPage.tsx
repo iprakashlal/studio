@@ -11,6 +11,7 @@ import { EVT_GROUPS, EVT_THEMES, EVT_TYPES } from "../themes/events";
 import { limitThemes } from "../themes/limit";
 import { withoutReserved } from "../lib/designer";
 import { ThemeSwatch } from "../themes/ThemeGallery";
+import { LiveThumb } from "../themes/LiveThumb";
 import { themeCode } from "../themes/codes";
 import { TEMPLATES } from "../schema";
 import { Preview } from "../editor/Preview";
@@ -214,62 +215,6 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
           onStar={() => toggle(openTheme.id)} onClose={() => setOpen("")} onStep={step} pos={idx >= 0 ? `${idx + 1} / ${list.length}` : ""}
           onCopyId={() => copy(`${themeCode(openTheme)} · ${openTheme.name}`, `Copied ${themeCode(openTheme)} · ${openTheme.name}`)}
           onCopyLink={() => copy(link({ v: kind, t: openTheme.id }), "Link to this theme copied")} />
-      )}
-    </div>
-  );
-}
-
-/* ---------- live card pictures ----------
-   Each card shows the theme's real page (the same template, sample content, photos and theme as the preview it opens), so
-   the picture on the card is the page you get. A card loads its page when it comes near the screen (three at a time, so
-   scrolling stays smooth), shows it once the page has drawn, and lets it go again when it is far off screen; the drawn
-   swatch underneath shows until then. */
-const THUMB_MAX = 3;
-let thumbBusy = 0;
-const thumbWait: (() => void)[] = [];
-const thumbTake = (go: () => void) => { if (thumbBusy < THUMB_MAX) { thumbBusy++; go(); } else thumbWait.push(go); };
-const thumbGive = () => { const n = thumbWait.shift(); if (n) n(); else thumbBusy = Math.max(0, thumbBusy - 1); };
-
-function LiveThumb({ kind, sample, theme }: { kind: Kind; sample: any; theme: Theme }) {
-  const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
-  const [near, setNear] = useState(false), [slot, setSlot] = useState(false), [shown, setShown] = useState(false), [w, setW] = useState(0);
-  const held = useRef(false);
-  useKindPhotos(kind);
-  useEffect(() => {
-    const el = box.current; if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "300px 0px" });
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
-    io.observe(el); ro.observe(el); return () => { io.disconnect(); ro.disconnect(); };
-  }, []);
-  // Ask for a loading slot when near; give it back when the page has drawn or the card goes away.
-  const give = () => { if (held.current) { held.current = false; thumbGive(); } };
-  useEffect(() => {
-    if (!near || !sample) { setSlot(false); setShown(false); give(); return; }
-    let live = true; thumbTake(() => { if (live) { held.current = true; setSlot(true); } else thumbGive(); });
-    return () => { live = false; };
-  }, [near, !!sample]);
-  useEffect(() => () => give(), []);
-  const content = useMemo(() => (sample ? withTheme(sample, kind, theme) : null), [sample, kind, theme]);
-  useEffect(() => {
-    if (!slot) return;
-    let t = 0;
-    const on = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.data?.type !== "cms:ready" || !content) return;
-      frame.current?.contentWindow?.postMessage({ type: "cms:content", content, assets: {} }, location.origin);
-      // the page's own entrance has played and its photos have come in
-      clearTimeout(t); t = window.setTimeout(() => { setShown(true); give(); }, 1600);
-    };
-    addEventListener("message", on);
-    const safety = window.setTimeout(give, 9000);
-    return () => { removeEventListener("message", on); clearTimeout(t); clearTimeout(safety); };
-  }, [slot, content]);
-  const scale = w ? w / 1280 : 0.25;
-  return (
-    <div ref={box} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      {slot && content && (
-        <iframe ref={frame} name="cms-preview" title="" tabIndex={-1} src={`templates/${kind}/index.html?v=${STUDIO_BUILD.id}`}
-          className="absolute left-0 top-0 origin-top-left border-0 transition-opacity duration-500"
-          style={{ width: 1280, height: 150 / scale, transform: `scale(${scale})`, opacity: shown ? 1 : 0, background: theme.colors.bg }} />
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import { cfCall as cfCallDb, cfDeployInfo as cfInfoDb, cfSession as cfSess } from "../lib/cfdb";
+import { catRoots } from "../editor/locate";
 import { loadHostConfig as loadStudioHost } from "../lib/studiohost";
 import type { SiteSignin } from "../lib/exporter";
 import { useMyRole } from "../lib/myrole";
@@ -159,8 +160,15 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const img = useCallback((val: any) => (val?.path ? assets.map[val.path] || "" : ""), [assets.map]);
 
   // This project's preview link (Settings → Publish & tools → Preview link), when the Studio is kept in Cloudflare.
+  const [openCat, setOpenCat] = useState("");
   const [pv, setPv] = useState<PreviewState>(null), pvDb = useRef<{ api: string; studio: string } | null>(null);
   useEffect(() => { if (studio.repo.demo) return; loadStudioHost().then(async (h) => { if (!h || h.kind !== "cloudflare") return; pvDb.current = { api: h.api, studio: h.studio }; setPv(await pvGet(h.api, h.studio, project.id).catch(() => null)); }).catch(() => {}); }, [project.id]);
+  // Ctrl+S (⌘S on a Mac) saves, as in any editor, instead of the browser saving the page as a file.
+  const saveRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); saveRef.current(); } };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, []);
   const save = async (quiet = false): Promise<boolean> => {
     if (!draft) return false;
     // A wall that fills itself asks the Studio's database (it holds the Instagram token): the published site is told where that is.
@@ -205,6 +213,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     { id: "export", label: "Export / Import ZIP", hint: "Download the whole site as a ZIP file, or load one back into this project." },
     ...(!demo ? [{ id: "write" as Modal, label: "Write text from a site", hint: "Write new, original text for your brand from a site in the same line of business. Or fill the site from your own document: details, hours, and items with descriptions, prices and pictures." }] : []),
   ] as { id: Modal; label: string; hint: string }[]).filter((t) => mayTool(t.id));
+  saveRef.current = () => { if (dirty && !saving && !demo) save(); };
   const pinned = project.pinned ?? index.pinned ?? ["host"];
   const [pinBusy, setPinBusy] = useState(false);
   const pin = async (id: string, on: boolean) => {
@@ -256,7 +265,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         <div className="flex flex-col gap-2.5" aria-label="Project tools">
           {tools.map((t) => (
             <div key={t.id} className="card flex flex-wrap items-center gap-3 p-3.5">
-              <div className="min-w-0 flex-1"><b className="text-ink-100">{t.label}</b><p className="text-[12.5px] text-ink-400">{t.hint}</p></div>
+              <div className="min-w-[16rem] flex-1"><b className="text-ink-100">{t.label}</b><p className="text-[12.5px] text-ink-400">{t.hint}</p></div>
               <Toggle id={`pin-${t.id}`} checked={pinned.includes(t.id)} onChange={(on) => { if (!pinBusy && !demo) pin(t.id, on); }} label="Pin to top bar" />
               <button type="button" className="btn btn-sm btn-pri" onClick={() => setModal(t.id)}>Open</button>
             </div>
@@ -321,10 +330,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       )}
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" ? "flex" : "hidden"}`}>
-          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={index.menus?.[tpl.id]?.studio ? index.menus[tpl.id] : undefined} />
+          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={index.menus?.[tpl.id]?.studio ? index.menus[tpl.id] : undefined} onCategory={setOpenCat} />
         </div>
         <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:flex lg:w-[46%] ${pane === "preview" ? "flex flex-1" : "hidden"}`}>
-          <Preview tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map} />
+          <Preview follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map} />
         </div>
       </div>
 

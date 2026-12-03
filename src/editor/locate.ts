@@ -103,3 +103,17 @@ function inFields(fields: Field[], cp: string, prefix: string, base: string, con
   }
   return null;
 }
+
+/** The content keys a category of the editor edits (hero, services…), for the preview to bring that part into view. */
+export function catRoots(tpl: { schema: Category[] }, catId: string): string[] {
+  const c = tpl.schema.find((x) => x.id === catId); if (!c) return [];
+  const out = new Set<string>();
+  const walk = (v: any) => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (typeof v.path === "string") { const r = v.path.split(/[.[]/)[0]; if (r && r !== "theme" && r !== "cms") out.add(r); }
+    for (const k of ["cards", "fields", "item", "items", "of"]) if (k in v) walk(v[k]);
+  };
+  walk(c.cards);
+  return [...out];
+}

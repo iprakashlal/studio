@@ -38,7 +38,7 @@ const DEVICES = [
 /** The content shown in a preview: the same, with the "Powered by" badge turned off. */
 const quiet = (c: any) => (c && typeof c === "object" ? { ...c, poweredBy: { ...(c.poweredBy || {}), show: false } } : c);
 
-export function Preview({ tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop" }: { /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
+export function Preview({ follow, tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop" }: { /** The editor's open section: the content keys it edits (hero, services…); the preview scrolls to it when it changes. */ follow?: string[]; /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>(startDevice);
@@ -52,6 +52,25 @@ export function Preview({ tpl, base, content, version, assets, editable = true, 
   live.current = { editOn, idx: live.current.content === content && live.current.idx ? live.current.idx : contentIndex(content), tpl, content, assets };
   useEffect(() => { live.current.idx = contentIndex(content); }, [version]);
   useEffect(() => { if (editable) try { const was = localStorage.getItem(EDIT_KEY) !== "off"; localStorage.setItem(EDIT_KEY, editOn ? "on" : "off"); if (was !== editOn) pushPref({ clickToEdit: editOn }); } catch { /* private mode */ } if (!editOn) frame.current?.contentDocument?.getElementById("cms-edit-ui")?.remove(); }, [editOn]);
+  // Opening a section in the editor brings it into view in the preview (when it's on the page shown).
+  const followKey = (follow || []).join(",");
+  const followed = useRef("");
+  useEffect(() => {
+    if (!followKey || followed.current === followKey) return;
+    const first = !followed.current; followed.current = followKey;
+    if (first) return; // not on the first screen: the preview opens at its top
+    try {
+      const d = frame.current?.contentDocument; if (!d) return;
+      const shown = (el: Element | null) => !!el && (el as HTMLElement).getBoundingClientRect().height > 0;
+      let sec: HTMLElement | null = null;
+      for (const r of followKey.split(",")) {
+        if (!/^[A-Za-z][\w-]*$/.test(r)) continue;
+        const el = [d.getElementById(r), d.querySelector(`[data-sec="${r}"]`), r === "footer" ? d.querySelector("footer") : null, d.querySelector(`[data-edit^="${r}."],[data-edit="${r}"]`)].find(shown) as HTMLElement | undefined;
+        if (el) { sec = el.closest<HTMLElement>("section,footer") || el; break; }
+      }
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: sec.tagName === "HEADER" ? "start" : "start" });
+    } catch { /* another origin */ }
+  }, [followKey]);
   const wire = () => { if (!editable) return; try { const d = frame.current?.contentDocument; if (d) clickToEdit(d, live); } catch { /* another origin */ } };
 
   const linkRef = useRef(onEditLink); linkRef.current = onEditLink;

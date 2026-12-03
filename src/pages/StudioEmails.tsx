@@ -37,8 +37,8 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
   const vars = K.vars.map(([v]) => "{" + v + "}").join(" ");
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-        <nav className="card flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label={group === "diy" ? "DIY emails" : "Studio emails"}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+        <nav className="card relative flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label={group === "diy" ? "DIY emails" : "Studio emails"}>
           {LIST.map((x, n) => { const has = !!(E?.[x.key]?.tpl || E?.[x.key]?.subject || E?.[x.key]?.intro || E?.[x.key]?.footer || E?.[x.key]?.from); return (
             <Fragment key={x.key}>{group === "diy" && (n === 0 || LIST[n - 1].to !== x.to) && <span className="hidden px-3 pb-0.5 pt-2 text-[11px] font-bold uppercase tracking-wider text-ink-500 first:pt-0.5 lg:block">{x.to === "customer" ? "To the customer" : "To you"}</span>}
             <button type="button" aria-current={pick === x.key ? "true" : undefined} onClick={() => setPick(x.key)}

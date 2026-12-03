@@ -261,7 +261,7 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
             const allow: string[] = Array.isArray(ctx.root?.cms?.allow) ? ctx.root.cms.allow : [];
             const opts = f.options.filter((o) => typeof o === "string" || !ctx.site || !o.studio || (!!o.siteIf && allow.includes(o.siteIf)));
             const cur = val ?? "", shown = opts.some((o) => (typeof o === "string" ? o : o.value) === cur) ? cur : opts.length ? (typeof opts[0] === "string" ? opts[0] : opts[0].value) : cur;
-            return <select id={id} className="input" value={shown} onChange={(e) => { if (f.also) setP(obj, f.also.path, f.also.value); set(e.target.value); }}>
+            return <select id={id} className="input" value={shown} onChange={(e) => { for (const a of f.also ? ([] as { path: string; value: any }[]).concat(f.also) : []) setP(obj, a.path, a.value); set(e.target.value); }}>
               {opts.map((o) => (typeof o === "string" ? <option key={o} value={o}>{o[0].toUpperCase() + o.slice(1)}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
             </select>;
           })()}

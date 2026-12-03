@@ -7,6 +7,7 @@ import { type Axis, type Theme } from "./catalog";
 import { BIZ_AXES, BIZ_BASE_THEMES as BIZ_THEMES, businessThemeValues } from "./business";
 import { LOOK_AXIS, LOOK_TAGS, lookTheme } from "./looks";
 import { INDIAN_LOOKS, INDIAN_TAGS, indianTheme } from "./indian";
+import { ANIM_TAG, tagAnimated } from "./animthemes";
 
 export const EVT_AXES: Record<string, Axis> = {
   ...BIZ_AXES,
@@ -240,12 +241,12 @@ const indianThemes = (all: EvtTheme[]): EvtTheme[] => {
   });
 };
 const LOOKED = [...BUILT, ...lookThemes(BUILT)];
-export const EVT_THEMES: EvtTheme[] = [...LOOKED, ...indianThemes(LOOKED)];
+export const EVT_THEMES: EvtTheme[] = tagAnimated([...LOOKED, ...indianThemes(LOOKED)]);
 /** Stable IDs: E-0001 … in the order above (type by type). New types go at the end of the list only. */
 export const EVT_CODES: Record<string, string> = Object.fromEntries(EVT_THEMES.map((t, i) => [t.id, "E-" + String(i + 1).padStart(4, "0")]));
 export const isEvtTheme = (id: string) => id.startsWith("evt-");
 /** The filters on the Themes page: the groups and styles as buttons, the kinds of event in a menu. */
-export const EVT_TAGS = [...EVT_GROUPS, "Light", "Dark", ...LOOK_TAGS, ...INDIAN_TAGS, ...STYLE_TAGS, ...EVT_TYPES];
+export const EVT_TAGS = [...EVT_GROUPS, "Light", "Dark", ...LOOK_TAGS, ...INDIAN_TAGS, ANIM_TAG, ...STYLE_TAGS, ...EVT_TYPES];
 export const evtThemesOf = (type: string) => EVT_THEMES.filter((t) => t.evt.type === type);
 
 /** Events content.theme values for a theme. */

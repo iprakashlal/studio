@@ -4,6 +4,7 @@ import { diversify, knob } from "./diversify";
 // public/templates/business/assets/biz.css.
 import { withIndianPatterns } from "./indianpatterns";
 import { INDIAN_LOOKS, INDIAN_TAGS, indianTheme, spreadPick } from "./indian";
+import { ANIM_TAG, tagAnimated, themeAnimValues } from "./animthemes";
 import { type Axis, type Theme, BODY_FONTS, DISPLAY_FONTS, FX_KEYS, onColor } from "./catalog";
 import { LOOK_AXIS_UI, LOOK_TAGS, lookOk, lookTheme } from "./looks";
 import { UI_STYLES, UI_TAGS, contrast, hsl, hueOf, spin, uiKindSpec } from "./uistyles";
@@ -29,7 +30,7 @@ export const BIZ_AXES: Record<string, Axis> = {
   width: { key: "width", label: "Page width", options: [["normal", "Standard"], ["wide", "Wide"], ["narrow", "Narrow"], ["xwide", "Extra wide"], ["full", "Full, edge to edge"]] },
 };
 
-export const BIZ_STYLE_TAGS = [...LOOK_TAGS, ...UI_TAGS, ...INDIAN_TAGS, "Corporate", "Finance", "Legal", "Consulting", "Tech", "Health", "Creative", "Industry", "Property", "Hospitality", "Light", "Dark", "Classy", "Modern", "Bold", "Minimal", "Warm", "Calm", "Nature", "Luxury", "Factory", "Agency", "Education", "Picaffectz", "Gym", "Fitness", "Trainer", "Coach", "Wellness", "Yoga", "Meditation", "Nutrition", "Dietitian", "Weight-Loss", "Sports", "Bodybuilding", "Health-Club", "Doctor", "Clinic", "Dentist", "PCOS", "Ayurveda"];
+export const BIZ_STYLE_TAGS = [...LOOK_TAGS, ...UI_TAGS, ...INDIAN_TAGS, ANIM_TAG, "Corporate", "Finance", "Legal", "Consulting", "Tech", "Health", "Creative", "Industry", "Property", "Hospitality", "Light", "Dark", "Classy", "Modern", "Bold", "Minimal", "Warm", "Calm", "Nature", "Luxury", "Factory", "Agency", "Education", "Picaffectz", "Gym", "Fitness", "Trainer", "Coach", "Wellness", "Yoga", "Meditation", "Nutrition", "Dietitian", "Weight-Loss", "Sports", "Bodybuilding", "Health-Club", "Doctor", "Clinic", "Dentist", "PCOS", "Ayurveda"];
 /** What the Themes page offers as filters: the styles, then the kinds of business (see businessTypes.ts). */
 export const BIZ_TAGS = [...BIZ_STYLE_TAGS, ...BIZ_TYPES];
 export { BIZ_TYPES };
@@ -286,6 +287,7 @@ diversify(BIZ_THEMES, bizSignature, [knob<BizTheme>("style", "heroArt", BIZ_AXES
   knob<BizTheme>("style", "heading", BIZ_AXES.heading.options.map(([v]) => v)), knob<BizTheme>("style", "buttons", BIZ_AXES.buttons.options.map(([v]) => v))]);
 
 /** Stable IDs for business themes: B-01 … in the order above. Add new themes at the end only. */
+tagAnimated(BIZ_THEMES);
 export const BIZ_CODES: Record<string, string> = Object.fromEntries(BIZ_THEMES.map((t, i) => [t.id, "B-" + String(i + 1).padStart(2, "0")]));
 export const isBizTheme = (id: string) => id.startsWith("biz-");
 
@@ -303,6 +305,6 @@ export function businessThemeValues(t: Theme): Record<string, unknown> {
     shead: BIZ_AXES.shead.options.some(([v]) => v === s.shead) ? s.shead : "label",
     pattern: BIZ_AXES.pattern.options.some(([v]) => v === s.pattern) ? s.pattern : "none",
     bands: bt.biz?.bands || "soft", motionStyle: s.motionStyle === "none" ? "none" : s.motionStyle === "fade" ? "fade" : "rise", width: BIZ_AXES.width.options.some(([v]) => v === s.width) ? s.width : "normal",
-    ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), ...(t.motif !== "geometric" ? { motif: t.motif } : {}), introBg: c.deep, introFg: onColor(c.deep),
+    ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), ...(t.motif !== "geometric" ? { motif: t.motif } : {}), introBg: c.deep, introFg: onColor(c.deep), ...themeAnimValues(t),
   };
 }

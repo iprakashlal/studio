@@ -953,7 +953,7 @@
   // ---- Moving backgrounds and patterns, drawn here with no library: for a section (sectionBg[key].kind "anim" or
   // "pattern") and for the page or its hero (theme.animBg). They take the theme's colours, pause when out of sight
   // or when the tab is hidden, and stay still for visitors who ask their device for less motion.
-  var ANIMS = { motion: 1, sand: 1, dunes: 1, sandlogo: 1, synth: 1, liquid: 1, terrain: 1, aurora: 1, stars: 1, flow: 1, silk: 1, bubbles: 1, rain: 1, fireflies: 1, ripple: 1, petals: 1, hex: 1, orbit: 1, warp: 1, midnight: 1, blueprint: 1, midnightdraft: 1 };
+  var ANIMS = { motion: 1, sand: 1, dunes: 1, sandlogo: 1, synth: 1, liquid: 1, terrain: 1, aurora: 1, stars: 1, flow: 1, silk: 1, bubbles: 1, rain: 1, fireflies: 1, ripple: 1, petals: 1, hex: 1, orbit: 1, warp: 1, midnight: 1, blueprint: 1, midnightdraft: 1, fibers: 1, dotwave: 1, wavelines: 1, ribbons: 1 };
   var PATTERNS = { dots: 1, grid: 1, lines: 1, columns: 1, diagonal: 1, cross: 1, waves: 1, rings: 1, topo: 1, gingham: 1, stripes: 1, mesh: 1, grain: 1, blockprint: 1, madhubani: 1, warli: 1, kolam: 1, paisley: 1, jaali: 1, temple: 1, truckart: 1, bandhani: 1 };
   function rgbOf(str) { var m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?/.exec(String(str || "")); if (!m) return null; var a = m[4] == null ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]; return a < 0.05 ? null : [Math.round(+m[1]), Math.round(+m[2]), Math.round(+m[3])]; }
   /** The colours to draw with: the theme's two accents, and the colour behind `el` (its own, else the nearest one above it). */
@@ -970,6 +970,22 @@
   }
   var RGBA = function (c, a) { return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; };
   var MIX = function (a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; };
+  /** A colour turned round the colour wheel by deg (kept as light and as strong). */
+  function SPIN(c, deg) {
+    var r = c[0] / 255, gg = c[1] / 255, b = c[2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, d = mx - mn, h = 0, sa = 0;
+    if (d) { sa = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((gg - b) / d) % 6 : mx === gg ? (b - r) / d + 2 : (r - gg) / d + 4; h *= 60; }
+    h = ((h + deg) % 360 + 360) % 360; var C = (1 - Math.abs(2 * l - 1)) * sa, X = C * (1 - Math.abs((h / 60) % 2 - 1)), m = l - C / 2, q = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+    return [Math.round((q[0] + m) * 255), Math.round((q[1] + m) * 255), Math.round((q[2] + m) * 255)];
+  }
+  /** Several colours from the theme's two accents (themselves, between them, and turned round the wheel): a spectrum to draw with. */
+  function PALETTE(c1, c2) {
+    // grey or near-white accents (a black-and-white theme) give no colours to spread: a vivid set of its own instead
+    var sat = function (c) { var mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]); return mx ? (mx - mn) / mx : 0; };
+    if (sat(c1) < 0.2 && sat(c2) < 0.2) return [[124, 92, 255], [255, 79, 163], [255, 178, 63], [46, 196, 241], [54, 211, 154], [178, 102, 255]];
+    return [c1, MIX(c1, c2, 0.5), c2, SPIN(c2, 48), SPIN(c1, -52), SPIN(MIX(c1, c2, 0.5), 150)];
+  }
+  /** A colour along a palette (0 to 1, wrapping), blended between its stops. */
+  function ALONG(pal, f) { f = ((f % 1) + 1) % 1 * pal.length; var i = Math.floor(f); return MIX(pal[i], pal[(i + 1) % pal.length], f - i); }
   // smooth noise (value noise, three octaves): the same every time, so a still frame is always the same picture
   function h2(x, y) { var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
   function vn(x, y) { var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); return (h2(xi, yi) * (1 - u) + h2(xi + 1, yi) * u) * (1 - v) + (h2(xi, yi + 1) * (1 - u) + h2(xi + 1, yi + 1) * u) * v; }
@@ -1188,6 +1204,84 @@
             g.stroke();
           }
         }
+      },
+      // a stream of fine fibres in many colours, gathered on one side and fanning out across the page, with light running along them
+      fibers: function (t) {
+        g.clearRect(0, 0, W, H);
+        var pal = PALETTE(c1, c2), n = Math.max(34, Math.min(70, Math.round(W / (D * 22)))), step = Math.max(6 * D, W / 90), i, x, mx = M.x * W, my = M.y * H, sg = W * 0.1;
+        if (dark) g.globalCompositeOperation = "lighter";
+        var Y = function (i, x) {
+          var u = x / W, z = i / (n - 1), spread = 0.1 + 0.62 * Math.pow(u, 0.85);
+          var y = H * (0.52 + Math.sin(u * 2.2 + t * 0.18) * 0.08) + (z - 0.5) * H * spread + Math.sin(u * 5.3 + t * 0.55 + z * 4.1) * H * 0.035 * (0.4 + u) + Math.sin(u * 11 - t * 0.8 + z * 9) * H * 0.006;
+          if (M.on) y += Math.exp(-((x - mx) * (x - mx)) / (2 * sg * sg)) * (my - y) * 0.22;
+          return y;
+        };
+        g.lineCap = "round";
+        for (i = 0; i < n; i++) {
+          var z = i / (n - 1), col = ALONG(pal, z * 0.85 + t * 0.012);
+          g.lineWidth = Math.max(1, D * (0.8 + 0.6 * Math.sin(z * 9.4) * Math.sin(z * 9.4)));
+          g.strokeStyle = RGBA(col, dark ? 0.32 : 0.36); g.beginPath();
+          for (x = -step; x <= W + step; x += step) { var y = Y(i, x); if (x <= -step + 0.01) g.moveTo(x, y); else g.lineTo(x, y); }
+          g.stroke();
+          // a pulse of light travelling down the fibre
+          var head = ((t * (0.07 + h2(i, 61) * 0.06) + h2(i, 62)) % 1.25 - 0.1) * W, len = W * (0.06 + h2(i, 63) * 0.06);
+          var gr = g.createLinearGradient(head - len, 0, head, 0); gr.addColorStop(0, RGBA(col, 0)); gr.addColorStop(1, RGBA(dark ? MIX(col, [255, 255, 255], 0.45) : col, dark ? 0.95 : 0.85));
+          g.strokeStyle = gr; g.lineWidth = Math.max(1.6, D * 2); g.beginPath();
+          for (x = Math.max(-step, head - len); x <= head; x += step / 2) { var y2 = Y(i, x); if (x <= Math.max(-step, head - len) + 0.01) g.moveTo(x, y2); else g.lineTo(x, y2); }
+          g.stroke();
+        }
+        g.globalCompositeOperation = "source-over";
+      },
+      // a sea of dots running to the horizon, rising and falling in smooth waves of colour; the pointer sends out a ripple
+      dotwave: function (t) {
+        g.clearRect(0, 0, W, H);
+        var pal = PALETTE(c1, c2), rows = 30, cols = Math.max(34, Math.min(64, Math.round(W / (D * 22)))), hz = H * 0.22, r, c, mx = M.x * W, my = M.y * H;
+        for (r = 0; r < rows; r++) {
+          var z = (r + 1) / rows, zz = Math.pow(z, 1.7), y0 = hz + zz * (H - hz) * 1.02, spread = W * (0.55 + 1.5 * z);
+          for (c = 0; c <= cols; c++) {
+            var u = c / cols, x = W / 2 + (u - 0.5) * spread;
+            if (x < -10 || x > W + 10) continue;
+            var w = Math.sin(u * 7.5 + t * 1.1 - z * 6) * Math.cos(u * 3.1 - t * 0.55 + z * 4), y = y0 - w * H * 0.06 * (0.3 + z);
+            if (M.on) { var dx = x - mx, dy = y - my, dd = Math.sqrt(dx * dx + dy * dy); y -= Math.sin(dd / (26 * D) - t * 5) * Math.exp(-dd / (170 * D)) * 14 * D; }
+            var rad = D * (0.8 + 2.8 * z) * (0.75 + 0.35 * w), col = ALONG(pal, u * 0.6 + w * 0.12 + t * 0.02);
+            g.fillStyle = RGBA(col, Math.min(1, (0.32 + 0.68 * z) * (0.75 + 0.3 * w))); g.beginPath(); g.arc(x, y, Math.max(0.6, rad), 0, 6.2832); g.fill();
+          }
+        }
+      },
+      // soft bands of colour flowing one over another, each edged with a fine line of light
+      wavelines: function (t) {
+        g.clearRect(0, 0, W, H);
+        var pal = PALETTE(c1, c2), L = 6, k, x, step = Math.max(6 * D, W / 80), mx = M.x * W, my = M.y * H, sg = W * 0.12;
+        for (k = 0; k < L; k++) {
+          var z = k / (L - 1), Yk = function (x) { var u = x / W, y = H * (0.34 + z * 0.5) + Math.sin(u * (2.4 + k * 0.5) + t * (0.32 + k * 0.05) + k * 1.7) * H * 0.07 + Math.sin(u * 6.2 - t * 0.27 + k) * H * 0.02; if (M.on) y += Math.exp(-((x - mx) * (x - mx)) / (2 * sg * sg)) * (my - y) * 0.12 * (1 - z * 0.5); return y; };
+          var gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, RGBA(ALONG(pal, z * 0.5 + t * 0.015), dark ? 0.12 : 0.1)); gr.addColorStop(0.5, RGBA(ALONG(pal, z * 0.5 + 0.18 + t * 0.015), dark ? 0.16 : 0.13)); gr.addColorStop(1, RGBA(ALONG(pal, z * 0.5 + 0.36 + t * 0.015), dark ? 0.12 : 0.1));
+          g.fillStyle = gr; g.beginPath(); g.moveTo(-2, H + 2);
+          for (x = -step; x <= W + step; x += step) g.lineTo(x, Yk(x));
+          g.lineTo(W + 2, H + 2); g.closePath(); g.fill();
+          g.strokeStyle = RGBA(dark ? MIX(ALONG(pal, z * 0.5 + 0.18), [255, 255, 255], 0.35) : ALONG(pal, z * 0.5 + 0.18), dark ? 0.55 : 0.45); g.lineWidth = Math.max(1, D * 1.2); g.beginPath();
+          for (x = -step; x <= W + step; x += step) { var yy = Yk(x); if (x <= -step + 0.01) g.moveTo(x, yy); else g.lineTo(x, yy); }
+          g.stroke();
+        }
+      },
+      // three ribbons of fine threads, each twisting as it flows across, shading from one colour into the next
+      ribbons: function (t) {
+        g.clearRect(0, 0, W, H);
+        var pal = PALETTE(c1, c2), R = 3, L = 22, k, j, x, step = Math.max(6 * D, W / 80);
+        if (dark) g.globalCompositeOperation = "lighter";
+        for (k = 0; k < R; k++) {
+          var cy = H * (0.3 + k * 0.22), amp = H * (0.1 + k * 0.02), wid = H * (0.09 + 0.02 * k);
+          var gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, RGBA(ALONG(pal, k / R + t * 0.02), dark ? 0.34 : 0.3)); gr.addColorStop(0.5, RGBA(ALONG(pal, k / R + 0.2 + t * 0.02), dark ? 0.4 : 0.34)); gr.addColorStop(1, RGBA(ALONG(pal, k / R + 0.4 + t * 0.02), dark ? 0.34 : 0.3));
+          g.strokeStyle = gr; g.lineWidth = Math.max(1, D * 0.9);
+          for (j = 0; j < L; j++) {
+            var o = j / (L - 1) - 0.5; g.beginPath();
+            for (x = -step; x <= W + step; x += step) {
+              var u = x / W, tw = Math.cos(u * 4.2 + t * 0.45 + k * 2.1), y = cy + Math.sin(u * 3.3 + t * 0.38 + k * 1.9) * amp + o * wid * tw + Math.sin(u * 8 - t * 0.6 + k) * H * 0.008;
+              if (x <= -step + 0.01) g.moveTo(x, y); else g.lineTo(x, y);
+            }
+            g.stroke();
+          }
+        }
+        g.globalCompositeOperation = "source-over";
       },
       // sheets of fine lines that roll like silk; they lift toward the pointer
       silk: function (t) {

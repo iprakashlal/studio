@@ -112,7 +112,8 @@ function merge(def, val) {
 }
 function hexRgb(h) { h = String(h || "#000").replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); const n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function lum(h) { const [r, g, b] = hexRgb(h).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; }
-const onColor = (h) => (lum(h) > .45 ? "#16150F" : "#FFFFFF");
+// White until it would fall under 3:1 (bold button text); dark text on lighter colours.
+const onColor = (h) => (lum(h) > .3 ? "#16150F" : "#FFFFFF");
 const vpaOk = (v) => /^[A-Za-z0-9.\-_]{2,256}@[A-Za-z][A-Za-z0-9.\-]{1,63}$/.test(String(v || "").trim());
 const ppOk = (v) => /^[A-Za-z0-9]{1,40}$/.test(String(v || "").trim());
 const httpsOk = (u) => /^https:\/\/[^\s]+$/i.test(String(u || "").trim());

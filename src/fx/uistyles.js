@@ -184,11 +184,11 @@
   add("brutal", [
     "& .card,& .btn,& .hero-media img,& .about-img img,& .case-media img,& .person .pp,& .stat,& .step,& .value,& .fld input,& .fld textarea,& .fld select,& .nav-cart,& .qa-i{border:3px solid #111!important;box-shadow:6px 6px 0 #111!important;border-radius:min(var(--r),8px)!important}",
     "& .btn{transition:transform .12s,box-shadow .12s}& .btn:hover{transform:translate(-2px,-2px)!important;box-shadow:8px 8px 0 #111!important}& .btn:active{transform:translate(4px,4px)!important;box-shadow:2px 2px 0 #111!important}",
-    "& .btn.pri{background:var(--c3);color:#111}& .btn.sec{background:#fff;color:#111}",
+    "& .btn.pri{background:var(--c3);color:var(--on-c3,#111)}& .btn.sec{background:#fff;color:#111}",
     "& .card{background:var(--surface)}& :is(.svc-grid,.cases,.quotes,.plans)>*:nth-child(3n+1){background:color-mix(in srgb,var(--c1) 22%,#fff)}& :is(.svc-grid,.cases,.quotes,.plans)>*:nth-child(3n+2){background:color-mix(in srgb,var(--c2) 22%,#fff)}& :is(.svc-grid,.cases,.quotes,.plans)>*:nth-child(3n){background:color-mix(in srgb,var(--c3) 26%,#fff)}",
     "& :is(.svc-grid,.cases,.quotes,.plans)>*{color:#111;--text:#111;--soft:#333}",
     "& header.nav .nav-in{border-bottom:3px solid #111}& .h1,& .h2{text-transform:uppercase;letter-spacing:-.02em}",
-    "& .eyebrow{background:var(--c3);color:#111;border:2px solid #111;padding:6px 10px;box-shadow:3px 3px 0 #111}",
+    "& .eyebrow{background:var(--c3);color:var(--on-c3,#111);border:2px solid #111;padding:6px 10px;box-shadow:3px 3px 0 #111}",
     "& .stat-row{border:0;gap:16px}& .stat{padding:18px;background:#fff;color:#111}& .cta-box{border:3px solid #111;box-shadow:10px 10px 0 #111;border-radius:0}",
     "& .band{background:color-mix(in srgb,var(--c1) 10%,var(--bg))!important}",
   ]);
@@ -205,7 +205,7 @@
   // Claymorphism: puffy rounded shapes with soft inner light and a lifted shadow.
   add("clay", [
     "& .card,& .stat,& .step,& .person,& .value,& .hero-in,& .cta-box,& .qa-i,& .btn{border:0!important;border-radius:clamp(24px,3vw,36px)!important;box-shadow:inset 6px 6px 14px rgb(255 255 255 / .55),inset -8px -8px 16px color-mix(in srgb,var(--c1) 16%,transparent),0 22px 40px -18px color-mix(in srgb,var(--c1) 45%,transparent)!important}",
-    "& .btn{border-radius:999px!important}& .btn.pri{background:var(--c1)}",
+    "& .btn{border-radius:999px!important}& .btn.pri{background:var(--c1);color:var(--on-c1,#fff)!important}",
     "& :is(.svc-grid,.cases,.quotes,.plans,.people)>*:nth-child(4n+1){background:color-mix(in srgb,var(--c1) 14%,#fff)}& :is(.svc-grid,.cases,.quotes,.plans,.people)>*:nth-child(4n+2){background:color-mix(in srgb,var(--c2) 16%,#fff)}& :is(.svc-grid,.cases,.quotes,.plans,.people)>*:nth-child(4n+3){background:color-mix(in srgb,var(--c3) 18%,#fff)}& :is(.svc-grid,.cases,.quotes,.plans,.people)>*:nth-child(4n){background:#fff}",
     "& :is(.svc-grid,.cases,.quotes,.plans,.people)>*{color:#22263a;--text:#22263a;--soft:#5b6077}",
     "& .hero-in{background:#fff;padding:clamp(22px,4vw,56px)}& .hero-media img,& .about-img img,& .case-media img{border-radius:28px!important}",
@@ -257,7 +257,7 @@
     "& .card::before,& .hero-in::before,& .cta-box::before,& .stat::before,& .step::before,& .person::before,& .value::before{content:'\\25A0  \\25A0  \\25A0';position:absolute;left:0;right:0;top:0;height:26px;line-height:26px;padding:0 10px;font-size:9px;letter-spacing:2px;color:#fff;background:linear-gradient(90deg,var(--c1),var(--c2));border-bottom:2px solid #000}",
     "& .hero-in{background:var(--surface);padding:44px clamp(18px,3vw,40px) clamp(18px,3vw,40px)!important}",
     "& .btn{border:2px solid #000!important;border-radius:0!important;box-shadow:inset -3px -3px 0 rgb(0 0 0 / .3),inset 3px 3px 0 rgb(255 255 255 / .6)!important;font-size:12px}",
-    "& .btn.pri{background:var(--c3);color:#000}& .btn:active{box-shadow:inset 3px 3px 0 rgb(0 0 0 / .3)!important}",
+    "& .btn.pri{background:var(--c3);color:var(--on-c3,#000)}& .btn:active{box-shadow:inset 3px 3px 0 rgb(0 0 0 / .3)!important}",
     "& .h1,& .h2{text-shadow:3px 3px 0 var(--c3)}",
     "& body{background-image:radial-gradient(color-mix(in srgb,var(--text) 14%,transparent) 1px,transparent 1px);background-size:14px 14px}",
     "& .hero-media img,& .about-img img,& .case-media img{border-radius:0!important;image-rendering:auto;border:2px solid #000}",

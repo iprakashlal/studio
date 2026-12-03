@@ -61,7 +61,7 @@ export function onColor(hex: string): string {
   const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h.slice(0, 6), 16);
   if (isNaN(n)) return "#FFFFFF";
   const v = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
-  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.42 ? "#111111" : "#FFFFFF";
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.3 ? "#111111" : "#FFFFFF"; // white until it would fall under 3:1
 }
 
 /** Hero graphic effect: a quiet animation loop on the hero's picture or graphic, in the theme's colours. A site's own choice (themes leave it alone). */

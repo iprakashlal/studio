@@ -18,7 +18,7 @@ ul,ol{padding:0;list-style:none}
 .h2{font:700 clamp(28px,3.4vw,46px)/1.1 var(--fd);letter-spacing:-.025em;text-wrap:balance;overflow-wrap:break-word;hyphens:auto}
 .h3{font:650 19px/1.3 var(--fd);letter-spacing:-.01em}
 .h1 em,.h2 em{font-style:normal;color:var(--c1)}
-.eyebrow{font:600 12.5px/1 var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--c1);margin-bottom:16px;display:inline-flex;align-items:center;gap:10px}
+.eyebrow{font:600 12.5px/1 var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--c1t,var(--c1));margin-bottom:16px;display:inline-flex;align-items:center;gap:10px}
 .lede,.hero-lede{color:var(--soft);font-size:clamp(16.5px,1.4vw,19px);max-width:62ch;margin-top:16px}
 html[data-heading=upper] .h1,html[data-heading=upper] .h2{text-transform:uppercase;letter-spacing:-.01em;font-weight:800}
 html[data-heading=serif] .h1,html[data-heading=serif] .h2{font-weight:500;letter-spacing:-.02em}
@@ -84,7 +84,7 @@ section{padding-block:var(--sec);position:relative}
 html[data-bands=soft] .band{background:color-mix(in srgb,var(--surface) 55%,var(--bg))}
 html[data-bands=soft][data-dark=false] .band{background:color-mix(in srgb,var(--c1) 3.5%,var(--surface))}
 html[data-bands=deep] .band{background:var(--deep);color:var(--on-deep);--soft:color-mix(in srgb,var(--on-deep) 70%,transparent);--line:color-mix(in srgb,var(--on-deep) 18%,transparent);--surface:color-mix(in srgb,var(--on-deep) 6%,var(--deep));--text:var(--on-deep)}
-html[data-bands=deep] .band .eyebrow{color:var(--c3)}
+html[data-bands=deep] .band .eyebrow{color:var(--c3d,var(--c3))}
 html[data-bands=lines] .band{border-block:1px solid var(--line)}
 html[data-pattern=grid] body{background-image:linear-gradient(color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px);background-size:64px 64px}
 html[data-pattern=dots] body{background-image:radial-gradient(color-mix(in srgb,var(--line) 90%,transparent) 1.2px,transparent 1.4px);background-size:22px 22px}
@@ -127,11 +127,11 @@ html[data-layout=editorial] .hero-media{aspect-ratio:21/8}
 html[data-layout=editorial] .hero-media.none .hp-a{width:34%;top:10%}html[data-layout=editorial] .hero-media.none .hp-b{width:34%;top:16%;right:4%}html[data-layout=editorial] .hero-media.none .hp-c{left:40%;width:22%;bottom:auto;top:14%}
 html[data-layout=panel] .hero{padding-top:20px}
 html[data-layout=panel] .hero-in{background:var(--deep);color:var(--on-deep);border-radius:calc(var(--r) + 10px);padding:clamp(32px,5vw,72px);--soft:color-mix(in srgb,var(--on-deep) 72%,transparent);--line:color-mix(in srgb,var(--on-deep) 20%,transparent)}
-html[data-layout=panel] .hero-in .eyebrow{color:var(--c3)}html[data-layout=panel] .hero .btn.sec{color:var(--on-deep)}html[data-layout=panel] .hero .h1 em{color:var(--c3)}
+html[data-layout=panel] .hero-in .eyebrow{color:var(--c3d,var(--c3))}html[data-layout=panel] .hero .btn.sec{color:var(--on-deep)}html[data-layout=panel] .hero .h1 em{color:var(--c3)}
 html[data-layout=panel] .hero .hp-card:not(.hp-c){color:var(--text)}html[data-layout=panel] .hero .hp-c{background:var(--c1);color:var(--on-c1)}html[data-layout=panel] .hero .hp-c b{color:var(--on-c1)}
 html[data-layout=full] .hero.has-img{min-height:min(88vh,820px);display:grid;align-items:end;color:#fff;padding-bottom:clamp(56px,8vw,104px)}
 html[data-layout=full] .hero-bg{position:absolute;inset:0;background-size:cover;background-position:center}
-html[data-layout=full] .hero-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,10,18,.15),rgba(6,10,18,.78))}
+html[data-layout=full] .hero-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,10,18,.62),rgba(6,10,18,.18) 72%),linear-gradient(180deg,rgba(6,10,18,.2),rgba(6,10,18,.8))}html[data-layout=full] .hero.has-img .h1{text-shadow:0 2px 28px rgba(0,0,0,.35)}
 html[data-layout=full] .hero.has-img .hero-in{grid-template-columns:minmax(0,760px);position:relative}
 html[data-layout=full] .hero.has-img .hero-lede,html[data-layout=full] .hero.has-img .badges{color:rgba(255,255,255,.82)}html[data-layout=full] .hero.has-img .btn.sec{color:#fff;border-color:rgba(255,255,255,.5)}html[data-layout=full] .hero.has-img .eyebrow{color:#fff}
 
@@ -238,8 +238,8 @@ html[data-cards=lined] .plan.featured{border:0;border-top:3px solid var(--c1)}
 
 /* contact */
 .contact-grid{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);gap:clamp(28px,5vw,64px);align-items:start}
-.cl{display:grid;gap:22px}
-.cl li{display:flex;gap:14px}.ci{width:40px;height:40px;padding:9px;border-radius:10px;background:color-mix(in srgb,var(--c1) 11%,transparent);color:var(--c1);flex:none}
+.cl{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.cl li{display:flex;gap:14px;min-width:0;overflow-wrap:anywhere}.cl li>*{min-width:0}.ci{width:40px;height:40px;padding:9px;border-radius:10px;background:color-mix(in srgb,var(--c1) 11%,transparent);color:var(--c1);flex:none}
 .cl small{display:block;color:var(--soft);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
 .cl a{text-decoration:none;font-weight:600}.cl a:hover{color:var(--c1)}
 .form{display:grid;gap:18px}
@@ -289,7 +289,7 @@ html[data-motion-style=fade] .rv{opacity:0;transition:opacity .8s ease;transitio
   html[data-layout=center] .hero-media:not(.none),html[data-layout=editorial] .hero-media:not(.none){aspect-ratio:4/3.2}
   html[data-layout=center] .hero-media.none .hp-a,html[data-layout=editorial] .hero-media.none .hp-a{width:62%;left:2%;top:6%}html[data-layout=center] .hero-media.none .hp-b,html[data-layout=editorial] .hero-media.none .hp-b{width:62%;right:0;top:44%}html[data-layout=center] .hero-media.none .hp-c,html[data-layout=editorial] .hero-media.none .hp-c{left:8%;width:42%;bottom:0;top:auto}
   .foot-grid{grid-template-columns:1fr 1fr}.foot-grid>div:first-child{grid-column:1/-1}
-  .stat+.stat{border-left:0}.stat-row{grid-template-columns:1fr 1fr}.stat:nth-child(even){border-left:1px solid var(--line)}
+  .stat+.stat{border-left:0}.stat-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stat:nth-child(even){border-left:1px solid var(--line)}
 }
 @media (max-width:600px){
   body{font-size:16px}
@@ -533,3 +533,16 @@ html[data-layout=poster] .h1{font-size:clamp(40px,8.2vw,128px);line-height:.95;m
 .offer-ph{display:grid;place-items:center;aspect-ratio:4/3;background:color-mix(in srgb,var(--c1) 10%,var(--surface));border-radius:var(--r)}.svc-ic.big{transform:scale(2.2)}
 @media (max-width:980px){.nav-cart{margin-left:auto}.nav-cart~.burger{margin-left:0}}
 .sell-page{padding-top:clamp(6px,1.6vw,18px)}
+/* A shaped picture frame (arch, disc, hexagon…) in a one-column hero keeps its shape at a size that leaves the headline on the first screen. */
+html:is([data-layout=cinema],[data-layout=editorial],[data-layout=center],[data-layout=bleed],[data-layout=pile],[data-layout=poster],[data-layout=typeonly],[data-layout=aurora],[data-layout=centretype]):is([data-hero-art=arch],[data-hero-art=disc],[data-hero-art=organic],[data-hero-art=hex],[data-hero-art=circle],[data-hero-art=blob]) .hero-media:not(.none):not(.col){height:min(52vh,520px);width:auto;max-width:100%;justify-self:center;margin-inline:auto}
+/* Text-like buttons (outline, underline) on the dark hero panel take the panel's text colour, so they stay readable. */
+html[data-layout=panel]:is([data-buttons=underline],[data-buttons=outline]) .hero .btn{color:var(--on-deep)!important;border-color:currentColor}
+/* A long email address or street name wraps instead of pushing the page wider than the screen. */
+a[href^="mailto:"],address,.addr{overflow-wrap:anywhere;min-width:0}
+/* On dark bands the outlined or underlined main button takes the band's text colour (the accent can be as dark as the band). */
+html[data-bands=deep]:is([data-buttons=outline],[data-buttons=underline]) .band .btn.pri{color:var(--on-deep)!important;border-color:currentColor}
+.stat{min-width:0}.stat dd{overflow-wrap:anywhere}
+/* On a phone a headline word longer than the screen is hyphenated instead of running off the side. */
+@media (max-width:480px){.h1{overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}.h1 :is(.fx-w,.ui-w){max-width:100%;white-space:normal;overflow-wrap:anywhere}.hero-text{min-width:0;max-width:100%}}
+/* Underlined buttons in the menu bar take the bar's text colour (the bar can be dark); on a dark bar outlined ones do too. */
+html[data-buttons=underline] header.nav .btn,html[data-nav=dark][data-buttons=outline] header.nav .btn{color:inherit!important;border-color:currentColor}

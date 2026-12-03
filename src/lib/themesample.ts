@@ -150,7 +150,7 @@ export function bizSample(sample: any, t: { name: string; tags?: string[] }, wor
   if (G.plans.length) c.pricing = { ...(c.pricing || {}), eyebrow: "Prices", title: "Simple, clear prices", lede: "", plans: G.plans.map(([pn, price, period, blurb], i) => ({ name: pn, price, period, blurb, features: [], cta, featured: i === 1 })) };
   c.faq = { ...(c.faq || {}), eyebrow: "FAQ", title: "Questions we're often asked", items: G.faq.map(([q, a]) => ({ q, a })) };
   c.cta = { ...(c.cta || {}), title: `Ready when you are`, body: `Tell us what you need and our ${noun} will get back to you within a day.`, button: cta, target: "contact" };
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "") || "hello";
+  const slug = (name.toLowerCase().match(/[a-z0-9]+/g) || ["hello"]).slice(0, 2).join("").slice(0, 16);
   c.contact = { ...(c.contact || {}), eyebrow: "Contact", email: `hello@${slug}.example`, form: { ...(c.contact?.form || {}), title: "Send us a message", askCompany: g === "pro" || g === "tech" || g === "build", askBudget: false, submit: "Send" }, title: "Get in touch", lede: `Call, message or send the form, and we'll reply within a working day.` };
   c.footer = { ...(c.footer || {}), text: lede, legal: `© {year} ${name}. All rights reserved.` };
   c.seo = { ...(c.seo || {}), title: `${name} · ${eyebrow.split(" · ")[0]}`, description: lede.slice(0, 155) };
@@ -230,7 +230,7 @@ export function restSample(sample: any, t: { name: string; tags?: string[] }): a
   c.testimonials = { ...(c.testimonials || {}), items: [["Warm service and food we keep coming back for.", "Rhea Menon"], ["Our favourite place for family dinners.", "Vikram Joshi"], ["Booked it for a birthday and everyone loved it.", "Sana Ali"]].map(([quote, n]) => ({ quote, name: n, role: "", company: "", rating: "5" })) };
   if (Array.isArray(c.offers?.items)) c.offers = { ...c.offers, items: c.offers.items.map((o: any, i: number) => (i === 0 ? { ...o, title: "Weekday lunch set", body: `A ${specials[0][0].toLowerCase()} with a side and a drink.` } : o)) };
   if (Array.isArray(c.highlights?.items)) c.highlights = { ...c.highlights, items: c.highlights.items.map((h: any, i: number) => (i === 0 ? { ...h, title: stamp, body: "The heart of our kitchen, every single day." } : i === 2 ? { ...h, body: "Sauces, dough and desserts are all made in house." } : h)) };
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "") || "hello";
+  const slug = (name.toLowerCase().match(/[a-z0-9]+/g) || ["hello"]).slice(0, 2).join("").slice(0, 16);
   c.contact = { ...(c.contact || {}), email: `hello@${slug}.example` };
   c.cta = { ...(c.cta || {}), button: cta };
   c.footer = { ...(c.footer || {}), text: lede, legal: `© {year} ${name}. All rights reserved.` };
@@ -268,9 +268,21 @@ const ST: Record<string, [string, string, string, string, [string, string, strin
      ["Travel pouch", "Water-resistant", "Keeps cables, chargers and small things in order.", 599, "travel", ["Water-resistant", "Zip closure", "4 pockets"], "Colour", ["Grey", "Navy"]]]],
 };
 const firstOf = (t: { tags?: string[] }, m: Record<string, unknown>) => (t.tags || []).find((x) => m[x]) || "";
-export function portfolioSample(sample: any, t: { tags?: string[] }): any {
-  const k = firstOf(t, P), r = P[k]; if (!sample || !r || !sample.hero) return sample;
-  const c = clone(sample); c.hero = { ...c.hero, eyebrow: r[0], role: r[1], meta: r[2].map(([value, label]) => ({ value, label })) }; return c;
+/** The portfolio hero graphic a theme is shown with, so themes don't all open on the same monogram: by its profession, else
+ *  spread across the five by the theme's id. */
+const GFX = ["monogram", "cards", "terminal", "chart", "photo"];
+export function portfolioGraphic(t: { id?: string; tags?: string[] }): string {
+  const g = t.tags || [];
+  if (g.includes("Trading")) return "chart";
+  if (g.some((x) => x === "YouTuber" || x === "Influencer" || x === "Model")) return "photo";
+  if (g.includes("Tech")) return "terminal";
+  if (g.includes("Education") || g.includes("Sports")) return "cards";
+  let h = 0; const id = String(t.id || ""); for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return GFX[h % GFX.length];
+}
+export function portfolioSample(sample: any, t: { id?: string; tags?: string[] }): any {
+  if (!sample || !sample.hero) return sample;
+  const k = firstOf(t, P), r = P[k], c = clone(sample);
+  c.hero = { ...c.hero, graphic: portfolioGraphic(t), ...(r ? { eyebrow: r[0], role: r[1], meta: r[2].map(([value, label]) => ({ value, label })) } : {}) }; return c;
 }
 export function storeSample(sample: any, t: { name: string; tags?: string[] }): any {
   const k = firstOf(t, ST), r = ST[k]; if (!sample || !r || !sample.home) return sample;

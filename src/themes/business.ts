@@ -1,3 +1,4 @@
+import { diversify, knob } from "./diversify";
 // Themes for the Business / professional portfolio template: serious, modern and classy looks for companies,
 // firms, agencies and practices. They have their own IDs (B-01 …) and their own style options, which match
 // public/templates/business/assets/biz.css.
@@ -268,7 +269,13 @@ const WORLD_THEMES: BizTheme[] = (() => {
   });
   return out;
 })();
-export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES];
+export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES].map((t) => ({ ...t }));
+/** What makes a business theme's layout its own (colours and fonts aside). */
+export const bizSignature = (t: BizTheme) => [t.look, (t as { world?: string }).world || "", t.style.layout, t.style.heroArt, t.style.nav, t.style.cards, t.style.buttons, t.style.heading, t.style.shead, t.biz?.bands || "", t.style.width].join(" ");
+// No two business themes share a layout: later look-alikes get a different frame, menu bar, section titles, cards…
+diversify(BIZ_THEMES, bizSignature, [knob<BizTheme>("style", "heroArt", BIZ_AXES.heroArt.options.map(([v]) => v)), knob<BizTheme>("style", "nav", BIZ_AXES.nav.options.map(([v]) => v)),
+  knob<BizTheme>("style", "shead", BIZ_AXES.shead.options.map(([v]) => v)), knob<BizTheme>("style", "cards", BIZ_AXES.cards.options.map(([v]) => v)), knob<BizTheme>("biz", "bands", BIZ_AXES.bands.options.map(([v]) => v)),
+  knob<BizTheme>("style", "heading", BIZ_AXES.heading.options.map(([v]) => v)), knob<BizTheme>("style", "buttons", BIZ_AXES.buttons.options.map(([v]) => v))]);
 
 /** Stable IDs for business themes: B-01 … in the order above. Add new themes at the end only. */
 export const BIZ_CODES: Record<string, string> = Object.fromEntries(BIZ_THEMES.map((t, i) => [t.id, "B-" + String(i + 1).padStart(2, "0")]));

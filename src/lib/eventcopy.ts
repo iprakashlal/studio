@@ -214,7 +214,8 @@ export function eventSample(sample: any, type: string, regKind = ""): any {
   const info = EVT_TYPE_INFO[type]; if (!sample || !info) return sample;
   const p = P[info.group] || P.Business, c = JSON.parse(JSON.stringify(sample)), kind = regKind || info.kinds[0];
   const couple = info.stage === "The couple", social = info.group === "Social";
-  const name = social ? (couple ? p.word : type === "Reunion" ? "Class of 2012 Reunion" : type === "Graduation Party" ? "Class of 2027" : `The ${type}`) : `${p.word} ${type}`;
+  // (A summit is not called "Horizon Summit": that is the template's own sample, which the preview replaces.)
+  const name = social ? (couple ? p.word : type === "Reunion" ? "Class of 2012 Reunion" : type === "Graduation Party" ? "Class of 2027" : `The ${type}`) : `${p.word === "Horizon" && type === "Summit" ? "Northstar" : p.word} ${type}`;
   const v = { type: type.toLowerCase(), Type: type, name }, f = (s: string) => fill(s, v), E = c.event || {};
   c.event = { ...E, type, city: p.city || E.city, venue: social ? "The Garden Pavilion" : E.venue, ...(social || info.group === "Stage" || info.group === "Food" || info.group === "Sport" || info.group === "Market" || info.group === "Community" || info.group === "Learning" ? { endDate: "", time: p.days[0][1][0][0] } : {}) };
   c.brand = { ...(c.brand || {}), name, tagline: f(p.tagline) };

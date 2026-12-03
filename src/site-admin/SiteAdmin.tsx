@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { setSiteDrawDb } from "../lib/designapi";
 import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
 import { TourHost, type TourStep } from "../ui/Tour";
@@ -197,6 +198,7 @@ function GitHubWorkspace({ info, onInfo, session, onSession, onSignOut, onForget
 /** A GitHub Pages site, signed in by email: the content is in the repository as always; every change goes through the Studio's database, which holds the GitHub token. */
 function MailGitHubWorkspace({ info, onInfo, si, onSignOut }: { info: SiteInfo; onInfo: (i: SiteInfo) => void; si: NonNullable<SiteInfo["signin"]>; onSignOut: () => void }) {
   const cf: CfSiteCfg = { api: si.api, site: si.site };
+  useEffect(() => { setSiteDrawDb(cf); return () => setSiteDrawDb(null); }, [si.api, si.site]);
   const repo = useMemo(() => { ghRoute.via = dbGitHub(si.api, "site:" + si.site); return new GitHubRepo({ owner: si.owner, repo: si.repo, branch: si.branch }, ""); }, [si.api, si.site, si.owner, si.repo, si.branch]);
   return <Workspace info={info} onInfo={onInfo} repo={repo} people={cf} onSignOut={() => { cfSession.clear(si.api); onSignOut(); }}
     account={<CfAccount cf={cf} onSignOut={onSignOut} />} />;
@@ -209,6 +211,8 @@ function HostedWorkspace({ info, onInfo, sb, onSignOut }: { info: SiteInfo; onIn
 }
 
 function CfWorkspace({ info, onInfo, cf, onSignOut }: { info: SiteInfo; onInfo: (i: SiteInfo) => void; cf: CfSiteCfg; onSignOut: () => void }) {
+  // Pictures from a few words are drawn through this database, with the settings of the Studio that keeps the site.
+  useEffect(() => { setSiteDrawDb(cf); return () => setSiteDrawDb(null); }, [cf.api, cf.site]);
   const repo = useMemo(() => new CfRepo(cf.api, "site:" + cf.site), [cf.api, cf.site]);
   // This site's own choices (tour, click-to-edit, menu layout...) are kept in its database (owners), so they follow its people to any device.
   useEffect(() => {

@@ -6,6 +6,11 @@ import { loadHostConfig } from "./studiohost";
 import type { Copy } from "./designs";
 
 export type DesignHost = { api: string; studio: string };
+/** A site's own admin page signed in to a site kept on a Studio's Cloudflare database: pictures are drawn through that
+ *  database with the Studio's settings (worker /ai/draw), as the Studio's own editor draws them. Set by the site admin page. */
+let siteDb: { api: string; site: string } | null = null;
+export const setSiteDrawDb = (x: { api: string; site: string } | null) => { siteDb = x; };
+export const siteDrawDb = () => siteDb;
 export async function designHost(): Promise<DesignHost | null> {
   const hc = await loadHostConfig().catch(() => null);
   return hc && hc.kind === "cloudflare" ? { api: hc.api, studio: hc.studio } : null;

@@ -2535,11 +2535,17 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     return cfxDbCall(env, { ...b, account: A.acct, site, api: String(d.auto.api) });
   }
   if (op === "dbready") {
-    if (!A.main) { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), db: "own" } }); return json({ ok: true });
+    if (!A.main) { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), db: "own", dbNote: "" } }); return json({ ok: true });
     }
     const site = String(d.auto?.site || ""); if (!site || !(env as any)[siteDbBinding(site)]) return err(409, "Not connected yet.");
     await siteDbOf(env, site);
     await env.RAW.prepare("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = 'ready', at = excluded.at").bind(site, now).run();
+    return json({ ok: true });
+  }
+  // The website couldn't get its own database and went online on the shared one: kept for the Studio (DIY details, hosting panel).
+  if (op === "dbnote") {
+    const note = String(q.note || "").slice(0, 300) || "Its own database wasn't ready in time.";
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), db: "shared", dbNote: d.auto?.dbNote || note } });
     return json({ ok: true });
   }
   if (op === "progress") {

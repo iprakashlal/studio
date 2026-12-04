@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 172;
+var CFDB_VERSION = 173;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4886,13 +4886,18 @@ async function diyAuto(env, id, req) {
   }
   if (op === "dbready") {
     if (!A.main) {
-      await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "own" } });
+      await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "own", dbNote: "" } });
       return json({ ok: true });
     }
     const site = String(d.auto?.site || "");
     if (!site || !env[siteDbBinding(site)]) return err(409, "Not connected yet.");
     await siteDbOf(env, site);
     await env.RAW.prepare("insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = 'ready', at = excluded.at").bind(site, now).run();
+    return json({ ok: true });
+  }
+  if (op === "dbnote") {
+    const note = String(q.note || "").slice(0, 300) || "Its own database wasn't ready in time.";
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "shared", dbNote: d.auto?.dbNote || note } });
     return json({ ok: true });
   }
   if (op === "progress") {

@@ -31,6 +31,7 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
       const db = await diyAutoCall<{ bound: boolean; api?: string }>(h, { ...base, op: "db" });
       let seen = db.bound ? 3 : 0;
       for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
+      if (seen < 3) await diyAutoCall(h, { ...base, op: "dbnote", note: "Its own database wasn't connected within a minute." }).catch(() => {});
       if (seen >= 3) {
         await diyAutoCall(h, { ...base, op: "dbready" }); report("Finishing your website's storage", 7); await new Promise((ok) => setTimeout(ok, 16000));
         // On another account (Client Shared Picaffectz): the website's files go to the database there, through the Studio's database.
@@ -40,7 +41,10 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
           ownApi = db.api;
         }
       }
-    } catch { /* stays on the shared database */ }
+    } catch (e: any) {
+      // It still goes online, on the shared database; the Studio is told why, and its hosting panel offers to move it.
+      await diyAutoCall(h, { ...base, op: "dbnote", note: String(e?.message || "Its own database couldn't be made.").slice(0, 280) }).catch(() => {});
+    }
     report("Building your pages from your design", 8);
     if (!t.design) throw new Error("Your design couldn't be read.");
     const d = await buildDesign(t.design.answers as Answers, t.design.copy, { ...(t.design.logo ? { logo: t.design.logo } : {}), ...(t.design.pics ? { pics: t.design.pics } : {}) });

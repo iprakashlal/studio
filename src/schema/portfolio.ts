@@ -9,7 +9,7 @@ import { NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, NAV_MODE_NOTE, themeCards } from ".
 const SECTION_NAMES: Record<string, string> = { about: "About", skills: "Skills cube", work: "Work deck", projects: "Projects", learning: "Learning", testimonials: "Kind words", wall: "Social photo wall", contact: "Contact", message: "Message form" };
 /** Hero graphics: alternatives to the floating elements, drawn in the theme's colours. */
 export const HERO_GRAPHICS: [string, string][] = [
-  
+  ["theme", "The theme's own (a different graphic for each theme)"],
   ["monogram", "Giant monogram with text badge"],
   ["cards", "Fanned work cards"], ["terminal", "Terminal typing about you"], ["chart", "Highlights as a live chart"],
   ["photo", "Your picture in an arch, with a spinning badge"], ...HERO_GFX,
@@ -297,7 +297,7 @@ export const portfolioTemplate: TemplateDef = {
   prepare: (c) => {
     if (!c || typeof c !== "object") return;
     // Drawn hero graphics (floating elements, orb, rings, dots, blob, line waves) are gone: work photos as fanned cards, else the name as type.
-    if (c.hero && typeof c.hero === "object" && /^(|elements|orb|rings|dots|blob|lines)$/.test(String(c.hero.graphic || ""))) c.hero.graphic = (c.work?.items || []).some((w: any) => w?.image?.url) ? "cards" : "monogram";
+    if (c.hero && typeof c.hero === "object" && /^(|elements|orb|rings|dots|blob|lines)$/.test(String(c.hero.graphic || ""))) c.hero.graphic = "theme"; // a different graphic for each theme, not the same monogram everywhere
     if (c.hero && typeof c.hero === "object") prepareSlides(c.hero, "#000000");
     prepareMaintenance(c);
     prepareI18n(c, () => schema);

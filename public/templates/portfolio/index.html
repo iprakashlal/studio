@@ -1224,7 +1224,10 @@ function heroHTML(c){
   const sol=H.solids.length?H.solids:[{type:"sphere",color:"c1"},{type:"cube",color:"c2"},{type:"pyramid",color:"c3"}];
   const moStage=`<div class="mo-stage" aria-hidden="true"><div class="mo-halo"></div>${sol.slice(0,6).map((s,i)=>{const p=MOPOS[i];return `<span class="mo-it" data-depth="${p[3]}" style="left:${p[0]}%;top:${p[1]}%;width:${p[2]}%;--i:${i}">${shp(s.type,colVar(s.color),0)}</span>`}).join("")}</div>`;
   const photo="";
-  const G=H.graphic&&H.graphic!=="elements"&&GFX[H.graphic]?H.graphic:"";
+  // "theme": a different graphic for each theme (spread over all of them by the theme's id; ones that need a picture are skipped without one)
+  const hasWork=((c.work&&c.work.items)||[]).some(w=>w&&w.image&&w.image.url);
+  const HG=H.graphic==="theme"&&window.SiteHeroGfx?SiteHeroGfx.themePick(t.preset||t.layout,["monogram","cards","terminal","chart","photo"],[...(heroPic(c)?[]:["photo","polaroids"]),...(hasWork?[]:["cards"])]):H.graphic==="theme"?"monogram":H.graphic;
+  const G=HG&&HG!=="elements"&&GFX[HG]?HG:"";
   const stageIn=G?GFX[G](c):(moOn()?moStage:fall),stageAttr=G?` data-gfx="${G}"`:"",ph=G==="photo"?"":photo;
   if(HX[t.layout])return HX[t.layout](c,{H,t,art:`<div class="stage-wrap"><div id="stage" data-edit="hero.graphic"${stageAttr} aria-label="${G?"Hero graphic":moOn()?"Illustrated composition":"3D composition of geometric solids"}">${stageIn}</div>${ph}${discHTML(c)}</div>`});
   return `<div class="hero" id="hero">${t.showNetwork?'<canvas id="net" aria-hidden="true"></canvas>':""}<div class="wrap"><div class="hero-grid"><div class="h-text">

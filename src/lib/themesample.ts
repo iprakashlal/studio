@@ -241,17 +241,9 @@ export function restSample(sample: any, t: { name: string; tags?: string[] }): a
 
 /* ============================ Personal portfolio & shop ============================ */
 // Catalog themes named for a person or a shop (Gamer Rig, Mithai Ghar…): lib/catalogsubjects says who or what they are.
-/** The portfolio hero graphic a theme is shown with, so themes don't all open on the same monogram: by its profession, else
- *  spread across the five by the theme's id. */
-const GFX = ["monogram", "cards", "terminal", "chart", "photo"];
-export function portfolioGraphic(t: { id?: string; tags?: string[] }): string {
-  const g = t.tags || [];
-  if (g.includes("Trading")) return "chart";
-  if (g.some((x) => x === "YouTuber" || x === "Influencer" || x === "Model")) return "photo";
-  if (g.includes("Tech")) return "terminal";
-  if (g.includes("Education") || g.includes("Sports")) return "cards";
-  let h = 0; const id = String(t.id || ""); for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return GFX[h % GFX.length];
-}
+/** The portfolio hero graphic a theme is shown with: the same one a site on that theme opens with ("The theme's own"),
+ *  spread over every graphic there is (the portfolio's five and the shared thirty) by the theme's id. */
+export function portfolioGraphic(_t: { id?: string; tags?: string[] }): string { return "theme"; }
 const num = (v: string) => { const m = /[\d.]+/.exec(v.replace(/,/g, "")); return m ? +m[0] : 0; };
 export function portfolioSample(sample: any, t: { id?: string; name?: string; tags?: string[] }): any {
   if (!sample || !sample.hero) return sample;

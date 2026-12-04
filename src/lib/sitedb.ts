@@ -3,7 +3,7 @@
 // on (worker routedDb). Sign-in, people, connections and the Studio's own records stay in the main database.
 import { Cloudflare } from "./cloudflare";
 import { CFDB_DATABASE, CFDB_WORKER, cfCall, newWorkerSecret } from "./cfdb";
-import { CFDB_VERSION, SITE_DB_PREFIX, SITE_TABLES, siteDbBinding, siteDbName } from "./cfdbSchema";
+import { CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, SITE_DB_PREFIX, SITE_TABLES, siteDbBinding, siteDbName } from "./cfdbSchema";
 import { STUDIO_BUILD } from "../build-info";
 
 export type SiteDbState = { site: string; bound: boolean; state: "" | "copying" | "ready"; at?: string };
@@ -79,12 +79,29 @@ export async function copySiteAcross(o: { from: { cf: Cloudflare; account: strin
   if (o.own) { await bindSiteDb(o.to.cf, o.to.account, o.to.api, site, step); newOwn = (await o.to.cf.d1List(o.to.account)).find((d) => d.name === siteDbName(site))?.uuid || ""; }
   // D1 takes at most 100 values in one statement: rows go in small groups.
   const hex = (v: any) => { const u = Array.isArray(v) ? v : v && Array.isArray(v.data) ? v.data : typeof v === "string" ? Array.from(atob(v), (c) => c.charCodeAt(0)) : []; let s = ""; for (const b of u) s += (b < 16 ? "0" : "") + b.toString(16); return s; };
+  // The receiving databases brought up to date first (an account's database made by an older Studio lacks later tables and
+  // columns, such as members.name): the same steps a Database update runs, each only where it is missing.
+  step("Bringing the new database up to date");
+  for (const dst of [newMain, newOwn].filter(Boolean)) {
+    for (const q of CFDB_TABLES) await o.to.cf.d1Query(o.to.account, dst, q).catch(() => {});
+    for (const u of CFDB_UPGRADES) { let ok = true; try { await o.to.cf.d1Query(o.to.account, dst, u.probe); } catch { ok = false; } if (!ok) for (const q of u.steps) await o.to.cf.d1Query(o.to.account, dst, q).catch(() => {}); }
+  }
+  // Only the columns the receiving database has: the two can be on different versions (a column added later, such as
+  // members.name, is in one and not yet in the other). The receiving table is made first when it isn't there at all.
+  const have = new Map<string, Set<string>>();
+  const colsAt = async (dst: string, table: string) => {
+    const k = dst + "/" + table; if (have.has(k)) return have.get(k)!;
+    const got = new Set((await rows(o.to.cf, o.to.account, dst, `pragma table_info(${table})`).catch(() => [])).map((r: any) => String(r.name)));
+    have.set(k, got); return got;
+  };
   const copy = async (table: string, col: string, key: string, src: string, dst: string, label: string) => {
     let after = 0, n = 0;
     for (;;) {
       const got = await rows(o.from.cf, o.from.account, src, `select rowid as _rid, * from ${table} where ${col} = ? and rowid > ? order by rowid limit ${table === "chunks" ? 1 : 200}`, [key, after]);
       if (!got.length) break;
-      const cols = Object.keys(got[0]).filter((c) => c !== "_rid" && !(table === "enquiries" && c === "ref"));
+      const there = await colsAt(dst, table);
+      if (!there.size) { step(`${label}: ${table} isn't in the new database, skipped`); break; }
+      const cols = Object.keys(got[0]).filter((c) => c !== "_rid" && !(table === "enquiries" && c === "ref") && there.has(c));
       const per = table === "chunks" ? 1 : Math.max(1, Math.floor(99 / cols.length));
       for (let i = 0; i < got.length; i += per) {
         const part = got.slice(i, i + per);

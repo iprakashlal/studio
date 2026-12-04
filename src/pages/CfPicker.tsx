@@ -1,7 +1,7 @@
 // The Cloudflare side of a one-click setup. useCfAccount: the Studio's helper, a pre-filled token link and the
 // account (one token on this device for hosting pages, the database and Workers). useCloudflarePicker adds Resend
 // for sign-in codes, and ensure() creates (or updates) the Studio's database on Cloudflare: D1, its tables and the Worker.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Relay } from "../lib/relay";
 import { Netlify } from "../lib/netlify";
 import { Cloudflare, CfError, cfDbToken, isCfDbToken, type CfAccount } from "../lib/cloudflare";
@@ -9,7 +9,6 @@ import { siteBridge, CF_DB_TOKEN_PAGE, CFDB_WORKER, cfAccountVault, cfDeployInfo
 import { useHelper } from "./HelperBox";
 import { CF_OAUTH_SCOPES, CF_OAUTH_SETUP_TOKEN_PAGE, cfMem, cfOauthCfg, cfOauthMint, cfOauthOpen, cfOauthRedirect, cfOauthSetup } from "../lib/cfoauth";
 import { brand } from "../lib/brand";
-import { Toggle } from "../ui/kit";
 
 export type CfAccountHook = ReturnType<typeof useCfAccount>;
 
@@ -315,23 +314,27 @@ export function useCfAccount(studioToken: string, nf: Netlify | null | undefined
 
 /** The Studio's database on Cloudflare. Pass `shared` to use a Cloudflare account picked elsewhere on the page
  *  (its token box is then not shown again here). */
-/** `lockPd`: always sends with the Studio's Project defaults email (DIY self-edit websites). */
-export function useCloudflarePicker(studioToken: string, nf: Netlify | null | undefined, persist = true, defaultName = "Picaffectz Studio", shared?: CfAccountHook, lockPd = false) {
+/** Email: everything sends with the Studio's one Resend (Settings → Project defaults → Studio → Email (Resend)), so no key
+ *  is typed here. The one exception is a Studio that has no database yet (`boot`: moving a Studio to Cloudflare, a client's
+ *  new Studio): its first key and sender are asked once so it can email sign-in codes at all, and its database then keeps
+ *  them as the Studio's Resend. */
+export function useCloudflarePicker(studioToken: string, nf: Netlify | null | undefined, persist = true, defaultName = "Picaffectz Studio", shared?: CfAccountHook, _lockPd = false, boot = false) {
   const own = useCfAccount(studioToken, nf, persist);
   const acc = shared || own;
-  const [resendKey, setResendKey] = useState(""), [mailFrom, setMailFrom] = useState(`${defaultName} <onboarding@resend.dev>`);
+  const [resendKey, setResendKey] = useState(""), [mailFrom, setMailFrom] = useState("");
   const [prev, setPrev] = useState<CfDbSetup | null>(null);
-  // Send with Settings → Project defaults → Email (Resend) instead of a key typed here. On unless this device already
-  // keeps a key of its own; a database already set up says which it uses.
   const [mailCopy, setMailCopy] = useState("");
-  const [usePdState, setUsePd] = useState(true), pdId = useId(), usePd = lockPd || usePdState;
+  // Whether the database being set up already has an email (then nothing is asked).
+  const [hasMail, setHasMail] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!persist) { setResendKey(""); setPrev(null); return; }
+    if (!persist) { setPrev(null); setHasMail(false); return; }
     cfAccountVault.load(studioToken).then(async (v) => {
-      if (!v) return; if (v.resendKey) { setResendKey(v.resendKey); setUsePd(false); } if (v.mailFrom) setMailFrom(v.mailFrom); if (v.setup) setPrev(v.setup);
-      if (v.setup?.api) try { const h = await (await fetch(v.setup.api + "/?t=" + Date.now(), { cache: "no-store" })).json(); if (h?.mailPd) setUsePd(true); } catch { /* offline */ }
+      if (v?.setup) setPrev(v.setup);
+      if (v?.setup?.api) try { const h = await (await fetch(v.setup.api + "/?t=" + Date.now(), { cache: "no-store" })).json(); setHasMail(!!h?.mail); return; } catch { /* offline */ }
+      setHasMail(false);
     });
   }, [studioToken, persist]);
+  const ask = boot && hasMail === false, usePd = !ask;
   const fromOk = /<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>$|^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(mailFrom.trim());
   const ready = acc.ready && (usePd || (/^re_/.test(resendKey.trim()) && fromOk));
 
@@ -344,30 +347,25 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
     try { const br = await siteBridge({ api, site: "studio-mail" }, accountId); if (!br) throw new Error("turn on Publish from any device (Settings → Hostings) so the Studio's database keeps this account's token, then try again."); await br({ op: "mailcopy" }); setMailCopy(""); return true; }
     catch (e: any) { setMailCopy(`The Studio's email couldn't be copied to ${name}: ${e?.message || "try again"}`); return false; }
   };
-  const ensure = async (step: (s: string) => void, over?: { mailFrom?: string; resendKey?: string; /** false: this key and sender, not Project defaults. */ mailPd?: boolean }, forAccount?: string) => {
-    const usePd = over?.mailPd ?? (lockPd || usePdState);
+  const ensure = async (step: (s: string) => void, _over?: undefined, forAccount?: string) => {
     const v0 = persist ? await cfAccountVault.load(studioToken) : null;
     // A site's own account is treated as the Studio's main one only when this device knows that is where the Studio's
     // database is; otherwise this device's record of the Studio's database is never replaced by the site's.
     const mainAcc = v0?.setup?.account || (forAccount ? "" : acc.account?.id || "");
     if (forAccount && forAccount !== mainAcc) {
       const { relay, account, token } = await acc.clientFor(forAccount, step);
-      const from = (over?.mailFrom || mailFrom).trim(), key = (over?.resendKey || resendKey).trim();
-      if (over?.mailFrom) setMailFrom(from);
-      if (over?.resendKey) setResendKey(key);
-      const setup = await setupCfDb(relay, token, { account, resendKey: usePd ? "" : key, mailFrom: from, name: defaultName, existing: (v0?.setups || []).find((s) => s.account === account.id) || null, mailPd: usePd, ...(usePd ? { requireMail: false } : {}) }, step);
-      if (persist) { const v = await cfAccountVault.load(studioToken); await cfAccountVault.save({ ...(v || { token: "" }), resendKey: key, mailFrom: from, setups: [...(v?.setups || []).filter((s) => s.account !== account.id), setup] }, studioToken); }
-      // Its email: the Studio's own Resend key and sender, copied onto that account's database by the Studio's database (which
-      // keeps the key; this device never sees it). Off only when "Use the Studio's Project defaults for email" is switched off.
-      if (usePd) { step("Copying the Studio's email (Resend) to " + account.name); await copyMail(setup.api, account.id, account.name); }
+      // Another account's database never gets a key of its own: the Studio's database gives it the Studio's Resend.
+      const setup = await setupCfDb(relay, token, { account, resendKey: "", mailFrom: "", name: defaultName, existing: (v0?.setups || []).find((s) => s.account === account.id) || null, requireMail: false }, step);
+      if (persist) { const v = await cfAccountVault.load(studioToken); const { resendKey: _k, ...rest } = (v || { token: "" }) as any; await cfAccountVault.save({ ...rest, setups: [...(v?.setups || []).filter((s) => s.account !== account.id), setup] }, studioToken); }
+      step("Giving " + account.name + " the Studio's Resend"); await copyMail(setup.api, account.id, account.name);
       return { setup, relay, token };
     }
     const { relay, account, token } = await acc.client(step);
-    const from = (over?.mailFrom || mailFrom).trim(), key = (over?.resendKey || resendKey).trim();
-    if (over?.mailFrom) setMailFrom(from);
-    if (over?.resendKey) setResendKey(key);
-    const setup = await setupCfDb(relay, token, { account, resendKey: usePd ? "" : key, mailFrom: from, name: defaultName, existing: prev && prev.account === account.id ? prev : null, mailPd: usePd, ...(usePd ? { requireMail: false } : {}) }, step);
-    if (persist) { const v = await cfAccountVault.load(studioToken); await cfAccountVault.save({ ...(v || {}), token, account: account.id, resendKey: key, mailFrom: from, setup }, studioToken); setPrev(setup); }
+    const from = ask ? mailFrom.trim() : "", key = ask ? resendKey.trim() : "";
+    const setup = await setupCfDb(relay, token, { account, resendKey: key, mailFrom: from, name: defaultName, existing: prev && prev.account === account.id ? prev : null, requireMail: ask }, step);
+    // The key is not kept on this device: the database keeps it (as the Studio's Resend).
+    if (persist) { const v = await cfAccountVault.load(studioToken); const { resendKey: _k, ...rest } = (v || {}) as any; await cfAccountVault.save({ ...rest, token, account: account.id, setup }, studioToken); setPrev(setup); }
+    if (ask) { setResendKey(""); setHasMail(true); }
     return { setup, relay, token };
   };
 
@@ -375,16 +373,16 @@ export function useCloudflarePicker(studioToken: string, nf: Netlify | null | un
     <div className="flex flex-col gap-2.5 text-[13px]">
       {!shared && own.ui}
       {acc.account && <p className="text-ink-300">{prev && prev.account === acc.account.id ? "The Studio's database is already on this account; it'll be updated." : "A free D1 database and Worker will be created on this account."}</p>}
-      <div className="flex flex-col gap-1.5 rounded-xl border border-ink-700 p-2">
-        <Toggle id={pdId} checked={usePd} onChange={(v) => { if (!lockPd) setUsePd(v); }} label="Use the Studio's Project defaults for email (Resend)" />{lockPd && <span className="px-1 text-[12px] text-ink-400">Always on for DIY self-edit websites.</span>}{mailCopy && <span role="alert" className="px-1 text-[12px] text-amber-200">{mailCopy}</span>}
-        <span className="px-1 text-ink-400">{usePd ? "Sign-in codes and the Studio's emails go out through the Resend key and sender set in Settings → Project defaults → Email (Resend), so there's nothing to type here. Until that's filled in, no codes are emailed." : "This database uses its own Resend key and sender, below."}</span>
+      {ask ? <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-2.5">
+        <span className="text-ink-300"><b>The Studio's Resend</b> (asked once): this new Studio has no email yet, and it needs one to send its first sign-in code. Afterwards it is kept by the Studio's database and changed in Settings → Project defaults → Studio → Email (Resend).</span>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1"><span className="label">Resend API key</span><input className="input font-mono text-xs" type="password" autoComplete="off" aria-label="Resend API key for the new Studio" value={resendKey} onChange={(e) => setResendKey(e.target.value)} placeholder="re_…" /></label>
+          <label className="flex flex-col gap-1"><span className="label">Emails come from</span><input className="input" aria-label="Sender for the new Studio" value={mailFrom} onChange={(e) => setMailFrom(e.target.value)} placeholder={`${defaultName} <hello@your-domain.com>`} /></label>
+        </div>
+        <span className="text-ink-400"><a className="text-brand-300 underline" href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer">Create a Resend key ↗</a> Use an address on a domain verified in Resend: its test sender (resend.dev) only delivers to your own Resend email.</span>
       </div>
-      {!usePd && <div className="grid gap-2 sm:grid-cols-2">
-        <label className="flex flex-col gap-1"><span className="label">Resend API key (sends sign-in codes)</span><input className="input font-mono text-xs" type="password" autoComplete="off" aria-label="Resend API key for codes" value={resendKey} onChange={(e) => setResendKey(e.target.value)} placeholder="re_…" /></label>
-        <label className="flex flex-col gap-1"><span className="label">Codes come from</span><input className="input" aria-label="Sender for codes" value={mailFrom} onChange={(e) => setMailFrom(e.target.value)} /></label>
-      </div>}
-      {!usePd && <p className="text-ink-400"><a className="text-brand-300 underline" href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer">Create a Resend key ↗</a> (free: 3,000 emails a month). <b>onboarding@resend.dev</b> only delivers to your own Resend email; for clients' sign-in, use an address on a domain you verified in Resend.</p>}
+        : <p className="rounded-xl border border-ink-700 px-2.5 py-2 text-ink-400">Email: sign-in codes and every email go out through <b className="text-ink-200">the Studio's Resend</b>, set once in Settings → Project defaults → Studio → Email (Resend). Nothing to type here.{mailCopy && <span role="alert" className="mt-1 block text-amber-200">{mailCopy}</span>}</p>}
     </div>
   );
-  return { ui, ready, ensure, busy: acc.busy, mail: { key: resendKey.trim(), from: mailFrom.trim() }, /** Sends with the Studio's Project defaults email. */ usePd: lockPd || usePdState, copyMail };
+  return { ui, ready, ensure, busy: acc.busy, /** Sends with the Studio's Resend (always, except a brand-new Studio's first key). */ usePd, copyMail };
 }

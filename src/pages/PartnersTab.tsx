@@ -113,7 +113,7 @@ function AddPartner({ nf, setNf, session, index, partner, myEmail, onDone, onCan
   const sb = useSupabasePicker(session.token, nf, accounts === "mine");
   // One Cloudflare account (yours, or the client's used once) for both the app and the database.
   const cfAcc = useCfAccount(session.token, nf, accounts === "mine");
-  const cf = useCloudflarePicker(session.token, nf, accounts === "mine", partner.name, cfAcc);
+  const cf = useCloudflarePicker(session.token, nf, accounts === "mine", partner.name, cfAcc, false, true);
   const [phase, setPhase] = useState<"form" | "code" | "busy" | "done">("form"), [step, setStep] = useState(""), [err, setErr] = useState(""), [code, setCode] = useState("");
   const [target, setTarget] = useState<StudioHostCfg | null>(null), [made, setMade] = useState<PartnerRec | null>(null);
   useEffect(() => { const s = slug(name); sb.setName(s ? s + "-studio" : "studio"); if (from && name === from.name) return; setId(s ? s + "-studio" : ""); setSite(s ? s + "-studio" : ""); }, [name]);

@@ -30,8 +30,8 @@ function useSaved(w: Where | null) {
     try { setSaved(await cfCall<Saved>(w.api, "/set?" + whereQ(w))); }
     catch (e: any) { setErr(e?.status === 404 ? "This needs the database updated once (Settings → Hostings → Update the database)." : e?.status === 403 ? "Only an owner can see or change connections." : e?.status === 401 ? "Sign in to this database on this device first." : e?.message || "Couldn't load the connections."); }
   };
-  useEffect(() => { setSaved(null); load(); }, [w?.api, w?.scope]);
-  const save = async (name: Kind, value: Record<string, any> | null) => { const r = await cfCall<any>(w!.api, "/set?" + whereQ(w!), { method: "POST", body: JSON.stringify({ name, value }) }); setSaved((s) => ({ ...(s as Saved), [name]: value ? r.value : null })); };
+  useEffect(() => { setSaved(null); load(); }, [w?.api, w?.scope, w?.pd]);
+  const save = async (name: Kind, value: Record<string, any> | null) => { const r = await cfCall<any>(w!.api, "/set?" + whereQ(w!), { method: "POST", body: JSON.stringify({ name, value }) }); setSaved((s) => ({ ...(s as Saved), [name]: value ? r.value : null })); return r; };
   /** Notes on this device that a secret is now saved, without loading everything again. */
   const mark = (name: Kind, patch: Record<string, any>) => setSaved((s) => (s ? { ...s, [name]: { ...(s[name] || {}), ...patch } } : s));
   return { saved, err, save, load, mark };
@@ -416,8 +416,6 @@ export function SmsForm({ where, kind, allow }: { where: Where | null | undefine
   );
 }
 
-/** A project's email (Resend): the Studio's own Resend (set in Settings → Hostings), or this project's own key and sender
- *  ("Custom"). The Studio's owner chooses which; the site's owner can fill in the key and sender once it is Custom. */
 /** Set this project's own Resend without signing in to its database first (the sign-in code is itself an email). */
 function BridgeMail({ bridge }: { bridge: { set: (key: string, from: string) => Promise<void> } }) {
   const toast = useToast(), [key, setKey] = useState(""), [from, setFrom] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
@@ -439,34 +437,75 @@ export function useMailBridge(cf?: { api: string; site: string } | null, account
   useEffect(() => { let on = true; if (!cf || signed || !account) { setB(null); return; } siteMailBridge(cf, account).then((x) => on && setB(x)).catch(() => on && setB(null)); return () => { on = false; }; }, [cf?.api, cf?.site, account, signed]);
   return b;
 }
-export function MailForm({ where, studio, bare, bridge }: { bare?: boolean; /** Saves the key and sender into the project's database without signing in to it (through the Studio). */ bridge?: { set: (key: string, from: string) => Promise<void> } | null; where: Where | null | undefined; /** True in the Studio's editor (the Studio's owner), false in the site's own admin page. */ studio: boolean }) {
+/** Where the Studio's one Resend is set: Settings → Project defaults → Studio → Email (Resend). */
+export const STUDIO_RESEND_PLACE = "Settings → Project defaults → Studio → Email (Resend)";
+export function StudioResendLink({ label = "Open the Studio's Resend", className = "btn btn-sm self-start" }: { label?: string; className?: string }) {
+  return <a className={className} href="#/settings/pdefs" onClick={() => { try { localStorage.setItem("site-studio:pd-tab", "studio"); localStorage.setItem("site-studio:pd-studio", "mail"); } catch { /* private mode */ } }}>{label}</a>;
+}
+/** The Studio's Resend: the ONE key and sender everything sends with (the Studio's own emails, DIY Studio, sign-in codes,
+ *  and every site that didn't choose Custom). Kept encrypted in the Studio's main database, and given by it to the
+ *  databases on the owner's other Cloudflare accounts. */
+export function StudioMailForm({ where }: { where: Where | null | undefined }) {
+  const toast = useToast(), { saved, err, save } = useSaved(where ? { ...where, pd: "studio" } : null);
+  const [f, setF] = useState({ from: "", key: "" }), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ shared: string[]; failed: string[] } | null>(null);
+  useEffect(() => { setF({ from: txt(saved?.mail?.from), key: "" }); }, [saved]);
+  const lead = <>One Resend for everything: the Studio's own emails, DIY Studio, sign-in codes, and the emails of every site (enquiries, orders, reviews). A site uses it unless it chose <b>Custom</b> in its own Email (Resend) settings. This is the only place it is set.</>;
+  if (where === undefined) return <Shell title="The Studio's Resend" lead={lead}><Missing why="Checking your database…" /></Shell>;
+  if (!where) return <Shell title="The Studio's Resend" lead={lead}><Missing why="The Studio's Resend is kept encrypted on the Studio's Cloudflare database. Sign in to a Studio hosted on Cloudflare as its owner to set it here." /></Shell>;
+  if (err) return <Shell title="The Studio's Resend" lead={lead}><Missing why={err} /></Shell>;
+  const m = saved?.mail, keyKept = !!m?.key;
+  const fromOk = /<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>$|^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(f.from.trim());
+  const ok = fromOk && (f.key.trim() ? /^re_\S{8,}$/.test(f.key.trim()) : keyKept);
+  const test = /@resend\.dev>?\s*$/i.test(f.from.trim());
+  const go = async () => {
+    setBusy(true); setSaid(null);
+    try { const r = await save("mail", { on: true, from: f.from.trim(), key: f.key.trim() }); setSaid({ shared: r?.shared || [], failed: r?.failed || [] }); toast("Saved. Everything now sends with this Resend."); }
+    catch (e: any) { toast(e?.message || "Couldn't save that.", "bad"); }
+    setBusy(false);
+  };
+  return (
+    <Shell title="The Studio's Resend" on={!!(m?.key && m.from)} lead={lead}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Secret id="studio-mail-key" label="Resend API key" saved={keyKept} value={f.key} onChange={(v) => setF({ ...f, key: v })} hint={keyKept ? "A key is saved. Leave this empty to keep it, or type a new one to replace it." : "resend.com/api-keys → Create API key (Sending access is enough). It starts with re_."} />
+        <Field label="Emails come from" htmlFor="studio-mail-from" hint="An address on a domain verified in Resend → Domains, for example Picaffectz Studio <hello@your-domain.com>."><input id="studio-mail-from" className="input" placeholder="Name <hello@your-domain.com>" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
+      </div>
+      {test && <p className="hint text-amber-200">An address at resend.dev is Resend's test sender: it only delivers to your own Resend account's email, so clients would get no sign-in codes. Use an address on a domain you verified in Resend.</p>}
+      {said && <p className="text-[13px] text-ink-300" role="status">{said.shared.length ? `Also given to your other Cloudflare ${said.shared.length === 1 ? "account" : "accounts"}: ${said.shared.join(", ")}. ` : ""}{said.failed.length ? <span className="text-amber-200">Couldn't be given to {said.failed.join(", ")}: run Update the database for {said.failed.length === 1 ? "that account" : "those accounts"} (Settings → Hostings), then press Save again.</span> : ""}</p>}
+      <p className="hint">Sites on your other Cloudflare accounts get it from the Studio's database (it keeps those accounts' tokens when Publish from any device is on), so nothing is typed there. A site that wants its own: its Email (Resend) settings → Custom, in the project's editor or the site's own admin page.</p>
+      <div className={FOOT}><button type="button" className="btn btn-pri" disabled={!ok || busy} onClick={go}>{busy ? "Saving…" : "Save"}</button></div>
+    </Shell>
+  );
+}
+/** A project's (or, in Project defaults, a website type's) email: the Studio's Resend, or its own key and sender (Custom).
+ *  `studio`: shown in the Studio (true) or in the site's own admin page (false); both may choose. `type`: a website type. */
+export function MailForm({ where, studio, bare, bridge, type }: { bare?: boolean; /** Saves the key and sender into the project's database without signing in to it (through the Studio). */ bridge?: { set: (key: string, from: string) => Promise<void> } | null; where: Where | null | undefined; studio: boolean; /** Project defaults: the name of the website type this is for. */ type?: string }) {
   const toast = useToast(), { saved, err, save } = useSaved(where || null);
   const [f, setF] = useState({ on: false, from: "", key: "" }), [busy, setBusy] = useState("");
   useEffect(() => { const m = saved?.mail; setF({ on: !!m?.on, from: txt(m?.from), key: "" }); }, [saved]);
-  const lead = <>Sign-in codes and the emails this project sends (enquiries, orders, stock, reviews) go out through Resend. By default that is the Studio's Resend (Settings → Hostings). Choose Custom to send this project's emails from its own Resend account and sender.</>;
+  const what = type ? `every ${type} site` : "this project";
+  const lead = <>Sign-in codes and the emails {what} sends (enquiries, orders, stock, reviews) go out through Resend. By default that is the Studio's Resend{studio ? <> ({STUDIO_RESEND_PLACE})</> : null}. Choose Custom to send {type ? "them" : "this project's emails"} from {type ? "another" : "its own"} Resend account and sender.</>;
   if (where === undefined) return <Shell bare={bare} title="Email (Resend)" lead={lead}><Missing why="Checking your database…" /></Shell>;
   if (!where && bridge) return <Shell bare={bare} title="Email (Resend)" lead={lead}><BridgeMail bridge={bridge} /></Shell>;
   if (!where) return <Shell bare={bare} title="Email (Resend)" lead={lead}><Missing why="Email settings are kept on the project's Cloudflare database. Publish the site to Cloudflare and sign in there to set them." /></Shell>;
   if (err) return <Shell bare={bare} title="Email (Resend)" lead={lead}><Missing why={err} /></Shell>;
-  const m = saved?.mail, keyKept = !!m?.key, custom = studio ? f.on : !!m?.on;
+  const m = saved?.mail, keyKept = !!m?.key, custom = f.on, n = studio ? "s" : "x";
   const fromOk = /<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>$|^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(f.from.trim()), keyOk = !!f.key.trim() || keyKept;
   const ok = !custom ? true : fromOk && keyOk && (!f.key.trim() || /^re_\S{8,}$/.test(f.key.trim()));
   const doSave = async () => {
     setBusy("Saving");
-    try { await save("mail", { on: studio ? f.on : !!m?.on, from: f.from.trim(), key: f.key.trim() }); toast(custom ? "This project's emails now go out through its own Resend." : "Saved. This project uses the Studio's Resend."); }
+    try { await save("mail", { on: f.on, from: f.from.trim(), key: f.key.trim() }); toast(custom ? (type ? `Every ${type} site that follows this now sends through this Resend.` : "This project's emails now go out through its own Resend.") : `Saved. ${type ? "These sites use" : "This project uses"} the Studio's Resend.`); }
     catch (e: any) { toast(e?.message || "Couldn't save that.", "bad"); }
     setBusy("");
   };
   return (
     <Shell bare={bare} title="Email (Resend)" on={!!(m?.on && m.key && m.from)} lead={lead}>
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-ink-600 px-3 pb-3 pt-2" aria-label="Which Resend this project uses"><legend className="label px-1">Send with</legend>
-        <label className={`flex items-start gap-2.5 text-sm ${studio ? "" : "opacity-70"}`}><input type="radio" name={"mail-way-" + (studio ? "s" : "x")} className="mt-[3px] h-4 w-4 flex-none" disabled={!studio} checked={!custom} onChange={() => setF({ ...f, on: false })} /><span>The Studio's Resend<span className="block text-ink-400">The key and sender set in the Studio's Settings → Hostings.</span></span></label>
-        <label className={`flex items-start gap-2.5 text-sm ${studio ? "" : "opacity-70"}`}><input type="radio" name={"mail-way-" + (studio ? "s" : "x")} className="mt-[3px] h-4 w-4 flex-none" disabled={!studio} checked={custom} onChange={() => setF({ ...f, on: true })} /><span>Custom<span className="block text-ink-400">This project's own Resend key and sender.</span></span></label>
-        {!studio && <p className="hint">Which Resend is used is chosen by the Studio's owner.</p>}
+      <fieldset className="flex flex-col gap-2 rounded-lg border border-ink-600 px-3 pb-3 pt-2" aria-label="Which Resend is used"><legend className="label px-1">Send with</legend>
+        <label className="flex items-start gap-2.5 text-sm"><input type="radio" name={"mail-way-" + n} className="mt-[3px] h-4 w-4 flex-none" checked={!custom} onChange={() => setF({ ...f, on: false })} /><span>Use the Studio's Resend<span className="block text-ink-400">{studio ? `The one key and sender set in ${STUDIO_RESEND_PLACE}.` : "The email account of the Studio that built this site. Nothing to set up."}</span></span></label>
+        <label className="flex items-start gap-2.5 text-sm"><input type="radio" name={"mail-way-" + n} className="mt-[3px] h-4 w-4 flex-none" checked={custom} onChange={() => setF({ ...f, on: true })} /><span>Custom<span className="block text-ink-400">{type ? `A Resend key and sender just for ${type} sites.` : "This project's own Resend key and sender."}</span></span></label>
       </fieldset>
       {custom && <div className="grid gap-3 sm:grid-cols-2">
-        <Secret id={"mail-key-" + (studio ? "s" : "x")} label="Resend API key" saved={keyKept} value={f.key} onChange={(v) => setF({ ...f, key: v })} hint={keyKept ? "A key is saved. Leave this empty to keep it, or type a new one to replace it." : "resend.com/api-keys → Create API key (Sending access is enough). It starts with re_."} />
-        <Field label="Emails come from" htmlFor={"mail-from-" + (studio ? "s" : "x")} hint="An address on a domain verified in Resend → Domains, for example Acme <hello@acme.com>."><input id={"mail-from-" + (studio ? "s" : "x")} className="input" placeholder="Name <hello@your-domain.com>" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
+        <Secret id={"mail-key-" + n} label="Resend API key" saved={keyKept} value={f.key} onChange={(v) => setF({ ...f, key: v })} hint={keyKept ? "A key is saved. Leave this empty to keep it, or type a new one to replace it." : "resend.com/api-keys → Create API key (Sending access is enough). It starts with re_."} />
+        <Field label="Emails come from" htmlFor={"mail-from-" + n} hint="An address on a domain verified in Resend → Domains, for example Acme <hello@acme.com>."><input id={"mail-from-" + n} className="input" placeholder="Name <hello@your-domain.com>" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
         {!ok && <p className="hint sm:col-span-2 text-amber-200">Fill in a key (starting with re_) and a sender like Name &lt;hello@your-domain.com&gt;. Until both are saved, the Studio's Resend is used.</p>}
       </div>}
       <div className={FOOT}><button type="button" className="btn btn-pri" disabled={!ok || !!busy} onClick={doSave}>{busy ? "Saving…" : "Save"}</button></div>
@@ -474,13 +513,6 @@ export function MailForm({ where, studio, bare, bridge }: { bare?: boolean; /** 
   );
 }
 
-/** In the Studio's Settings → Hostings, under a site: who its admin sign-in codes and other emails come from (the Studio's
- *  Resend, or this project's own key and sender). Only the Studio's owner reaches this. */
-export function SiteMailSetting({ cf, account }: { cf: { api: string; site: string }; account?: string }) {
-  const signed = useSiteDbSigned(cf), where = signed ? { api: cf.api, scope: "site:" + cf.site } : null, bridge = useMailBridge(cf, account, signed);
-  return <details className="min-w-0"><summary className="cursor-pointer select-none text-ink-300">Studio's Resend or this project's own (Custom)</summary>
-    <div className="mt-2">{!signed ? <>{bridge && <MailForm where={null} studio bridge={bridge} />}<SiteDbSignIn cf={cf} small what="show this project's email sender" account={account} /></> : <MailForm where={where} studio />}</div></details>;
-}
 /** Kept for the places that ask for Razorpay by name. */
 export function RazorpayForm({ where }: { where: Where | null | undefined; plain?: boolean }) { return <GatewayForm where={where} gw="rz" />; }
 
@@ -516,8 +548,8 @@ export function SiteDbSignIn({ cf, small, what = "see and change what is kept th
             await cfSendCode(cf.api, to, cf.site); setEmail(to); setSent(true); setBusy(false); return;
           }
         } catch (y: any) { x = y?.status === 409 && /Project defaults/.test(String(y?.message)) ? y : x0; }
-        if (/Email isn't set up/i.test(String(x?.message))) x = new Error("This site's database has no email yet. Fill Settings → Hostings → the Studio's email (Resend), or Settings → Project defaults → this site's type (e.g. Portfolio) → Email (Resend), then run Database update; or choose Custom below with this project's own Resend key. Then send the code again. (With the site's Cloudflare account kept on your Studio's database, the Studio does this by itself.)");
-      } const o = resendTestOnly(x?.message || ""); const dom = resendDomainBlocked(x?.message || ""); if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}.`); } else if (dom) setErr(`Resend won't send from ${dom}: the Resend key isn't verified for that domain. In Settings → Hostings → Sign-in emails (Resend), save a key and a sender on a domain verified in Resend, then use "Update the database" on this site.`); else setErr(x?.message || "Couldn't send the code. Check your connection."); }
+        if (/Email isn't set up/i.test(String(x?.message))) x = new Error("This site's database has no email yet. Fill in the Studio's Resend (Settings → Project defaults → Studio → Email (Resend)), then run Database update; or choose Custom below with this project's own Resend key. Then send the code again. (With the site's Cloudflare account kept on your Studio's database, the Studio does this by itself.)");
+      } const o = resendTestOnly(x?.message || ""); const dom = resendDomainBlocked(x?.message || ""); if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}.`); } else if (dom) setErr(`Resend won't send from ${dom}: the Resend key isn't verified for that domain. In the Studio's Resend (Settings → Project defaults → Studio → Email (Resend)), save a key and a sender on a domain verified in Resend.`); else setErr(x?.message || "Couldn't send the code. Check your connection."); }
     setBusy(false);
   };
   const verify = async (e: React.FormEvent) => {
@@ -616,12 +648,13 @@ export function CourierTrackingForm({ where }: { where: Where | null | undefined
 export function SiteConnections({ cf, template, cms, site, only, account, root, onChange }: { /** The site's content and its change callback: a connection the Studio gives (Project defaults) is switched here. */ root?: any; onChange?: () => void; account?: string; cf?: { api: string; site: string } | null; template: string; /** "mail": just the Email (Resend) card (portfolio sites have no WhatsApp or SMS). */ only?: "mail"; /** The site's content.cms (what the Studio allows it). */ cms?: any; /** True in the site's own admin page. */ site?: boolean }) {
   const aw = msgAllow(cms, "wa"), as = msgAllow(cms, "sms");
   const signed = useSiteDbSigned(cf), where = cf && signed ? { api: cf.api, scope: "site:" + cf.site } : null, mailBridge = useMailBridge(cf, account, signed);
-  const lock = (sec: "mail" | "msg", el: React.ReactNode) => root && onChange ? <DefaultsLock root={root} secs={[sec]} onChange={onChange} site={site}>{el}</DefaultsLock> : el;
-  if (only === "mail") return <div className="flex max-w-3xl flex-col gap-4">{cf && !signed && <SiteDbSignIn cf={cf} what="show this project's email settings" account={account} />}{lock("mail", <MailForm bare where={where} studio={!site} bridge={mailBridge} />)}</div>;
+  // (Email isn't locked by the Studio's defaults: its own “Use the Studio's Resend / Custom” choice is the switch.)
+  const lock = (sec: "msg", el: React.ReactNode) => root && onChange ? <DefaultsLock root={root} secs={[sec]} onChange={onChange} site={site}>{el}</DefaultsLock> : el;
+  if (only === "mail") return <div className="flex max-w-3xl flex-col gap-4">{cf && !signed && <SiteDbSignIn cf={cf} what="show this project's email settings" account={account} />}<MailForm bare where={where} studio={!site} bridge={mailBridge} /></div>;
   return <div className="flex max-w-3xl flex-col gap-4">
     {cf && !signed && <SiteDbSignIn cf={cf} account={account} what={template === "restaurant" ? "show the boxes for Petpooja's and WhatsApp's keys" : "show the boxes for WhatsApp's keys"} />}
     {template === "restaurant" && <section className="card flex flex-col gap-2 p-5"><h3 className="text-[15px] font-extrabold">Restaurant backend</h3><p className="text-sm text-ink-300">Orders, payments and messages run on the site's own Cloudflare database: it saves each order under Purchased orders, works out what an order costs from your menu, confirms online payments with your payment gateway, passes orders to Petpooja, and sends WhatsApp messages. Keys you enter here stay on that database, encrypted. The payment gateways (Razorpay, Cashfree, PhonePe, Stripe, PayPal) and their keys are under Payments.</p></section>}
-    {lock("mail", <MailForm where={where} studio={!site} bridge={mailBridge} />)}{template === "restaurant" && <PetpoojaForm where={where} />}{template === "store" && <CourierTrackingForm where={where} />}{lock("msg", <><WhatsAppForm where={where} kind="site" allow={aw} />{!(site && !as.login && !as.checkout) && <SmsForm where={where} kind="site" allow={as} />}</>)}{/* Instagram is set once for every site, in the Studio's own settings (Settings → General → Social setup): no site screen shows it. */}
+    <MailForm where={where} studio={!site} bridge={mailBridge} />{template === "restaurant" && <PetpoojaForm where={where} />}{template === "store" && <CourierTrackingForm where={where} />}{lock("msg", <><WhatsAppForm where={where} kind="site" allow={aw} />{!(site && !as.login && !as.checkout) && <SmsForm where={where} kind="site" allow={as} />}</>)}{/* Instagram is set once for every site, in the Studio's own settings (Settings → General → Social setup): no site screen shows it. */}
     {/* In the site's own admin page SMS shows only when the Studio lets the site use it for something (inside the WhatsApp & SMS part above). */}
     {cf && signed && <GoogleSignInCard api={cf.api} what="this site's admin page (and anything else that signs in to the same database)" />}</div>;
 }

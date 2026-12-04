@@ -1,3 +1,4 @@
+import { STUDIO_RESEND_PLACE, StudioResendLink } from "./Connections";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readDesignSettings, writeDesignSettings } from "../lib/designs";
 import { pushPref } from "../lib/prefs";
@@ -315,7 +316,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     if (!mailOk) mailOk = !!(await fetch(setup.api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null))?.mail;
     // the copied content (with the client's own edits) is kept: publishing only switches the site to the new database
     setCfSite(c); setDataMoved(true); setWithContent(false); setStep(null); await cfCheck(c);
-    if (!mailOk) { setNeedMail(true); toast(`Data copied. Add its email (Resend) below so it can send sign-in codes, then publish.`); return; }
+    if (!mailOk) { setNeedMail(true); toast(`Data copied. Fill in the Studio's Resend (Project defaults → Studio) so it can send sign-in codes, then publish.`); return; }
     toast(`Data copied into its own database on ${accName(siteAcc)}. Publish once to switch the site to it.`);
   });
   /** A new database for this site on the chosen account, empty: publishing (with "Replace the site's content") puts this
@@ -345,7 +346,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       mailOk = !!(await fetch(setup.api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null))?.mail;
     }
     setCfSite(c); setDataMoved(true); setWithContent(true); setStep(null); await cfCheck(c);
-    if (!mailOk) { setNeedMail(true); toast(`Database ready on ${accName(siteAcc)}. Add its email (Resend) below so it can send sign-in codes, then publish.`); return; }
+    if (!mailOk) { setNeedMail(true); toast(`Database ready on ${accName(siteAcc)}. Fill in the Studio's Resend (Project defaults → Studio) so it can send sign-in codes, then publish.`); return; }
     toast(`Database ready on ${accName(siteAcc)}: you're its owner and it uses the Studio's email. Publish to fill it.`);
   });
   const setupCf = () => run("cfsetup", async () => {
@@ -375,36 +376,24 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     setStep(null); setEditors((cur) => (cur.split(/\s+/).includes(me) ? cur : (cur.trim() + "\n" + me).trim()));
     return true;
   };
-  // A database made on another account starts without email (the Studio's Project defaults email lives in the Studio's own
-  // database): its Resend key and sender are set here once, on that database's Worker.
-  const [needMail, setNeedMail] = useState(false), [mKey, setMKey] = useState(""), [mFrom, setMFrom] = useState("");
-  const saveMail = () => run("mail", async () => {
-    if (!/^re_/.test(mKey.trim())) throw new Error("Paste a Resend API key (it starts with re_).");
-    const from = mFrom.trim() || "Picaffectz Studio <onboarding@resend.dev>";
-    const { account } = await dbClient(cfSite!.api);
-    await cfp.ensure((x) => setStep({ i: -1, detail: x }), { resendKey: mKey.trim(), mailFrom: from, mailPd: false }, account);
-    setStep(null); setMKey(""); setNeedMail(false);
-    await new Promise((ok) => setTimeout(ok, 5000));
-    await cfSendCode(cfSite!.api, email.trim()); setCodeSent(true); toast("Email set up on the database. Code sent: check the inbox (and spam).");
-  });
+  // A site's database with no email: the Studio's Resend is the only place a key is typed (Project defaults → Studio).
+  const [needMail, setNeedMail] = useState(false);
   // A database on another account with no email yet: the Studio's own email is copied onto it (unless Project defaults email is off).
   const onOther = !!cfSite && !!studioApi && cfSite.api.replace(/\/+$/, "") !== studioApi.replace(/\/+$/, "");
   const mailCopied = useRef("");
   const giveMail = async (): Promise<boolean> => {
-    if (!cfSite || !onOther || !cfp.usePd) return false;
+    if (!cfSite || !onOther) return false;
     const ok = await cfp.copyMail(cfSite.api, siteAcc, accName(siteAcc));
     if (ok) { mailCopied.current = cfSite.api; await new Promise((r) => setTimeout(r, 6000)); } // the Worker takes a moment to pick up its new secrets
     return ok;
   };
-  useEffect(() => {
-    if (!cfSite || !onOther || !cfp.usePd || mailCopied.current === cfSite.api) return;
-    fetch(cfSite.api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((h) => { if (h && !h.mail && mailCopied.current !== cfSite.api) { mailCopied.current = cfSite.api; void giveMail(); } }).catch(() => {});
-  }, [cfSite?.api, onOther, cfp.usePd]);
   const cfSend = (to = email.trim()) => run("send", async () => {
     try { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("Code sent. Check the inbox (and spam)."); }
     catch (e: any) {
       if (/Email isn't set up on this database/i.test(String(e?.message || "")) && (await giveMail())) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("This site's database now uses the Studio's email. Code sent: check the inbox (and spam)."); return; }
-      if (/Email isn't set up on this database/i.test(String(e?.message || ""))) { setNeedMail(true); throw new Error("This site's database has no email set up yet, so it can't send the code. Add a Resend key below (once), then send the code again."); }
+      if (/Email isn't set up on this database/i.test(String(e?.message || ""))) { setNeedMail(true); throw new Error("This site's database has no email yet, so it can't send the code. Fill in the Studio's Resend (Settings → Project defaults → Studio → Email (Resend)), then send the code again."); }
+      // Resend's test sender on that account's database: it is given the Studio's Resend, and the code is sent again.
+      { const t0 = resendTestOnly(e?.message || ""); if (t0 && t0 !== to.toLowerCase() && (await giveMail())) { try { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast("This site's database now uses the Studio's Resend. Code sent: check the inbox (and spam)."); return; } catch (e2: any) { e = e2; } } }
       if (/isn't a member here/i.test(String(e?.message || ""))) { if (await addSelf(to)) { await cfSendCode(cfSite!.api, to); setTestOnly(null); setCodeSent(true); toast(`Added ${to.trim().toLowerCase()} as an owner. Code sent: check the inbox (and spam).`); } return; } const own = resendTestOnly(e?.message || ""); if (own && own !== to.toLowerCase()) { setTestOnly(own); throw new Error(`Resend can only email ${own} until you verify a domain there. Use that address, or change the email settings.`); } throw e; }
   });
   const useOwn = () => run("send", async () => {
@@ -627,13 +616,9 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
             </>}
             {cfSite && needMail && (
               <div className="flex flex-col gap-2 rounded-lg border border-amber-400/40 bg-amber-400/5 p-3 text-[13px]" aria-label="Email for this database">
-                <b className="text-ink-100">Email for this site's database</b>
-                <span className="text-ink-300">It sends the sign-in codes (for you here and for the site's editors). Use the same Resend key and sender as in Settings → Project defaults → Email. The key is kept as a secret on the database Worker on your Cloudflare account.</span>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input className="input font-mono text-xs" type="password" autoComplete="off" aria-label="Resend API key" placeholder="Resend API key (re_…)" value={mKey} onChange={(e) => setMKey(e.target.value)} />
-                  <input className="input" aria-label="Codes come from" placeholder="Name <codes@yourdomain.com>" value={mFrom} onChange={(e) => setMFrom(e.target.value)} />
-                </div>
-                <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || !mKey.trim()} onClick={saveMail}>{busy === "mail" ? (step?.detail || "Saving") + "…" : "Save and send the code"}</button>
+                <b className="text-ink-100">This site's database has no email yet</b>
+                <span className="text-ink-300">Sign-in codes go out through the Studio's Resend, which is set in one place: {STUDIO_RESEND_PLACE}. Fill it in there (once), then send the code again. For this project's own Resend instead, choose Custom in its Email (Resend) card.</span>
+                <div className="flex flex-wrap gap-2"><StudioResendLink />{onOther && <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => run("mail", async () => { if (await giveMail()) { setNeedMail(false); toast("This site's database now uses the Studio's Resend. Send the code again."); } })}>{busy === "mail" ? "Giving…" : "Give it the Studio's Resend now"}</button>}</div>
               </div>
             )}
             {cfSite && testOnly && (
@@ -643,7 +628,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                   <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy} onClick={useOwn}>Sign in as {testOnly}</button>
                   <p className="text-ink-300">(adds it as an editor of this site), or send codes from your own domain (below) so they reach any editor.</p>
                 </>}
-                <p className="text-ink-300" aria-label="Where to set the sign-in email">{testOnly ? "To send codes to any editor, " : ""}set this site's sender in its <b>Email (Resend)</b> card: in the Studio under Settings → Hostings → this site → Sign-in email sender, or in the site's own admin page. Choose Custom for the site's own Resend key and a sender on your verified domain.</p>
+                <p className="text-ink-300" aria-label="Where to set the sign-in email">{testOnly ? "To send codes to any editor, " : ""}use a sender on a domain verified in Resend: for every site, in the Studio's Resend ({STUDIO_RESEND_PLACE}); for this site only, choose Custom in its <b>Email (Resend)</b> card (the project's editor, or the site's own admin page).</p>
               </div>
             )}
             {cfSite && bridged && !cfSigned && !wantSignIn ? (
@@ -705,7 +690,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
               : <li>{cfAcc.ready ? "✓" : "✗"} Cloudflare connected on this device{cfAcc.ready ? "" : cfAcc.helper.ready ? " (section 1: paste your Cloudflare token)" : " (section 1: deploy the Studio's helper, then paste your Cloudflare token)"}</li>}
             {dbKind === "cloudflare" ? <>
             {dbMoving && <li>{access === "ok" ? "✓" : "✗"} Signed in to Supabase as an editor of this site (section 2, step a)</li>}
-            <li>{cfSite ? "✓" : "✗"} The site's database on Cloudflare{cfSite ? "" : " (section 2: token, Resend key, then Set up on Cloudflare)"}</li>
+            <li>{cfSite ? "✓" : "✗"} The site's database on Cloudflare{cfSite ? "" : " (section 2: Set up on Cloudflare)"}</li>
             <li>{cfAccess === "ok" ? "✓" : "✗"} {cfSigned ? (cfAccess === "ok" ? `Signed in as ${cfSigned}` : `Signed in as ${cfSigned}, but that email isn't an editor of this site`) : "Signed in to the database on this device (section 2: email me a sign-in code)"}</li>
             </> : <>
             <li>{sbReady ? "✓" : "✗"} Supabase details{sbReady ? "" : " (section 2: Project URL with nothing after .supabase.co, the anon key, and the Site ID)"}</li>

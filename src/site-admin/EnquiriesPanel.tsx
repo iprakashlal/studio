@@ -46,7 +46,7 @@ export function enquiriesCfg(content: any, hosted?: SbCfg | null): SbCfg | null 
 /** What the database noted about an enquiry's email, with the fix for Resend's two usual refusals. */
 function mailSaid(m: string): string {
   const own = resendTestOnly(m);
-  if (own) return `Not emailed: your Resend account is still in test mode, which only delivers to ${own}. Verify your domain at resend.com/domains and use a sender address on it (Publish to Cloudflare → Email settings), or set “Send to” to ${own}.`;
+  if (own) return `Not emailed: your Resend account is still in test mode, which only delivers to ${own}. Verify your domain at resend.com/domains and use a sender address on it (Email (Resend) → Custom, or ask the Studio that built this site), or set “Send to” to ${own}.`;
   if (/domain is not verified|not verified/i.test(m)) return "Not emailed: the sender address's domain isn't verified in Resend yet. Finish the DNS records at resend.com/domains, or use the sender address Resend gave you.";
   return m;
 }

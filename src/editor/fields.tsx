@@ -866,6 +866,9 @@ export function applyTheme(root: any, tpl: TemplateDef, th: Theme) {
   }
   Object.assign(root.theme, tpl.themeValues(th), root.themeMemory[th.id] || {});
   root.theme.preset = th.id;
+  // Portfolio: the hero graphic changes with the theme, unless the owner picked one of the others themselves
+  // (the monogram and work cards were what every site was given before, so those follow the theme too).
+  if (tpl.id === "portfolio" && root.hero && typeof root.hero === "object" && /^(|monogram|cards)$/.test(String(root.hero.graphic || ""))) root.hero.graphic = "theme";
   if (Natural) Object.assign(root.theme, Natural.theme(root.theme)); // only natural settings (src/fx/natural.js)
   delete root.themeMemory[th.id]; // the current theme's settings live in content.theme
   if (!Object.keys(root.themeMemory).length) delete root.themeMemory;

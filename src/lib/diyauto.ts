@@ -20,30 +20,38 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
   let restore: (() => void) | null = null, relayKey = "";
   try {
     report("Getting your website ready", 3);
-    const s = await diyAutoCall<{ site: string; worker: string; account: string; api: string; email: string; token: string }>(h, { ...base, op: "start" });
+    const s = await diyAutoCall<{ site: string; worker: string; account: string; main?: boolean; api: string; email: string; token: string }>(h, { ...base, op: "start" });
     // Signed in to the website's database as its Administrator for the build (a Studio owner's own sign-in, if this browser has one, is kept).
     if (!cfSession.load(s.api)) { cfSession.save(s.api, { email: s.email, token: s.token } as any); restore = () => cfSession.clear(s.api); }
-    // Its own database on the Studio's account (always, for a website made this way). If Cloudflare won't make it, the
-    // website keeps its rows in the account's database and still goes online.
     report("Setting up your website's storage", 5);
     let ownApi = "";
-    try {
-      const db = await diyAutoCall<{ bound: boolean; api?: string }>(h, { ...base, op: "db" });
-      let seen = db.bound ? 3 : 0;
-      for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
-      if (seen < 3) await diyAutoCall(h, { ...base, op: "dbnote", note: "Its own database wasn't connected within a minute." }).catch(() => {});
-      if (seen >= 3) {
-        await diyAutoCall(h, { ...base, op: "dbready" }); report("Finishing your website's storage", 7); await new Promise((ok) => setTimeout(ok, 16000));
-        // On another account (Client Shared Picaffectz): the website's files go to the database there, through the Studio's database.
-        if (db.api) {
-          let dbId = "";
-          relayKey = "site:" + s.site; relays.set(relayKey, async (b) => { const r = await diyAutoCall<any>(h, { ...base, op: "bridge", b: { ...b, ...(dbId ? { db: dbId } : {}) } }); if (r?.db) dbId = r.db; return r; });
-          ownApi = db.api;
-        }
+    const note = (n: string) => diyAutoCall(h, { ...base, op: "dbnote", note: n.slice(0, 280) }).catch(() => {});
+    if (s.main === false) {
+      // On its own account (Client Shared Picaffectz): everything goes there, never into the Studio's main database. Its
+      // people and email first; then a database of its own there if Cloudflare makes one (else that account's database).
+      // If the account itself can't be used, the build stops (the Studio is told why) rather than putting it elsewhere.
+      // (what went wrong is kept for the Studio by the database; the customer sees a plain line)
+      const db = await diyAutoCall<{ api?: string; own?: boolean; note?: string }>(h, { ...base, op: "db" }).catch(() => ({} as { api?: string; own?: boolean }));
+      if (!db.api) throw new Error("We're finishing your website's setup. It will go online shortly.");
+      if (db.own) {
+        let seen = 0;
+        for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
+        if (seen >= 3) { await diyAutoCall(h, { ...base, op: "dbready" }); report("Finishing your website's storage", 7); await new Promise((ok) => setTimeout(ok, 16000)); }
+        else await note("Its own database was made but took more than a minute to connect; its data was still written there.");
       }
-    } catch (e: any) {
-      // It still goes online, on the shared database; the Studio is told why, and its hosting panel offers to move it.
-      await diyAutoCall(h, { ...base, op: "dbnote", note: String(e?.message || "Its own database couldn't be made.").slice(0, 280) }).catch(() => {});
+      // The website's files go to the database on its account, through the Studio's database (which keeps that account's token).
+      let dbId = "";
+      relayKey = "site:" + s.site; relays.set(relayKey, async (b) => { const r = await diyAutoCall<any>(h, { ...base, op: "bridge", b: { ...b, ...(dbId ? { db: dbId } : {}) } }); if (r?.db) dbId = r.db; return r; });
+      ownApi = db.api;
+    } else {
+      // On the Studio's own account: a database of its own there; if Cloudflare won't make it, the account's database.
+      try {
+        const db = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "db" });
+        let seen = db.bound ? 3 : 0;
+        for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
+        if (seen >= 3) { await diyAutoCall(h, { ...base, op: "dbready" }); report("Finishing your website's storage", 7); await new Promise((ok) => setTimeout(ok, 16000)); }
+        else await note("Its own database wasn't connected within a minute.");
+      } catch (e: any) { await note(String(e?.message || "Its own database couldn't be made.")); }
     }
     report("Building your pages from your design", 8);
     if (!t.design) throw new Error("Your design couldn't be read.");

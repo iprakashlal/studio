@@ -2424,6 +2424,9 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
  *  Picaffectz): its D1 database is made and bound to that account's database Worker with the token kept for it, its tables
  *  and people set up, and the site switched to it, so the build then writes the site there (see the /dqa "bridge" op). */
 async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string; token: string }): Promise<Response> {
+  // Everything of a self-edit website is kept on its account (Client Shared Picaffectz): its people, its email and its
+  // data. First that account's database service (needed: without it the website isn't built), then a database of the
+  // website's own there (wanted: if Cloudflare won't make it, the website's data goes in that account's database).
   const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site);
   const cfa = async (path: string, init: any = {}) => {
     const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + A.acct + path, { ...init, headers: { Authorization: "Bearer " + A.token, ...(init.headers || {}) } });
@@ -2431,13 +2434,32 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
     if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
     return j.result;
   };
+  let api = "", st: any = null, list: any[] = [], old = "";
   try {
     const sub = String((await cfa("/workers/subdomain"))?.subdomain || "").toLowerCase(); if (!sub) throw new Error("that account has no workers.dev address");
-    const api = `https://${CFDB_WORKER_NAME}.${sub}.workers.dev`;
-    const st: any = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`).catch(() => null);
+    api = `https://${CFDB_WORKER_NAME}.${sub}.workers.dev`;
+    st = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`).catch(() => null);
     if (!st) throw new Error("the Studio's database isn't set up on that account yet (Settings → Hostings → Update the database, for that account)");
-    const list: any[] = (await cfa("/d1/database?per_page=100")) || [];
-    const main = list.find((x) => x.name === CFDB_WORKER_NAME); if (!main) throw new Error("the Studio's database isn't on that account");
+    list = (await cfa("/d1/database?per_page=100")) || [];
+    const mainDb = list.find((x) => x.name === CFDB_WORKER_NAME); if (!mainDb) throw new Error("the Studio's database isn't on that account");
+    // that account's database brought up to date (one made by an older Studio lacks later tables and columns)
+    const runMain = (sql: string) => cfa(`/d1/database/${mainDb.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params: [] }) });
+    for (const q of CFDB_TABLES) await runMain(q).catch(() => {});
+    for (const u of CFDB_UPGRADES) { let ok = true; try { await runMain(u.probe); } catch { ok = false; } if (!ok) for (const q of u.steps) await runMain(q).catch(() => {}); }
+    // its people and the Studio's email, in that account's database
+    const call = async (b: any) => { const r = await cfxDbCall(env, { account: A.acct, site, api, ...b }); if (!r.ok) throw new Error(String(((await r.json().catch(() => null)) as any)?.error || "answered " + r.status)); };
+    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
+    for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {});
+    await call({ op: "pdmail" }).catch(() => {});
+    const hv: any = await fetch(api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+    if (hv && +hv.v < V) old = `That account's database service is an older version (v${hv.v}, the Studio is v${V}): run Update the database for that account.`;
+  } catch (e: any) {
+    const why = String(e?.message || e).slice(0, 240);
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), dbNote: "The website couldn't be set up on " + A.acct + ": " + why } }).catch(() => {});
+    return err(502, "The website couldn't be set up on its account: " + why);
+  }
+  // A database of its own there: made, connected to that account's database service, given its tables, then switched on.
+  try {
     let own = list.find((x) => x.name === name);
     if (!own) {
       try { own = await cfa("/d1/database", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }); }
@@ -2452,21 +2474,16 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
       await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`, { method: "PATCH", body: fd });
       need++;
     }
-    // its tables, then its people, the Studio's email and the switch (the same steps the Studio's own button runs)
     const run = (sql: string, params: unknown[] = []) => cfa(`/d1/database/${own.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params }) });
     for (const q of CFDB_TABLES) await run(q).catch(() => {});
     for (const u of CFDB_UPGRADES) { let ok = true; try { await run(u.probe); } catch { ok = false; } if (!ok) for (const q of u.steps) await run(q).catch(() => {}); }
-    const call = async (b: any) => { const r = await cfxDbCall(env, { account: A.acct, site, api, ...b }); if (!r.ok) throw new Error(String(((await r.json().catch(() => null)) as any)?.error || "answered " + r.status)); };
-    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
-    for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {});
-    await call({ op: "pdmail" }).catch(() => {});
-    await call({ op: "sdb", state: "ready" });
-    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), ownDb: String(own.uuid), api, need, dbNote: "" } });
-    return json({ ok: true, bound: false, api, account: A.acct });
+    const r = await cfxDbCall(env, { account: A.acct, site, api, op: "sdb", state: "ready" }); if (!r.ok) throw new Error(String(((await r.json().catch(() => null)) as any)?.error || "answered " + r.status));
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), ownDb: String(own.uuid), api, need, dbNote: old } });
+    return json({ ok: true, bound: false, own: true, api, account: A.acct });
   } catch (e: any) {
     const why = String(e?.message || e).slice(0, 240);
-    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), dbNote: "The website's own database couldn't be made on " + A.acct + ": " + why } }).catch(() => {});
-    return err(502, "The website's own database couldn't be made: " + why);
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), api, db: "account", dbNote: "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {});
+    return json({ ok: true, bound: false, own: false, api, account: A.acct, note: why });
   }
 }
 async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
@@ -2497,7 +2514,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     // registered the way publishing checks it: "<worker>" on the main account, "<account>/<worker>@<scope>" on another
     await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(A.main ? site : A.acct + "/" + site + "@site:" + site, "site:" + site).run();
     await diySet(env, id, t.num, { site, account: A.acct, service: site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
-    return json({ ok: true, site, worker: site, account: A.acct, api, email, token: await sessionFor(env, email) });
+    return json({ ok: true, site, worker: site, account: A.acct, main: A.main, api, email, token: await sessionFor(env, email) });
   }
   // The website's own database (pcz-site-<site>) on the Studio's account, connected to this database Worker without
   // re-uploading its code: its settings get one more D1 binding, every other binding kept as it is.
@@ -2535,7 +2552,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     return cfxDbCall(env, { ...b, account: A.acct, site, api: String(d.auto.api) });
   }
   if (op === "dbready") {
-    if (!A.main) { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), db: "own", dbNote: "" } }); return json({ ok: true });
+    if (!A.main) { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), db: "own" } }); return json({ ok: true });
     }
     const site = String(d.auto?.site || ""); if (!site || !(env as any)[siteDbBinding(site)]) return err(409, "Not connected yet.");
     await siteDbOf(env, site);

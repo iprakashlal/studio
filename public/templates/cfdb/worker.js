@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 173;
+var CFDB_VERSION = 174;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4750,15 +4750,47 @@ async function diyAcctDb(env, id, t, d, A) {
     if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
     return j.result;
   };
+  let api = "", st = null, list = [], old = "";
   try {
     const sub = String((await cfa("/workers/subdomain"))?.subdomain || "").toLowerCase();
     if (!sub) throw new Error("that account has no workers.dev address");
-    const api = `https://${CFDB_WORKER_NAME}.${sub}.workers.dev`;
-    const st = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`).catch(() => null);
+    api = `https://${CFDB_WORKER_NAME}.${sub}.workers.dev`;
+    st = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`).catch(() => null);
     if (!st) throw new Error("the Studio's database isn't set up on that account yet (Settings \u2192 Hostings \u2192 Update the database, for that account)");
-    const list = await cfa("/d1/database?per_page=100") || [];
-    const main = list.find((x) => x.name === CFDB_WORKER_NAME);
-    if (!main) throw new Error("the Studio's database isn't on that account");
+    list = await cfa("/d1/database?per_page=100") || [];
+    const mainDb = list.find((x) => x.name === CFDB_WORKER_NAME);
+    if (!mainDb) throw new Error("the Studio's database isn't on that account");
+    const runMain = (sql) => cfa(`/d1/database/${mainDb.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params: [] }) });
+    for (const q of CFDB_TABLES) await runMain(q).catch(() => {
+    });
+    for (const u of CFDB_UPGRADES) {
+      let ok = true;
+      try {
+        await runMain(u.probe);
+      } catch {
+        ok = false;
+      }
+      if (!ok) for (const q of u.steps) await runMain(q).catch(() => {
+      });
+    }
+    const call = async (b) => {
+      const r = await cfxDbCall(env, { account: A.acct, site, api, ...b });
+      if (!r.ok) throw new Error(String((await r.json().catch(() => null))?.error || "answered " + r.status));
+    };
+    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
+    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {
+    });
+    await call({ op: "pdmail" }).catch(() => {
+    });
+    const hv = await fetch(api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+    if (hv && +hv.v < V) old = `That account's database service is an older version (v${hv.v}, the Studio is v${V}): run Update the database for that account.`;
+  } catch (e) {
+    const why = String(e?.message || e).slice(0, 240);
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, dbNote: "The website couldn't be set up on " + A.acct + ": " + why } }).catch(() => {
+    });
+    return err(502, "The website couldn't be set up on its account: " + why);
+  }
+  try {
     let own = list.find((x) => x.name === name);
     if (!own) {
       try {
@@ -4789,23 +4821,15 @@ async function diyAcctDb(env, id, t, d, A) {
       if (!ok) for (const q of u.steps) await run(q).catch(() => {
       });
     }
-    const call = async (b) => {
-      const r = await cfxDbCall(env, { account: A.acct, site, api, ...b });
-      if (!r.ok) throw new Error(String((await r.json().catch(() => null))?.error || "answered " + r.status));
-    };
-    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
-    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {
-    });
-    await call({ op: "pdmail" }).catch(() => {
-    });
-    await call({ op: "sdb", state: "ready" });
-    await diySet(env, id, t.num, { auto: { ...d.auto || {}, ownDb: String(own.uuid), api, need, dbNote: "" } });
-    return json({ ok: true, bound: false, api, account: A.acct });
+    const r = await cfxDbCall(env, { account: A.acct, site, api, op: "sdb", state: "ready" });
+    if (!r.ok) throw new Error(String((await r.json().catch(() => null))?.error || "answered " + r.status));
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, ownDb: String(own.uuid), api, need, dbNote: old } });
+    return json({ ok: true, bound: false, own: true, api, account: A.acct });
   } catch (e) {
     const why = String(e?.message || e).slice(0, 240);
-    await diySet(env, id, t.num, { auto: { ...d.auto || {}, dbNote: "The website's own database couldn't be made on " + A.acct + ": " + why } }).catch(() => {
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, api, db: "account", dbNote: "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {
     });
-    return err(502, "The website's own database couldn't be made: " + why);
+    return json({ ok: true, bound: false, own: false, api, account: A.acct, note: why });
   }
 }
 async function diyAuto(env, id, req) {
@@ -4841,7 +4865,7 @@ async function diyAuto(env, id, req) {
     for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, String(r.email)).run();
     await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(A.main ? site : A.acct + "/" + site + "@site:" + site, "site:" + site).run();
     await diySet(env, id, t.num, { site, account: A.acct, service: site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
-    return json({ ok: true, site, worker: site, account: A.acct, api, email, token: await sessionFor(env, email) });
+    return json({ ok: true, site, worker: site, account: A.acct, main: A.main, api, email, token: await sessionFor(env, email) });
   }
   if (op === "db") {
     const site = String(d.auto?.site || "");
@@ -4886,7 +4910,7 @@ async function diyAuto(env, id, req) {
   }
   if (op === "dbready") {
     if (!A.main) {
-      await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "own", dbNote: "" } });
+      await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "own" } });
       return json({ ok: true });
     }
     const site = String(d.auto?.site || "");

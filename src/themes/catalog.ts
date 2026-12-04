@@ -405,13 +405,48 @@ const ROWS: Row[] = [
   ["spatial-ui-light", "Spatial UI Light", "Light Tech Modern Motion Spatial-UI", "#EDF0F7 #FFFFFF #141A2E #131A2C #59627A #D8DDEA #4F5BFF #0096B4 #E0407F", "Plus Jakarta Sans", "Inter", 28, "center float glass pill blur none soft tight dot wide default", "bento grid timeline -", "3 float", "spotlight fade words tilt reveal none", "tech", "", "spatial-ui"],
 ];
 
+
+/** Duplicates remade as the immersive layouts (assets/layouts.js, kx-*): the same ids (so theme codes and sites keep
+ *  working), each with its own name, palette and type chosen for its layout. */
+const REMAKE: Record<string, [string, string, string, string, string, string]> = {
+  // id: name | tags | colours | display | body | layout
+  "lavender": ["Lilac Index", "Light Minimal Modern", "#ECE8F5 #F8F6FC #1D1730 #1D1730 #635C78 #D5CFE3 #5636D6 #D8476F #E0A21B", "Instrument Serif", "Inter", "kx-index"],
+  "drafting-paper": ["Blueline Index", "Light Tech Minimal", "#E8ECEF #F5F7F8 #10161B #10161B #5B6670 #CBD3D9 #0050FF #FF5A1F #00A88E", "Space Grotesk", "IBM Plex Sans", "kx-index"],
+  "studio-grey": ["Concrete Index", "Light Minimal Bold", "#D9D8D3 #E6E5E1 #1A1A18 #1A1A18 #5E5D58 #BDBCB6 #1A1A18 #8A3B12 #3D5AFE", "Archivo Black", "Work Sans", "kx-index"],
+  "champagne": ["Night Index", "Dark Elegant Minimal", "#14161D #1D202A #0B0C10 #ECE7DD #9A968C #2C2F3A #C8A2FF #7DD3C0 #F2C26B", "Fraunces", "Manrope", "kx-index"],
+  "glacier": ["Glacier Zoom", "Dark Calm Nature", "#0B1418 #13222A #060C0F #EAF3F5 #8FA9B2 #22363F #7FD8E8 #F4B860 #C7E8F0", "Anton", "Inter", "kx-zoom"],
+  "harbour": ["Harbour Zoom", "Light Bold Modern", "#F1F4F6 #FFFFFF #0C2233 #0C2233 #556A79 #D3DCE2 #0A6CC2 #E8553A #F3C53F", "Bebas Neue", "DM Sans", "kx-zoom"],
+  "sunset": ["Dusk Zoom", "Dark Bold Warm", "#1A0F14 #26161D #0E080B #FBEDE6 #C69C93 #3E242C #FF8A5B #FFC46B #B67BFF", "Syne", "Outfit", "kx-zoom"],
+  "marble": ["Atelier Zoom", "Light Elegant Classy", "#EFEDEA #FAF9F7 #23201C #23201C #6E6860 #D9D4CD #3B5BDB #B5523B #2F7D62", "Playfair Display", "Lora", "kx-zoom"],
+  "glass-night": ["Orbit Ring", "Dark Tech Bold", "#080A14 #121628 #04050B #EEF0FF #9DA3C7 #252B48 #6C8CFF #FF6FB5 #49E3C8", "Unbounded", "Inter", "kx-ring"],
+  "orbit-lab": ["Carousel Lab", "Dark Playful Bold", "#101010 #1B1B1B #070707 #F4F4F4 #A3A3A3 #2E2E2E #FFD23F #3BCEAC #EE4266", "Sora", "Figtree", "kx-ring"],
+  "arctic-night": ["Aurora Ring", "Dark Calm Nature", "#071816 #0E2623 #030D0C #E6F6F1 #8BB0A6 #1C3B36 #5CF2C2 #A98BFF #FFD66B", "Bricolage Grotesque", "Manrope", "kx-ring"],
+  "lagoon": ["Paper Ring", "Light Playful Modern", "#F4F1FA #FFFFFF #241B3A #241B3A #6D6386 #DCD5EA #FF4F79 #3E7BFA #FFB627", "Outfit", "Plus Jakarta Sans", "kx-ring"],
+  "tech-lead-dark": ["Shell Green", "Dark Tech Retro", "#0C100D #141A15 #070A08 #D9F2DC #7E9A83 #22302A #4EF07A #FFB454 #7FC8FF", "Space Grotesk", "JetBrains Mono", "kx-cli"],
+  "carbon-lab": ["Shell Amber", "Dark Tech Retro", "#120E08 #1C160D #0A0704 #F4E7CF #A8957A #3A2E1E #FFB000 #FF6B6B #9BE7FF", "Chakra Petch", "Space Mono", "kx-cli"],
+  "slate-mint": ["Shell Ocean", "Dark Tech Calm", "#0D1321 #151D30 #070B14 #E3EAF7 #8A97B3 #263252 #64B5FF #F78FB3 #A3F7BF", "IBM Plex Sans", "JetBrains Mono", "kx-cli"],
+  "mint-fresh": ["Shell Light", "Light Tech Minimal", "#F4F6F3 #FFFFFF #1B2420 #1B2420 #5C6A63 #D6DDD8 #0B8A5A #D14B2E #3B6FD8", "Space Grotesk", "IBM Plex Sans", "kx-cli"],
+  "rose-noir": ["Velvet Spotlight", "Dark Luxury Elegant", "#0A0709 #150F13 #050304 #F6EDF1 #B39AA6 #2E2229 #E8A3C0 #F5D28A #9F86FF", "DM Serif Display", "Manrope", "kx-spot"],
+  "black-tie": ["Stage Spotlight", "Dark Elegant Classy", "#0A0A0C #141418 #050506 #F2F0EA #9E9B93 #2A2A30 #F2F0EA #E4B363 #7AA6FF", "Cormorant Garamond", "Inter", "kx-spot"],
+  "indigo-hour": ["Neon Spotlight", "Dark Bold Tech", "#07061A #110F2B #03020D #EEEBFF #A09BCF #26224F #9D7BFF #FF5DA2 #4DEAD0", "Unbounded", "Plus Jakarta Sans", "kx-spot"],
+  "bordeaux": ["Gallery Spotlight", "Dark Classy Warm", "#120A0C #1D1214 #090506 #F3E9E4 #B59C94 #3A2629 #E3C08D #8FB9A8 #C76B98", "Young Serif", "Lora", "kx-spot"],
+  "emerald-lux": ["Emerald Cut", "Dark Elegant Bold", "#08140F #0F2018 #040A07 #EAF4EE #8FAA9A #1F3A2E #3DDC97 #F5C26B #E07A9F", "Bebas Neue", "Inter", "kx-slices"],
+  "sage-studio": ["Film Cut", "Dark Bold", "#111111 #1A1A1A #000000 #F5F5F0 #A5A59E #2D2D2A #FFD60A #5AC8FA #F5F5F0", "Anton", "Work Sans", "kx-slices"],
+  "terracotta": ["Coast Cut", "Light Calm Nature", "#EEF3F4 #FFFFFF #0E2A33 #0E2A33 #4F6B74 #D1DEE1 #0B7A8F #F26B5B #F2C14E", "Oswald", "Karla", "kx-slices"],
+  "brutal-motion": ["Poster Cut", "Light Bold Playful", "#F2F2F2 #FFFFFF #111111 #111111 #555555 #D0D0D0 #3A2BFF #FF3D7F #FFD400", "Archivo Black", "Inter", "kx-slices"],
+  "pastel-pop": ["Bento Pastel", "Light Playful Modern", "#F3F1FB #FFFFFF #2A2440 #2A2440 #6B6585 #E1DCF0 #7C5CFF #FF8FB1 #FFD166", "Outfit", "Plus Jakarta Sans", "kx-bento"],
+  "sky-blue": ["Bento Sky", "Light Modern Tech", "#EAF2FB #FFFFFF #0E2240 #0E2240 #546781 #D2DFEE #1F6FEB #00B386 #FF8A3D", "Plus Jakarta Sans", "Inter", "kx-bento"],
+  "coral-reef": ["Bento Night", "Dark Modern Tech", "#0E0F13 #17191F #08090B #EDEEF2 #9A9DAA #262934 #FF7849 #6EE7B7 #A78BFA", "Sora", "Inter", "kx-bento"],
+  "sage-stone": ["Bento Stone", "Light Calm Nature", "#E7E9E2 #F4F5F0 #1F241C #1F241C #5F6758 #CDD2C5 #3E6B48 #C2563A #3D6FB5", "Figtree", "Manrope", "kx-bento"],
+};
 function axis(s: string, n: number): string[] {
   const p = s.trim().split(/\s+/);
   if (p.length < n) throw new Error("Bad theme row: " + s);
   return p;
 }
 
-const BASE_THEMES: Theme[] = ROWS.map((r) => {
+const BASE_THEMES: Theme[] = ROWS.map((r0) => {
+  const R = REMAKE[r0[0]], r: Row = R ? [r0[0], R[0], R[1] + " Immersive Motion", R[2], R[3], R[4], r0[6], r0[7], r0[8], r0[9], "none none none none none " + (R[5] === "kx-spot" || R[5] === "kx-slices" ? "grain" : "none"), r0[11], r0[12], R[5]] : r0;
   const [id, name, tags, cols, display, body, radius, style, pf, st, fxs, motif, herofx, kitPick] = r;
   const c = axis(cols, 9);
   const s = axis(style, 10);
@@ -441,7 +476,7 @@ const BASE_THEMES: Theme[] = ROWS.map((r) => {
 /** True when a theme turns on any interaction effect. */
 export const hasFx = (t: Theme) => FX_KEYS.some((k) => t.fx[k] !== "none");
 
-export const THEME_TAGS = ["Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive", ANIM_TAG];
+export const THEME_TAGS = ["Immersive", "Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive", ANIM_TAG];
 
 /** Signature themes: a whole new portfolio layout, not just a restyle. */
 const VELOCITY: Theme = {
@@ -463,7 +498,15 @@ const INDIAN_THEMES: Theme[] = (() => {
   return INDIAN_LOOKS.map((s, i) => indianTheme(spreadPick(pool, i), s, (s.festive ? "fest-" : "in-") + s.key, s.name, [s.festive ? "Homemade" : "Craft"]));
 })();
 
-export const THEMES: Theme[] = tagAnimated([VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES]);
+/** The 50 page layouts built from parts (assets/layouts.js, pl-*) spread over the themes still on the classic page, so no
+ *  two themes next to each other open on the same page (every fifth keeps the classic page). Layouts that need the owner's own video are left out. */
+const spreadPages = (list: Theme[]): Theme[] => {
+  const pls = (Layouts.plList || []).map(([id]) => id).filter((id) => { const p = Layouts.pl && Layouts.pl(id); return p && p.attrs.hero !== "media" && p.attrs.bg !== "video"; });
+  let n = 0, k = 0;
+  // every fifth stays on the classic page (its hero layouts, 3D skills cube and card deck)
+  return list.map((t) => (t.kit === "classic" && !t.look && !t.signature && t.style.layout !== "velocity" && pls.length && k++ % 5 !== 4 ? { ...t, kit: pls[(n++ * 7) % pls.length] } : t));
+};
+export const THEMES: Theme[] = tagAnimated(spreadPages([VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES]));
 
 const styleValues = (t: Theme) => ({ preset: t.id, ...themeAnimValues(t), ...t.style, ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), motif: t.motif, introBg: t.colors.deep, introFg: onColor(t.colors.deep) });
 

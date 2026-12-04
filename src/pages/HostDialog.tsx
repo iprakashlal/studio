@@ -262,7 +262,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   };
   const moveToOwn = () => run("sdb", async () => {
     if (!cfSite) return;
-    if (!(await confirm("Share Self Database: move this site to its own database?", "Its content, photos, orders, customers and visits are copied into a new Cloudflare D1 database just for this site, the site switches to it, then they're removed from the shared one. People, sign-in and connections stay where they are. The site keeps working throughout; it takes a minute or two.", "Move it"))) return;
+    if (!(await confirm("Move this site to its own database?", "Its content, photos, orders, customers and visits are copied into a new Cloudflare D1 database just for this site, the site switches to it, then they're removed from the shared one. People, sign-in and connections stay where they are. The site keeps working throughout; it takes a minute or two.", "Move it"))) return;
     const { cf, account } = await dbClient(cfSite.api);
     await bindSiteDb(cf, account, cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }));
     await moveSiteData(cfSite.api, cfSite.site, (x) => setStep({ i: -1, detail: x }), () => new Promise((ok) => setTimeout(ok, 16_000)));
@@ -280,6 +280,32 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     await copySiteAcross({ from: { cf: from.cf, account: hostAcc }, to: { cf: to.cf, account: siteAcc, api: setup.api }, site: host.cf.site, own: siteOwn, step: st });
     const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setStep(null); await cfCheck(c);
     toast(`Data copied to ${accName(siteAcc)}. Sign in to it below if asked, then publish.`);
+  });
+  /** Pages on one account (Client Shared Picaffectz, say) and the data still in the Studio's main database on another (a DIY
+   *  self-edit website whose own database couldn't be made when it was built): the data is copied into a database of its
+   *  own on the pages' account. Nothing is removed from the main database. */
+  const mainAcc = mainDbAcc || cfAcc.account?.id || "";
+  const onMainDb = !!host?.cf && !!studioApi && host.cf.api.replace(/\/+$/, "") === studioApi.replace(/\/+$/, "");
+  const dataStray = host?.kind === "cloudflare" && pagesKind === "cloudflare" && onMainDb && !!mainAcc && siteAccKnown && !!siteAcc && siteAcc !== mainAcc && !acctMove;
+  const copyHere = () => run("acct", async () => {
+    if (!host?.cf) return;
+    if (!(await confirm(`Copy this site's data into its own database on ${accName(siteAcc)}?`, `Its content (with the edits made in its own admin page), photos, people, enquiries, orders, customers and visits are copied into a database just for this site (pcz-site-${host.cf.site}) on ${accName(siteAcc)}. Nothing is removed from the Studio's main database. Saved connections (payment keys, WhatsApp…) are locked to the old database, so set them again after publishing. Then publish once: the site switches to the new database.`, "Copy the data"))) return;
+    const st = (x: string) => setStep({ i: -1, detail: x }), site = host.cf.site;
+    const { setup } = await cfp.ensure(st, undefined, siteAcc);
+    const from = await cfAcc.clientFor(mainAcc, st), to = await cfAcc.clientFor(siteAcc, st);
+    await copySiteAcross({ from: { cf: from.cf, account: mainAcc }, to: { cf: to.cf, account: siteAcc, api: setup.api }, site, own: true, step: st });
+    setOwnBound(true); setSiteOwn(true);
+    const c = { api: setup.api, site };
+    await keepForAllDevices({ ...host, account: setup.account } as HostCfg).catch(() => {});
+    // The Studio's email for its sign-in codes (the account's database may already have it).
+    const br = await siteBridge(c, setup.account).catch(() => null);
+    let mailOk = false;
+    if (br) { st("Giving it the Studio's email"); mailOk = await br({ op: "pdmail" }).then(() => true).catch(() => false); }
+    if (!mailOk) mailOk = !!(await fetch(setup.api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null))?.mail;
+    // the copied content (with the client's own edits) is kept: publishing only switches the site to the new database
+    setCfSite(c); setDataMoved(true); setWithContent(false); setStep(null); await cfCheck(c);
+    if (!mailOk) { setNeedMail(true); toast(`Data copied. Add its email (Resend) below so it can send sign-in codes, then publish.`); return; }
+    toast(`Data copied into its own database on ${accName(siteAcc)}. Publish once to switch the site to it.`);
   });
   /** A new database for this site on the chosen account, empty: publishing (with "Replace the site's content") puts this
    *  project's content and photos in it. You become its first editor. */
@@ -557,8 +583,21 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                   <span className="hint">Or leave the data where it is: the site on the new account reads it from there.</span>
                 </>}
               </div>}
+              {dataStray && <div className="flex flex-col gap-2 rounded-lg border border-amber-400/40 bg-amber-400/5 p-3 text-[13px]" aria-label="Data on the main database">
+                {dataMoved
+                  ? <span className="text-emerald-300">Copied ✓ Its own database on {accName(siteAcc)} is ready. Publish once to switch the site to it, with “Replace the site's content” left off so the copied content stays (sign in to it below if asked).</span>
+                  : <>
+                    <b className="text-amber-100">Its data is in the Studio's main database</b>
+                    <span className="text-ink-300">This site's pages are on {accName(siteAcc)}, but its content, photos, enquiries and orders are in the Studio's main database on {accName(mainAcc)}{diySelf ? " (its own database couldn't be made when it was built)" : ""}. Copy them into a database of its own on {accName(siteAcc)}, then publish once.</span>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="btn btn-pri btn-sm" disabled={!!busy} onClick={copyHere}>{busy === "acct" ? (step?.detail || "Copying") + "…" : `Copy its data into its own database on ${accName(siteAcc)}`}</button>
+                      <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => newDbHere(true)}>Start empty there instead</button>
+                    </div>
+                    <span className="hint">Copying keeps the client's own edits, enquiries and orders. “Start empty” fills the new database from this project when you publish, and leaves those behind.</span>
+                  </>}
+              </div>}
               {/* Always on hand: a new, empty database of its own for this site on the account it is published to. */}
-              {host?.cf && !acctMove && sdb?.state !== "ready" && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="New database">
+              {host?.cf && !acctMove && !dataStray && sdb?.state !== "ready" && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="New database">
                 {dataMoved
                   ? <span className="text-emerald-300">New database ready on {accName(siteAcc)}. Sign in to it below if asked, then publish (keep “Replace the site's content” on).</span>
                   : <><span className="min-w-0 flex-1 text-ink-300">Start this site on a new, empty database of its own on {accName(siteAcc)}. Publishing fills it with this project's content and photos; the current database is left as it is.</span>
@@ -568,11 +607,11 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
                 <span className="min-w-0 flex-1 text-ink-300">To give this site its own database, sign in to its database once on this device (an emailed code).</span>
                 <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => setWantSignIn(true)}>Sign in to its database</button>
               </div>}
-              {host?.cf && !acctMove && sdb && (sdb.state === "ready"
+              {host?.cf && !acctMove && !dataStray && sdb && (sdb.state === "ready"
                 ? <p className="flex items-center gap-2 text-[13px] text-emerald-300" aria-label="Own database"><span className="h-2 w-2 rounded-full bg-emerald-400" />This site has its own database (<code className="font-mono text-xs">pcz-site-{cfSite.site}</code>).</p>
                 : <div className="flex flex-wrap items-center gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Own database">
-                    <span className="min-w-0 flex-1 text-ink-300">{sdb.state === "copying" ? "Moving to its own database stopped part way. Run it again to finish." : "This site shares the Studio's database with your other sites."}</span>
-                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={moveToOwn}>{busy === "sdb" ? (step?.detail || "Moving") + "…" : sdb.state === "copying" ? "Finish moving" : "Share Self Database"}</button>
+                    <span className="min-w-0 flex-1 text-ink-300">{sdb.state === "copying" ? "Moving to its own database stopped part way. Run it again to finish." : "This site shares this account's database with your other sites. Move it to a database of its own on the same account."}</span>
+                    <button type="button" className="btn btn-sm" disabled={!!busy} onClick={moveToOwn}>{busy === "sdb" ? (step?.detail || "Moving") + "…" : sdb.state === "copying" ? "Finish moving" : "Move to its own database"}</button>
                   </div>)}
             </>}
             {cfSite && needMail && (

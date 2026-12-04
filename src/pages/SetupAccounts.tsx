@@ -17,6 +17,7 @@ import { brand } from "../lib/brand";
 import { useToast } from "../ui/kit";
 import { ghPublish } from "../lib/ghpublish";
 import { isHosted } from "../lib/backend";
+import { loadHostConfig } from "../lib/studiohost";
 
 /** One hosting account in Settings → Hostings: a heading that folds its box away. What is open is remembered on this device. */
 export function HostFold({ id, title, open: byDefault, children }: { id: string; title: string; open?: boolean; children: ReactNode }) {
@@ -90,7 +91,11 @@ function AnyDevice({ session, acc, index }: { session: Session; acc: CfAccountHo
   useEffect(() => {
     (async () => {
       const v = await cfAccountVault.load(session.token);
-      const a = v?.setup?.api || cfProjects[0]?.host?.cf?.api || studioApp?.api || null;
+      // The Studio's own database: kept on this device (the one that set it up), or else the one the Studio signs in to
+      // (every other device). Not a site's database: a site on another account has its own database there, which keeps
+      // no main token, and showed "off" on devices without the kept connection.
+      const hc = v?.setup?.api ? null : await loadHostConfig().catch(() => null);
+      const a = v?.setup?.api || (hc?.kind === "cloudflare" ? hc.api : "") || studioApp?.api || cfProjects[0]?.host?.cf?.api || null;
       setApi(a); const i = a ? await cfDeployInfo(a) : null; setOn(i ? i.deploy : false); setGh(!!i?.gh); setKept(i?.more || 0);
       setOthers(new Set((v?.more || []).flatMap((m) => m.accounts.map((x) => x.id)).filter((id) => id !== v?.setup?.account)).size);
     })();

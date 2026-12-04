@@ -84,6 +84,8 @@ var CFDB_TABLES = [
   // a visitor once a day and can't be followed from one day to the next. Rows older than about 13 months are removed.
   "create table if not exists hits (site text not null, day text not null, ts integer not null, path text not null default '/', ref text not null default '', src text not null default '', dev text not null default '', cc text not null default '', vh text not null default '')",
   "create index if not exists hits_site_day on hits (site, day)",
+  // live analytics: the views newer than a moment, read without scanning the day
+  "create index if not exists hits_site_ts on hits (site, ts)",
   // What visitors do on a page (built-in analytics): products seen in lists (imp) and added to the cart (cart), taps on call,
   // WhatsApp and email links, forms sent, links out (out). key: the product, number or site; pv: the page view it happened on.
   "create table if not exists events (site text not null, day text not null, ts integer not null, kind text not null, key text not null default '', vh text not null default '', pv text not null default '')",
@@ -109,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 177;
+var CFDB_VERSION = 178;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -2587,6 +2589,44 @@ async function recordHit(env, req) {
   }
   return none();
 }
+function liveStream(env, site, since) {
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter(), send = (o) => w.write(enc.encode(JSON.stringify(o) + "\n"));
+  (async () => {
+    const start = Date.now(), end = start + 5e4;
+    let cur = since > start - 36e5 && since <= start ? since : start - 6e4, pulse = 0, beat = start;
+    const q = async (sql, args) => (await env.DB.prepare(sql).bind(...args).all()).results || [];
+    try {
+      while (Date.now() < end) {
+        const now = Date.now();
+        if (now - pulse >= 1e4) {
+          pulse = now;
+          const a = (await q("select count(distinct vh) n, count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 3e5), now - 3e5]))[0] || {};
+          const h = (await q("select count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 18e5), now - 18e5]))[0] || {};
+          await send({ now, cur, active: +a.n || 0, views5: +a.v || 0, views30: +h.v || 0 });
+          beat = now;
+        }
+        const rows = await q("select ts, path, cc, dev, ref, src from hits where site = ? and day >= ? and ts > ? order by ts limit 100", [site, dayOf(cur), cur]);
+        if (rows.length) {
+          cur = +rows[rows.length - 1].ts;
+          await send({ now: Date.now(), hits: rows });
+          beat = now;
+        } else if (now - beat >= 15e3) {
+          await send({ beat: now, now });
+          beat = now;
+        }
+        await new Promise((ok) => setTimeout(ok, 1e3));
+      }
+      await send({ end: Date.now(), cur });
+    } catch {
+    }
+    try {
+      await w.close();
+    } catch {
+    }
+  })();
+  return new Response(readable, { headers: { ...cors, "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
+}
 async function recordEnd(env, req) {
   let b = {};
   try {
@@ -4749,6 +4789,13 @@ async function cfxDbCall(env, b) {
       return err(400, "Unknown operation.");
     }
     if (op === "stats") return json({ db: dbId, stats: await siteStats(q, site, { days: +b.days || 30, from: b.from, to: b.to, tz: +b.tz || 0, top: +b.top || 15 }) });
+    if (op === "live") {
+      const now = Date.now(), since = +b.since > now - 36e5 && +b.since <= now ? +b.since : now - 6e4;
+      const hits = await q("select ts, path, cc, dev, ref, src from hits where site = ? and day >= ? and ts > ? order by ts limit 100", [site, dayOf(since), since]);
+      const a2 = (await q("select count(distinct vh) n, count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 3e5), now - 3e5]))[0] || {};
+      const h = (await q("select count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 18e5), now - 18e5]))[0] || {};
+      return json({ db: dbId, hits, now, cur: hits.length ? +hits[hits.length - 1].ts : since, active: +a2.n || 0, views5: +a2.v || 0, views30: +h.v || 0 });
+    }
     if (op === "mem") {
       const sub = String(b.sub || "list");
       if (sub === "list") return json({ db: dbId, rows: await q("select email, role from members where scope = ? order by email", [S2]) });
@@ -7229,7 +7276,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       if (!scopeOk(scope)) return err(400, "Unknown scope.");
       if (scope.startsWith("site:") && req.method !== "GET" && !["/cf", "/sdb/purge", "/f/delete", "/a/stats"].includes(p) && !p.startsWith("/f/get") && !p.startsWith("/f/meta") && !p.startsWith("/f/list") && await isDiySelfSite(env, scope.slice(5))) return err(403, DIY_HERE);
       let role = await roleOf(env, scope, email);
-      if (!role && scope.startsWith("site:") && p === "/a/stats" && await studioOwnsSite(env, email, scope.slice(5))) role = "member";
+      if (!role && scope.startsWith("site:") && (p === "/a/stats" || p === "/a/live") && await studioOwnsSite(env, email, scope.slice(5))) role = "member";
       if (!role && scope.startsWith("site:") && p === "/sdb/purge" && await studioOwnsSite(env, email, scope.slice(5))) role = "owner";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
@@ -8128,6 +8175,10 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from diy_track where studio = ? and qid = ?").bind(sid, qid).run().catch(() => {
         });
         return json({ ok: true });
+      }
+      if (p === "/a/live" && (scope.startsWith("site:") || scope.startsWith("studio:") && u.searchParams.get("page") === "diy")) {
+        await ensure(env);
+        return liveStream(env, scope.startsWith("site:") ? scope.slice(5) : "diy:" + scope.slice(7), +(u.searchParams.get("since") || 0));
       }
       if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
         await ensure(env);

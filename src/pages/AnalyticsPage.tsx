@@ -2,7 +2,7 @@
 // pages report a view only when the visitor allows analytics; no cookie, nothing that names a visitor is kept).
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectMeta, StudioIndex } from "../lib/studio";
-import { cfSession, siteStats, type SiteStats, type StatsAsk } from "../lib/cfdb";
+import { cfSession, siteLive, siteStats, type LiveHit, type SiteStats, type StatsAsk } from "../lib/cfdb";
 import { ACTIONS, DEFAULT_CRITERIA, SECTIONS, buildReport, dur, filled, headline, pageName, type Criteria } from "../lib/analyticsreport";
 import { brand } from "../lib/brand";
 import { downloadBlob } from "../lib/exporter";
@@ -137,6 +137,7 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
       {view === "reports" ? <Reports list={counted} rk={rk} loading={loading || busy} /> : <>
       <SitePicker list={counted} pick={pick} onPick={setPick} />
 
+      {!demo && list !== null && <LivePanel list={counted} one={one && one.src ? one : null} />}
       {list === null ? <SkelPage /> : one && one.stats ? <SiteView e={one} /> : one && one.stats === undefined ? <SkelPage /> : <>
         <Kpis s={total} label={`All ${counted.length} counted site${counted.length === 1 ? "" : "s"}`} />
         <Panel title="Views and visitors" right={<Legend />}><Chart s={total} /></Panel>
@@ -160,6 +161,71 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
 }
 
 /** Which site to show: a button that opens a searchable list (any number of sites), busiest first, with each one's views. */
+/* ---- Live: who is on the sites right now, and each page view as it happens (see siteLive: a stream per site's
+   database, opened only while this page is on screen). Counts tick once a second from what's in memory; nothing is
+   re-read to draw them. */
+type LiveRow = LiveHit & { name: string; id: string };
+const LIVE_MAX = 12;
+function LivePanel({ list, one }: { list: Entry[]; one: Entry | null }) {
+  const sites = useMemo(() => (one ? [one] : list).filter((e) => e.src && e.src.cf.api).slice(0, LIVE_MAX), [one?.p.id, list.map((e) => e.p.id + (e.src?.cf.api || "")).join()]);
+  const [feed, setFeed] = useState<LiveRow[]>([]), [per, setPer] = useState<Record<string, { active: number; views30: number; at: number }>>({});
+  const [, tick] = useState(0), [on, setOn] = useState(() => { try { return localStorage.getItem("studio-analytics-live") !== "off"; } catch { return true; } });
+  const secs = useRef<number[]>(Array(60).fill(0)), seenSince = useRef(0), count = useRef(0), [off, setOff] = useState<string[]>([]);
+  // The databases' clock, against this device's: "how long ago" is told on their time, so a device clock that's off doesn't skew it.
+  const skew = useRef(0), clock = () => Date.now() + skew.current;
+  useEffect(() => {
+    if (!on || !sites.length) return;
+    setFeed([]); setPer({}); setOff([]); secs.current = Array(60).fill(0); count.current = 0; seenSince.current = 0;
+    const stops = sites.map((e) => siteLive(e.src!.cf, e.src!.account, (m) => {
+      if (m.end && m.end < 0) { setOff((o) => (o.includes(e.p.id) ? o : [...o, e.p.id])); return; }
+      if (m.now) { skew.current = m.now - Date.now(); if (!seenSince.current) seenSince.current = m.now; }
+      if (m.hits?.length) {
+        const t0 = seenSince.current || clock(), fresh = m.hits.filter((h) => +h.ts >= t0 - 60_000);
+        for (const h of fresh) { const ago = Math.floor((clock() - +h.ts) / 1000); if (ago >= 0 && ago < 60) secs.current[59 - ago]++; if (+h.ts >= t0) count.current++; }
+        setFeed((f) => [...fresh.map((h) => ({ ...h, ts: +h.ts, name: e.p.name, id: e.p.id })), ...f].sort((a, b) => b.ts - a.ts).slice(0, 40));
+      }
+      if (m.active !== undefined) setPer((x) => ({ ...x, [e.p.id]: { active: m.active || 0, views30: m.views30 || 0, at: Date.now() } }));
+    }));
+    // The per-second bars move along once a second (in memory only).
+    const t = setInterval(() => { secs.current = [...secs.current.slice(1), 0]; tick((n) => n + 1); }, 1000);
+    return () => { stops.forEach((f) => f()); clearInterval(t); };
+  }, [on, sites]);
+  const toggle = () => { const v = !on; setOn(v); try { localStorage.setItem("studio-analytics-live", v ? "on" : "off"); } catch { /* private mode */ } };
+  const active = Object.values(per).reduce((a, b) => a + b.active, 0), views30 = Object.values(per).reduce((a, b) => a + b.views30, 0);
+  const maxSec = Math.max(1, ...secs.current), lastMin = secs.current.reduce((a, b) => a + b, 0);
+  const since = (t: number) => { const s = Math.max(0, Math.round((clock() - t) / 1000)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s"; };
+  if (!sites.length) return null;
+  return (
+    <section className="card flex flex-col gap-4 rounded-2xl p-5" aria-label="Live">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-extrabold"><span aria-hidden className={`relative inline-flex h-2.5 w-2.5 rounded-full ${on ? "bg-emerald-400" : "bg-ink-500"}`}>{on && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/70" />}</span>Live{one ? ` · ${one.p.name}` : ""}</h2>
+        <span className="text-[12.5px] text-ink-400">{on ? `${sites.length} ${sites.length === 1 ? "site" : "sites"} · updates as visits happen` : "Paused"}{!one && list.filter((e) => e.src).length > LIVE_MAX ? ` (the first ${LIVE_MAX})` : ""}</span>
+        <button type="button" data-no-busy className="btn btn-sm ml-auto" onClick={toggle} aria-pressed={on}>{on ? "Pause live" : "Turn live on"}</button>
+      </div>
+      {on && <>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {([[active, "On the sites now", "visitors in the last 5 min"], [lastMin, "Views, last 60 s", "from this page's stream"], [views30, "Views, last 30 min", "all live sites"], [count.current, "Since you opened this", seenSince.current ? since(seenSince.current) : "starting…"]] as [number, string, string][]).map(([n, l, s]) =>
+            <div key={l} className="rounded-2xl border border-ink-700 bg-ink-950/40 px-4 py-3"><div className="font-display text-3xl font-extrabold tabular-nums leading-none">{n}</div><div className="mt-1.5 text-[12.5px] font-semibold text-ink-200">{l}</div><div className="text-[11.5px] text-ink-500">{s}</div></div>)}
+        </div>
+        <div aria-label={`Page views per second over the last minute: ${lastMin}`} role="img" className="flex h-14 items-end gap-[2px]">
+          {secs.current.map((v, i) => <span key={i} className={`flex-1 rounded-t-sm ${v ? "bg-brand-400" : "bg-ink-800"}`} style={{ height: v ? `${18 + (v / maxSec) * 82}%` : "8%", transition: "height .3s ease" }} />)}
+        </div>
+        <div className="flex flex-col gap-1">
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-ink-400">Latest page views</h3>
+          {feed.length ? <ul className="scroll-thin flex max-h-72 flex-col divide-y divide-ink-800 overflow-y-auto text-[13px]">
+            {feed.map((h, i) => <li key={h.id + h.ts + h.path + i} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-3 py-1.5" style={i === 0 ? { animation: "busyIn .35s ease" } : undefined}>
+              <span className="tabular-nums text-ink-400">{since(h.ts)} ago</span>
+              <span className="min-w-0 truncate">{!one && <b className="text-ink-100">{h.name} </b>}<span className="text-ink-300">{h.path || "/"}</span>{h.ref ? <span className="text-ink-500"> · from {h.ref}</span> : h.src ? <span className="text-ink-500"> · {h.src}</span> : null}</span>
+              <span className="whitespace-nowrap text-ink-400" title={h.cc ? country(h.cc) : "Unknown country"}>{flag(h.cc)} {h.dev === "mobile" ? "📱" : h.dev === "tablet" ? "▭" : "🖥"}</span>
+            </li>)}
+          </ul> : <p className="text-[13px] text-ink-400">Waiting for the next visit… page views from the last minute show here as they come in.</p>}
+        </div>
+        {off.length > 0 && <p className="text-[12.5px] text-ink-400">Not live yet: {off.map((id) => list.find((e) => e.p.id === id)?.p.name || id).join(", ")}. Update the database (Settings → Hostings) for their account, or sign in to their database on this device.</p>}
+      </>}
+    </section>
+  );
+}
+
 function SitePicker({ list, pick, onPick }: { list: Entry[]; pick: string; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);

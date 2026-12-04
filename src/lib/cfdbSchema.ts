@@ -69,6 +69,8 @@ export const CFDB_TABLES: string[] = [
   // a visitor once a day and can't be followed from one day to the next. Rows older than about 13 months are removed.
   "create table if not exists hits (site text not null, day text not null, ts integer not null, path text not null default '/', ref text not null default '', src text not null default '', dev text not null default '', cc text not null default '', vh text not null default '')",
   "create index if not exists hits_site_day on hits (site, day)",
+  // live analytics: the views newer than a moment, read without scanning the day
+  "create index if not exists hits_site_ts on hits (site, ts)",
   // What visitors do on a page (built-in analytics): products seen in lists (imp) and added to the cart (cart), taps on call,
   // WhatsApp and email links, forms sent, links out (out). key: the product, number or site; pv: the page view it happened on.
   "create table if not exists events (site text not null, day text not null, ts integer not null, kind text not null, key text not null default '', vh text not null default '', pv text not null default '')",
@@ -98,7 +100,7 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 177;
+export const CFDB_VERSION = 178;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 

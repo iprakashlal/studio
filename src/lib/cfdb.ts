@@ -500,6 +500,52 @@ export async function siteStats(cf: { api: string; site: string }, ask: StatsAsk
   const q = new URLSearchParams({ scope: diy ? "studio:" + cf.site.slice(4) : "site:" + cf.site, ...(diy ? { page: "diy" } : {}), tz: String(tz), ...(o.from && o.to ? { from: o.from, to: o.to } : { days: String(o.days || 30) }), ...(o.top ? { top: String(o.top) } : {}) });
   return cfCall<SiteStats>(cf.api, `/a/stats?${q}`);
 }
+/** One message of a site's live analytics: new page views, and/or how many are on the site now. */
+export type LiveHit = { ts: number; path: string; cc: string; dev: string; ref: string; src: string };
+export type LiveMsg = { hits?: LiveHit[]; now?: number; cur?: number; active?: number; views5?: number; views30?: number; end?: number; beat?: number };
+/**
+ * A site's live page views, as they happen. Its database pushes them down one open response at a time (a stream of up to
+ * 50 seconds, then the next); a site reached through the Studio (another account, not signed in here) is asked every
+ * 5 seconds instead. Nothing is asked while the page is hidden. Returns a function that stops it.
+ */
+export function siteLive(cf: { api: string; site: string }, account: string | undefined, on: (m: LiveMsg) => void): () => void {
+  let stopped = false, cur = Date.now() - 60_000, ctrl: AbortController | null = null, fails = 0;
+  const diy = cf.site.startsWith("diy:");
+  const wait = (ms: number) => new Promise<void>((ok) => { const t = setTimeout(ok, ms); const v = () => { if (document.visibilityState === "visible") { clearTimeout(t); ok(); } }; if (ms > 2000) document.addEventListener("visibilitychange", v, { once: true }); });
+  const visible = () => new Promise<void>((ok) => { if (document.visibilityState === "visible") return ok(); const v = () => { if (document.visibilityState === "visible") { document.removeEventListener("visibilitychange", v); ok(); } }; document.addEventListener("visibilitychange", v); });
+  const hide = () => { if (document.visibilityState !== "visible") ctrl?.abort(); };
+  document.addEventListener("visibilitychange", hide);
+  const take = (m: LiveMsg) => { if (m.hits?.length) cur = Math.max(cur, ...m.hits.map((h) => +h.ts)); if (m.cur) cur = Math.max(cur, m.cur); on(m); };
+  (async () => {
+    while (!stopped) {
+      await visible(); if (stopped) break;
+      try {
+        const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
+        if (l) {
+          const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account!), op: "live", since: cur }) });
+          if (r?.db) dbIds.set(account!, r.db);
+          take(r); fails = 0; await wait(5000); continue;
+        }
+        ctrl = new AbortController();
+        const q = new URLSearchParams({ scope: diy ? "studio:" + cf.site.slice(4) : "site:" + cf.site, ...(diy ? { page: "diy" } : {}), since: String(cur) });
+        const r: Response = await cfCall<any>(cf.api, `/a/live?${q}`, { raw: true, signal: ctrl.signal });
+        const rd = r.body?.getReader(); if (!rd) throw new Error("no stream");
+        const dec = new TextDecoder(); let buf = "";
+        for (;;) {
+          const { value, done } = await rd.read(); if (done || stopped) break;
+          buf += dec.decode(value, { stream: true });
+          let i: number; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) { try { take(JSON.parse(line)); } catch { /* a broken line */ } } }
+        }
+        fails = 0;
+      } catch (e: any) {
+        if (stopped) break;
+        if (e?.status === 401 || e?.status === 403 || e?.status === 404) { on({ end: -e.status }); break; }   // not allowed here, or an older database
+        fails++; await wait(Math.min(30_000, 2000 * fails));
+      }
+    }
+  })();
+  return () => { stopped = true; ctrl?.abort(); document.removeEventListener("visibilitychange", hide); };
+}
 export async function siteEnquiries(cf: { api: string; site: string }, account?: string) {
   const scope = "scope=" + encodeURIComponent("site:" + cf.site);
   const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;

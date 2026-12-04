@@ -257,11 +257,11 @@ function HostedHere({ session, nf, setNf, index }: { session: Session; nf: Netli
   const cfAcc = useCfAccount(session.token, nf, true);
   const [viaDb, setViaDb] = useState<Pages | null>(null);
   const pagesOk = where === "netlify" ? !!nf : cfAcc.ready || !!viaDb;
-  const [cfg, setCfg] = useState<StudioHostCfg | null>(null), [latest, setLatest] = useState<string | null>(null), [mine, setMine] = useState<string | null>(null);
+  const [cfg, setCfg] = useState<StudioHostCfg | null>(null), [latest, setLatest] = useState<string | null>(null), [mine, setMine] = useState<string | null>(null), [latestAt, setLatestAt] = useState(""), [mineAt, setMineAt] = useState(STUDIO_BUILD.at || ""), [checkedAt, setCheckedAt] = useState("");
   // The update is the Studio's one job (it carries on when this screen is left); this card only shows it.
   const job = useStudioUpdate(), step = job.running ? job.step : "", err = job.err;
   const [auto, setAuto] = useState(autoUpdatePref.on), [cfgDone, setCfgDone] = useState(false);
-  useEffect(() => { loadHostConfig().catch(() => null).then((c) => { setCfg(c); setCfgDone(true); if (c?.source) appFiles(c.source).then((m) => setLatest(m.build)).catch(() => setLatest(null)); }); appFiles(appBase()).then((m) => setMine(m.build)).catch(() => setMine(STUDIO_BUILD.id)); }, []);
+  useEffect(() => { loadHostConfig().catch(() => null).then((c) => { setCfg(c); setCfgDone(true); if (c?.source) appFiles(c.source).then((m) => { setLatest(m.build); setLatestAt(m.at || ""); setCheckedAt(new Date().toISOString()); }).catch(() => setLatest(null)); }); appFiles(appBase()).then((m) => { setMine(m.build); setMineAt(m.at || STUDIO_BUILD.at || ""); }).catch(() => setMine(STUDIO_BUILD.id)); }, []);
   // Without the token here, the Studio updates itself through its own database (Publish from any device).
   useEffect(() => { if (where === "cloudflare" && !cfAcc.ready && cfg?.kind === "cloudflare") pagesViaDb(cfg.api, "studio:" + cfg.studio).then(setViaDb).catch(() => setViaDb(null)); }, [where, cfAcc.ready, cfg?.kind]);
   const update = () => {
@@ -283,7 +283,12 @@ function HostedHere({ session, nf, setNf, index }: { session: Session; nf: Netli
       </section>
       <section className="card flex flex-col gap-3 p-5" aria-label="Update">
         <h3 className="text-[15px] font-extrabold">Studio updates</h3>
-        <p className="text-sm text-ink-300">This Studio: build <code className="font-mono text-xs">{mine || "…"}</code>. Latest: <code className="font-mono text-xs">{latest || "…"}</code>{latest && mine && latest === mine ? " · up to date" : ""}.</p>
+        <p className="text-sm text-ink-300">This Studio: build <code className="font-mono text-xs">{mine || "…"}</code>. Latest: <code className="font-mono text-xs">{latest || "…"}</code>{latest && mine && latest === mine ? " · up to date" : latest && mine ? " · a newer build is out" : ""}.</p>
+        <dl className="grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-[auto_1fr]">
+          <dt className="text-ink-400">Last updated</dt><dd className="tabular-nums text-ink-100">{mineAt ? stamp(mineAt) : "—"}{mineAt ? <span className="text-ink-400"> · {agoText(mineAt)}</span> : null}</dd>
+          <dt className="text-ink-400">Latest build released</dt><dd className="tabular-nums text-ink-100">{latestAt ? stamp(latestAt) : "—"}</dd>
+          <dt className="text-ink-400">Checked</dt><dd className="tabular-nums text-ink-100">{checkedAt ? stamp(checkedAt) : "—"}</dd>
+        </dl>
         {where === "netlify" ? !nf && <NetlifyAccount session={session} onToken={(t) => setNf(t ? new Netlify(t) : null)} /> : !cfAcc.ready && (viaDb ? <p className="text-sm text-emerald-300">Updates go through your Cloudflare database: no token needed on this device.</p> : cfAcc.ui)}
         <button type="button" className="btn btn-pri self-start" disabled={!pagesOk || !cfg?.source || job.running || job.ready || (!!latest && latest === mine)} onClick={update}>{job.running ? "Updating…" : job.ready ? "Updated" : "Update to the latest Studio"}</button>
         {job.running && <p className="hint">You can leave this screen or switch browser tabs: the update carries on and then opens your projects.</p>}
@@ -297,6 +302,9 @@ function HostedHere({ session, nf, setNf, index }: { session: Session; nf: Netli
 }
 
 /** The chosen host, ready to deploy to (Cloudflare through the Studio's helper). */
+/** A date and time, written out in this device's own way (e.g. 4 Dec 2026, 8:41 pm). */
+const stamp = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "—" : d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }); };
+const agoText = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 export async function pagesFrom(kind: PagesKind, nf: Netlify | null, acc: CfAccountHook, account?: string, step?: (s: string) => void): Promise<Pages> {
   if (kind === "netlify") { if (!nf) throw new Error("Connect Netlify first."); return netlifyPages(nf); }
   const c = await acc.client(step);

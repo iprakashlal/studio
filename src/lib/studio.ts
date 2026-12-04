@@ -55,6 +55,15 @@ export type ProjectMeta = {
   diy?: { num: number; /** "self": the customer edits it (its Cloudflare account and settings are fixed). */ plan?: "self" | "studio" };
   /** The Cloudflare account chosen for this site before it was first published (the account box starts on it). */
   cfAccount?: string;
+  /** How to reach the client (Quick setup → Client). Kept in the Studio only; never part of the site. */
+  contact?: ClientContact;
+};
+export type ClientContact = { email?: string; phone?: string; whatsapp?: string; company?: string; city?: string; web?: string };
+export const cleanContact = (x: any): ClientContact | undefined => {
+  if (!x || typeof x !== "object") return undefined;
+  const o: ClientContact = {};
+  for (const k of ["email", "phone", "whatsapp", "company", "city", "web"] as const) { const v = String(x[k] ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 160); if (v) o[k] = v; }
+  return Object.keys(o).length ? o : undefined;
 };
 /** Paid, part paid or due, with a note. */
 export type PayInfo = { state?: "paid" | "part" | "due"; note?: string; /** Paid through DIY (the customer paid online): locked to Paid. */ diy?: boolean };
@@ -190,6 +199,22 @@ export class Studio {
   /** Saves a project's payment marker and note (without counting as an edit of the site). */
   async savePay(id: string, pay: PayInfo): Promise<StudioIndex> {
     return this.updateIndex((i) => { const m = i.projects.find((x) => x.id === id); if (m) { const c = cleanPay(pay); if (c) m.pay = c; else delete m.pay; } }, "Update a payment note");
+  }
+  /** The signed-in person (their email), set by the workspace: their personal notes are kept under their name. */
+  me = "";
+  private notesPath() { const k = String(this.me || "").trim().toLowerCase().replace(/@/g, "_at_").replace(/[^a-z0-9._-]/g, "_").slice(0, 120); return k ? `users/${k}/notes.json` : ""; }
+  /** Personal notes on projects: only the person who wrote them sees them (Quick setup → Notes). */
+  async loadNotes(): Promise<Record<string, { text: string; at: string }>> {
+    const p = this.notesPath(); if (!p) return {};
+    const f = await this.repo.getJSON<Record<string, { text: string; at: string }>>(p).catch(() => null);
+    return f?.data && typeof f.data === "object" ? f.data : {};
+  }
+  async saveNote(id: string, text: string): Promise<string> {
+    const p = this.notesPath(); if (!p) throw new Error("Sign in to keep personal notes.");
+    const all = await this.loadNotes(), at = now(), t = String(text || "").slice(0, 20000);
+    if (t.trim()) all[id] = { text: t, at }; else delete all[id];
+    await this.repo.pushFiles([{ path: p, base64: jsonB64(all) }], "Update my notes");
+    return at;
   }
   async updateMeta(id: string, patch: Partial<ProjectMeta>, message = "Update project details"): Promise<StudioIndex> {
     return this.updateIndex((i) => {

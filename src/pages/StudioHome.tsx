@@ -143,13 +143,20 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <VisitsCard ps={ps} />
-        <Card title="Status and hosting">
+        <div className="flex min-w-0 flex-col gap-4">
+        <Card title="Needs your attention" compact>
+          {todo.length ? <ul className="flex flex-col gap-1.5">
+            {todo.map((x) => <li key={x.text}><a href={x.href} className="grid grid-cols-[2.5rem_1fr] items-center gap-3 rounded-xl border border-ink-700 px-3 py-2 hover:border-ink-500"><b className="font-display text-lg tabular-nums" style={{ color: x.tone }}>{x.n}</b><span className="text-[13.5px] leading-snug text-ink-200">{x.text}</span></a></li>)}
+          </ul> : <p className="text-sm text-ink-400">Nothing waiting. Every project is up to date.</p>}
+        </Card>
+        <Card title="Status and hosting" className="flex-1">
           <div>
             <div className="flex h-3 overflow-hidden rounded-full bg-ink-800" aria-hidden>{status.map(([l, c, col]) => c ? <span key={l} style={{ width: `${(c / Math.max(1, n)) * 100}%`, background: col }} /> : null)}</div>
             <ul className="mt-3 flex flex-col gap-1.5">{status.map(([l, c, col]) => <li key={l} className="grid grid-cols-[1fr_2.5rem] items-center text-[13.5px]"><span className="flex items-center gap-2 text-ink-200"><span className="h-2 w-2 rounded-full" style={{ background: col }} />{l}</span><b className="text-right tabular-nums">{c}</b></li>)}</ul>
           </div>
           <ul className="mt-auto flex flex-col gap-1.5 border-t border-ink-700 pt-3">{hosting.map(([l, c]) => <li key={l} className="grid grid-cols-[1fr_2.5rem] text-[13.5px]"><span className="text-ink-300">{l}</span><b className="text-right tabular-nums">{c}</b></li>)}</ul>
         </Card>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -178,11 +185,6 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
             <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ background: DIY_EDGE }} />{d.diy.length} DIY websites</span>
             <span className="flex items-center gap-1.5"><span className="h-3 w-1 rounded-full" style={{ background: STUDIO_EDGE }} />{n - d.diy.length} Studio projects</span>
           </div>
-        </Card>
-        <Card title="Needs your attention" compact>
-          {todo.length ? <ul className="flex flex-col gap-1.5">
-            {todo.map((x) => <li key={x.text}><a href={x.href} className="grid grid-cols-[2.5rem_1fr] items-center gap-3 rounded-xl border border-ink-700 px-3 py-2 hover:border-ink-500"><b className="font-display text-lg tabular-nums" style={{ color: x.tone }}>{x.n}</b><span className="text-[13.5px] leading-snug text-ink-200">{x.text}</span></a></li>)}
-          </ul> : <p className="text-sm text-ink-400">Nothing waiting. Every project is up to date.</p>}
         </Card>
         </div>
       </div>

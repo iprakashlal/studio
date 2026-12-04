@@ -69,7 +69,7 @@ export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: 
         </div>
       </div>
       <div className="scroll-thin overflow-x-auto rounded-2xl border border-ink-700 bg-ink-900">
-        <table className="w-full min-w-[64rem] border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-max border-collapse text-left text-[13.5px]">
           <thead>
             <tr className="border-b border-ink-700 text-[11.5px] font-bold uppercase tracking-wider text-ink-400">
               <th className="w-1 p-0" aria-hidden />
@@ -191,23 +191,23 @@ export function ProList<T>({ rows, cols, rowKey, edge, actions, details, per = 2
     <section className="flex flex-col gap-3" aria-label={label}>
       {legend && <div className="flex flex-wrap justify-end gap-4 text-[12.5px] text-ink-400" aria-label="Row colours">{legend.map((l) => <span key={l.label} className="flex items-center gap-1.5"><span className={`h-3.5 w-1 rounded-full ${l.pulse ? "diy-pulse" : ""}`} style={{ background: l.color }} />{l.label}</span>)}</div>}
       <div className="scroll-thin overflow-x-auto rounded-2xl border border-ink-700 bg-ink-900">
-        <table className="w-full min-w-[64rem] border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-max border-collapse text-left text-[13.5px]">
           <thead>
             <tr className="border-b border-ink-700 text-[11.5px] font-bold uppercase tracking-wider text-ink-400">
               <th className="w-1 p-0" aria-hidden />
               {cols.map((c) => <th key={c.key} className={`px-3 py-2.5 font-bold ${c.w || ""}`} aria-sort={sort.c === c.key ? (sort.up ? "ascending" : "descending") : undefined}>
                 {c.sort ? <button type="button" onClick={() => by(c.key)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink-100 ${sort.c === c.key ? "text-ink-100" : ""}`}>{c.label}<span aria-hidden className="text-[10px]">{sort.c === c.key ? (sort.up ? "▲" : "▼") : "↕"}</span></button> : c.label}
               </th>)}
-              <th className="px-3 py-2.5 text-right font-bold">Actions</th>
+              <th className="sticky right-0 z-[1] bg-ink-900 px-3 py-2.5 text-right font-bold shadow-[-12px_0_12px_-12px_rgba(0,0,0,.35)]">Actions</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((r) => { const k = rowKey(r), e = edge(r), more = details?.(r), isOpen = open === k; return [
-              <tr key={k} className={`border-b border-ink-800 hover:bg-ink-800/60 ${isOpen ? "bg-ink-800/40" : ""}`}>
+              <tr key={k} className={`group border-b border-ink-800 hover:bg-ink-800/60 ${isOpen ? "bg-ink-800/40" : ""}`}>
                 <td className="relative w-1 p-0" title={e.title}><span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${e.pulse ? "diy-pulse" : ""}`} style={{ background: e.color }} /><span className="sr-only">{e.title}</span></td>
                 {cols.map((c) => <td key={c.key} className="px-3 py-2.5 align-middle">{c.cell(r)}</td>)}
-                <td className="whitespace-nowrap px-3 py-2.5"><div className="flex flex-nowrap items-center justify-end gap-1">
-                  {more && <button type="button" className="btn btn-ghost btn-sm px-2" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : k)}>{isOpen ? "Less ▴" : "Details ▾"}</button>}
+                <td className={`sticky right-0 z-[1] whitespace-nowrap px-3 py-2.5 shadow-[-12px_0_12px_-12px_rgba(0,0,0,.35)] ${isOpen ? "bg-ink-850" : "bg-ink-900"} group-hover:bg-ink-850`}><div className="flex flex-nowrap items-center justify-end gap-1.5">
+                  {more && <button type="button" className="btn btn-ghost btn-sm w-[6.25rem] px-2" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : k)}>{isOpen ? "Less ▴" : "Details ▾"}</button>}
                   {actions(r)}
                 </div></td>
               </tr>,

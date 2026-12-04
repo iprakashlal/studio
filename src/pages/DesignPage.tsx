@@ -526,7 +526,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   }, [a, copy, design?.themeId, files.logo, pass, host, sent, savedId]);
 
   // Built-in analytics (Studio → Analytics → DIY Studio page): the visit, and how far the visitor gets. Owners aren't counted.
-  useEffect(() => { if (!studio && host) diyVisit(host); }, [host, studio]);
+  useEffect(() => { if (!studio && host) diyVisit(host, "/design"); }, [host, studio]);
   useEffect(() => { if (!studio && passLive(pass)) diyStep("email"); }, [pass, studio, host]);
   useEffect(() => { if (!studio && answered.length) diyStep("start"); }, [answered.length > 0, studio, host]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!studio && express) diyStep("quick"); }, [express, studio]);
@@ -1288,7 +1288,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     catch (e: any) { toast(e?.message || "That code isn't right.", "bad"); }
     setBusy(false);
   };
-  const [num, setNum] = useState<{ n: number; k: string } | null>(null);
+  const [num] = useState<{ n: number; k: string } | null>(null);
   const send = async () => {
     if (!host) return;
     if (!f.person.trim()) return toast("Please tell us your name.", "bad");
@@ -1298,7 +1298,12 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     try {
       const sent = await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass.otp ? { otp: pass.otp } : { skip: pass.skip }), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) });
       try { localStorage.setItem("diy-me", JSON.stringify({ person: f.person.trim(), phone: f.phone.trim() })); } catch { /* private window */ }
-      if (sent?.num) setNum({ n: sent.num, k: sent.k || "" });
+      if (sent?.num) {
+        // Straight to its tracking page (it signs in by itself with the number and key), with nothing more to press.
+        setBusy(false); onSent(); onClose();
+        location.hash = `${TRACK_HASH}=${String(sent.num).padStart(4, "0")}${sent.k ? "&k=" + sent.k : ""}`.replace(/^#?/, "#");
+        return;
+      }
       setDone(true); onSent();
     } catch (e: any) { toast(e?.message || "Couldn't send. Please try again.", "bad"); }
     setBusy(false);
@@ -1469,6 +1474,8 @@ async function refSheet(k: Kind, as: RefExt, studio: any, host: DesignHost | nul
 function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: string }; studio: boolean }) {
   useDiyLook(useDiyBg(true));
   const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
+  // The tracking page is counted too, as its own page of the DIY Studio (not when the Studio itself opens it).
+  useEffect(() => { if (!studio && host) diyVisit(host, "/design/track"); }, [host, studio]);
   const [num, setNum] = useState(start.num), [mail, setMail] = useState("");
   const [t, setT] = useState<Track | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [pv, setPv] = useState<{ design: Design; a: Answers } | null>(null), [opening, setOpening] = useState(false);

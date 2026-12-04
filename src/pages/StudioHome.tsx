@@ -1,6 +1,7 @@
 // Home: the Studio's overview, worked out from the projects already loaded (nothing extra is fetched,
 // except the count of new DIY submissions the Projects page also shows).
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { siteLive } from "../lib/cfdb";
 import { TEMPLATES, TEMPLATE_LIST } from "../schema";
 import type { ProjectMeta, Studio, StudioIndex } from "../lib/studio";
 import { timeAgo } from "../lib/util";
@@ -63,7 +64,20 @@ function visits30(ps: ProjectMeta[]): { days: Day[]; views: number; visitors: nu
 }
 const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
 function VisitsCard({ ps }: { ps: ProjectMeta[] }) {
-  const d = useMemo(() => visits30(ps), [ps]);
+  const base = useMemo(() => visits30(ps), [ps]);
+  // Live: new page views on the sites (pushed by their databases while this page is on screen) move the graph by themselves.
+  const [extra, setExtra] = useState<Record<string, number>>({});
+  const live = useMemo(() => ps.filter((p) => p.host?.cf).slice(0, 24), [ps.map((p) => p.id + (p.host?.cf?.api || "")).join()]);
+  useEffect(() => {
+    if (!base || !live.length) return;
+    const since = Date.now();
+    const stops = live.map((p) => siteLive(p.host!.cf!, p.host!.kind === "cloudflare" ? p.host!.account : undefined, (m) => {
+      if (!m.hits?.length) return;
+      setExtra((x) => { const o = { ...x }; for (const h of m.hits!) { const k = new Date(+h.ts).toISOString().slice(0, 10); o[k] = (o[k] || 0) + 1; } return o; });
+    }, since));
+    return () => stops.forEach((f) => f());
+  }, [!!base, live]);
+  const d = useMemo(() => { if (!base) return null; const add = Object.values(extra).reduce((a, b) => a + b, 0); return add ? { ...base, views: base.views + add, days: base.days.map((x) => (extra[x.day] ? { ...x, v: x.v + extra[x.day] } : x)) } : base; }, [base, extra]);
   const W = 640, H = 170, P = 6;
   const link = <a href="#/analytics" className="text-[13px] font-semibold text-brand-200 hover:underline">Analytics →</a>;
   if (!d) return (

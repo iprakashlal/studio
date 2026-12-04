@@ -21,16 +21,22 @@ const flush = () => { if (H && queue.length) post("/a/ev", { diy: H.studio, pv, 
 const look = () => { const now = Date.now(); if (since) shown += now - since; since = document.visibilityState === "visible" ? now : 0; };
 const end = () => { look(); flush(); if (H) post("/a/end", { diy: H.studio, pv, sec: Math.round(shown / 1000), depth }); };
 
-/** Counts this visit (once per page load). */
-export function diyVisit(host: DesignHost) {
-  if (H || quiet()) return;
-  H = host; pv = Math.random().toString(36).slice(2, 12);
+/** Counts a view of the DIY Studio page, or of one of its own pages (the tracking page "/design/track", the themes
+ *  "/themes"): one view per page opened, so moving from one to another in the same visit counts each of them. */
+let lastPath = "";
+export function diyVisit(host: DesignHost, path = "/design") {
+  if (quiet()) return;
+  if (H && path === lastPath) return;
+  const first = !H;
+  if (!first) end();          // the page they leave: its time and depth
+  H = host; pv = Math.random().toString(36).slice(2, 12); lastPath = path; shown = 0; depth = 0; done.clear();
   // Campaign tags can sit in the address (?utm_source=…) or after the page's own #/design?…
   const q = new URLSearchParams(location.search), hq = new URLSearchParams(location.hash.split("?")[1] || ""), w = innerWidth || 1200;
   const src = q.get("utm_source") || q.get("ref") || hq.get("utm_source") || hq.get("ref") || "";
-  post("/a/hit", { diy: host.studio, pv, path: "/design", ref: document.referrer || "", host: location.hostname, dev: w < 768 ? "mobile" : w < 1100 ? "tablet" : "desktop", src });
-  addEventListener("scroll", () => { const d = document.documentElement, h = Math.max(1, d.scrollHeight - innerHeight); depth = Math.max(depth, Math.min(100, Math.round((scrollY / h) * 100))); }, { passive: true });
+  post("/a/hit", { diy: host.studio, pv, path, ref: first ? document.referrer || "" : "", host: location.hostname, dev: w < 768 ? "mobile" : w < 1100 ? "tablet" : "desktop", src });
   since = document.visibilityState === "visible" ? Date.now() : 0;
+  if (!first) return;
+  addEventListener("scroll", () => { const d = document.documentElement, h = Math.max(1, d.scrollHeight - innerHeight); depth = Math.max(depth, Math.min(100, Math.round((scrollY / h) * 100))); }, { passive: true });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") end(); else look(); });
   addEventListener("pagehide", end);
   setInterval(flush, 8000);

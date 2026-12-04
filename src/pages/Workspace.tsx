@@ -349,16 +349,17 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
 
 /** Under "New project": whose projects are shown. An Administrator can view as anyone; everyone else sees their role. */
 function WhoseProjects({ role, viewAs, onPick }: { role: ReturnType<typeof useMyRole>; viewAs: string; onPick: (email: string) => void }) {
-  const [people, setPeople] = useState<{ email: string; role: string }[]>([]), [open, setOpen] = useState(false), [at, setAt] = useState(0);
+  const [people, setPeople] = useState<{ email: string; role: string; name?: string }[]>([]), [open, setOpen] = useState(false), [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (role.admin && role.api) cfCall<any>(role.api, "/roles?scope=" + encodeURIComponent(role.scope)).then((r) => setPeople((r.members || []).filter((m: any) => m.role !== "owner" && m.role !== "partner").map((m: any) => ({ ...m, label: roleLabel(m.role, r.custom) })))).catch(() => {}); }, [role.admin, role.api, role.scope]);
   useEffect(() => { if (!open) return; const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; addEventListener("mousedown", out); return () => removeEventListener("mousedown", out); }, [open]);
   if (!role.admin) return <p className="rounded-full border border-ink-700 bg-ink-900 px-3 py-1.5 text-[12.5px] text-ink-300" title="These are your own projects; only you and the Administrators see them.">Signed in as <b className="text-ink-100">{role.label || roleLabel(role.role)}</b></p>;
   if (!people.length) return null;
-  const opts = [{ email: "", name: "Me and the Administrators", sub: "The Studio's main projects" }, ...people.map((m) => ({ email: m.email, name: m.email, sub: (m as any).label || roleLabel(m.role) }))];
+  // Each person by their name (from Role Management) with their email, then their role.
+  const opts = [{ email: "", name: "Me and the Administrators", mail: "", sub: "The Studio's main projects" }, ...people.map((m) => { const nm = String(m.name || "").trim(); return { email: m.email, name: nm || m.email, mail: nm ? m.email : "", sub: (m as any).label || roleLabel(m.role) }; })];
   const cur = opts.find((o) => o.email === viewAs) || opts[0];
   const pick = (email: string) => { setOpen(false); if (email !== viewAs) onPick(email); };
-  const Face = ({ o }: { o: (typeof opts)[number] }) => <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-extrabold ${o.email ? "bg-brand-500/20 text-brand-200" : "bg-emerald-500/20 text-emerald-200"}`}>{o.email ? o.email[0].toUpperCase() : "★"}</span>;
+  const Face = ({ o }: { o: (typeof opts)[number] }) => <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-extrabold ${o.email ? "bg-brand-500/20 text-brand-200" : "bg-emerald-500/20 text-emerald-200"}`}>{o.email ? o.name[0].toUpperCase() : "★"}</span>;
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") { setOpen(false); return; }
     if (!open && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) { e.preventDefault(); setAt(Math.max(0, opts.indexOf(cur))); setOpen(true); return; }
@@ -371,14 +372,14 @@ function WhoseProjects({ role, viewAs, onPick }: { role: ReturnType<typeof useMy
       <span id="viewas-l" className="text-[12.5px] font-semibold text-ink-300">View as</span>
       <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-labelledby="viewas-l" onClick={() => { setAt(Math.max(0, opts.indexOf(cur))); setOpen((v) => !v); }}
         className={`flex min-w-[15rem] max-w-[20rem] items-center gap-2.5 rounded-full border bg-ink-900 py-1 pl-1 pr-3 text-left text-[13px] shadow-sm transition hover:border-ink-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400 ${open ? "border-brand-400" : viewAs ? "border-brand-500/60" : "border-ink-700"}`}>
-        <Face o={cur} /><span className="min-w-0 flex-1 truncate font-semibold text-ink-100">{cur.name}</span>
+        <Face o={cur} /><span className="min-w-0 flex-1 truncate font-semibold text-ink-100" title={cur.mail || undefined}>{cur.name}{cur.mail && <span className="font-normal text-ink-400"> · {cur.mail}</span>}</span>
         <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-ink-400 transition ${open ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {open && <ul role="listbox" aria-labelledby="viewas-l" className="absolute right-0 top-full z-30 mt-2 max-h-80 w-[20rem] overflow-y-auto rounded-2xl border border-ink-700 bg-ink-900/95 p-1.5 shadow-2xl backdrop-blur">
         {opts.map((o, i) => (
           <li key={o.email || "me"} role="option" aria-selected={o.email === viewAs} onMouseEnter={() => setAt(i)} onClick={() => pick(o.email)}
             className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-[13px] ${i === at ? "bg-ink-800" : ""}`}>
-            <Face o={o} /><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-100">{o.name}</span><span className="block truncate text-[11.5px] text-ink-400">{o.sub}</span></span>
+            <Face o={o} /><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink-100">{o.name}</span>{o.mail && <span className="block truncate text-[12px] text-ink-300">{o.mail}</span>}<span className="block truncate text-[11.5px] text-ink-400">{o.sub}</span></span>
             {o.email === viewAs && <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-brand-300"><path d="M20 6 9 17l-5-5" /></svg>}
           </li>
         ))}

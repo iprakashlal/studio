@@ -137,7 +137,7 @@ const RAW: Step[] = [
   },
   { id: "email", group: "basics", label: "Contact email", type: "text", optional: true, ask: () => "Which email address should customers see?", ph: () => "e.g. hello@yourname.com", help: () => "Skip if you'd rather not." },
   { id: "phone", group: "basics", label: "Phone / WhatsApp", type: "text", optional: true, ask: () => "What phone or WhatsApp number should customers see?", ph: () => "e.g. +91 98765 43210", help: () => "It is shown on the website. Skip if you'd rather not." },
-  { id: "wabtn", group: "basics", label: "WhatsApp button", type: "choice", optional: true, when: (a) => !!a.phone?.trim(), ask: () => "Show a WhatsApp chat button on your website?", options: YN },
+  { id: "wabtn", group: "basics", label: "WhatsApp button", type: "choice", optional: true, /* switched on in the site's settings instead */ when: () => false, ask: () => "Show a WhatsApp chat button on your website?", options: YN },
   { id: "city", group: "basics", label: "City", type: "text", optional: true, ask: () => "Which city are you in?", ph: () => "e.g. Mumbai", help: () => "Skip it if you work online or don't want to show it." },
   { id: "social", group: "basics", label: "Social links", type: "text", optional: true, ask: (a) => (S(a) ? "What is your Instagram page link?" : "Do you have an Instagram or another page to link? Paste the link or your @name."), ph: () => "e.g. @yourname or https://instagram.com/yourname" },
   { id: "domain", group: "basics", label: "Custom domain", type: "text", optional: true, ask: () => "Do you already have your own website address (domain)?", ph: () => "e.g. yourname.com", help: () => "Only if you have one. We'll connect it when we publish." },
@@ -638,7 +638,9 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
   const yes = (v?: string) => v === "yes", many = (v?: string) => (v || "").split(",").map((x) => x.trim()).filter(Boolean), TS = typedSections(a);
   for (const k of Object.keys(TS) as (keyof DocSections)[]) if (!(ds as any)[k]?.length && !(ds as any)[k]) (ds as any)[k] = (TS as any)[k];
   if (a.domain?.trim()) put("seo.siteUrl", /^https?:\/\//i.test(a.domain.trim()) ? a.domain.trim() : "https://" + a.domain.trim().replace(/^\/+/, ""));
-  if (yes(a.wabtn) && phone) put("addons.chat", { on: true, kind: "whatsapp", value: digits(phone), label: "Chat with us", message: name ? `Hello ${name}!` : "Hello!", side: "right", showLabel: true });
+  // The WhatsApp chat button shows only once it's switched on in the site's settings (Studio or the site's admin):
+  // the number is filled in, ready, but off.
+  if (phone) put("addons.chat", { on: false, kind: "whatsapp", value: digits(phone), label: "Chat with us", message: name ? `Hello ${name}!` : "Hello!", side: "right", showLabel: true });
   if (kind === "portfolio") {
     const intro = (a.intro || "").trim(), yrs = (a.years || "").trim().replace(/[^\d+]/g, "");
     if (intro) put("hero.role", intro);

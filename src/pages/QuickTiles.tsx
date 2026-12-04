@@ -3,7 +3,8 @@
 // project's card over into a window (ui/FlipModal).
 import { useEffect, useState, type ReactNode } from "react";
 import { cleanContact, type ClientContact, type ProjectMeta, type Studio, type StudioIndex } from "../lib/studio";
-import { cfCall, cfSession, siteEnquiries } from "../lib/cfdb";
+import { cfCall, cfSession, cfxList, siteEnquiries } from "../lib/cfdb";
+import { designHost, diyCode, diyGet } from "../lib/designapi";
 import { loadHostConfig } from "../lib/studiohost";
 import { siteAddress } from "../lib/hosting";
 import { TEMPLATES } from "../schema";
@@ -92,6 +93,27 @@ export function QuickSetup({ project, onClose, start, from, studio, onIndex, onC
   // Client: name and how to reach them, saved on the project in the Studio.
   const [c, setC] = useState({ client: project.client || "", ...(project.contact || {}) } as { client: string } & ClientContact), [saving, setSaving] = useState(""), [msg, setMsg] = useState("");
   const dirty = JSON.stringify(cleanContact(c) || {}) !== JSON.stringify(project.contact || {}) || c.client.trim() !== (project.client || "");
+  // Filled in already (saved on the project, or what the customer sent with a DIY order): shown, not edited here.
+  // Only the empty ones can be typed in.
+  const [fromDiy, setFromDiy] = useState<Record<string, string>>({});
+  const locked = (k: "client" | keyof ClientContact) => !!(k === "client" ? (project.client || "").trim() : (project.contact as any)?.[k]) || !!fromDiy[k];
+  useEffect(() => {
+    if (!project.diy) return; let live = true;
+    designHost().then(async (h) => { if (!h || !live) return; const st = await diyGet(h, project.diy!.num).catch(() => null); if (!st || !live) return;
+      const got: Record<string, string> = {}; if (st.person) got.client = st.person; if (st.email) got.email = st.email; if (st.phone) got.phone = st.phone; if (st.city) got.city = st.city;
+      const use: Record<string, string> = {}; for (const [k, v] of Object.entries(got)) if (!(k === "client" ? (project.client || "").trim() : (project.contact as any)?.[k])) use[k] = v;
+      setFromDiy(use); setC((x) => ({ ...x, ...use }));
+    });
+    return () => { live = false; };
+  }, [project.id]);
+  // The Cloudflare account's name (as kept in the Studio's database), for Publish.
+  const [acctName, setAcctName] = useState("");
+  useEffect(() => {
+    const a = h?.kind === "cloudflare" ? h.account : ""; if (!a) return; let live = true;
+    loadHostConfig().then(async (hc) => { if (!hc || hc.kind !== "cloudflare" || !cfSession.load(hc.api)) return; const l = await cfxList(hc.api, hc.studio).catch(() => null); if (!l || !live) return;
+      setAcctName(l.main === a ? "the Studio's main account" : l.accounts.find((x) => x.id === a)?.name || ""); }).catch(() => {});
+    return () => { live = false; };
+  }, [h?.account]);
   const saveClient = async () => {
     if (!studio || !onIndex) return; setSaving("client"); setMsg("");
     try { onIndex(await studio.updateMeta(project.id, { client: c.client.trim().slice(0, 120), contact: cleanContact(c) }, "Update client details")); setMsg("Saved"); }
@@ -106,7 +128,7 @@ export function QuickSetup({ project, onClose, start, from, studio, onIndex, onC
   const last = [...(project.exports || [])].sort((a, b) => b.at.localeCompare(a.at))[0];
   const field = (k: keyof ClientContact, label: string, type = "text", ph = "") => (
     <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300">{label}
-      <input className="input" type={type} value={c[k] || ""} placeholder={ph} autoComplete="off" onChange={(e) => setC({ ...c, [k]: e.target.value })} /></label>
+      <input className="input disabled:cursor-not-allowed disabled:opacity-80" type={type} value={c[k] || ""} placeholder={locked(k) ? "" : ph} autoComplete="off" disabled={locked(k)} title={locked(k) ? (fromDiy[k] ? "From the customer's DIY order" : "Saved on the project") : undefined} onChange={(e) => setC({ ...c, [k]: e.target.value })} /></label>
   );
   const w = whereLive(project);
   return (
@@ -122,10 +144,10 @@ export function QuickSetup({ project, onClose, start, from, studio, onIndex, onC
       {tab === "notes" && studio && <button type="button" className="btn btn-pri btn-sm" disabled={!note || note.text === noteWas || !!saving} onClick={saveNote}>{saving === "note" ? "Saving…" : "Save note"}</button>}
     </div>}>
       {tab === "client" && <>
-        <Sec title="Client" note="Who this website is for and how to reach them. Kept in the Studio only: never shown on the site.">
+        <Sec title="Client" note={`Who this website is for and how to reach them. Kept in the Studio only: never shown on the site.${Object.keys(fromDiy).length ? " Filled in from the customer's DIY order: press Save client details to keep it on the project." : ""} What's filled in stays as it is; empty boxes can be filled.`}>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300 sm:col-span-2">Name
-              <input className="input" value={c.client} placeholder="Client or contact person" onChange={(e) => setC({ ...c, client: e.target.value })} /></label>
+              <input className="input disabled:cursor-not-allowed disabled:opacity-80" value={c.client} placeholder="Client or contact person" disabled={locked("client")} title={locked("client") ? (fromDiy.client ? "From the customer's DIY order" : "Saved on the project") : undefined} onChange={(e) => setC({ ...c, client: e.target.value })} /></label>
             {field("company", "Company / business")}
             {field("city", "City")}
             {field("email", "Email", "email", "name@example.com")}
@@ -164,12 +186,12 @@ export function QuickSetup({ project, onClose, start, from, studio, onIndex, onC
           <dl className="divide-y divide-ink-800">
             <Fact k="Status">{project.status === "published" ? "Published" : project.status === "exported" ? "Exported" : "Draft"}</Fact>
             <Fact k="Host">{h ? host : project.publish ? "GitHub Pages" : ""}</Fact>
-            <Fact k="Address">{w.url && <a className="text-brand-300 hover:underline" href={w.url} target="_blank" rel="noopener noreferrer">{w.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>}</Fact>
+            <Fact k="Worker address">{w.url && <a className="text-brand-300 hover:underline" href={w.url} target="_blank" rel="noopener noreferrer">{w.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>}</Fact>
             {h && h.url && siteAddress(h) !== h.url.replace(/\/?$/, "/") && <Fact k="Default address">{h.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</Fact>}
             <Fact k="Own domain">{h?.domain ? h.domain : h?.domainSetup ? `${h.domainSetup.name} (waiting for its nameservers)` : ""}</Fact>
             {h && <Fact k="Site name">{h.siteName}</Fact>}
-            {h?.kind === "cloudflare" && <Fact k="Account">{h.account ? <span className="font-mono text-[12.5px]">{h.account.slice(0, 8)}…</span> : ""}</Fact>}
-            {h?.cf && <Fact k="Its data">{project.diy?.plan === "self" ? "Its own database on its account" : "The site's database on Cloudflare"}</Fact>}
+            {h?.kind === "cloudflare" && <Fact k="Account">{h.account ? <span className="flex flex-wrap items-center gap-2"><span className="break-all font-mono text-[12.5px]">{h.account}</span>{acctName && <span className="text-ink-300">{acctName}</span>}{project.diy && <span className="chip px-2 py-0 font-mono text-[11px]">{diyCode(project.diy.num)}</span>}</span> : ""}</Fact>}
+            {h?.cf && <Fact k="Its data">{`${project.diy?.plan === "self" ? "Its own database" : "The site's database"} on ${h.kind === "cloudflare" ? "Cloudflare" : h.kind === "netlify" ? "Netlify" : "its host"}${acctName ? ` · ${acctName}` : h.kind === "cloudflare" && h.account ? ` · account ${h.account}` : ""}`}</Fact>}
             {project.publish && <Fact k="GitHub">{`${project.publish.owner}/${project.publish.repo} · ${project.publish.branch}`}</Fact>}
           </dl>
         </Fold>

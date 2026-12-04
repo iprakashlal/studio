@@ -1224,7 +1224,7 @@
   ], function (c, h) {
     var host = (c.brand.logoText || "me").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "me";
     var cmds = ["whoami", "about"].concat(on(c, "work") ? ["work"] : [], c.projects.items.length && on(c, "projects") ? ["projects"] : [], on(c, "skills") ? ["skills"] : [], on(c, "contact") ? ["contact"] : [], ["help", "clear"]);
-    return kxNav(c, h) + '<main id="top"><section class="kxc-hero"><div style="width:min(100%,940px)"><div class="kxc-win" role="region" aria-label="' + h.esc((h.lab && h.lab("terminal", "Terminal")) || "Terminal") + '"><div class="kxc-bar"><i></i><i></i><i></i><span>' + h.esc(host) + ' — zsh</span></div><div class="kxc-out" aria-live="polite"></div><form class="kxc-in"><span>' + h.esc(host) + ' %</span><input aria-label="' + h.esc((h.lab && h.lab("typeCommand", "Type a command")) || "Type a command") + '" autocomplete="off" spellcheck="false" placeholder="help"></form><div class="kxc-chips">' + cmds.map(function (x) { return '<button type="button" data-cmd="' + x + '">' + x + "</button>"; }).join("") + '</div></div><p class="kxc-note">' + L(h, "cliNote", "Type a command, tap one, or scroll for the plain page.") + "</p></div></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
+    return kxNav(c, h) + '<main id="top"><section class="kxc-hero"><h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">' + h.esc(String(((c.hero && [c.hero.firstName, c.hero.lastName].filter(Boolean).join(" ")) || c.brand.logoText || "")).replace(/<[^>]*>/g, "")) + '</h1><div style="width:min(100%,940px)"><div class="kxc-win" role="region" aria-label="' + h.esc((h.lab && h.lab("terminal", "Terminal")) || "Terminal") + '"><div class="kxc-bar"><i></i><i></i><i></i><span>' + h.esc(host) + ' — zsh</span></div><div class="kxc-out" aria-live="polite"></div><form class="kxc-in"><span>' + h.esc(host) + ' %</span><input aria-label="' + h.esc((h.lab && h.lab("typeCommand", "Type a command")) || "Type a command") + '" autocomplete="off" spellcheck="false" placeholder="help"></form><div class="kxc-chips">' + cmds.map(function (x) { return '<button type="button" data-cmd="' + x + '">' + x + "</button>"; }).join("") + '</div></div><p class="kxc-note">' + L(h, "cliNote", "Type a command, tap one, or scroll for the plain page.") + "</p></div></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
   }, function (root, c, h) {
     var out = root.querySelector(".kxc-out"), form = root.querySelector(".kxc-in"), inp = form.querySelector("input"), host = form.querySelector("span").textContent, busy = 0, hist = [], hi = 0;
     var e = h.esc, strip = function (s) { return String(s || "").replace(/\*/g, ""); }, A = c.about, P = projectsOf(c);
@@ -1299,7 +1299,8 @@
     ".kxl-ctl{position:absolute;z-index:4;right:var(--pad);bottom:clamp(40px,8vw,100px);display:flex;gap:10px}",
     ".kxl-ctl button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.5);background:none;color:#fff;font-size:20px;cursor:pointer}.kxl-ctl button:hover{background:#fff;color:#000}",
     ".kxl-bar{position:absolute;z-index:4;left:0;bottom:0;height:3px;background:var(--c1);width:0}",
-    ".k-kx-slices .kx-nav{color:#fff}",
+    // white menu over the full-screen pictures: a soft shadow keeps it readable on a light one
+    ".k-kx-slices .kx-nav{color:#fff}.k-kx-slices .kx-nav :is(a,.kx-logo){text-shadow:0 1px 2px rgba(0,0,0,.5),0 0 18px rgba(0,0,0,.4)}.k-kx-slices .kx-nav .kx-cta{text-shadow:none}",
     "@media(prefers-reduced-motion:reduce){.kxl-strip{transition:none}}",
     "@media(max-width:640px){.kxl-ctl{bottom:auto;top:84px}}",
   ], function (c, h) {
@@ -1693,7 +1694,12 @@
     P + "[data-pl-bg=video] :is(main>section.sec){background:transparent}",
     /* colour treatment */
     P + "[data-pl-color=tint] main>section.sec:nth-of-type(3n+1){background:color-mix(in srgb,var(--c1) 9%,var(--bg))}" + P + "[data-pl-color=tint] main>section.sec:nth-of-type(3n+2){background:color-mix(in srgb,var(--c2) 9%,var(--bg))}" + P + "[data-pl-color=tint] main>section.sec:nth-of-type(3n){background:color-mix(in srgb,var(--c3) 9%,var(--bg))}",
-    P + "[data-pl-color=dark] :is(.hero,.foot,#contact){background:var(--deep);color:var(--on-deep,#fff)}" + P + "[data-pl-color=dark] :is(.hero,#contact) :is(.eyebrow,.h-role,.m,.lede,.h-meta *){color:inherit}",
+    P + "[data-pl-color=dark] :is(.hero,.foot,#contact){background:var(--deep);color:var(--on-deep,#fff)}" + P + "[data-pl-color=dark] :is(.hero,#contact) :is(.eyebrow,.h-role,.m,.lede,.h-meta *){color:inherit}" +
+      // a hero drawn on light cards of its own (bento tiles, the framed card): their words keep the card's own ink
+      // the words a theme colours with its text colour (a second line of the name, the intro) turn light on the dark hero too;
+      // light cards of the hero's own (bento tiles, the framed card) keep the theme's own text colour
+      P + "[data-pl-color=dark]{--pl-text0:var(--text);--pl-soft0:var(--soft)}" + P + "[data-pl-color=dark] :is(.hero,#contact){--text:var(--on-deep,#fff);--soft:color-mix(in srgb,var(--on-deep,#fff) 74%,transparent)}" +
+      P + "[data-pl-color=dark] :is(.hero .hx-t,[data-layout=framed] .hero .hero-grid){--text:var(--pl-text0);--soft:var(--pl-soft0);--pl-ink:var(--pl-text0);color:var(--pl-text0)}",
     P + "[data-pl-color=duo] .s-h2 em," + P + "[data-pl-color=duo] .h-name em{color:var(--c1)}" + P + "[data-pl-color=duo] .head .m{color:var(--c2)}" + P + "[data-pl-color=duo] .s-h2{background:linear-gradient(90deg,var(--text) 55%,var(--c1));-webkit-background-clip:text;background-clip:text;color:transparent}",
     P + "[data-pl-color=neon] :is(.h-name,.s-h2){text-shadow:0 0 18px color-mix(in srgb,var(--c1) 55%,transparent),0 0 42px color-mix(in srgb,var(--c1) 30%,transparent)}",
     P + "[data-pl-color=ink] main>section.sec .head{border-bottom:2px solid var(--text);padding-bottom:18px;margin-bottom:clamp(28px,4vw,48px)}" + P + "[data-pl-color=ink] .tile{box-shadow:6px 6px 0 var(--text)}",

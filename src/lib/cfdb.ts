@@ -508,8 +508,8 @@ export type LiveMsg = { hits?: LiveHit[]; now?: number; cur?: number; active?: n
  * 50 seconds, then the next); a site reached through the Studio (another account, not signed in here) is asked every
  * 5 seconds instead. Nothing is asked while the page is hidden. Returns a function that stops it.
  */
-export function siteLive(cf: { api: string; site: string }, account: string | undefined, on: (m: LiveMsg) => void): () => void {
-  let stopped = false, cur = Date.now() - 60_000, ctrl: AbortController | null = null, fails = 0;
+export function siteLive(cf: { api: string; site: string }, account: string | undefined, on: (m: LiveMsg) => void, since?: number): () => void {
+  let stopped = false, cur = since || Date.now() - 60_000, ctrl: AbortController | null = null, fails = 0;
   const diy = cf.site.startsWith("diy:");
   const wait = (ms: number) => new Promise<void>((ok) => { const t = setTimeout(ok, ms); const v = () => { if (document.visibilityState === "visible") { clearTimeout(t); ok(); } }; if (ms > 2000) document.addEventListener("visibilitychange", v, { once: true }); });
   const visible = () => new Promise<void>((ok) => { if (document.visibilityState === "visible") return ok(); const v = () => { if (document.visibilityState === "visible") { document.removeEventListener("visibilitychange", v); ok(); } }; document.addEventListener("visibilitychange", v); });

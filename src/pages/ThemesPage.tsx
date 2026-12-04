@@ -17,6 +17,9 @@ import { TEMPLATES } from "../schema";
 import { Preview } from "../editor/Preview";
 import { Logo, useToast, Skel } from "../ui/kit";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
+import { designHost } from "../lib/designapi";
+import { withStudioBadge } from "../lib/badge";
+import { diyVisit } from "../lib/diyanalytics";
 import { StudioPageLinksHere } from "./StudioPage";
 import { designPageOn, readDesignSettings, useDesignSettings } from "../lib/designs";
 
@@ -52,6 +55,8 @@ function link(p: { v: Kind; t?: string; list?: string[] }) {
 const readList = (): string[] => { try { return JSON.parse(localStorage.getItem(LS) || "[]").filter((id: string) => ALL.some((t) => t.id === id)); } catch { return []; } };
 
 export function ThemesPage({ signedIn }: { signedIn: boolean }) {
+  // Visitors to the public themes page are counted with the DIY Studio page's numbers, as its "/themes" page.
+  useEffect(() => { if (signedIn) return; let live = true; designHost().then((h) => { if (h && live) diyVisit(h, "/themes"); }).catch(() => {}); return () => { live = false; }; }, [signedIn]);
   const toast = useToast();
   const init = useMemo(parse, []);
   const [designOn, setDesignOn] = useState(designPageOn);
@@ -226,7 +231,7 @@ function HoverPreview({ kind, sample, theme, rect, onEnter, onLeave }: { kind: K
   const ready = useRef(false);
   useKindPhotos(kind);
   const content = withTheme(sample, kind, theme);
-  const send = useCallback(() => { if (ready.current && content) ref.current?.contentWindow?.postMessage({ type: "cms:content", content, assets: {} }, location.origin); }, [content]);
+  const send = useCallback(() => { if (ready.current && content) ref.current?.contentWindow?.postMessage({ type: "cms:content", content: withStudioBadge(content), assets: {} }, location.origin); }, [content]);
   useEffect(() => {
     const on = (e: MessageEvent) => { if (e.source === ref.current?.contentWindow && e.data?.type === "cms:ready") { ready.current = true; send(); } };
     addEventListener("message", on); return () => removeEventListener("message", on);

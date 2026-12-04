@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { cfRole, resendTestOnly, cfSendCode, cfSession, cfSignedIn, cfVerifyCode } from "../lib/cfdb";
 import type { CfSiteCfg } from "../lib/supa";
-import { Field, Logo, Spinner, useToast } from "../ui/kit";
+import { Field, Logo, Spinner } from "../ui/kit";
 import { GoogleButton } from "../ui/GoogleSignIn";
 import { PinLogin, PinSetup, pinNeedsSetup } from "../ui/PinSignIn";
 import { cfPinDev, cfPinInfo } from "../lib/cfdb";
@@ -60,14 +60,13 @@ export function CfGate({ cf, brand, onIn, footer }: { cf: CfSiteCfg; brand: stri
 }
 
 export function CfAccount({ cf, onSignOut }: { cf: CfSiteCfg; onSignOut: () => void }) {
-  const toast = useToast();
   const [who, setWho] = useState("");
   useEffect(() => { cfSignedIn(cf.api).then((e) => setWho(e || "")); }, []);
   return (
     <div className="card flex flex-col gap-3 p-5">
       <p className="text-sm text-ink-300">Signed in as <b className="text-ink-100">{who || "…"}</b> with an email code. You stay signed in on this device until you sign out, or after 30 minutes without activity.</p>
       <p className="hint">The site's owner adds or removes editors from Site Studio.</p>
-      <button type="button" className="btn self-start" onClick={() => { cfSession.clear(cf.api); toast("Signed out"); onSignOut(); }}>Sign out</button>
+      <p className="hint">Sign out is at the top right of the page.</p>
     </div>
   );
 }

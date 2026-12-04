@@ -1601,7 +1601,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           <div className="flex flex-wrap justify-center gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDeclined(null); setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button><a className="btn btn-pri btn-sm" href="#/design">Design a website</a></div>
         </section>
       </div>}
-      <main aria-hidden={declined ? true : undefined} className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl"} ${declined ? "pointer-events-none select-none blur-sm" : ""}`}>
+      <main aria-hidden={declined ? true : undefined} className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl justify-center"} ${declined ? "pointer-events-none select-none blur-sm" : ""}`}>
         {trackOff?.off && !trackPass ? <section style={bubSt()} className="diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center" role="status" aria-label="Under maintenance">
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-amber-400/15 text-2xl">🛠️</span>
           <h1 className="font-display text-2xl font-extrabold">Under maintenance</h1>

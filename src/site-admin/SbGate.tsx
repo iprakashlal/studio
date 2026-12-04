@@ -2,7 +2,7 @@
 // site_admins for this site can edit; anyone else is told so and signed out again.
 import { useEffect, useState } from "react";
 import { isAdmin, sbClient, sendCode, signedInEmail, verifyCode, type SbCfg } from "../lib/supa";
-import { Field, Logo, Spinner, useToast } from "../ui/kit";
+import { Field, Logo, Spinner } from "../ui/kit";
 
 export const sbSignOut = (sb: Pick<SbCfg, "url" | "key">) => sbClient(sb).auth.signOut().then(() => undefined, () => undefined);
 
@@ -62,14 +62,13 @@ export function SbGate({ sb, brand, onIn }: { sb: SbCfg; brand: string; onIn: ()
 }
 
 export function SbAccount({ sb, onSignOut }: { sb: SbCfg; onSignOut: () => void }) {
-  const toast = useToast();
   const [who, setWho] = useState("");
   useEffect(() => { signedInEmail(sb).then((e) => setWho(e || "")); }, []);
   return (
     <div className="card flex flex-col gap-3 p-5">
       <p className="text-sm text-ink-300">Signed in as <b className="text-ink-100">{who || "…"}</b> with an email code. You stay signed in on this device until you sign out, or after 30 minutes without activity.</p>
       <p className="hint">To add or remove editors, the site's owner edits the site_admins table in Supabase.</p>
-      <button type="button" className="btn self-start" onClick={async () => { await sbSignOut(sb); toast("Signed out"); onSignOut(); }}>Sign out</button>
+      <p className="hint">Sign out is at the top right of the page.</p>
     </div>
   );
 }

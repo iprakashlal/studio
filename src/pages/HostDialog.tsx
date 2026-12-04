@@ -490,13 +490,6 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       {/* Wide screens: the setup on the left (hosting and database side by side), and a publish rail on the right that stays in view. */}
       <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
-      {/* What publishing is doing, at the top where it is seen without scrolling. */}
-      {step && (
-        <ol ref={(el) => { if (el && !el.dataset.seen) { el.dataset.seen = "1"; el.scrollIntoView({ block: "start", behavior: "smooth" }); } }} aria-label="Publishing progress" className="flex flex-col gap-1 rounded-lg border border-brand-500/40 bg-ink-950 p-3 text-[13px]" aria-live="polite">
-          {step.i < 0 && <li>{step.detail}</li>}
-          {stepsFor(pagesKind).map((s, i) => <li key={s} className={i < step.i ? "text-emerald-300" : i === step.i ? "text-ink-100" : "text-ink-500"}>{i < step.i ? "✓" : i === step.i ? "…" : "·"} {s}{i === step.i && step.detail ? ` (${step.detail})` : ""}</li>)}
-        </ol>
-      )}
       {!host && <p className="text-sm text-ink-300">Moves this site off GitHub: <b>Cloudflare</b> or <b>Netlify</b> serves the pages, and <b>Cloudflare</b> or <b>Supabase</b> holds the content, photos and who can edit. The site keeps its own Picaffectz Web Studio (with email sign-in), and stays in step with this project.{project.publish ? " The GitHub copy isn't deleted; it simply stops being updated." : ""}</p>}
       {host && <p className="text-sm text-ink-300">Live at <a className="font-semibold text-brand-300 underline" href={siteAddress(host)} target="_blank" rel="noopener">{siteAddress(host)}</a> · {PAGES_LABEL[host.kind]} site <b>{host.siteName}</b> · content in {host.cf ? "Cloudflare" : "Supabase"}.</p>}
 
@@ -678,9 +671,19 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       <aside aria-label="Publish" className="flex flex-col gap-3 rounded-2xl border border-ink-700 bg-ink-950 p-4 shadow-lg xl:sticky xl:top-0">
       <div className="flex items-center gap-2"><span className={`grid h-7 w-7 place-items-center rounded-full text-[13px] font-extrabold ${pagesOk && dbOk ? "bg-emerald-500 text-white" : "bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/40"}`} aria-hidden>{pagesOk && dbOk ? "✓" : "!"}</span><b className="text-[15px]">Publish</b><span className="ml-auto text-[12px] text-ink-400">v{project.version + 1}</span></div>
       {host && <a className="truncate rounded-lg border border-ink-700 px-3 py-2 text-[13px] font-semibold text-brand-300 hover:border-brand-400" href={siteAddress(host)} target="_blank" rel="noopener" title="Open the live site">↗ {siteAddress(host).replace(/^https?:\/\//, "")}</a>}
-      {pagesOk && dbOk && <p className="flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-3 py-2 text-[13px] text-emerald-200" role="status"><span className="h-2 w-2 rounded-full bg-emerald-400" />Everything is ready to publish.</p>}
       {host && !dbMoving && <Toggle id="hd-content" label="Replace the site's content with this version" checked={withContent} onChange={setWithContent} />}
       {host && !dbMoving && <p className="hint">{withContent ? "Overwrites the live content in the database, including edits made in the site's own Picaffectz Web Studio. Photos it already has aren't uploaded again." : "Updates pages, design code and the Picaffectz Web Studio only. Content edited in the site's own Picaffectz Web Studio is kept."}</p>}
+
+      <Field label="Version note (optional)" htmlFor="hd-note"><input id="hd-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      <button type="button" className="btn btn-pri hidden w-full justify-center xl:flex" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button>
+      {/* What publishing is doing: right under the Publish button that started it. */}
+      {step && (
+        <ol ref={(el) => { if (el && !el.dataset.seen) { el.dataset.seen = "1"; el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }} aria-label="Publishing progress" className="flex flex-col gap-1 rounded-lg border border-brand-500/40 bg-ink-950 p-3 text-[13px]" aria-live="polite">
+          {step.i < 0 && <li>{step.detail}</li>}
+          {stepsFor(pagesKind).map((s, i) => <li key={s} className={i < step.i ? "text-emerald-300" : i === step.i ? "text-ink-100" : "text-ink-500"}>{i < step.i ? "✓" : i === step.i ? "…" : "·"} {s}{i === step.i && step.detail ? ` (${step.detail})` : ""}</li>)}
+        </ol>
+      )}
+      {pagesOk && dbOk && <p className="flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/5 px-3 py-2 text-[13px] text-emerald-200" role="status"><span className="h-2 w-2 rounded-full bg-emerald-400" />Everything is ready to publish.</p>}
       {!pagesOk || !dbOk ? (
         <div className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100" role="status">
           <b>Publish is waiting for:</b>
@@ -699,9 +702,6 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
           </ul>
         </div>
       ) : null}
-
-      <Field label="Version note (optional)" htmlFor="hd-note"><input id="hd-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      <button type="button" className="btn btn-pri hidden w-full justify-center xl:flex" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button>
       </aside>
       </div>
     </Modal>

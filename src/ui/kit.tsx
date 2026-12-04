@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { logoLoaderOn } from "./BusyOverlay";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MARK_URI } from "./logo";
 
@@ -219,7 +220,7 @@ export function StepLoader({ title, steps, at, detail }: { title: string; steps:
   return (
     <div className="flex w-[min(420px,calc(100vw-48px))] flex-col gap-3" role="status" aria-live="polite">
       <div className="flex items-end justify-between gap-3">
-        <span className="flex items-center gap-2.5 text-[15px] font-extrabold text-ink-100"><Logo size={10} />{title}</span>
+        <span className="flex items-center gap-2.5 text-[15px] font-extrabold text-ink-100">{logoLoaderOn() && <Logo size={10} />}{title}</span>
         <span className="font-mono text-2xl font-bold tabular-nums text-ink-100" aria-label={`${n} percent`}>{n}%</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-ink-700"><div className="h-full rounded-full bg-brand-400 transition-[width] duration-150" style={{ width: `${n}%` }} /></div>

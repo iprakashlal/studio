@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BusyOverlay } from "../ui/BusyOverlay";
 import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
 import { TourHost, type TourStep } from "../ui/Tour";
@@ -471,6 +472,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
 
   return (
     <div className="flex h-[100dvh] flex-col">
+      <BusyOverlay logo={<Logo size={20} />} />
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}{info.diy && <DiyPill code={info.diy} />}</span>
         <span className="text-xs text-ink-400">{tpl.name} · Picaffectz Web Studio</span>
@@ -487,6 +489,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
             : <button type="button" className="btn btn-sm" disabled={saving} onClick={dropDraft}>Delete draft</button>}
           <button type="button" className="btn btn-sm" data-tour="save" disabled={!dirty || saving} onClick={saveDraft} title="Saves a draft in the site's repository. The live site doesn't change.">Save</button>
           <button type="button" className="btn btn-pri btn-sm" data-tour="publish" disabled={(!dirty && !draftSha) || saving || !mayEdit} onClick={save} title={mayEdit ? "Makes your changes live." : "Your role can't save changes to this site. Ask its Administrator (Role Management)."}>Save &amp; publish</button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={async () => { if (dirty && !(await confirm("Sign out with unsaved changes?", "Your edits since the last save will be lost.", "Sign out", true))) return; toast("Signed out"); onSignOut(); }} title="Sign out of this site's admin on this device">Sign out</button>
         </div>
       </header>
       {moved && (

@@ -1282,12 +1282,14 @@ if (PREVIEW) {
 // The live site never shows the template's sample design: it waits for content.json (a returning visitor
 // gets the copy saved on the previous page at once), and only falls back to the defaults if loading fails.
 const CKEY = "site-content:" + location.pathname.replace(/[^/]*$/, "");
-if (PREVIEW) { if (!(SC && SC.wait())) { DREW = true; render(); } }
+if (PREVIEW) { /* the Studio sends the project's content at once: drawing the default first would flash another theme */ setTimeout(() => { if (!DREW && !(SC && SC.wait())) { DREW = true; render(); } }, 2500); }
 else {
   let shown = "";
-  try { const c = sessionStorage.getItem(CKEY); if (c) { const j = JSON.parse(c); if (SC && SC.take(j, SCO)) HAND = true; else { C = merge(DEFAULT, j); render(); shown = c; } } } catch (e) {}
+  let early = 0, cached = false, fromCache = () => {};
+  // The copy from this tab's last visit is drawn only when the fresh content is slow (450 ms): an older look never shows first and is then swapped.
+  try { const c = sessionStorage.getItem(CKEY); if (c) { const j = JSON.parse(c); if (SC && SC.take(j, SCO)) HAND = true; else { cached = true; fromCache = () => { if (shown) return; C = merge(DEFAULT, j); render(); shown = c; }; early = setTimeout(fromCache, 450); } } } catch (e) {}
   // A first visit: the page's outline shows while the content is fetched (the first render replaces it).
-  if (!shown && !HAND && window.SiteSkeleton) window.SiteSkeleton.show($("#app"));
+  if (!shown && !cached && !HAND && window.SiteSkeleton) window.SiteSkeleton.show($("#app"));
   const giveUp = setTimeout(() => { if (!shown && !HAND) { render(); shown = "default"; } }, 6000);
   const fromFile = () => fetch("content.json", { cache: "no-store" }).then((r) => (r.ok ? r.text() : null));
   // Hosted on the Studio's Cloudflare database: content is a public file there.
@@ -1295,13 +1297,13 @@ else {
   const fromDb = () => HOST.api ? fromCf() : fetch(HOST.db + "/rest/v1/site_content?select=content&site=eq." + encodeURIComponent(HOST.site), { cache: "no-store", headers: { apikey: HOST.key, ...(/^sb_/.test(HOST.key) ? {} : { Authorization: "Bearer " + HOST.key }) } })
     .then((r) => (r.ok ? r.json() : null)).then((j) => (j && j[0] && j[0].content ? JSON.stringify(j[0].content) : null)).catch(() => null).then((t) => t || fromFile());
   if (!HAND) (HOST ? fromDb() : fromFile()).then((txt) => {
-    clearTimeout(giveUp);
-    if (!txt) { if (!shown) render(); return; }
+    clearTimeout(giveUp); clearTimeout(early);
+    if (!txt) { if (cached) fromCache(); if (!shown) render(); return; }
     try { sessionStorage.setItem(CKEY, txt); } catch (e) {}
     if (txt === shown) return;
     const j = JSON.parse(txt); if (SC && SC.take(j, { ...SCO, drawn: !!shown, text: txt })) return;
     C = merge(DEFAULT, j); render();
-  }).catch(() => { clearTimeout(giveUp); if (!shown) render(); })
+  }).catch(() => { clearTimeout(giveUp); clearTimeout(early); if (cached) fromCache(); if (!shown) render(); })
     // what is left of each counted product, once the content is in (a placed order's page has nothing to redraw)
     .then(() => { if (revOn() && PAGE !== "product") revLoad().then(revFill); })
     .then(() => { if (stockOn()) stockLoad().then(() => { if (STOCK && !$(".done") && !$("#trackf") && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) render(); }); });

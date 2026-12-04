@@ -436,3 +436,12 @@ body:has(.studio-savebar:not([hidden])) .studio-fab { bottom: 5.5rem; }
 @media (max-width: 1279.98px) { .studio-nav { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent); scrollbar-width: none; } .studio-nav::-webkit-scrollbar { display: none; } }
 /* Nothing on a Studio screen may push the page wider than the screen (tables and menus scroll inside themselves). */
 body { overflow-x: clip; }
+
+/* Segmented choices (Cloudflare | Netlify, Edit | Preview…): one frame with a small gap and inner padding, and buttons
+   without their own shadow or border, so a layout's offset shadows can't make the buttons overlap each other. */
+:is([role="radiogroup"],[role="group"])[class~="flex"][class~="rounded-lg"][class~="border"] { gap: 4px; padding: 4px; border-radius: 12px; }
+:is([role="radiogroup"],[role="group"])[class~="flex"][class~="rounded-lg"][class~="border"] > .btn[class~="border-0"] { box-shadow: none !important; border: 0 !important; transform: none !important; margin: 0 !important; translate: none !important; }
+:is([role="radiogroup"],[role="group"])[class~="flex"][class~="rounded-lg"][class~="border"] > .btn[class~="border-0"]:not([aria-checked="true"]):not([aria-pressed="true"]):hover:not(:disabled) { background-color: rgb(var(--ink-700, 51 51 51) / .6); }
+@keyframes busyIn { from { opacity: 0; } }
+@keyframes busyPulse { 50% { transform: scale(.88); opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { [style*="busyPulse"] { animation: none !important; } }

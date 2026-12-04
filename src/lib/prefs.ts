@@ -17,6 +17,8 @@ export type SyncedPrefs = {
   clickToEdit?: boolean;
   /** The "DIY Studio" page: on or off, and where requests are sent. */
   design?: import("./designs").DesignSettings;
+  /** The progress loader shows the Studio's logo (on unless switched off). */
+  logoLoader?: boolean;
   /** Own links in the Studio's header (name + address), after the standard ones. */
   links?: { label: string; url: string }[];
 };
@@ -36,6 +38,7 @@ export function cleanPrefs(p: any): SyncedPrefs {
   if (typeof p.tour === "boolean") o.tour = p.tour;
   if (Array.isArray(p.payHidden)) o.payHidden = p.payHidden.filter((x: any) => typeof x === "string").slice(-300);
   if (typeof p.clickToEdit === "boolean") o.clickToEdit = p.clickToEdit;
+  if (typeof p.logoLoader === "boolean") o.logoLoader = p.logoLoader;
   if (Array.isArray(p.links)) { const l = cleanNavLinks(p.links); if (l.length) o.links = l; }
   if (p.design && typeof p.design === "object") { const d = cleanDesignSettings(p.design); if (Object.keys(d).length) o.design = d; }
   return o;
@@ -88,6 +91,7 @@ export function applyPrefs(p: SyncedPrefs | undefined) {
   if (typeof p.tour === "boolean") { put(KEYS.tour, p.tour ? "on" : "off"); dispatchEvent(new CustomEvent("site-admin:tour", { detail: { on: p.tour } })); }
   if (Array.isArray(p.payHidden)) { put(KEYS.pay, JSON.stringify(p.payHidden.filter((x) => typeof x === "string").slice(-500))); dispatchEvent(new Event("studio:pay-hidden")); }
   if (typeof p.clickToEdit === "boolean") put(KEYS.edit, p.clickToEdit ? "on" : "off");
+  if (typeof p.logoLoader === "boolean") { put("site-studio:logo-loader", p.logoLoader ? "on" : "off"); dispatchEvent(new Event("studio:logo-loader")); }
   if (p.design) writeDesignSettings(cleanDesignSettings(p.design));
   if (p.nav) {
     if (p.nav.view === "drawer" || p.nav.view === "list") put(KEYS.view, p.nav.view);

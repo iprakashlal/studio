@@ -502,6 +502,11 @@ export function SiteDbSignIn({ cf, small, what = "see and change what is kept th
       // No email on the site's database, or not one of its people yet: the Studio's database (which keeps that account's
       // token) gives it the Studio's email and adds you as its owner, then the code is sent again.
       const msg = String(x0?.message || "");
+      // A test sender (it can only mail its owner): the site is given the Studio's own email, then the code is sent again.
+      const testOnly = resendTestOnly(msg);
+      if (account && testOnly && testOnly !== to.toLowerCase()) {
+        try { const br = await siteBridge(cf, account); if (br) { await br({ op: "pdmail" }); await cfSendCode(cf.api, to, cf.site); setEmail(to); setSent(true); setBusy(false); return; } } catch (y: any) { x = y; }
+      }
       if (account && /Email isn't set up on this database|isn't a member here/i.test(msg)) {
         try {
           const br = await siteBridge(cf, account);

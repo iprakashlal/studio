@@ -281,6 +281,17 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
     const c = { api: setup.api, site: host.cf.site }; setCfSite(c); setDataMoved(true); setStep(null); await cfCheck(c);
     toast(`Data copied to ${accName(siteAcc)}. Sign in to it below if asked, then publish.`);
   });
+  // A site whose database is on another account (Client Shared Picaffectz): its sign-in codes go out with the Studio's
+  // own email (the verified sender), not that account's database's own one, which may be a test sender that can only
+  // mail its owner. Given once per session per site when this window opens; a site's own email (set in its Email
+  // settings) is kept as it is. Needs Publish from any device (the Studio's database keeps that account's token).
+  useEffect(() => {
+    const c = cfSite, acct = host?.account || "";
+    if (!c || !acct || !studioApi || c.api.replace(/\/+$/, "") === studioApi.replace(/\/+$/, "")) return;
+    const k = "site-studio:pdmail:" + c.api + "/" + c.site;
+    try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch { /* private mode */ }
+    siteBridge(c, acct).then((br) => br?.({ op: "pdmail" })).catch(() => { try { sessionStorage.removeItem(k); } catch { /* */ } });
+  }, [cfSite?.api, cfSite?.site, host?.account, studioApi]);
   /** Pages on one account (Client Shared Picaffectz, say) and the data still in the Studio's main database on another (a DIY
    *  self-edit website whose own database couldn't be made when it was built): the data is copied into a database of its
    *  own on the pages' account. Nothing is removed from the main database. */

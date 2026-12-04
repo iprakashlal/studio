@@ -5,8 +5,7 @@ import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
 import { themeCode } from "../themes/codes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Theme } from "../themes/catalog";
-import { BrandMark, brand, useBrand } from "../lib/brand";
-import { applyTint } from "../lib/tint";
+import { BrandMark, brand, setPageLook, useBrand } from "../lib/brand";
 import { TEMPLATES } from "../schema";
 import { Preview } from "../editor/Preview";
 import { Logo, Spinner, useToast } from "../ui/kit";
@@ -191,10 +190,9 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
     off(); const mo = new MutationObserver(off); mo.observe(de, { attributes: true, attributeFilter: ["data-layout"] });
     return () => { mo.disconnect(); const now = brand().layout || was; if (now && now !== "classic") de.dataset.layout = now; };
   }, []);
-  useEffect(() => {
-    if (mode || accent) applyTint(accent || base.tint || null, mode || base.mode);
-    return () => { const b = brand(); applyTint(b.tint || null, b.mode); };
-  }, [mode, accent, base, again]);
+  // Put on before the page is drawn, and kept over the Studio's own colours while the page is open (see setPageLook).
+  useLayoutEffect(() => { setPageLook({ tint: accent || base.tint || null, mode: mode || base.mode || "dark" }); }, [mode, accent, base, again]);
+  useLayoutEffect(() => () => setPageLook(null), []);
   useEffect(() => {
     const de = document.documentElement, id = "diy-look";
     if (ui.radius) de.dataset.diyR = ui.radius; else delete de.dataset.diyR;
@@ -300,9 +298,27 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
 /** The page's own background and text (Settings → DIY Studio → Background and text): drawn by fx.js, the script that draws a
  *  website section's background, so every kind works the same here. It says whether light or dark text suits the background; the
  *  page then wears its dark or light colours to match (returned here), unless the owner chose a text colour. */
+/** Light or dark interface colours, from the page background alone where it says so (its text setting, or a plain colour). */
+function bgMode(bg: any): "" | "light" | "dark" {
+  if (!bg?.on) return "";
+  if (bg.text === "light") return "dark"; if (bg.text === "dark") return "light";
+  if (!bg.text && bg.color && /^#[0-9a-f]{6}$/i.test(bg.color) && (!bg.kind || bg.kind === "anim" || bg.kind === "pattern" || bg.kind === "exploded")) {
+    const n = parseInt(bg.color.slice(1), 16), f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255) < 0.4 ? "dark" : "light";
+  }
+  return "";
+}
+/** The DIY page's colours as its settings (kept on this device) say, before anything is drawn: put on at once when the
+ *  page opens, so a reload never shows the Studio's own colours or loader first. */
+export function diyLookNow(): { tint: string | null; mode: string } {
+  const S = readDesignSettings(), ui = S.ui || {}, b = brand(), pre = diyPreset(ui.preset);
+  const pg = S.bg?.on || S.chat?.image ? "" : S.chat?.page || "";
+  const byPage = pg && /^#[0-9a-f]{6}$/i.test(pg) ? ((() => { const n = parseInt(pg.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55 ? "light" : "dark"; })()) : "";
+  return { tint: ui.accent || pre?.accent || b.tint || null, mode: bgMode(S.bg) || byPage || ui.mode || pre?.mode || b.mode || "dark" };
+}
 function useDiyBg(on: boolean): "" | "light" | "dark" {
   const bg = readDesignSettings().bg, key = JSON.stringify(bg || null);
-  const [auto, setAuto] = useState<"" | "light" | "dark">("");
+  const [auto, setAuto] = useState<"" | "light" | "dark">(() => (on ? bgMode(bg) : ""));
   useEffect(() => {
     const el = document.querySelector<HTMLElement>(".diy-page"); if (!el) return;
     const INK = ["--ink-100", "--ink-200", "--ink-300", "--ink-400"];

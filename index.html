@@ -11,6 +11,9 @@
     <!-- Search engines: the Studio and its theme gallery stay out of search results; the DIY Studio page (its own address, or
          #/design) may be listed. The app keeps this right once it knows which page this address shows (src/lib/robots.ts). -->
     <script>(function(){if(/^#\/design/.test(location.hash)||/^diy\./i.test(location.hostname))return;var m=document.createElement("meta");m.name="robots";m.content="noindex, nofollow";m.id="robots-meta";document.head.appendChild(m);})();</script>
+    <!-- Before anything else is drawn: the page's own light or dark colour (the DIY Studio page's as kept on this device, else
+         the Studio's), so a reload never flashes white first. The app takes over with the exact colours a moment later. -->
+    <script>(function(){try{var h=location.hash,ls=localStorage,dark=null,bg="";var diy=/^#\/design(\?|$)/.test(h)||(/^(#\/?)?$/.test(h)&&ls.getItem("studio-diy-home")===location.host);if(diy){var s=JSON.parse(ls.getItem("site-studio:design-page")||"null")||{},b=s.bg||{},u=s.ui||{};if(b.on&&b.color&&/^#[0-9a-f]{6}$/i.test(b.color)&&!b.kind)bg=b.color;if(b.on&&b.text)dark=b.text==="light";else if(u.mode)dark=u.mode==="dark";}if(dark===null){var r=JSON.parse(ls.getItem("studio-brand:"+location.pathname.replace(/[^/]*$/,""))||"null");dark=!r||r.mode!=="light";}var d=document.documentElement;d.style.background=bg||(dark?"#0b0e15":"#eef0f4");d.style.colorScheme=dark?"dark":"light";}catch(e){}})();</script>
     <title>Picaffectz Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" />

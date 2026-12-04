@@ -8,7 +8,13 @@ import { Gate } from "../ui/gate";
 import { useToast } from "../ui/kit";
 import { Workspace } from "./Workspace";
 import { ThemesPage } from "./ThemesPage";
-import { DesignPage } from "./DesignPage";
+import { DesignPage, diyLookNow } from "./DesignPage";
+import { setPageLook } from "../lib/brand";
+// The DIY Studio page (its #/design address, or the bare address of its own domain, as seen on this device before)
+// opens in its own colours from the first frame: no Studio colours or loader before it.
+const DIY_HOME = "studio-diy-home";
+const diyHere = () => { try { return /^#\/design(\?|$)/.test(location.hash) || (/^(#\/?)?$/.test(location.hash) && localStorage.getItem(DIY_HOME) === location.host); } catch { return false; } };
+if (diyHere()) setPageLook(diyLookNow());
 import { StudioPageLinks, StudioPageView } from "./StudioPage";
 import { ReviewPage } from "./ReviewPage";
 import { setBrand, useBrand } from "../lib/brand";
@@ -80,7 +86,7 @@ export function App() {
       writeDesignSettings(b.design);
       // The DIY Studio page's own address opens straight on that page.
       const dom = b.design?.domain, here = location.hostname.toLowerCase().replace(/^www\./, "");
-      if (dom && here === dom) { publicHome.current = { re: /^(#\/?)?$|^#\/(design|preview\/)/, to: "" }; setDiyHome(true); } /* (a DIY customer's preview link opens here too) */
+      if (dom && here === dom) { publicHome.current = { re: /^(#\/?)?$|^#\/(design|preview\/)/, to: "" }; setDiyHome(true); try { localStorage.setItem(DIY_HOME, location.host); } catch { /* private mode */ } } /* (a DIY customer's preview link opens here too) */
       else if (b.design?.gallery?.domain && here === b.design.gallery.domain) publicHome.current = { re: /^#\/themes/, to: "#/themes" };
       const home = publicHome.current;
       if (home && (!home.re.test(location.hash) || (home.to === "" && location.hash === "#/design"))) goTo(home.to);
@@ -128,7 +134,8 @@ export function App() {
 
   // Themes and DIY Studio are public pages: no sign-in is checked for them; they open at once (a tab that is already signed in keeps showing them as signed in).
   const publicHash = /^#\/(design|themes)(\?|$)/.test(route);
-  if (publicHash && !repo && host === undefined) return <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files"]} /></div>;
+  // (the DIY page, in its own colours already: just its background until it's ready, no Studio loader)
+  if (publicHash && !repo && host === undefined) return diyHere() ? <div className="min-h-screen bg-ink-950" aria-busy="true" /> : <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files"]} /></div>;
 
   // The theme gallery is public: anyone with the link can browse it without signing in.
   // DIY Studio: a chat that builds a preview site. Signed in, the Studio shows it (and keeps the previews).
@@ -147,7 +154,9 @@ export function App() {
   const rvw = /^#\/review\/([a-f0-9]{32})/.exec(hash);
   if (rvw && host !== undefined) return <ReviewPage token={rvw[1]} host={host} />;
 
+  if (host === undefined && !session && diyHere()) return <div className="min-h-screen bg-ink-950" aria-busy="true" />;
   if (host === undefined) return logoLoaderOn() ? <div className="grid min-h-screen place-items-center"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files", "Signing in"]} /></div> : <SkelDashboard />;
+  if (host?.kind === "cloudflare" && !repo && !brandDone && (hash === "" || hash === "#" || hash === "#/") && diyHere()) return <div className="min-h-screen bg-ink-950" aria-busy="true" />;
   if (host?.kind === "cloudflare" && !repo && !brandDone && (hash === "" || hash === "#" || hash === "#/")) return logoLoaderOn() ? <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files", "Opening the page"]} /></div> : <SkelDashboard />;
   if (host && !repo) return <StudioGate links={<StudioPageLinks host={host} where="gate" />} cfg={host} brand={brandName} onIn={(email) => { const s: Session = { cfg: { owner: host.kind, repo: host.studio, branch: "main" }, token: deviceSecret(host.studio), username: email }; sess.save(NS, s); setSession(s); }} />;
   if (!repo) {

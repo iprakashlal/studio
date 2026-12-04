@@ -25,10 +25,18 @@ function load(): Brand {
 let cur = load();
 const subs = new Set<(b: Brand) => void>();
 
+/** A page that wears a look of its own (the DIY Studio page): while it's set, the Studio's colours, arriving or changing,
+ *  don't go over it, so the page never shows the Studio's colours for a moment. */
+let pageLook: { tint: string | null; mode: string } | null = null;
+export function setPageLook(l: { tint: string | null; mode: string } | null) {
+  const same = JSON.stringify(l) === JSON.stringify(pageLook); pageLook = l;
+  if (!same) applyDoc(cur);
+}
 function applyDoc(b: Brand) {
   let l = document.querySelector<HTMLLinkElement>("link[rel=icon]");
   if (b.logo) { if (!l) { l = document.createElement("link"); l.rel = "icon"; document.head.appendChild(l); } l.href = b.logo; }
   else if (l) l.remove();
+  if (pageLook) { applyTint(pageLook.tint, pageLook.mode as any); delete document.documentElement.dataset.layout; return; }
   applyTint(b.tint || null, LAYOUT_MODE[layoutOk(b.layout)] || b.mode);
   if (layoutOk(b.layout)) document.documentElement.dataset.layout = layoutOk(b.layout); else delete document.documentElement.dataset.layout;
 }

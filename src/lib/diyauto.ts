@@ -28,13 +28,12 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     const note = (n: string) => diyAutoCall(h, { ...base, op: "dbnote", note: n.slice(0, 280) }).catch(() => {});
     if (s.main === false) {
       // On its own account (Client Shared Picaffectz): everything goes there, never into the Studio's main database. Its
-      // people and email first; then a database of its own there if Cloudflare makes one (else that account's database).
+      // people and email first; then a database of its own there. If either can't be made, the build stops.
       // If the account itself can't be used, the build stops (the Studio is told why) rather than putting it elsewhere.
       // (what went wrong is kept for the Studio by the database; the customer sees a plain line)
       // The exact reason is kept on the order (the Studio shows it under DIY → the order → Website setup note).
       const db = await diyAutoCall<{ api?: string; own?: boolean; note?: string }>(h, { ...base, op: "db" }).catch(() => ({} as { api?: string; own?: boolean; note?: string }));
-      if (!db.api) throw new Error("We're finishing your website's setup. It will go online shortly.");
-      if (db.own === false) await note("Its data is kept in its account's database (its own database couldn't be made: " + String(db.note || "") + ").");
+      if (!db.api || !db.own) throw new Error("We're finishing your website's setup. It will go online shortly.");
       if (db.own) {
         let seen = 0;
         for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
@@ -46,14 +45,8 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
       relayKey = "site:" + s.site; relays.set(relayKey, async (b) => { const r = await diyAutoCall<any>(h, { ...base, op: "bridge", b: { ...b, ...(dbId ? { db: dbId } : {}) } }); if (r?.db) dbId = r.db; return r; });
       ownApi = db.api;
     } else {
-      // On the Studio's own account: a database of its own there; if Cloudflare won't make it, the account's database.
-      try {
-        const db = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "db" });
-        let seen = db.bound ? 3 : 0;
-        for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }
-        if (seen >= 3) { await diyAutoCall(h, { ...base, op: "dbready" }); report("Finishing your website's storage", 7); await new Promise((ok) => setTimeout(ok, 16000)); }
-        else await note("Its own database wasn't connected within a minute.");
-      } catch (e: any) { await note(String(e?.message || "Its own database couldn't be made.")); }
+      // Never on the Studio's own account: a self-edit website keeps nothing in the Studio's database.
+      throw new Error("We're finishing your website's setup. It will go online shortly.");
     }
     report("Building your pages from your design", 8);
     if (!t.design) throw new Error("Your design couldn't be read.");

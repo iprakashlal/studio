@@ -17,6 +17,7 @@ import { TRACK_OFF_TEXT } from "../lib/designlook";
 import { maintEmails, maintHash } from "../lib/maintallow";
 import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, type Copy, type DesignRec } from "../lib/designs";
 import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnswer, readLookAnswer, resolvedLook, visibleAxes, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
+import { inkOn, modeOn } from "../lib/diylook";
 import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
@@ -175,7 +176,7 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
   // Light or dark: what the background says first (see useDiyBg), then the page's own colour when it has one (a light page colour
   // means the light colours, whatever was chosen), then the owner's choice.
   const ui = readDesignSettings().ui || {}, base = useBrand(), pg = readDesignSettings().bg?.on || readDesignSettings().chat?.image ? "" : readDesignSettings().chat?.page || "";
-  const byPage = pg ? ((() => { const n = parseInt(pg.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55 ? "light" : "dark"; })() as "light" | "dark") : "";
+  const byPage = pg && /^#[0-9a-f]{6}$/i.test(pg) ? modeOn(pg) : "";
   const pre = diyPreset(ui.preset), mode = auto || byPage || ui.mode || pre?.mode, accent = ui.accent || pre?.accent;
   // The Studio puts its own colours back on the page whenever its name and logo arrive from the database (for a visitor that is
   // just after the page opens, with the same values as last time). So the page's look is put on again each time that happens, and
@@ -203,7 +204,7 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
     flag("diyFrame", ui.frame); flag("diyAura", ui.aura); flag("diyGb", ui.glowBub); flag("diyGf", ui.glowField); flag("diyGn", ui.glowBtn);
     const g2 = ui.glow2 || "", gs = ui.glowSpeed === "slow" ? 9 : ui.glowSpeed === "fast" ? 2.6 : 5;
     // text that reads on a colour, and that colour as the three numbers the interface's colours are written in
-    const on = (hex: string) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.6 ? "17 17 17" : "255 255 255"; };
+    const on = inkOn;
     const S = readDesignSettings(), bgk = S.bg?.on ? S.bg : null, pageCol = bgk ? (bgk.kind ? "transparent" : bgk.color || "") : S.chat?.image ? "transparent" : S.chat?.page || "";
     if (ui.width) de.dataset.diyW = ui.width; else delete de.dataset.diyW;
     let st = document.getElementById(id) as HTMLStyleElement | null, link = document.getElementById(id + "-font") as HTMLLinkElement | null;
@@ -313,7 +314,7 @@ function bgMode(bg: any): "" | "light" | "dark" {
 export function diyLookNow(): { tint: string | null; mode: string } {
   const S = readDesignSettings(), ui = S.ui || {}, b = brand(), pre = diyPreset(ui.preset);
   const pg = S.bg?.on || S.chat?.image ? "" : S.chat?.page || "";
-  const byPage = pg && /^#[0-9a-f]{6}$/i.test(pg) ? ((() => { const n = parseInt(pg.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55 ? "light" : "dark"; })()) : "";
+  const byPage = pg && /^#[0-9a-f]{6}$/i.test(pg) ? modeOn(pg) : "";
   return { tint: ui.accent || pre?.accent || b.tint || null, mode: bgMode(S.bg) || byPage || ui.mode || pre?.mode || b.mode || "dark" };
 }
 function useDiyBg(on: boolean): "" | "light" | "dark" {
@@ -1431,7 +1432,7 @@ const bubVars = (hex: string): React.CSSProperties => {
   const v = light ? { 100: "17 17 17", 200: "40 42 52", 300: "64 68 82", 400: "88 94 110", 500: "120 126 142", 600: "176 180 194", 700: "200 204 216", 800: "216 219 229", 900: "236 238 244" } : { 100: "255 255 255", 200: "236 238 244", 300: "214 218 228", 400: "190 196 210", 500: "160 168 186", 600: "120 128 148", 700: "86 94 114", 800: "64 70 88", 900: "44 50 66" };
   return Object.fromEntries(Object.entries(v).map(([k, x]) => ["--ink-" + k, x])) as React.CSSProperties;
 };
-const onColour = (hex: string) => { const n = parseInt(hex.slice(1), 16), l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; return l > 0.6 ? "#111111" : "#ffffff"; };
+const onColour = (hex: string) => { return inkOn(hex) === "17 17 17" ? "#111111" : "#ffffff"; };
 function ChatBot({ children, typing, stack }: { children: React.ReactNode; typing?: boolean; stack?: boolean }) {
   const bot = readDesignSettings().chat?.bot, st = bot ? ({ ...bubVars(bot), background: bot, color: onColour(bot), borderColor: "transparent", "--bub": bot } as React.CSSProperties) : undefined;
   return (

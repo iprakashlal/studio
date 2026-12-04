@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 175;
+var CFDB_VERSION = 176;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4815,14 +4815,29 @@ async function cfxDbCall(env, b) {
   }
 }
 async function diyAcctDb(env, id, t, d, A) {
-  const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site);
+  const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site), S2 = "site:" + site;
   const cfa = async (path, init = {}) => {
     const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + A.acct + path, { ...init, headers: { Authorization: "Bearer " + A.token, ...init.headers || {} } });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
     return j.result;
   };
-  let api = "", st = null, list = [], old = "";
+  const sql = (db, q, params = []) => cfa(`/d1/database/${db}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params }) });
+  const upToDate = async (db) => {
+    await sql(db, CFDB_SCHEMA);
+    for (const u of CFDB_UPGRADES) {
+      let ok = true;
+      try {
+        await sql(db, u.probe);
+      } catch {
+        ok = false;
+      }
+      if (!ok) await sql(db, u.steps.join(";\n") + ";").catch(() => {
+      });
+    }
+  };
+  const lit = (v) => "'" + v.replace(/'/g, "''") + "'";
+  let api = "", st = null, list = [], mainId = "", old = "";
   try {
     const sub = String((await cfa("/workers/subdomain"))?.subdomain || "").toLowerCase();
     if (!sub) throw new Error("that account has no workers.dev address");
@@ -4832,30 +4847,19 @@ async function diyAcctDb(env, id, t, d, A) {
     list = await cfa("/d1/database?per_page=100") || [];
     const mainDb = list.find((x) => x.name === CFDB_WORKER_NAME);
     if (!mainDb) throw new Error("the Studio's database isn't on that account");
-    const runMain = (sql) => cfa(`/d1/database/${mainDb.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params: [] }) });
-    for (const q of CFDB_TABLES) await runMain(q).catch(() => {
-    });
-    for (const u of CFDB_UPGRADES) {
-      let ok = true;
-      try {
-        await runMain(u.probe);
-      } catch {
-        ok = false;
-      }
-      if (!ok) for (const q of u.steps) await runMain(q).catch(() => {
-      });
-    }
-    const call = async (b) => {
-      const r = await cfxDbCall(env, { account: A.acct, site, api, ...b });
-      if (!r.ok) throw new Error(String((await r.json().catch(() => null))?.error || "answered " + r.status));
-    };
-    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
-    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {
-    });
-    await call({ op: "pdmail" }).catch(() => {
-    });
+    mainId = String(mainDb.uuid);
+    await upToDate(mainId);
+    const emails = /* @__PURE__ */ new Set([String(t.email).toLowerCase()]);
+    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) emails.add(String(r.email).toLowerCase());
+    await sql(mainId, [...emails].filter(emailOk).map((e) => `insert into members (scope, email, role) values (${lit(S2)}, ${lit(e)}, 'owner') on conflict (scope, email) do nothing`).join(";\n") + ";");
+    const m = await withStudioMail(env);
+    if (m.MAIL_STUDIO === "central") {
+      for (const [n, text] of [["STUDIO_MAIL", JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM })]])
+        await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n, text, type: "secret_text" }) }).catch(() => {
+        });
+    } else old = "The Studio's Resend isn't filled in yet (Settings \u2192 Project defaults \u2192 Studio \u2192 Email (Resend)), so the website can't email sign-in codes. ";
     const hv = await fetch(api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (hv && +hv.v < V) old = `That account's database service is an older version (v${hv.v}, the Studio is v${V}): run Update the database for that account.`;
+    if (hv && +hv.v < V) old += `That account's database service is an older version (v${hv.v}, the Studio is v${V}): run Update the database for that account.`;
   } catch (e) {
     const why = String(e?.message || e).slice(0, 240);
     await diySet(env, id, t.num, { auto: { ...d.auto || {}, dbNote: "The website couldn't be set up on " + A.acct + ": " + why } }).catch(() => {
@@ -4880,26 +4884,14 @@ async function diyAcctDb(env, id, t, d, A) {
       await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`, { method: "PATCH", body: fd });
       need++;
     }
-    const run = (sql, params = []) => cfa(`/d1/database/${own.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params }) });
-    for (const q of CFDB_TABLES) await run(q).catch(() => {
-    });
-    for (const u of CFDB_UPGRADES) {
-      let ok = true;
-      try {
-        await run(u.probe);
-      } catch {
-        ok = false;
-      }
-      if (!ok) for (const q of u.steps) await run(q).catch(() => {
-      });
-    }
-    const r = await cfxDbCall(env, { account: A.acct, site, api, op: "sdb", state: "ready" });
-    if (!r.ok) throw new Error(String((await r.json().catch(() => null))?.error || "answered " + r.status));
+    await upToDate(String(own.uuid));
+    await sql(mainId, "create table if not exists site_dbs (site text primary key, state text not null, at text not null)");
+    await sql(mainId, "insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, (/* @__PURE__ */ new Date()).toISOString()]);
     await diySet(env, id, t.num, { auto: { ...d.auto || {}, ownDb: String(own.uuid), api, need, dbNote: old } });
     return json({ ok: true, bound: false, own: true, api, account: A.acct });
   } catch (e) {
     const why = String(e?.message || e).slice(0, 240);
-    await diySet(env, id, t.num, { auto: { ...d.auto || {}, api, db: "account", dbNote: "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, api, db: "account", dbNote: (old ? old + " " : "") + "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {
     });
     return json({ ok: true, bound: false, own: false, api, account: A.acct, note: why });
   }

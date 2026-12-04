@@ -31,8 +31,10 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
       // people and email first; then a database of its own there if Cloudflare makes one (else that account's database).
       // If the account itself can't be used, the build stops (the Studio is told why) rather than putting it elsewhere.
       // (what went wrong is kept for the Studio by the database; the customer sees a plain line)
-      const db = await diyAutoCall<{ api?: string; own?: boolean; note?: string }>(h, { ...base, op: "db" }).catch(() => ({} as { api?: string; own?: boolean }));
+      // The exact reason is kept on the order (the Studio shows it under DIY → the order → Website setup note).
+      const db = await diyAutoCall<{ api?: string; own?: boolean; note?: string }>(h, { ...base, op: "db" }).catch(() => ({} as { api?: string; own?: boolean; note?: string }));
       if (!db.api) throw new Error("We're finishing your website's setup. It will go online shortly.");
+      if (db.own === false) await note("Its data is kept in its account's database (its own database couldn't be made: " + String(db.note || "") + ").");
       if (db.own) {
         let seen = 0;
         for (let i = 0; i < 30 && seen < 3; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await diyAutoCall<{ bound: boolean }>(h, { ...base, op: "dbstate" }).catch(() => ({ bound: false })); seen = st.bound ? seen + 1 : 0; report("Connecting your website's storage", Math.min(7, 5 + i / 10)); }

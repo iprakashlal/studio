@@ -2,7 +2,7 @@
 // Overview (what needs attention: new and processing orders, abandoned carts, submitted enquiries). Each one turns the
 // project's card over into a window (ui/FlipModal).
 import { useEffect, useState, type ReactNode } from "react";
-import type { ProjectMeta } from "../lib/studio";
+import { cleanContact, type ClientContact, type ProjectMeta, type Studio, type StudioIndex } from "../lib/studio";
 import { cfCall, cfSession, siteEnquiries } from "../lib/cfdb";
 import { loadHostConfig } from "../lib/studiohost";
 import { siteAddress } from "../lib/hosting";
@@ -67,18 +67,82 @@ function useLogins(p: ProjectMeta): { cf: { api: string; site: string }; account
   return gh;
 }
 
-export function QuickSetup({ project, onClose, start, from }: { project: ProjectMeta; onClose: () => void; start?: "who" | "publish"; from: HTMLElement | null }) {
+const when = (iso?: string) => { if (!iso) return "—"; const d = new Date(iso); return isNaN(+d) ? "—" : d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }); };
+/** One row of facts: a label and its value (a dash when there's none). */
+const Fact = ({ k, children }: { k: string; children: ReactNode }) => <div className="grid grid-cols-[8.5rem_1fr] items-baseline gap-3 py-1.5 text-[13.5px]"><dt className="text-ink-400">{k}</dt><dd className="min-w-0 break-words text-ink-100">{children || <span className="text-ink-500">—</span>}</dd></div>;
+/** A section that folds away (its open state is remembered per section). */
+function Fold({ id, title, children, open: start = true }: { id: string; title: string; children: ReactNode; open?: boolean }) {
+  const key = "studio-qs-fold:" + id;
+  const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(key); return v === null ? start : v === "1"; } catch { return start; } });
+  return (
+    <details open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); try { localStorage.setItem(key, o ? "1" : "0"); } catch { /* private mode */ } }} className="group rounded-2xl border border-ink-700 bg-ink-950/40">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[12px] font-extrabold uppercase tracking-wider text-ink-400 hover:text-ink-100 [&::-webkit-details-marker]:hidden">{title}<span aria-hidden className="text-[11px] transition group-open:rotate-180">▾</span></summary>
+      <div className="border-t border-ink-700/70 px-4 pb-3 pt-1.5">{children}</div>
+    </details>
+  );
+}
+const telOf = (v: string) => v.replace(/[^\d+]/g, "");
+
+type QsTab = "client" | "who" | "publish" | "notes";
+export function QuickSetup({ project, onClose, start, from, studio, onIndex, onClient }: { project: ProjectMeta; onClose: () => void; start?: QsTab; from: HTMLElement | null; studio?: Studio; onIndex?: (i: StudioIndex) => void; /** A DIY project: open what the customer sent. */ onClient?: () => void }) {
   const h = project.host, logins = useLogins(project);
-  const [tab, setTab] = useState<"who" | "publish">(start || "who");
+  const [tab, setTab] = useState<QsTab>(start || "client");
   const host = h ? (h.kind === "cloudflare" ? "Cloudflare" : h.kind === "netlify" ? "Netlify" : "its host") : "";
-  const tabs: [typeof tab, string][] = [["who", "Who can sign in"], ["publish", "Publish"]];
+  const tabs: [QsTab, string][] = [["client", "Client"], ["who", "Who can sign in"], ["publish", "Publish"], ...(studio?.me ? [["notes", "My notes"] as [QsTab, string]] : [])];
+  // Client: name and how to reach them, saved on the project in the Studio.
+  const [c, setC] = useState({ client: project.client || "", ...(project.contact || {}) } as { client: string } & ClientContact), [saving, setSaving] = useState(""), [msg, setMsg] = useState("");
+  const dirty = JSON.stringify(cleanContact(c) || {}) !== JSON.stringify(project.contact || {}) || c.client.trim() !== (project.client || "");
+  const saveClient = async () => {
+    if (!studio || !onIndex) return; setSaving("client"); setMsg("");
+    try { onIndex(await studio.updateMeta(project.id, { client: c.client.trim().slice(0, 120), contact: cleanContact(c) }, "Update client details")); setMsg("Saved"); }
+    catch (e: any) { setMsg(e?.message || "Couldn't save."); }
+    setSaving("");
+  };
+  // My notes: the signed-in person's own, kept under their name.
+  const [note, setNote] = useState<{ text: string; at: string } | null>(null), [noteWas, setNoteWas] = useState("");
+  useEffect(() => { if (tab !== "notes" || note || !studio) return; studio.loadNotes().then((all) => { const n = all[project.id] || { text: "", at: "" }; setNote(n); setNoteWas(n.text); }).catch(() => setNote({ text: "", at: "" })); }, [tab]);
+  const saveNote = async () => { if (!studio || !note) return; setSaving("note"); setMsg(""); try { const at = await studio.saveNote(project.id, note.text); setNote({ ...note, at }); setNoteWas(note.text); setMsg("Note saved"); } catch (e: any) { setMsg(e?.message || "Couldn't save the note."); } setSaving(""); };
+  useEffect(() => { setMsg(""); }, [tab]);
+  const last = [...(project.exports || [])].sort((a, b) => b.at.localeCompare(a.at))[0];
+  const field = (k: keyof ClientContact, label: string, type = "text", ph = "") => (
+    <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300">{label}
+      <input className="input" type={type} value={c[k] || ""} placeholder={ph} autoComplete="off" onChange={(e) => setC({ ...c, [k]: e.target.value })} /></label>
+  );
+  const w = whereLive(project);
   return (
     <FlipModal from={from} title={`Quick setup · ${project.name}`} onClose={onClose} head={<>
       <Head kicker="Quick setup" p={project} />
-      <div role="tablist" aria-label="Quick setup" className="mt-4 inline-flex gap-1 self-start rounded-full border border-ink-700 bg-ink-950/40 p-1">
-        {tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${tab === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
+      <div role="tablist" aria-label="Quick setup" className="scroll-thin mt-4 flex max-w-full gap-1 self-start overflow-x-auto rounded-full border border-ink-700 bg-ink-950/40 p-1">
+        {tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${tab === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
       </div>
-    </>}>
+    </>} footer={<div className="flex w-full flex-wrap items-center gap-2">
+      {msg && <span role="status" className={`text-[13px] ${/saved/i.test(msg) ? "text-emerald-300" : "text-amber-200"}`}>{msg}</span>}
+      <a className="btn btn-sm ml-auto" href={`#/p/${project.id}`} onClick={onClose}>Open project</a>
+      {tab === "client" && studio && <button type="button" className="btn btn-pri btn-sm" disabled={!dirty || !!saving} onClick={saveClient}>{saving === "client" ? "Saving…" : "Save client details"}</button>}
+      {tab === "notes" && studio && <button type="button" className="btn btn-pri btn-sm" disabled={!note || note.text === noteWas || !!saving} onClick={saveNote}>{saving === "note" ? "Saving…" : "Save note"}</button>}
+    </div>}>
+      {tab === "client" && <>
+        <Sec title="Client" note="Who this website is for and how to reach them. Kept in the Studio only: never shown on the site.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300 sm:col-span-2">Name
+              <input className="input" value={c.client} placeholder="Client or contact person" onChange={(e) => setC({ ...c, client: e.target.value })} /></label>
+            {field("company", "Company / business")}
+            {field("city", "City")}
+            {field("email", "Email", "email", "name@example.com")}
+            {field("phone", "Phone", "tel", "+91 …")}
+            {field("whatsapp", "WhatsApp", "tel", "Same as phone if empty")}
+            {field("web", "Their website or social", "text", "instagram.com/…")}
+          </div>
+          {(c.email || c.phone || c.whatsapp) && <div className="flex flex-wrap gap-2 pt-1">
+            {c.email && <a className="btn btn-sm" href={`mailto:${c.email}`}>Email</a>}
+            {c.phone && <a className="btn btn-sm" href={`tel:${telOf(c.phone)}`}>Call</a>}
+            {(c.whatsapp || c.phone) && <a className="btn btn-sm" href={`https://wa.me/${telOf(c.whatsapp || c.phone || "").replace(/^\+/, "")}`} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}
+          </div>}
+        </Sec>
+        {project.diy && <Sec title="From the DIY order" note={`${project.diy.plan === "self" ? "Self edit" : "Assist"} plan. What the customer sent (their brief, files and replies) is in Client details.`}>
+          {onClient && <button type="button" className="btn btn-sm self-start" onClick={onClient}>Open client details</button>}
+        </Sec>}
+      </>}
       {tab === "who" && <Sec title="Admin page · who can sign in" note="These emails can open this site's admin page; each gets a 6-digit code.">
         {logins === null ? <p className="text-[13px] text-ink-400" role="status">Looking for this site's logins…</p>
           : logins ? <LoginEmails cf={logins.cf} account={logins.account} name={project.name} startOpen />
@@ -86,13 +150,46 @@ export function QuickSetup({ project, onClose, start, from }: { project: Project
             : project.publish ? "Email sign-in isn't set up for this GitHub site. Publish it to GitHub again with “Sign in to the admin page with an email code” on (it needs your Studio's database on Cloudflare, signed in on this device)."
             : "Not published yet. Publish this site (GitHub or Cloudflare) with email sign-in to add login emails."}</p>}
       </Sec>}
-      {tab === "publish" && <Sec title="Publish" note={h ? `Hosted on ${host}. Publishing opens the project with the publish window ready.` : project.publish ? "On GitHub Pages. Publishing opens the project with the publish window ready." : "Not published yet. Pick where to host it."}>
-        <div className="flex flex-wrap gap-2">
-          {h && <button type="button" className="btn btn-pri btn-sm" onClick={() => openPublish(project, "host")}>Publish to {host}</button>}
-          {!h && <button type="button" className="btn btn-pri btn-sm" onClick={() => openPublish(project, "publish")}>Publish to GitHub</button>}
-          {!h && !project.publish && <button type="button" className="btn btn-sm" onClick={() => openPublish(project, "host")}>Host to external services</button>}
-          {h && project.publish && <button type="button" className="btn btn-sm" onClick={() => openPublish(project, "publish")}>Also update GitHub</button>}
-        </div>
+      {tab === "publish" && <div className="flex flex-col gap-3">
+        <Sec title="Publish" note={h ? `Hosted on ${host}. Publishing opens the project with the publish window ready.` : project.publish ? "On GitHub Pages. Publishing opens the project with the publish window ready." : "Not published yet. Pick where to host it."}>
+          <div className="flex flex-wrap gap-2">
+            {h && <button type="button" className="btn btn-pri btn-sm" onClick={() => openPublish(project, "host")}>Publish to {host}</button>}
+            {!h && <button type="button" className="btn btn-pri btn-sm" onClick={() => openPublish(project, "publish")}>Publish to GitHub</button>}
+            {!h && !project.publish && <button type="button" className="btn btn-sm" onClick={() => openPublish(project, "host")}>Host to external services</button>}
+            {h && project.publish && <button type="button" className="btn btn-sm" onClick={() => openPublish(project, "publish")}>Also update GitHub</button>}
+            {w.url && <a className="btn btn-sm" href={w.url} target="_blank" rel="noopener noreferrer">Open live site ↗</a>}
+          </div>
+        </Sec>
+        <Fold id="where" title="Where it's live">
+          <dl className="divide-y divide-ink-800">
+            <Fact k="Status">{project.status === "published" ? "Published" : project.status === "exported" ? "Exported" : "Draft"}</Fact>
+            <Fact k="Host">{h ? host : project.publish ? "GitHub Pages" : ""}</Fact>
+            <Fact k="Address">{w.url && <a className="text-brand-300 hover:underline" href={w.url} target="_blank" rel="noopener noreferrer">{w.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>}</Fact>
+            {h && h.url && siteAddress(h) !== h.url.replace(/\/?$/, "/") && <Fact k="Default address">{h.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</Fact>}
+            <Fact k="Own domain">{h?.domain ? h.domain : h?.domainSetup ? `${h.domainSetup.name} (waiting for its nameservers)` : ""}</Fact>
+            {h && <Fact k="Site name">{h.siteName}</Fact>}
+            {h?.kind === "cloudflare" && <Fact k="Account">{h.account ? <span className="font-mono text-[12.5px]">{h.account.slice(0, 8)}…</span> : ""}</Fact>}
+            {h?.cf && <Fact k="Its data">{project.diy?.plan === "self" ? "Its own database on its account" : "The site's database on Cloudflare"}</Fact>}
+            {project.publish && <Fact k="GitHub">{`${project.publish.owner}/${project.publish.repo} · ${project.publish.branch}`}</Fact>}
+          </dl>
+        </Fold>
+        <Fold id="history" title="Versions and changes" open={false}>
+          <dl className="divide-y divide-ink-800">
+            <Fact k="Last published">{last ? `${when(last.at)} · v${last.version} · ${last.kind === "github" ? "GitHub" : last.kind === "zip" ? "ZIP" : last.kind[0].toUpperCase() + last.kind.slice(1)}` : ""}</Fact>
+            <Fact k="Version">{project.version ? "v" + project.version : ""}</Fact>
+            <Fact k="Content changed">{when(project.contentAt || project.updatedAt)}</Fact>
+            <Fact k="In step with live">{project.syncedAt ? when(project.syncedAt) : ""}</Fact>
+            <Fact k="Created">{when(project.createdAt)}</Fact>
+            <Fact k="Publishes">{(project.exports || []).length || ""}</Fact>
+          </dl>
+        </Fold>
+      </div>}
+      {tab === "notes" && <Sec title="My notes" note="Only you see these: they're kept under your sign-in, not on the project or the site.">
+        {note === null ? <p className="text-[13px] text-ink-400" role="status">Loading your notes…</p> : <>
+          <textarea className="input min-h-[12rem] font-[inherit] leading-relaxed" value={note.text} placeholder="Calls, ideas, what the client asked for, reminders…" onChange={(e) => setNote({ ...note, text: e.target.value })}
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNote(); } }} aria-label="My notes on this project" />
+          <p className="text-[12px] text-ink-500">{note.at ? `Last saved ${when(note.at)}` : "Not saved yet"}{note.text !== noteWas ? " · unsaved changes" : ""} · Ctrl+S saves</p>
+        </>}
       </Sec>}
     </FlipModal>
   );

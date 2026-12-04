@@ -20,7 +20,7 @@ export function useLogoLoader(): boolean {
 const busyOf = (b: HTMLElement) => b.getAttribute("aria-busy") === "true" || /…\s*$/.test((b.textContent || "").trim());
 const labelOf = (b: HTMLElement) => (b.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Working…";
 
-export function BusyOverlay({ logo }: { /** The mark shown inside the ring. */ logo: ReactNode }) {
+export function BusyOverlay({ logo, studio }: { /** The mark shown inside the ring. */ logo: ReactNode; /** In the Studio: switched off with the logo loader (its pages have skeletons). */ studio?: boolean }) {
   const [label, setLabel] = useState(""), [secs, setSecs] = useState(0), [hidden, setHidden] = useState(false);
   const logoOn = useLogoLoader();
   const watch = useRef<{ el: HTMLElement; at: number; was: boolean } | null>(null);
@@ -41,7 +41,7 @@ export function BusyOverlay({ logo }: { /** The mark shown inside the ring. */ l
     }, 150);
     return () => { removeEventListener("click", click, true); clearInterval(t); };
   }, []);
-  if (!label || hidden) return null;
+  if (!label || hidden || (studio && !logoOn)) return null;
   return createPortal(
     <div className="fixed inset-0 z-[95] grid place-items-center bg-ink-950/60 backdrop-blur-md" role="status" aria-live="polite" aria-label={label} style={{ animation: "busyIn .2s ease" }}>
       <div className="flex flex-col items-center gap-4 rounded-2xl border border-ink-600 bg-ink-900/90 px-8 py-7 shadow-2xl">
@@ -63,8 +63,9 @@ export function LoaderCard() {
   return (
     <section className="card flex flex-col gap-2 p-5" aria-label="Loader">
       <h3 className="text-[15px] font-extrabold">Loader</h3>
-      <p className="text-sm text-ink-300">When something takes a moment (saving, publishing, updating), a loader covers the page until it's done. It shows your Studio's logo inside a turning ring, or just the ring.</p>
-      <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={on} onChange={(e) => setLogoLoader(e.target.checked)} />Show the Studio's logo in the loader</label>
+      <p className="text-sm text-ink-300">When the Studio opens, and when something takes a moment (signing in, opening a page, saving, publishing), a loader with your Studio's logo covers the page until it's done.</p>
+      <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={on} onChange={(e) => setLogoLoader(e.target.checked)} />Show the logo loader</label>
+      <p className="text-[12.5px] text-ink-400">{on ? "On: the logo loader shows while the Studio starts and while a button is still working." : "Off: the Studio shows its page outlines (skeletons) while it loads, and buttons just say what they're doing (Saving…, Publishing…). Site admin pages keep their own loader."}</p>
     </section>
   );
 }

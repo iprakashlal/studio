@@ -77,6 +77,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   const studio = useMemo(() => {
     const st = new Studio(repo);
     if (!repo.demo) st.siteRepo = (p) => siteRepoFor(p, session.token);
+    st.me = session.username || "";
     return st;
   }, [repo, session.token]);
   const [index, setIndex] = useState<StudioIndex | null>(null);
@@ -191,7 +192,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   const gal = useDesignSettings().gallery || {};
   // A custom link (Settings → General → links) named like a built-in one (Analytics, Themes, Partners) takes its place.
   const customLabel = (label: string) => (index?.prefs?.links || []).some((l) => l.label.trim().toLowerCase() === label.trim().toLowerCase());
-  const header = (<>{updBanner}{!repo.demo && <UpdateDots />}<BusyOverlay logo={<BrandMark fallback={<Logo size={20} />} size={40} />} />
+  const header = (<>{updBanner}{!repo.demo && <UpdateDots />}<BusyOverlay studio logo={<BrandMark fallback={<Logo size={20} />} size={40} />} />
     <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/90 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className={`mx-auto flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6 ${route.startsWith("settings") ? "max-w-[1680px]" : "max-w-[1400px]"}`}>
         <a href="#/" className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{b.name}</a>

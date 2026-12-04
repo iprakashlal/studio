@@ -923,6 +923,38 @@ async function recordHit(env: Env, req: Request): Promise<Response> {
   if (Math.random() < 0.002) { const old = dayOf(now - 400 * 864e5), D = (env as any).RAW ? routedDb(env as any, [site]) : env.DB; await D.prepare("delete from hits where day < ?").bind(old).run().catch(() => {}); await D.prepare("delete from events where day < ?").bind(old).run().catch(() => {}); }
   return none();
 }
+/** Live analytics for one site: a stream of lines (JSON), each one either new page views since the last line
+ *  ({hits:[…]}) or how many are on the site now ({now, active, views30}), with a heartbeat so proxies keep it open.
+ *  It reads only rows newer than its cursor (index on site, ts), once a second, and ends after 50 seconds. */
+function liveStream(env: Env, site: string, since: number): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const w = writable.getWriter(), send = (o: unknown) => w.write(enc.encode(JSON.stringify(o) + "\n"));
+  (async () => {
+    const start = Date.now(), end = start + 50_000;
+    let cur = since > start - 3_600_000 && since <= start ? since : start - 60_000, pulse = 0, beat = start;
+    const q = async (sql: string, args: unknown[]) => ((await env.DB.prepare(sql).bind(...args).all()).results || []) as any[];
+    try {
+      while (Date.now() < end) {
+        const now = Date.now();
+        // How many are on now (first, so the page has this database's clock before the views come)
+        if (now - pulse >= 10_000) {
+          pulse = now;
+          const a: any = (await q("select count(distinct vh) n, count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 300_000), now - 300_000]))[0] || {};
+          const h: any = (await q("select count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 1_800_000), now - 1_800_000]))[0] || {};
+          await send({ now, cur, active: +a.n || 0, views5: +a.v || 0, views30: +h.v || 0 }); beat = now;
+        }
+        // (the day too, so a database still without the (site, ts) index reads only today's rows)
+        const rows = await q("select ts, path, cc, dev, ref, src from hits where site = ? and day >= ? and ts > ? order by ts limit 100", [site, dayOf(cur), cur]);
+        if (rows.length) { cur = +rows[rows.length - 1].ts; await send({ now: Date.now(), hits: rows }); beat = now; }
+        else if (now - beat >= 15_000) { await send({ beat: now, now }); beat = now; }
+        await new Promise((ok) => setTimeout(ok, 1000));
+      }
+      await send({ end: Date.now(), cur });
+    } catch { /* the viewer left, or the database didn't answer: the page opens a new stream */ }
+    try { await w.close(); } catch { /* already gone */ }
+  })();
+  return new Response(readable, { headers: { ...cors, "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
+}
 /** The end of a page view: how long it was looked at (seconds, only while on screen) and how far down it was read. */
 async function recordEnd(env: Env, req: Request): Promise<Response> {
   let b: any = {}; try { b = JSON.parse(await req.text()); } catch { return none(); }
@@ -2429,6 +2461,14 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
           return err(400, "Unknown operation.");
         }
         if (op === "stats") return json({ db: dbId, stats: await siteStats(q, site, { days: +b.days || 30, from: b.from, to: b.to, tz: +b.tz || 0, top: +b.top || 15 }) });
+        if (op === "live") {
+          // Live analytics for a site on another account (no stream through here: one answer, the page asks again shortly).
+          const now = Date.now(), since = +b.since > now - 3_600_000 && +b.since <= now ? +b.since : now - 60_000;
+          const hits = await q("select ts, path, cc, dev, ref, src from hits where site = ? and day >= ? and ts > ? order by ts limit 100", [site, dayOf(since), since]);
+          const a: any = (await q("select count(distinct vh) n, count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 300_000), now - 300_000]))[0] || {};
+          const h: any = (await q("select count(*) v from hits where site = ? and day >= ? and ts > ?", [site, dayOf(now - 1_800_000), now - 1_800_000]))[0] || {};
+          return json({ db: dbId, hits, now, cur: hits.length ? +hits[hits.length - 1].ts : since, active: +a.n || 0, views5: +a.v || 0, views30: +h.v || 0 });
+        }
         if (op === "mem") {
           // The site's sign-in emails (its editors): list, add, remove.
           const sub = String(b.sub || "list");
@@ -4329,7 +4369,7 @@ export default {
       let role = await roleOf(env, scope, email);
       // A site's numbers (built-in analytics) for the owners of the Studio that publishes it, even when they were never
       // added to the site's own people: the Studio's Analytics page reads them with the Studio's sign-in.
-      if (!role && scope.startsWith("site:") && p === "/a/stats" && (await studioOwnsSite(env, email, scope.slice(5)))) role = "member";
+      if (!role && scope.startsWith("site:") && (p === "/a/stats" || p === "/a/live") && (await studioOwnsSite(env, email, scope.slice(5)))) role = "member";
       // Taking a site down (Delete & remove): also for the owners of the Studio that publishes it.
       if (!role && scope.startsWith("site:") && p === "/sdb/purge" && (await studioOwnsSite(env, email, scope.slice(5)))) role = "owner";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
@@ -5084,6 +5124,12 @@ export default {
       }
       // Built-in analytics: a site's numbers, for its own people (and the Studio's owners, who are members of the sites they publish).
       // The Studio's own "DIY Studio" page: its visits, how far visitors got, and the requests and previews it brought.
+      // Live: new page views as they happen, pushed down one open response (a stream) for up to 50 seconds; the page
+      // opens the next one. One small indexed read a second per site while someone is watching, nothing otherwise.
+      if (p === "/a/live" && (scope.startsWith("site:") || (scope.startsWith("studio:") && u.searchParams.get("page") === "diy"))) {
+        await ensure(env);
+        return liveStream(env, scope.startsWith("site:") ? scope.slice(5) : "diy:" + scope.slice(7), +(u.searchParams.get("since") || 0));
+      }
       if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
         await ensure(env);
         await upgradedTo(env, "hits.engaged");

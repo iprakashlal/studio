@@ -17,7 +17,8 @@ import { writeDesignSettings } from "../lib/designs";
 import { deviceSecret, loadHostConfig, type StudioHostCfg } from "../lib/studiohost";
 import { backendOf, isHosted } from "../lib/backend";
 import { StudioGate, sharedSource } from "../ui/StudioGate";
-import { StepLoader } from "../ui/kit";
+import { SkelDashboard, StepLoader } from "../ui/kit";
+import { logoLoaderOn } from "../ui/BusyOverlay";
 import { HelperLanding } from "./HelperBox";
 import { helperHandoff } from "../lib/relay";
 import { ghPublish } from "../lib/ghpublish";
@@ -140,8 +141,8 @@ export function App() {
   const rvw = /^#\/review\/([a-f0-9]{32})/.exec(hash);
   if (rvw && host !== undefined) return <ReviewPage token={rvw[1]} host={host} />;
 
-  if (host === undefined) return <div className="grid min-h-screen place-items-center"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files", "Signing in"]} /></div>;
-  if (host?.kind === "cloudflare" && !repo && !brandDone && (hash === "" || hash === "#" || hash === "#/")) return <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files", "Opening the page"]} /></div>;
+  if (host === undefined) return logoLoaderOn() ? <div className="grid min-h-screen place-items-center"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files", "Signing in"]} /></div> : <SkelDashboard />;
+  if (host?.kind === "cloudflare" && !repo && !brandDone && (hash === "" || hash === "#" || hash === "#/")) return logoLoaderOn() ? <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files", "Opening the page"]} /></div> : <SkelDashboard />;
   if (host && !repo) return <StudioGate links={<StudioPageLinks host={host} where="gate" />} cfg={host} brand={brandName} onIn={(email) => { const s: Session = { cfg: { owner: host.kind, repo: host.studio, branch: "main" }, token: deviceSecret(host.studio), username: email }; sess.save(NS, s); setSession(s); }} />;
   if (!repo) {
     return (

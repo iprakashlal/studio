@@ -86,8 +86,8 @@ export function App() {
       writeDesignSettings(b.design);
       // The DIY Studio page's own address opens straight on that page.
       const dom = b.design?.domain, here = location.hostname.toLowerCase().replace(/^www\./, "");
-      if (dom && here === dom) { publicHome.current = { re: /^(#\/?)?$|^#\/(design|preview\/)/, to: "" }; setDiyHome(true); try { localStorage.setItem(DIY_HOME, location.host); } catch { /* private mode */ } } /* (a DIY customer's preview link opens here too) */
-      else if (b.design?.gallery?.domain && here === b.design.gallery.domain) publicHome.current = { re: /^#\/themes/, to: "#/themes" };
+      if (dom && here === dom) { publicHome.current = { re: /^(#\/?)?$|^#\/(design|preview\/|pages\/)/, to: "" }; setDiyHome(true); try { localStorage.setItem(DIY_HOME, location.host); } catch { /* private mode */ } } /* (a DIY customer's preview link opens here too) */
+      else if (b.design?.gallery?.domain && here === b.design.gallery.domain) publicHome.current = { re: /^#\/(themes|pages\/)/, to: "#/themes" };
       const home = publicHome.current;
       if (home && (!home.re.test(location.hash) || (home.to === "" && location.hash === "#/design"))) goTo(home.to);
       setHash(location.hash);

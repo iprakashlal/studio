@@ -19,12 +19,13 @@ const SP = () => (window as any).SitePages as { article: (p: any, o: any) => str
 /** Reading colours follow the Studio's own theme (light or dark), so text is never pale on pale (assets/pages.js reads these). */
 const VARS = { "--text": "rgb(var(--ink-100, 238 241 246))", "--soft": "rgb(var(--ink-300, 169 179 196))", "--line": "rgb(var(--ink-600, 46 58 76))", "--c1": "rgb(var(--brand-500, 99 120 255))", "--r": "14px", "--fd": "inherit", "--fb": "inherit" } as CSSProperties;
 
-/** Links to the Studio's pages; `where` picks those switched on for the sign-in screen or the Studio's footer. */
+/** Links to the Studio's pages; `where` picks those switched on for the sign-in screen or the Studio's footer. On the public
+ *  DIY Studio and Themes pages they open in a new tab, so the visitor keeps their place (and their DIY chat). */
 export function StudioPageLinks({ host, repo, where, className = "" }: { host: StudioHostCfg | null | undefined; repo?: Repo | null; where: "gate" | "footer" | "design" | "themes"; className?: string }) {
   const { pages } = useStudioPages(host, repo);
   const list = pages.filter((p) => (where === "gate" ? p.inGate !== false : where === "design" ? p.inDesign === true : where === "themes" ? p.inThemes === true : p.inFooter !== false));
   if (!list.length) return null;
-  return <nav aria-label="Studio pages" className={`flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-ink-400 ${className}`}>{list.map((p) => <a key={p.id} className="hover:text-ink-100 hover:underline" href={pageHref(p)}>{p.navLabel || p.title}</a>)}</nav>;
+  return <nav aria-label="Studio pages" className={`flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-ink-400 ${className}`}>{list.map((p) => <a key={p.id} className="hover:text-ink-100 hover:underline" href={pageHref(p)} {...(where === "design" || where === "themes" ? { target: "_blank", rel: "noopener" } : {})}>{p.navLabel || p.title}</a>)}</nav>;
 }
 
 /** The same links at the bottom of a public page (DIY Studio, Themes), found from the Studio's own address. */

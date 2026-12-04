@@ -25,7 +25,7 @@ export function CfGate({ cf, brand, onIn, footer }: { cf: CfSiteCfg; brand: stri
     try { await cfSendCode(cf.api, to, cf.site); setEmail(to); setSent(true); }
     catch (x: any) {
       const o = resendTestOnly(x?.message || "");
-      if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}. Sign in with that address, or ask the site's owner to send codes from the site's domain (Studio → hosting window → Email settings).`); }
+      if (o && o !== to.toLowerCase()) { setOwn(o); setErr(`This site's sign-in email is still in test mode, so codes can only go to ${o}. Sign in with that address, or ask the Studio that built this site to check its email settings.`); }
       else setErr(x?.message || "Couldn't send the code.");
     }
     setBusy(false);

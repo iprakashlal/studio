@@ -8,7 +8,7 @@ import { Ctx, FieldView, type EditorCtx } from "../editor/fields";
 import { LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
-import { MailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
+import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
 import { Toggle, useToast } from "../ui/kit";
 import { RichEditor } from "../editor/RichEditor";
 import { StudioEmails } from "./StudioEmails";
@@ -83,7 +83,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save project defaults"}</button>
         </>}
       </div>
-      {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" /></div> :
+      {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} where={studioW} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" /></div> :
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <nav className="card relative flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label="Sections">
           {secs.map((id) => { const on = secOn(pd[kind]?.[id]), m = PD_SECTIONS.find((s) => s.id === id)!; return (
@@ -98,7 +98,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
             <div className="min-w-0 flex-1"><h3 className="text-[16px] font-extrabold">{meta.label} <span className="font-semibold text-ink-400">· {TYPE_NAME[kind]}</span></h3><p className="mt-0.5 text-sm text-ink-400">{meta.desc}</p></div>
           </div>
           <Toggle id={`pd-${kind}-${sec}`} checked={secOn(S)} onChange={turn} label={`Give this to every ${TYPE_NAME[kind]} project`} />
-          {secOn(S) && <p className="-mt-2 text-[12.5px] text-ink-400">{sec === "mail" || sec === "msg"
+          {secOn(S) && <p className="-mt-2 text-[12.5px] text-ink-400">{sec === "mail" ? `Every ${TYPE_NAME[kind]} site uses the Studio's Resend (Project defaults → Studio → Email (Resend)). Choose Custom below only if ${TYPE_NAME[kind]} sites should send from another Resend; a site that chose its own Custom keeps it.` : sec === "msg"
             ? `Every ${TYPE_NAME[kind]} site on the Studio's database that follows this section uses the account below instead of its own. To let one site use its own, switch “Use the Studio's default” off in that project's editor.`
             : `At the next publish or Push updates this replaces that part of every ${TYPE_NAME[kind]} site, except projects where you switched “Use the Studio's default” off (in that project's editor). Site owners see it locked in their admin page.`}{sec === "pay" ? ` Gateway keys saved below are used by the ${TYPE_NAME[kind]} sites on the Studio's database that follow this section, so their payments go to those accounts: check them before you save.` : ""}</p>}
           {!secOn(S) ? <p className="rounded-lg border border-dashed border-ink-600 px-3 py-3 text-sm text-ink-400">Switched off: each site keeps its own {meta.label.toLowerCase()}.</p>
@@ -113,7 +113,7 @@ function Body({ kind, sec, S, where, bump, demo }: { kind: string; sec: PdId; S:
   const tpl = TEMPLATES[kind];
   const noDb = <p className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-300">These accounts are kept encrypted on the Studio's Cloudflare database. Sign in to a Studio hosted on Cloudflare (Settings → Hostings) to set them here.</p>;
   if ((sec === "mail" || sec === "msg") && where === null) return noDb;
-  if (sec === "mail") return <MailForm where={where} studio bare />;
+  if (sec === "mail") return <MailForm where={where} studio bare type={TYPE_NAME[kind]} />;
   if (sec === "msg") return <div className="flex flex-col gap-4"><WhatsAppForm where={where} kind="site" /><SmsForm where={where} kind="site" /></div>;
   if (sec === "privacy" || sec === "terms") {
     const v = (S.v ||= { text: "" });
@@ -147,9 +147,9 @@ function Body({ kind, sec, S, where, bump, demo }: { kind: string; sec: PdId; S:
 
 /** Project defaults → Studio: what the Studio itself has — its emails, its own pages (privacy, terms…) and the
  *  “Powered by” badge every site shows. */
-const STUDIO_PARTS = [["emails", "Emails"], ["pages", "Pages"], ["badge", "“Powered by” badge"]] as const;
-function StudioTab({ repo, demo, badge, pages }: { repo: Repo; demo?: boolean; badge?: ReactNode; pages?: ReactNode }) {
-  const parts = STUDIO_PARTS.filter(([k]) => k === "emails" || (k === "pages" ? pages : badge));
+const STUDIO_PARTS = [["mail", "Email (Resend)"], ["emails", "Emails"], ["pages", "Pages"], ["badge", "“Powered by” badge"]] as const;
+function StudioTab({ repo, demo, badge, pages, where }: { repo: Repo; demo?: boolean; badge?: ReactNode; pages?: ReactNode; /** The Studio's database (its one Resend is kept there). */ where: Where | null | undefined }) {
+  const parts = STUDIO_PARTS.filter(([k]) => k === "emails" || k === "mail" || (k === "pages" ? pages : badge));
   const [part, setPart0] = useState<string>(() => read("site-studio:pd-studio", "emails"));
   const here = parts.some(([k]) => k === part) ? part : "emails";
   const setPart = (k: string) => { setPart0(k); try { localStorage.setItem("site-studio:pd-studio", k); } catch { /* private mode */ } };
@@ -159,6 +159,7 @@ function StudioTab({ repo, demo, badge, pages }: { repo: Repo; demo?: boolean; b
         {parts.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={here === k} onClick={() => setPart(k)}
           className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition ${here === k ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-100"}`}>{l}</button>)}
       </div>}
+      {here === "mail" && <div className="max-w-3xl"><StudioMailForm where={where} /></div>}
       {here === "emails" && <StudioEmails key="studio" repo={repo} demo={demo} group="studio" />}
       {here === "pages" && <div className="max-w-5xl">{pages}</div>}
       {here === "badge" && <div className="max-w-5xl">{badge}</div>}

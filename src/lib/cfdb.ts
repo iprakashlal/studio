@@ -268,13 +268,12 @@ export async function setupCfDb(relay: Relay, token: string, o: { account: CfAcc
   step("Getting the database's code");
   const r = await fetch(`templates/cfdb/worker.js?v=${STUDIO_BUILD.id}`, { cache: "no-store" });
   if (!r.ok) throw new Error("Couldn't load the database Worker from the Studio.");
-  // Which Resend the database uses is kept across updates unless this setup says otherwise.
-  let mailPd = o.mailPd;
-  if (mailPd === undefined && o.existing?.api) try { mailPd = !!(await (await fetch(o.existing.api + "/?t=" + Date.now(), { cache: "no-store" })).json())?.mailPd; } catch { mailPd = false; }
   step("Uploading the Worker");
   const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   await cf.upload(acc, CFDB_WORKER, await r.text(), {
-    vars: { MAIL_FROM: o.mailFrom, NAME: o.name, MAIL_PD: mailPd ? "1" : "0", ...(dep ? { CF_ACCOUNT: acc } : {}) },
+    // The sender goes with a key only (a brand-new Studio's first one): an update never rewrites it from what a device
+    // remembers, which once put Resend's test sender back on databases that had the Studio's email.
+    vars: { ...(o.resendKey && o.mailFrom ? { MAIL_FROM: o.mailFrom } : {}), NAME: o.name, ...(dep ? { CF_ACCOUNT: acc } : {}) },
     secrets: { ...(needSecret ? { SECRET: secret } : {}), ...(o.resendKey ? { RESEND_API_KEY: o.resendKey } : {}), ...(dep ? { CF_TOKEN: dep } : {}) },
     d1: [{ name: "DB", id: db.uuid }, ...siteDbs], keep, ai: true,
   });
@@ -292,7 +291,7 @@ export async function setupCfDb(relay: Relay, token: string, o: { account: CfAcc
     await new Promise((res) => setTimeout(res, 2000));
   }
   if (last?.service !== "site-studio-db") throw new Error("The database Worker was uploaded but doesn't answer yet. Wait a minute and try again.");
-  if (!last.mail && o.requireMail !== false && !mailPd) throw new Error("The database is up, but email isn't set: add your Resend API key and sender, then run the setup again.");
+  if (!last.mail && o.requireMail === true) throw new Error("The database is up, but email isn't set: add your Resend API key and sender, then run the setup again.");
   return { account: acc, api, databaseId: db.uuid, v: CFDB_VERSION };
 }
 /** Adds people to a Studio or site in the database (owner/partner/member). */

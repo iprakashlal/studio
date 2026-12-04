@@ -175,7 +175,7 @@ const cleanFrom = (x: unknown): string => { const t = oneLine(String(x ?? "")).s
 function fromOf(E: any, kind: string): string { let o = E; for (const k of kind.split(".")) o = o && typeof o === "object" ? o[k] : undefined; return o && typeof o === "object" ? cleanFrom(o.from) : ""; }
 async function sendMail(env: Env, to: string | string[], subject: string, html: string, replyTo?: string, from?: string) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw new Error("Email isn't set up on this database (Resend).");
-  const src = (env as any).MAIL_SRC || "this database's own email (Settings → Hostings, the Studio's email)";
+  const src = (env as any).MAIL_SRC || "this database's own Resend key (an earlier setup; set the Studio's Resend in Settings → Project defaults → Studio → Email (Resend))";
   const send = (f: string) => fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: f, to: Array.isArray(to) ? to : [to], subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }) });
   const mine = cleanFrom(from);
   // A custom From the sending account doesn't accept (its domain isn't verified in Resend) falls back to the standard sender, so the email still goes.
@@ -852,12 +852,20 @@ async function orderMail(env: Env, site: string, kind: string, d: any, c0?: any)
 }
 async function shippedMail(env: Env, site: string, d: any) { return orderMail(env, site, "shipped", d); }
 
-/** The environment a site\'s emails are sent with: its own Resend key and sender when the Studio\'s owner switched the site to
- *  Custom and both are filled in, otherwise the database\'s own (the Studio\'s Resend). */
+/** The environment a site's emails are sent with: its own Resend key and sender when the site chose Custom and both are
+ *  filled in; else its website type's, when the Studio set that type to Custom (Project defaults) and the site follows
+ *  it; otherwise the Studio's Resend. A copy of the Studio's that an earlier build left in the site is not a Custom. */
 async function siteMail(env: Env, site: string): Promise<Env> {
   if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return env;
-  const m = await getSetting(env, "site:" + site, "mail").catch(() => null);
-  return m?.on && m.key && m.from ? { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: m.copied ? "the Studio's email, copied into this site's database (it follows the Studio's again at the next Database update)" : "this project's own email (its Email (Resend) settings → Custom, or Project defaults → its website type → Email)" } as Env : env;
+  const m = await getOwnSetting(env, "site:" + site, "mail").catch(() => null);
+  if (m?.on && m.key && m.from && !(m.copied && (env as any).MAIL_STUDIO)) return { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: m.copied ? "the Studio's email, copied into this site's database by an earlier build" : "this project's own Resend (its Email (Resend) settings → Custom)" } as Env;
+  const f = await pdFollow(env, site).catch(() => null);
+  if (f && PD_KIND.test(f.kind) && f.on.includes("mail") && f.off.mail !== true) {
+    const r: any = await env.DB.prepare("select scope from settings where scope like ? and name = 'mail' order by updated_at desc limit 1").bind("pd:" + f.kind + ":studio:%").first().catch(() => null);
+    const d = r?.scope ? await getOwnSetting(env, String(r.scope), "mail").catch(() => null) : null;
+    if (d?.on && d.key && d.from) return { ...env, RESEND_API_KEY: String(d.key), MAIL_FROM: String(d.from), MAIL_SRC: "the Resend set for this website type (Settings → Project defaults → its type → Email (Resend) → Custom)" } as Env;
+  }
+  return env;
 }
 /* ============================================================
    Built-in analytics. A published site's pages report a view (assets/fx.js, only once the visitor allows analytics) to
@@ -989,20 +997,71 @@ async function diyStats(q: (sql: string, args: unknown[]) => Promise<any[]>, sid
   const requests = +rq?.c || 0;
   return { enquiries: requests, diy: { steps, kinds, requests, prevRequests: +rq?.p || 0, reqKinds, drafts: +dr?.c || 0 } };
 }
-/** The Resend the database itself sends with (the Studio's own emails, and every site that has none of its own): the
- *  Studio's Project defaults → Email (Resend) when the database was set up to use them (MAIL_PD), or when it has no key of
- *  its own; otherwise its own key and sender. Read once a minute, and again straight after Project defaults are saved. */
+/** The Studio's Resend: ONE key and sender for everything (Settings → Project defaults → Studio → Email (Resend)), kept
+ *  encrypted in the Studio's main database as the "mail" setting of pd:studio:<studio>. Everything sends with it unless a
+ *  site (or a website type) chose Custom: the Studio's own emails, DIY, sign-in codes, and every site's emails.
+ *  A database on another Cloudflare account of the same owner has no such setting: the Studio's database gives it the
+ *  same key and sender as the STUDIO_MAIL secret (see pushStudioMail), and it sends with that.
+ *  Earlier builds kept it per website type (pd:<type>:…) or as the Worker's own RESEND_API_KEY and MAIL_FROM: the first
+ *  read moves that into the one setting, so nothing has to be typed again. Read once a minute, and again after a save. */
 let pdMail: { at: number; v: { key: string; from: string } | null } = { at: 0, v: null };
+const STUDIO_MAIL_SRC = "the Studio's Resend (Settings → Project defaults → Studio → Email (Resend))";
+async function studioMailRead(env: Env): Promise<{ key: string; from: string } | null> {
+  const ok = (m: any) => (m?.key && m.from ? { key: String(m.key), from: String(m.from) } : null);
+  const D = (env as any).RAW || env.DB;
+  const one: any = await D.prepare("select scope from settings where scope like 'pd:studio:studio:%' and name = 'mail' order by updated_at desc limit 1").first().catch(() => null);
+  if (one?.scope) return ok(await getOwnSetting(env, String(one.scope), "mail"));
+  // Moved over once from where earlier builds kept it: the database's own key and sender when that is what it sent
+  // with, else the one kept under a website type.
+  const adoptOwn = async () => {
+    if (!env.RESEND_API_KEY || !env.MAIL_FROM || (env as any).STUDIO_MAIL) return null;
+    const st: any = await D.prepare("select scope from files where path = 'studio.json' and scope like 'studio:%' order by scope limit 1").first().catch(() => null);
+    if (!st?.scope) return null;
+    const v = { key: String(env.RESEND_API_KEY), from: String(env.MAIL_FROM) }; await putSetting(env, "pd:studio:" + st.scope, "mail", { on: true, ...v }); return v;
+  };
+  if (env.MAIL_PD !== "1") { const v = await adoptOwn(); if (v) return v; }
+  const rows = ((await D.prepare("select scope from settings where scope like 'pd:%:studio:%' and name = 'mail' order by updated_at desc").all().catch(() => null))?.results || []) as any[];
+  for (const r of rows) {
+    const m = await getOwnSetting(env, String(r.scope), "mail"), v = m?.on ? ok(m) : null; if (!v) continue;
+    const central = "pd:studio:" + String(r.scope).split(":").slice(2).join(":");
+    await putSetting(env, central, "mail", { on: true, key: v.key, from: v.from });
+    // the same key and sender kept per website type is the Studio's own, not a Custom one: one copy is enough
+    for (const x of rows) { const y = await getOwnSetting(env, String(x.scope), "mail"); if (y && String(y.key) === v.key && String(y.from) === v.from) await putSetting(env, String(x.scope), "mail", null); }
+    return v;
+  }
+  return adoptOwn();
+}
 async function withStudioMail(env: Env): Promise<Env> {
-  if (env.MAIL_PD !== "1" && env.RESEND_API_KEY && env.MAIL_FROM) return env;
   if (Date.now() - pdMail.at > 60000) {
     pdMail = { at: Date.now(), v: null };
-    try {
-      const rows = (await env.DB.prepare("select scope from settings where scope like 'pd:%:studio:%' and name = 'mail' order by updated_at desc").all()).results || [];
-      for (const r of rows as any[]) { const m = await getOwnSetting(env, String(r.scope), "mail"); if (m?.on && m.key && m.from) { pdMail.v = { key: String(m.key), from: String(m.from) }; break; } }
-    } catch { /* no settings yet */ }
+    try { pdMail.v = await studioMailRead(env); } catch { /* no settings yet */ }
   }
-  return pdMail.v ? { ...env, RESEND_API_KEY: pdMail.v.key, MAIL_FROM: pdMail.v.from, MAIL_SRC: "the Studio's Project defaults → Email (Resend)" } as Env : env;
+  if (pdMail.v) return { ...env, RESEND_API_KEY: pdMail.v.key, MAIL_FROM: pdMail.v.from, MAIL_SRC: STUDIO_MAIL_SRC, MAIL_STUDIO: "central" } as Env;
+  // On another account: the Studio's key and sender, given to this database by the Studio's own.
+  try { const m = JSON.parse(String((env as any).STUDIO_MAIL || "null")); if (m?.key && m.from) return { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: STUDIO_MAIL_SRC + ", shared with this Cloudflare account by the Studio's database", MAIL_STUDIO: "shared" } as Env; } catch { /* not ours */ }
+  return env;
+}
+/** The Studio's Resend given to the database Workers on the owner's other Cloudflare accounts (those whose tokens this
+ *  database keeps), as their STUDIO_MAIL secret: sites there send with it with nothing typed again. `only`: one account. */
+const pushedMail = new Map<string, { text: string; at: number }>();
+async function pushStudioMail(env: Env, only?: string): Promise<{ shared: string[]; failed: string[] }> {
+  const out = { shared: [] as string[], failed: [] as string[] };
+  const m = (await withStudioMail(env)) as any; if (m.MAIL_STUDIO !== "central") return out;
+  const text = JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM });
+  for (const a of otherAccounts(env)) {
+    if (a.id === env.CF_ACCOUNT || (only && a.id !== only)) continue;
+    const tok = otherToken(env, a.id); if (!tok) continue;
+    // given a moment ago (several sites of one account ask in a row): not written again
+    const was = pushedMail.get(a.id); if (was && was.text === text && Date.now() - was.at < 600000) { out.shared.push(a.name || a.id); continue; }
+    try {
+      const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${a.id}/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ name: "STUDIO_MAIL", text, type: "secret_text" }) });
+      if (r.status === 404) continue; // no database on that account
+      const j: any = await r.json().catch(() => null);
+      if (!r.ok || !j?.success) throw new Error(String(j?.errors?.[0]?.message || r.status));
+      pushedMail.set(a.id, { text, at: Date.now() }); out.shared.push(a.name || a.id);
+    } catch { out.failed.push(a.name || a.id); }
+  }
+  return out;
 }
 /** What a browser may see of a setting: everything but the secrets (those only say whether one is saved). */
 function maskSetting(name: string, v: any) {
@@ -2296,16 +2355,14 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
         }
         return j.result;
       };
-      // The Studio's own email (Project defaults → Email, or this database's key) copied onto that account's database
-      // Worker as its Resend key and sender, so every site there sends sign-in codes with it.
+      // The Studio's Resend given to that account's database Worker (its STUDIO_MAIL secret), so every site there that
+      // didn't choose Custom sends with it.
       if (op === "mailcopy") {
-        const m = await withStudioMail(env);
-        if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings → Project defaults → Email (Resend).");
+        const m = (await withStudioMail(env)) as any;
+        if (m.MAIL_STUDIO !== "central") return err(409, "The Studio has no email to share yet: fill in Settings → Project defaults → Studio → Email (Resend).");
         if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
-        try {
-          for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults → Email (Resend), copied from the Studio's database"]] as const)
-            await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
-        } catch (e: any) { return err(e?.authGone ? 409 : 502, String(e?.message || e)); }
+        const sh = await pushStudioMail(env, a);
+        if (!sh.shared.length) return err(502, "The Studio's email couldn't be given to that account's database. Run Update the database for that account, then try again.");
         return json({ ok: true });
       }
       let dbId = String(b.db || "");
@@ -2380,15 +2437,18 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
           return json({ db: dbId, ok: true });
         }
         if (op === "pdmail") {
-          // The Studio's own email (Project defaults → Email, or this database's key), dropped into the site's database as
-          // its pending email, so a database made on another account sends sign-in codes with no key typed again.
-          // Never replaces an email the site already has.
-          const m = await withStudioMail(env);
-          if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings → Project defaults → Email (Resend).");
+          // The site's account is given the Studio's Resend (see mailcopy). A copy of it that an earlier build left in
+          // the site's own settings is removed once that account's database is new enough to use the shared one; a
+          // Resend the site chose itself (Custom) is never touched.
+          const m = (await withStudioMail(env)) as any;
+          if (m.MAIL_STUDIO !== "central") return err(409, "The Studio has no email to share yet: fill in Settings → Project defaults → Studio → Email (Resend).");
+          if (a !== env.CF_ACCOUNT) await pushStudioMail(env, a);
           await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
-          // A site that set its own email keeps it; one that only has an earlier copy of the Studio's gets the current one.
           const own = (await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length > 0, copied = (await q("select 1 from settings where scope = ? and name = 'mail!copied'", [S2])).length > 0;
           if (own && !copied) return json({ db: dbId, ok: true, had: true });
+          let ver = 0; try { ver = +((await (await fetch(String(b.api || "").replace(/\/+$/, "") + "/?t=" + Date.now())).json()) as any)?.v || 0; } catch { /* not reachable: treated as older */ }
+          if (a === env.CF_ACCOUNT || ver >= 175) { await q("delete from settings where scope = ? and name in ('mail', 'mail!copied', 'mail!pending')", [S2]).catch(() => {}); return json({ db: dbId, ok: true }); }
+          // That account's database is an older build: it gets the copy it understands, until it is updated.
           await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM, copied: true }), new Date().toISOString()]);
           await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!copied', '1', ?) on conflict (scope, name) do update set updated_at = excluded.updated_at", [S2, new Date().toISOString()]);
           return json({ db: dbId, ok: true });
@@ -3363,7 +3423,7 @@ export default {
         const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return new Response(bytes, { headers: { ...cors, "Content-Type": m[1], "Cache-Control": "public, max-age=86400" } });
       }
-      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...(env.MAIL_PD === "1" ? { mailPd: true } : {}), ...(env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}), ...(env.GH_TOKEN ? { gh: true } : {}), ...(env.SECRET ? {} : { noSecret: true }), ...(env.AI ? { ai: true, pamphlet: 2 } : {}), reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...(otherAccounts(env).length ? { more: otherAccounts(env).length } : {}) });
+      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...((env as any).MAIL_STUDIO ? { mailPd: true, mailStudio: (env as any).MAIL_STUDIO } : {}), ...(env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}), ...(env.GH_TOKEN ? { gh: true } : {}), ...(env.SECRET ? {} : { noSecret: true }), ...(env.AI ? { ai: true, pamphlet: 2 } : {}), reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...(otherAccounts(env).length ? { more: otherAccounts(env).length } : {}) });
 
       // ---- a site's social photo wall, filled by itself (public): GET /wall/<site>?src=instagram|pinterest&pin=<profile or board>&n=12
       // Answers are kept for half an hour, so a busy site asks Instagram or Pinterest twice an hour at most.
@@ -4332,7 +4392,7 @@ export default {
         if (role !== "owner") return err(403, "Only an owner can change connections.");
         // Settings → Project defaults: the Studio's own connection for a website type, used by the sites that follow it.
         const pdK = u.searchParams.get("pd") || "";
-        if (pdK && (!PD_KIND.test(pdK) || !scope.startsWith("studio:"))) return err(400, "Unknown website type.");
+        if (pdK && ((!PD_KIND.test(pdK) && pdK !== "studio") || !scope.startsWith("studio:"))) return err(400, "Unknown website type.");
         const sc = pdK ? "pd:" + pdK + ":" + scope : scope;
         // SMS: a test code to the owner's own phone, with what is saved.
         if (p === "/set/sms" && req.method === "POST") {
@@ -4387,6 +4447,7 @@ export default {
           try { const r: any = await customAI(c).run("", { messages: [{ role: "user", content: "Reply with the single word: ready" }], max_tokens: 20, temperature: 0 }); return json({ ok: true, said: String(r.response || "").trim().slice(0, 80) }); }
           catch (e: any) { return json({ error: String(e?.message || e).slice(0, 300) }); }
         }
+        if (pdK === "studio" && name !== "mail") return err(400, "Only the Studio's email is kept here.");
         if (b.value == null) { await putSetting(env, sc, name, null); if (name === "mail") pdMail.at = 0; return json({ ok: true }); }
         if (name === "mail" && !sc.startsWith("site:") && !sc.startsWith("pd:")) return err(400, "Site email is set per site.");
         const old = (await getOwnSetting(env, sc, name)) || {}, v: any = {};
@@ -4394,12 +4455,9 @@ export default {
         for (const k of S.flags) v[k] = b.value[k] == null ? !!old[k] : !!b.value[k];
         // A secret left empty keeps the one already saved.
         for (const k of S.secret) v[k] = String(b.value[k] || "").trim().slice(0, 600) || old[k] || "";
-        // Which Resend a site uses (the Studio's or its own) is the Studio owner's choice, not the site owner's.
+        // Which Resend a site uses is its owner's choice: the Studio's (the default), or its own (Custom).
         if (name === "mail") {
-          // The Studio's owner decides. A site on its own database (one with no Studio in it) has no one above its owner.
-          const so = await env.DB.prepare("select 1 x from members where email = ? and scope like 'studio:%' and role = 'owner' limit 1").bind(email).first();
-          const hasStudio = await env.DB.prepare("select 1 x from members where scope like 'studio:%' limit 1").first();
-          if (!so && hasStudio && v.on !== !!old.on) return err(403, `Only the Studio's owner can switch this site's Resend. You are signed in as ${email}, who isn't an owner of this database's Studio. Sign in to the Studio with its owner's email.`);
+          if (pdK === "studio") { if (!v.key || !v.from) return err(400, "Fill in the Resend API key and the sender."); v.on = true; }
           if (v.from && !EMAIL_RE.test(v.from.replace(/^.*<([^<>]+)>\s*$/, "$1"))) return err(400, "The sender should look like Name <codes@your-domain.com>.");
           if (v.key && !/^re_\S{8,}$/.test(v.key)) return err(400, "A Resend API key starts with re_.");
         }
@@ -4408,6 +4466,8 @@ export default {
         await putSetting(env, sc, name, v);
         if (name === "mail") await env.DB.prepare("delete from settings where scope = ? and name = 'mail!copied'").bind(sc).run().catch(() => {});
         if (name === "mail" && sc.startsWith("pd:")) pdMail.at = 0;
+        // The Studio's Resend, changed: the databases on the owner's other Cloudflare accounts are given the new one.
+        if (name === "mail" && pdK === "studio") { const sh = await pushStudioMail(env).catch(() => ({ shared: [], failed: [] })); return json({ ok: true, value: maskSetting(name, v), ...sh }); }
         return json({ ok: true, value: maskSetting(name, v) });
       }
       // In a Studio, someone who is not an Administrator has their own space (users/<them>/) and their own projects;

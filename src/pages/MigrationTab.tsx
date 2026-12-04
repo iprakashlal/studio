@@ -118,7 +118,7 @@ function MoveStudio({ studio, index, session, nf, setNf, onIndex, hosted = false
   const [kind, setKind] = useState<"supabase" | "cloudflare">(prev?.backend || "cloudflare");
   const [pagesKind, setPagesKind] = useState<PagesKind>(prev ? prev.pages || "netlify" : "cloudflare");
   const cfAcc = useCfAccount(session.token, nf, true);
-  const cf = useCloudflarePicker(session.token, nf, true, brand.name, cfAcc);
+  const cf = useCloudflarePicker(session.token, nf, true, brand.name, cfAcc, false, true);
   const pagesOk = pagesKind === "netlify" ? !!nf : cfAcc.ready;
   const getPages = () => pagesFrom(pagesKind, nf, cfAcc, prev?.pages === pagesKind ? prev?.account : undefined, setStep);
   const [id, setId] = useState(prev?.studio || slug(brand.name) || "studio");

@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 174;
+var CFDB_VERSION = 175;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1673,7 +1673,7 @@ function fromOf(E2, kind) {
 }
 async function sendMail(env, to, subject, html, replyTo, from) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw new Error("Email isn't set up on this database (Resend).");
-  const src = env.MAIL_SRC || "this database's own email (Settings \u2192 Hostings, the Studio's email)";
+  const src = env.MAIL_SRC || "this database's own Resend key (an earlier setup; set the Studio's Resend in Settings \u2192 Project defaults \u2192 Studio \u2192 Email (Resend))";
   const send = (f) => fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: f, to: Array.isArray(to) ? to : [to], subject, html, ...replyTo ? { reply_to: replyTo } : {} }) });
   const mine = cleanFrom(from);
   let r = await send(mine || env.MAIL_FROM);
@@ -2506,8 +2506,15 @@ async function shippedMail(env, site, d) {
 }
 async function siteMail(env, site) {
   if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return env;
-  const m = await getSetting(env, "site:" + site, "mail").catch(() => null);
-  return m?.on && m.key && m.from ? { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: m.copied ? "the Studio's email, copied into this site's database (it follows the Studio's again at the next Database update)" : "this project's own email (its Email (Resend) settings \u2192 Custom, or Project defaults \u2192 its website type \u2192 Email)" } : env;
+  const m = await getOwnSetting(env, "site:" + site, "mail").catch(() => null);
+  if (m?.on && m.key && m.from && !(m.copied && env.MAIL_STUDIO)) return { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: m.copied ? "the Studio's email, copied into this site's database by an earlier build" : "this project's own Resend (its Email (Resend) settings \u2192 Custom)" };
+  const f = await pdFollow(env, site).catch(() => null);
+  if (f && PD_KIND.test(f.kind) && f.on.includes("mail") && f.off.mail !== true) {
+    const r = await env.DB.prepare("select scope from settings where scope like ? and name = 'mail' order by updated_at desc limit 1").bind("pd:" + f.kind + ":studio:%").first().catch(() => null);
+    const d = r?.scope ? await getOwnSetting(env, String(r.scope), "mail").catch(() => null) : null;
+    if (d?.on && d.key && d.from) return { ...env, RESEND_API_KEY: String(d.key), MAIL_FROM: String(d.from), MAIL_SRC: "the Resend set for this website type (Settings \u2192 Project defaults \u2192 its type \u2192 Email (Resend) \u2192 Custom)" };
+  }
+  return env;
 }
 var dayOf = (t) => new Date(t).toISOString().slice(0, 10);
 var BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|monitor|curl|wget|python|httpclient|facebookexternalhit|whatsapp/i;
@@ -2753,23 +2760,81 @@ async function diyStats(q, sid, st) {
   return { enquiries: requests, diy: { steps, kinds, requests, prevRequests: +rq?.p || 0, reqKinds, drafts: +dr?.c || 0 } };
 }
 var pdMail = { at: 0, v: null };
+var STUDIO_MAIL_SRC = "the Studio's Resend (Settings \u2192 Project defaults \u2192 Studio \u2192 Email (Resend))";
+async function studioMailRead(env) {
+  const ok = (m) => m?.key && m.from ? { key: String(m.key), from: String(m.from) } : null;
+  const D = env.RAW || env.DB;
+  const one = await D.prepare("select scope from settings where scope like 'pd:studio:studio:%' and name = 'mail' order by updated_at desc limit 1").first().catch(() => null);
+  if (one?.scope) return ok(await getOwnSetting(env, String(one.scope), "mail"));
+  const adoptOwn = async () => {
+    if (!env.RESEND_API_KEY || !env.MAIL_FROM || env.STUDIO_MAIL) return null;
+    const st = await D.prepare("select scope from files where path = 'studio.json' and scope like 'studio:%' order by scope limit 1").first().catch(() => null);
+    if (!st?.scope) return null;
+    const v = { key: String(env.RESEND_API_KEY), from: String(env.MAIL_FROM) };
+    await putSetting(env, "pd:studio:" + st.scope, "mail", { on: true, ...v });
+    return v;
+  };
+  if (env.MAIL_PD !== "1") {
+    const v = await adoptOwn();
+    if (v) return v;
+  }
+  const rows = (await D.prepare("select scope from settings where scope like 'pd:%:studio:%' and name = 'mail' order by updated_at desc").all().catch(() => null))?.results || [];
+  for (const r of rows) {
+    const m = await getOwnSetting(env, String(r.scope), "mail"), v = m?.on ? ok(m) : null;
+    if (!v) continue;
+    const central = "pd:studio:" + String(r.scope).split(":").slice(2).join(":");
+    await putSetting(env, central, "mail", { on: true, key: v.key, from: v.from });
+    for (const x of rows) {
+      const y = await getOwnSetting(env, String(x.scope), "mail");
+      if (y && String(y.key) === v.key && String(y.from) === v.from) await putSetting(env, String(x.scope), "mail", null);
+    }
+    return v;
+  }
+  return adoptOwn();
+}
 async function withStudioMail(env) {
-  if (env.MAIL_PD !== "1" && env.RESEND_API_KEY && env.MAIL_FROM) return env;
   if (Date.now() - pdMail.at > 6e4) {
     pdMail = { at: Date.now(), v: null };
     try {
-      const rows = (await env.DB.prepare("select scope from settings where scope like 'pd:%:studio:%' and name = 'mail' order by updated_at desc").all()).results || [];
-      for (const r of rows) {
-        const m = await getOwnSetting(env, String(r.scope), "mail");
-        if (m?.on && m.key && m.from) {
-          pdMail.v = { key: String(m.key), from: String(m.from) };
-          break;
-        }
-      }
+      pdMail.v = await studioMailRead(env);
     } catch {
     }
   }
-  return pdMail.v ? { ...env, RESEND_API_KEY: pdMail.v.key, MAIL_FROM: pdMail.v.from, MAIL_SRC: "the Studio's Project defaults \u2192 Email (Resend)" } : env;
+  if (pdMail.v) return { ...env, RESEND_API_KEY: pdMail.v.key, MAIL_FROM: pdMail.v.from, MAIL_SRC: STUDIO_MAIL_SRC, MAIL_STUDIO: "central" };
+  try {
+    const m = JSON.parse(String(env.STUDIO_MAIL || "null"));
+    if (m?.key && m.from) return { ...env, RESEND_API_KEY: String(m.key), MAIL_FROM: String(m.from), MAIL_SRC: STUDIO_MAIL_SRC + ", shared with this Cloudflare account by the Studio's database", MAIL_STUDIO: "shared" };
+  } catch {
+  }
+  return env;
+}
+var pushedMail = /* @__PURE__ */ new Map();
+async function pushStudioMail(env, only2) {
+  const out = { shared: [], failed: [] };
+  const m = await withStudioMail(env);
+  if (m.MAIL_STUDIO !== "central") return out;
+  const text = JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM });
+  for (const a of otherAccounts(env)) {
+    if (a.id === env.CF_ACCOUNT || only2 && a.id !== only2) continue;
+    const tok = otherToken(env, a.id);
+    if (!tok) continue;
+    const was = pushedMail.get(a.id);
+    if (was && was.text === text && Date.now() - was.at < 6e5) {
+      out.shared.push(a.name || a.id);
+      continue;
+    }
+    try {
+      const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${a.id}/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ name: "STUDIO_MAIL", text, type: "secret_text" }) });
+      if (r.status === 404) continue;
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j?.success) throw new Error(String(j?.errors?.[0]?.message || r.status));
+      pushedMail.set(a.id, { text, at: Date.now() });
+      out.shared.push(a.name || a.id);
+    } catch {
+      out.failed.push(a.name || a.id);
+    }
+  }
+  return out;
 }
 function maskSetting(name, v) {
   const S2 = SETTINGS[name], o = {};
@@ -4564,14 +4629,10 @@ async function cfxDbCall(env, b) {
   };
   if (op === "mailcopy") {
     const m = await withStudioMail(env);
-    if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to copy yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
+    if (m.MAIL_STUDIO !== "central") return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Studio \u2192 Email (Resend).");
     if (a === env.CF_ACCOUNT) return json({ ok: true, main: true });
-    try {
-      for (const [name, text] of [["RESEND_API_KEY", m.RESEND_API_KEY], ["MAIL_FROM", m.MAIL_FROM], ["MAIL_SRC", "the Studio's Project defaults \u2192 Email (Resend), copied from the Studio's database"]])
-        await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", body: JSON.stringify({ name, text, type: "secret_text" }) });
-    } catch (e) {
-      return err(e?.authGone ? 409 : 502, String(e?.message || e));
-    }
+    const sh = await pushStudioMail(env, a);
+    if (!sh.shared.length) return err(502, "The Studio's email couldn't be given to that account's database. Run Update the database for that account, then try again.");
     return json({ ok: true });
   }
   let dbId = String(b.db || "");
@@ -4699,10 +4760,21 @@ async function cfxDbCall(env, b) {
     }
     if (op === "pdmail") {
       const m = await withStudioMail(env);
-      if (!m.RESEND_API_KEY || !m.MAIL_FROM) return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Email (Resend).");
+      if (m.MAIL_STUDIO !== "central") return err(409, "The Studio has no email to share yet: fill in Settings \u2192 Project defaults \u2192 Studio \u2192 Email (Resend).");
+      if (a !== env.CF_ACCOUNT) await pushStudioMail(env, a);
       await q("create table if not exists settings (scope text not null, name text not null, value text not null, updated_at text not null, primary key (scope, name))");
       const own = (await q("select 1 from settings where scope = ? and name = 'mail'", [S2])).length > 0, copied = (await q("select 1 from settings where scope = ? and name = 'mail!copied'", [S2])).length > 0;
       if (own && !copied) return json({ db: dbId, ok: true, had: true });
+      let ver = 0;
+      try {
+        ver = +(await (await fetch(String(b.api || "").replace(/\/+$/, "") + "/?t=" + Date.now())).json())?.v || 0;
+      } catch {
+      }
+      if (a === env.CF_ACCOUNT || ver >= 175) {
+        await q("delete from settings where scope = ? and name in ('mail', 'mail!copied', 'mail!pending')", [S2]).catch(() => {
+        });
+        return json({ db: dbId, ok: true });
+      }
       await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!pending', ?, ?) on conflict (scope, name) do update set value = excluded.value, updated_at = excluded.updated_at", [S2, JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM, copied: true }), (/* @__PURE__ */ new Date()).toISOString()]);
       await q("insert into settings (scope, name, value, updated_at) values (?, 'mail!copied', '1', ?) on conflict (scope, name) do update set updated_at = excluded.updated_at", [S2, (/* @__PURE__ */ new Date()).toISOString()]);
       return json({ db: dbId, ok: true });
@@ -5921,7 +5993,7 @@ var db_worker_default = {
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return new Response(bytes, { headers: { ...cors, "Content-Type": m[1], "Cache-Control": "public, max-age=86400" } });
       }
-      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...env.MAIL_PD === "1" ? { mailPd: true } : {}, ...env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}, ...env.GH_TOKEN ? { gh: true } : {}, ...env.SECRET ? {} : { noSecret: true }, ...env.AI ? { ai: true, pamphlet: 2 } : {}, reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...otherAccounts(env).length ? { more: otherAccounts(env).length } : {} });
+      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...env.MAIL_STUDIO ? { mailPd: true, mailStudio: env.MAIL_STUDIO } : {}, ...env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}, ...env.GH_TOKEN ? { gh: true } : {}, ...env.SECRET ? {} : { noSecret: true }, ...env.AI ? { ai: true, pamphlet: 2 } : {}, reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...otherAccounts(env).length ? { more: otherAccounts(env).length } : {} });
       if (/^\/wall\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "GET") {
         const src = u.searchParams.get("src") === "pinterest" ? "pinterest" : "instagram", pin = String(u.searchParams.get("pin") || "").slice(0, 200), n = Math.max(3, Math.min(24, +(u.searchParams.get("n") || 12) || 12)), handle = src === "instagram" ? igHandle(u.searchParams.get("h")) : "";
         const key = new Request(u.origin + p + "?src=" + src + "&pin=" + encodeURIComponent(pin) + "&n=" + n + "&h=" + handle.toLowerCase()), store = globalThis.caches?.default;
@@ -7262,7 +7334,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       if (p === "/set" || p === "/set/test" || p === "/set/wa" || p === "/set/sms") {
         if (role !== "owner") return err(403, "Only an owner can change connections.");
         const pdK = u.searchParams.get("pd") || "";
-        if (pdK && (!PD_KIND.test(pdK) || !scope.startsWith("studio:"))) return err(400, "Unknown website type.");
+        if (pdK && (!PD_KIND.test(pdK) && pdK !== "studio" || !scope.startsWith("studio:"))) return err(400, "Unknown website type.");
         const sc = pdK ? "pd:" + pdK + ":" + scope : scope;
         if (p === "/set/sms" && req.method === "POST") {
           const b2 = await req.json(), z = await getOwnSetting(env, sc, "sms"), to = waNum(b2.to, z?.cc);
@@ -7363,6 +7435,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             return json({ error: String(e?.message || e).slice(0, 300) });
           }
         }
+        if (pdK === "studio" && name !== "mail") return err(400, "Only the Studio's email is kept here.");
         if (b.value == null) {
           await putSetting(env, sc, name, null);
           if (name === "mail") pdMail.at = 0;
@@ -7374,9 +7447,10 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         for (const k of S2.flags) v[k] = b.value[k] == null ? !!old[k] : !!b.value[k];
         for (const k of S2.secret) v[k] = String(b.value[k] || "").trim().slice(0, 600) || old[k] || "";
         if (name === "mail") {
-          const so = await env.DB.prepare("select 1 x from members where email = ? and scope like 'studio:%' and role = 'owner' limit 1").bind(email).first();
-          const hasStudio = await env.DB.prepare("select 1 x from members where scope like 'studio:%' limit 1").first();
-          if (!so && hasStudio && v.on !== !!old.on) return err(403, `Only the Studio's owner can switch this site's Resend. You are signed in as ${email}, who isn't an owner of this database's Studio. Sign in to the Studio with its owner's email.`);
+          if (pdK === "studio") {
+            if (!v.key || !v.from) return err(400, "Fill in the Resend API key and the sender.");
+            v.on = true;
+          }
           if (v.from && !EMAIL_RE.test(v.from.replace(/^.*<([^<>]+)>\s*$/, "$1"))) return err(400, "The sender should look like Name <codes@your-domain.com>.");
           if (v.key && !/^re_\S{8,}$/.test(v.key)) return err(400, "A Resend API key starts with re_.");
         }
@@ -7386,6 +7460,10 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (name === "mail") await env.DB.prepare("delete from settings where scope = ? and name = 'mail!copied'").bind(sc).run().catch(() => {
         });
         if (name === "mail" && sc.startsWith("pd:")) pdMail.at = 0;
+        if (name === "mail" && pdK === "studio") {
+          const sh = await pushStudioMail(env).catch(() => ({ shared: [], failed: [] }));
+          return json({ ok: true, value: maskSetting(name, v), ...sh });
+        }
         return json({ ok: true, value: maskSetting(name, v) });
       }
       const limited = inStudio && !admin, sharedOk = limited ? await can("shared") || await can("diyset") || await can("hostings") : true;

@@ -14,15 +14,14 @@ import { siteAddress } from "../lib/hosting";
 import { explain } from "../lib/repo";
 import { Cloudflare } from "../lib/cloudflare";
 import { getHelper } from "../lib/relay";
-import { useConfirm, useToast, Skel, SkelRows, Toggle } from "../ui/kit";
+import { useConfirm, useToast, Skel, SkelRows } from "../ui/kit";
 import { projectPlan, teardownProject } from "../lib/teardown";
 import { TeardownDialog } from "./TeardownDialog";
 import { useCfAccount } from "./CfPicker";
-import { SiteMailSetting } from "./Connections";
+import { STUDIO_RESEND_PLACE, StudioResendLink } from "./Connections";
 import { CfDomainCard } from "./HostDialog";
 import type { HostCfg } from "../lib/supa";
 import { Netlify } from "../lib/netlify";
-import { RESEND_KEYS_PAGE } from "../lib/resend";
 import { netlifyToken } from "../lib/hosting";
 
 type Acc = { id: string; name: string };
@@ -48,8 +47,6 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
     setSiteDbs(await Promise.all([...by].map(async ([api, e]) => ({ api, account: e.account, sites: e.sites, cur: api === justUpdated || ((await cfDeployInfo(api)).v || 0) >= CFDB_VERSION }))));
   };
   const [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const [mailKey, setMailKey] = useState(""), [mailFrom, setMailFrom] = useState(""), [mailPd, setMailPd] = useState<boolean | null>(null);
-  useEffect(() => { cfAccountVault.load(session.token).then((v) => { if (v?.mailFrom) setMailFrom((x) => x || v.mailFrom!); }).catch(() => {}); }, [session.token]);
   const [tear, setTear] = useState<ProjectMeta | null>(null);
   const [replaceFor, setReplaceFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
@@ -207,22 +204,6 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
     if (failed.length) setErr(`${failed.length === 1 ? "One site's database" : failed.length + " site databases"} couldn't be updated: ${failed.join(" · ")}`);
     await load();
   });
-  /** Changes the Resend key and/or sender the Studio's database sends sign-in codes with. A blank key keeps the one it has. */
-  const saveMail = () => run("mail", async () => {
-    if (!db) return;
-    const from = mailFrom.trim(), key = mailKey.trim(), pd = mailPd ?? !!info?.mailPd;
-    if (!pd && !/<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>$|^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)) throw new Error("The sender should look like Name <codes@your-domain.com>, or just codes@your-domain.com.");
-    if (!pd && key && !/^re_\S{8,}$/.test(key)) throw new Error("A Resend API key starts with re_. Copy it again from resend.com/api-keys.");
-    const say = (x: string) => setBusy("mail:" + x);
-    const { relay, cf, account, token } = await cfAcc.client(say);
-    const sub = await cf.subdomainOf(account.id);
-    if (!sub || `picaffectz-db.${sub}.workers.dev` !== dbHost) throw new Error(`This token is for ${account.name}, but your Studio's database (${dbHost}) is on another Cloudflare account. Connect that account's token here.`);
-    const v = await cfAccountVault.load(session.token);
-    const deploy = (await cfDeployInfo(db.api)).deploy;
-    const setup = await setupCfDb(relay, token, { account, resendKey: pd ? "" : key, mailFrom: from, name: "Picaffectz Studio", existing: v?.setup && v.setup.api === db.api ? v.setup : null, requireMail: !pd, mailPd: pd, ...(deploy ? { deployToken: token } : {}) }, say);
-    await cfAccountVault.save({ ...(v || {}), token, account: account.id, setup, mailFrom: from, ...(key ? { resendKey: key } : {}) }, session.token);
-    setMailKey(""); setMailPd(null); toast(pd ? "Sign-in emails now go out through Settings → Project defaults → Email (Resend)." : "Sign-in emails will now be sent from " + from + "."); await load();
-  });
   if (db === undefined) return null;
   return (
     <section className="card flex flex-col gap-3 p-5" aria-label="Sites and hosting accounts">
@@ -248,19 +229,11 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
           {index.hosted?.pages === "cloudflare" && index.hosted.siteId && <div aria-label="The Studio's own address"><CfDomainCard plain="The Studio's own address" acc={cfAcc}
             host={{ kind: "cloudflare", siteId: index.hosted.siteId, siteName: index.hosted.siteName, url: index.hosted.url, account: index.hosted.account, domain: index.hosted.domain, subdomain: index.hosted.subdomain, domainSetup: index.hosted.domainSetup } as HostCfg}
             onHost={async (h) => { onIndex(await studio.updateIndex((i) => { if (i.hosted) { i.hosted = { ...i.hosted, domain: h.domain, subdomain: h.subdomain, domainSetup: h.domainSetup }; } }, h.domain ? `Studio address: ${h.domain}` : "Studio address removed")); }} /></div>}
-          <details className="group rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Sign-in emails (Resend)" open={!info.resend}>
-            <summary className="flex cursor-pointer select-none flex-wrap items-baseline gap-x-2"><b className="text-sm">Sign-in emails (Resend)</b>{info.resend ? <span className="chip border-emerald-400/50 text-emerald-200">Connected{info.mailPd ? " · Project defaults" : mailFrom.trim() ? " · " + mailFrom.trim() : ""}</span> : <span className="chip border-amber-400/50 text-amber-200">Not set up</span>}<span className="text-ink-400">How this Studio emails its 6-digit sign-in codes. Each site's own email settings are separate.</span></summary>
-            <div className="mt-2 flex flex-col gap-2">
-            <Toggle id="sh-mail-pd" checked={mailPd ?? info.mailPd} onChange={setMailPd} label="Use the Studio's Project defaults for email (Resend)" />
-            {(mailPd ?? info.mailPd) ? <p className="text-ink-400">Sign-in codes and the Studio's emails go out through the Resend key and sender set in Settings → Project defaults → Email (Resend). Until that's filled in, no codes are emailed.</p> : <>
-            <label className="flex flex-col gap-1"><span className="text-ink-300">Resend API key</span>
-              <input className="input font-mono text-xs" type="password" autoComplete="off" aria-label="Resend API key for the Studio's codes" placeholder="Leave empty to keep the current key (re_…)" value={mailKey} onChange={(e) => setMailKey(e.target.value)} /></label>
-            <label className="flex flex-col gap-1"><span className="text-ink-300">Codes come from</span>
-              <input className="input text-xs" aria-label="Sender for the Studio's codes" placeholder="Picaffectz Studio <codes@your-domain.com>" value={mailFrom} onChange={(e) => setMailFrom(e.target.value)} /></label>
-            <p className="text-ink-400">The sender's domain must be verified in <a className="underline" href="https://resend.com/domains" target="_blank" rel="noopener noreferrer">Resend → Domains</a>. Until then, <span className="font-mono">onboarding@resend.dev</span> works but only delivers to your own Resend email. <a className="underline" href={RESEND_KEYS_PAGE} target="_blank" rel="noopener noreferrer">Create a key ↗</a></p></>}
-            <button type="button" className="btn btn-pri btn-sm self-start" disabled={!!busy || (!(mailPd ?? info.mailPd) && !mailFrom.trim())} onClick={saveMail}>{busy.startsWith("mail") ? (busy.split(":").slice(1).join(":") || "Saving") + "…" : "Save sign-in email settings"}</button>
-            </div>
-          </details>
+<div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="The Studio's Resend">
+            <b className="text-sm">Email (Resend)</b>{info.resend ? <span className="chip border-emerald-400/50 text-emerald-200">Connected</span> : <span className="chip border-amber-400/50 text-amber-200">Not set up</span>}
+            <span className="min-w-0 flex-1 basis-64 text-ink-400">Sign-in codes and every email go out through the Studio's Resend. It is set in one place: {STUDIO_RESEND_PLACE}.</span>
+            <StudioResendLink label="Open" className="btn btn-sm" />
+          </div>
           <div className="flex flex-col gap-2 rounded-lg border border-ink-700 p-3 text-[13px]" aria-label="Cloudflare accounts on the database">
             <div className="flex flex-wrap items-baseline gap-x-2"><b className="text-sm">Cloudflare accounts</b><span className="text-ink-400">Every account your sites are hosted on. This is the only place they are listed; a site shows just its own.</span></div>
             {!info.main && <span className="text-amber-200">The main account's token isn't kept on the database: turn on Publish from any device above so every device can publish, and so accounts can be added from any device.</span>}
@@ -329,7 +302,6 @@ export function SitesHostingCard({ session, studio, index, onIndex }: { session:
                             <dt className="text-ink-400">Admin page</dt>
                             <dd>{h?.cf ? "Works on every device: its editors sign in with an email code" : h ? "Its editors sign in with an email code (Supabase)" : "Each device signs in once with a GitHub token for the site's repository"}</dd>
                             {h?.cf && <><dt className="text-ink-400">Login emails</dt><dd><LoginEmails key={String(keptAcc)} cf={h.cf} account={h.kind === "cloudflare" ? h.account : undefined} name={p.name} /></dd></>}
-                            {h?.cf && <><dt className="text-ink-400">Sign-in email sender</dt><dd><SiteMailSetting cf={h.cf} account={h.kind === "cloudflare" ? h.account : undefined} /></dd></>}
                             {!h?.cf && <><dt className="text-ink-400">Login emails</dt><dd className="text-ink-400">{h ? "Kept in Supabase: manage them in the site's admin page" : "None: this site has no email sign-in. Publish it to Cloudflare from its project to add login emails."}</dd></>}
                             {cf && <><dt className="text-ink-400">Data</dt><dd>{otherDb
                               ? (keptAcc

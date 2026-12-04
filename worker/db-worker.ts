@@ -2487,14 +2487,24 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
   // Everything of a self-edit website is kept on its account (Client Shared Picaffectz): its people, its email and its
   // data. First that account's database service (needed: without it the website isn't built), then a database of the
   // website's own there (wanted: if Cloudflare won't make it, the website's data goes in that account's database).
-  const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site);
+  // A Worker may only make 50 calls out per request on Cloudflare's free plan, so the work is batched: each database
+  // gets its tables in one call, and the people, the switch and the email are written straight with that account's
+  // token (about 15 calls in all; one table at a time used to need over 130, and the setup stopped part-way).
+  const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site), S2 = "site:" + site;
   const cfa = async (path: string, init: any = {}) => {
     const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + A.acct + path, { ...init, headers: { Authorization: "Bearer " + A.token, ...(init.headers || {}) } });
     const j: any = await r.json().catch(() => null);
     if (!r.ok || !j?.success) throw new Error(j?.errors?.[0]?.message || "Cloudflare answered " + r.status);
     return j.result;
   };
-  let api = "", st: any = null, list: any[] = [], old = "";
+  const sql = (db: string, q: string, params: unknown[] = []) => cfa(`/d1/database/${db}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params }) });
+  /** A database brought up to date: every table in one call, then only the column upgrades it lacks. */
+  const upToDate = async (db: string) => {
+    await sql(db, CFDB_SCHEMA);
+    for (const u of CFDB_UPGRADES) { let ok = true; try { await sql(db, u.probe); } catch { ok = false; } if (!ok) await sql(db, u.steps.join(";\n") + ";").catch(() => {}); }
+  };
+  const lit = (v: string) => "'" + v.replace(/'/g, "''") + "'";
+  let api = "", st: any = null, list: any[] = [], mainId = "", old = "";
   try {
     const sub = String((await cfa("/workers/subdomain"))?.subdomain || "").toLowerCase(); if (!sub) throw new Error("that account has no workers.dev address");
     api = `https://${CFDB_WORKER_NAME}.${sub}.workers.dev`;
@@ -2502,17 +2512,20 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
     if (!st) throw new Error("the Studio's database isn't set up on that account yet (Settings → Hostings → Update the database, for that account)");
     list = (await cfa("/d1/database?per_page=100")) || [];
     const mainDb = list.find((x) => x.name === CFDB_WORKER_NAME); if (!mainDb) throw new Error("the Studio's database isn't on that account");
-    // that account's database brought up to date (one made by an older Studio lacks later tables and columns)
-    const runMain = (sql: string) => cfa(`/d1/database/${mainDb.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params: [] }) });
-    for (const q of CFDB_TABLES) await runMain(q).catch(() => {});
-    for (const u of CFDB_UPGRADES) { let ok = true; try { await runMain(u.probe); } catch { ok = false; } if (!ok) for (const q of u.steps) await runMain(q).catch(() => {}); }
-    // its people and the Studio's email, in that account's database
-    const call = async (b: any) => { const r = await cfxDbCall(env, { account: A.acct, site, api, ...b }); if (!r.ok) throw new Error(String(((await r.json().catch(() => null)) as any)?.error || "answered " + r.status)); };
-    await call({ op: "mem", sub: "add", email: String(t.email).toLowerCase() });
-    for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) await call({ op: "mem", sub: "add", email: String(r.email).toLowerCase() }).catch(() => {});
-    await call({ op: "pdmail" }).catch(() => {});
+    mainId = String(mainDb.uuid);
+    await upToDate(mainId);
+    // its people: the customer and the Studio's administrators, as the site's owners (one call)
+    const emails = new Set<string>([String(t.email).toLowerCase()]);
+    for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) emails.add(String(r.email).toLowerCase());
+    await sql(mainId, [...emails].filter(emailOk).map((e) => `insert into members (scope, email, role) values (${lit(S2)}, ${lit(e)}, 'owner') on conflict (scope, email) do nothing`).join(";\n") + ";");
+    // the Studio's Resend, for its sign-in codes (that account's STUDIO_MAIL secret)
+    const m = (await withStudioMail(env)) as any;
+    if (m.MAIL_STUDIO === "central") {
+      for (const [n, text] of [["STUDIO_MAIL", JSON.stringify({ key: m.RESEND_API_KEY, from: m.MAIL_FROM })]] as const)
+        await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/secrets`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n, text, type: "secret_text" }) }).catch(() => {});
+    } else old = "The Studio's Resend isn't filled in yet (Settings → Project defaults → Studio → Email (Resend)), so the website can't email sign-in codes. ";
     const hv: any = await fetch(api + "/?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (hv && +hv.v < V) old = `That account's database service is an older version (v${hv.v}, the Studio is v${V}): run Update the database for that account.`;
+    if (hv && +hv.v < V) old += `That account's database service is an older version (v${hv.v}, the Studio is v${V}): run Update the database for that account.`;
   } catch (e: any) {
     const why = String(e?.message || e).slice(0, 240);
     await diySet(env, id, t.num, { auto: { ...(d.auto || {}), dbNote: "The website couldn't be set up on " + A.acct + ": " + why } }).catch(() => {});
@@ -2534,15 +2547,14 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
       await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`, { method: "PATCH", body: fd });
       need++;
     }
-    const run = (sql: string, params: unknown[] = []) => cfa(`/d1/database/${own.uuid}/query`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql, params }) });
-    for (const q of CFDB_TABLES) await run(q).catch(() => {});
-    for (const u of CFDB_UPGRADES) { let ok = true; try { await run(u.probe); } catch { ok = false; } if (!ok) for (const q of u.steps) await run(q).catch(() => {}); }
-    const r = await cfxDbCall(env, { account: A.acct, site, api, op: "sdb", state: "ready" }); if (!r.ok) throw new Error(String(((await r.json().catch(() => null)) as any)?.error || "answered " + r.status));
+    await upToDate(String(own.uuid));
+    await sql(mainId, "create table if not exists site_dbs (site text primary key, state text not null, at text not null)");
+    await sql(mainId, "insert into site_dbs (site, state, at) values (?, 'ready', ?) on conflict (site) do update set state = excluded.state, at = excluded.at", [site, new Date().toISOString()]);
     await diySet(env, id, t.num, { auto: { ...(d.auto || {}), ownDb: String(own.uuid), api, need, dbNote: old } });
     return json({ ok: true, bound: false, own: true, api, account: A.acct });
   } catch (e: any) {
     const why = String(e?.message || e).slice(0, 240);
-    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), api, db: "account", dbNote: "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {});
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), api, db: "account", dbNote: (old ? old + " " : "") + "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {});
     return json({ ok: true, bound: false, own: false, api, account: A.acct, note: why });
   }
 }

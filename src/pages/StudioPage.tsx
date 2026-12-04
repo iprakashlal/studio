@@ -54,7 +54,8 @@ export function StudioPageView({ slug, host, repo }: { slug: string; host: Studi
       <header className="border-b border-ink-700">
         <div className="mx-auto flex max-w-[1040px] items-center gap-3 px-4 py-3 sm:px-6">
           <a href="#/" className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{b.name}</a>
-          <a href="#/" className="btn btn-ghost btn-sm ml-auto text-ink-400">← {repo ? "Back to the Studio" : "Sign in"}</a>
+          {/* (a visitor reading the Terms or About page from the DIY Studio or the Studio's sign-in gets no Sign in link here) */}
+          {repo && <a href="#/" className="btn btn-ghost btn-sm ml-auto text-ink-400">← Back to the Studio</a>}
         </div>
       </header>
       {html ? <div onClick={jump} dangerouslySetInnerHTML={{ __html: html }} /> : <div className="py-10"><Skel className="mb-6 h-9 w-72" /><SkelLines n={8} /></div>}

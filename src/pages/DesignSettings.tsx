@@ -12,7 +12,7 @@ import { cfCall, cfDeployInfo } from "../lib/cfdb";
 import { CFDB_VERSION } from "../lib/cfdbSchema";
 import { shrinkImage } from "../lib/brand";
 import { ANIM_BGS, ANIM_SPEEDS, BG_PATTERNS } from "../schema/animbg";
-import type { DiyBg } from "../lib/diylook";
+import { DIY_PALETTES, diyPalette, type DiyBg, type DiyPalette } from "../lib/diylook";
 import { DIY_PRESETS, diyPreset } from "../lib/diypresets";
 import { QUESTION_GROUPS, QUESTION_LIST, allThemesOf } from "../lib/designer";
 import { AI_ENGINES } from "../lib/ai";
@@ -116,6 +116,22 @@ async function fitBackdrop(file: File): Promise<string> {
 }
 const KIND_NAME: Record<Kind, string> = { business: "Business", restaurant: "Restaurant", portfolio: "Portfolio", store: "Shop", events: "Event" };
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+
+/** A sub-part of Page look: a heading, a short line, its controls. */
+const PartBox = ({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) => (
+  <section className="flex flex-col gap-3 border-t border-ink-700/70 pt-4 first:border-t-0 first:pt-0">
+    <div><h4 className="text-[14px] font-extrabold text-ink-100">{title}</h4>{note && <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-400">{note}</p>}</div>
+    {children}
+  </section>
+);
+/** A palette's little picture: the page, a message each way, the answer box and a button, in its own colours. */
+const PalSwatch = ({ p }: { p: DiyPalette }) => (
+  <span aria-hidden className="flex h-[64px] w-full flex-col justify-center gap-1 rounded-lg p-2" style={{ background: p.page, border: `1px solid ${p.mode === "light" ? "#0000001a" : "#ffffff1a"}` }}>
+    <span className="h-2.5 w-3/5 rounded-full" style={{ background: p.bot, boxShadow: p.mode === "light" ? "0 0 0 1px #0000000f" : undefined }} />
+    <span className="ml-auto h-2.5 w-2/5 rounded-full" style={{ background: p.you }} />
+    <span className="flex items-center gap-1"><span className="h-3.5 flex-1 rounded-md" style={{ background: p.field, boxShadow: `0 0 0 1px ${p.mode === "light" ? "#0000001a" : "#ffffff1a"}` }} /><span className="h-3.5 w-6 rounded-md" style={{ background: p.btn }} /></span>
+  </span>
+);
 
 function Block({ title, note, children, open = true }: { title: string; note?: string; children: React.ReactNode; open?: boolean }) {
   return (
@@ -407,86 +423,164 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         ))}
       </Block>
 
-      <Block title="Page look" note="How the DIY Studio page looks to a visitor: start from a theme, then change anything. Anything left unset follows the theme, or your Studio's own look. Your Studio itself is not changed.">
+      <Block title="Page look" note="How the DIY Studio page looks to a visitor: its colours, background, shapes and type. Your Studio itself is not changed.">
         {(() => {
           const u = d.ui || {}, c = d.chat || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold";
           const setC = (p: Partial<NonNullable<typeof d.chat>>) => { const n: any = { ...c, ...p }; for (const k of Object.keys(n)) if (n[k] === undefined || n[k] === "" || n[k] === 0) delete n[k]; upd({ chat: Object.keys(n).length ? n : undefined }); };
-          /** One colour: its name, the swatch, and a way back to the standard one. All the same size, so they line up. */
-          const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void) => (
-            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
-              <span className="input flex h-[46px] items-center gap-2 py-0">
-                <input type="color" aria-label={label} className="h-6 w-8 flex-none cursor-pointer rounded border-0 bg-transparent p-0" value={value || def} onChange={(e) => set(e.target.value)} />
-                <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-normal text-ink-400">{value || "standard"}</span>
-                {value && <button type="button" className="flex-none text-[11.5px] font-normal text-ink-400 underline hover:text-ink-100" onClick={(e) => { e.preventDefault(); set(undefined); }}>reset</button>}
-              </span></label>
-          );
           const pick = async (f: File | undefined) => { if (!f) return; try { setUi({ logo: await shrinkImage(f, 128) }); } catch (e: any) { alert(e?.message || "Couldn't use that picture."); } };
-          const pre = diyPreset(u.preset);
-          // Choosing a theme: the colours, fonts and shapes set by hand here would sit over it, so the owner may clear them.
-          const own = (["mode", "accent", "btn", "header", "field", "chip", "radius", "bubble", "font", "head"] as const).filter((k) => u[k]).length + (["page", "bot", "you"] as const).filter((k) => c[k]).length;
+          const pre = diyPreset(u.preset), pal = diyPalette(u.palette);
+          // The colours a palette (or, before palettes, a hand) sets: cleared when palettes go off, so the theme shows cleanly.
+          const UIK = ["mode", "accent", "btn", "header", "field", "chip"] as const, CHK = ["page", "bot", "you"] as const;
+          const own = UIK.filter((k) => u[k]).length + CHK.filter((k) => c[k]).length;
+          const clean = (extra: Record<string, unknown> = {}) => { const n: any = { ...u, ...extra }; for (const k of UIK) delete n[k]; delete n.palette; const ch: any = { ...c }; for (const k of CHK) delete ch[k]; for (const k of Object.keys(n)) if (n[k] === undefined) delete n[k]; upd({ ui: n, chat: Object.keys(ch).length ? ch : undefined }); };
+          const usePalette = (p: DiyPalette) => upd({ ui: { ...u, pal: true, palette: p.id, preset: undefined, mode: p.mode, accent: p.accent, btn: p.btn, header: p.header, field: p.field, chip: p.chip }, chat: { ...c, page: p.page, bot: p.bot, you: p.you } });
+          const palettesOn = (on: boolean) => {
+            if (on) usePalette(pal || DIY_PALETTES.find((x) => x.mode === (u.mode || pre?.mode || "dark")) || DIY_PALETTES[0]);
+            else clean({ pal: undefined });
+          };
           const usePreset = (id: string) => {
-            if (id && own && confirm(`Use the ${diyPreset(id)?.label} theme fully?\n\nOK clears the ${own} colour, font and shape choice${own === 1 ? "" : "s"} set by hand below, so the theme shows as designed. Cancel keeps them, put on over the theme.`)) {
-              const n: any = { ...u, preset: id }; for (const k of ["mode", "accent", "btn", "header", "field", "chip", "radius", "bubble", "font", "head"]) delete n[k];
-              const ch: any = { ...c }; for (const k of ["page", "bot", "you"]) delete ch[k];
-              upd({ ui: n, chat: Object.keys(ch).length ? ch : undefined });
-            } else setUi({ preset: id || undefined });
+            if (id && own && confirm(`Use the ${diyPreset(id)?.label} theme fully?\n\nOK clears the ${own} colour${own === 1 ? "" : "s"} set before, so the theme shows as designed. Cancel keeps them, put on over the theme.`)) clean({ preset: id });
+            else setUi({ preset: id || undefined });
           };
           return <>
-            <div className="flex flex-col gap-3 rounded-xl border border-ink-700 bg-ink-900/40 p-3 sm:flex-row sm:items-center">
-              <label className={lab + " sm:w-80 sm:flex-none"}>Theme<select className={sel} value={u.preset || ""} onChange={(e) => usePreset(e.target.value)}><option value="">None (my own settings)</option>{DIY_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
-              {pre ? <div className="flex min-w-0 flex-1 items-center gap-3">
-                <span aria-hidden className="flex h-[58px] w-[92px] flex-none flex-col justify-center gap-1 rounded-lg border border-ink-600 p-1.5" style={{ background: pre.swatch.bg }}>
-                  <span className="h-2.5 w-12 rounded-full" style={{ background: pre.swatch.bot, boxShadow: "0 1px 2px rgb(0 0 0/.15)" }} />
-                  <span className="ml-auto h-2.5 w-9 rounded-full" style={{ background: pre.swatch.you }} />
-                  <span className="h-3.5 w-full rounded-md" style={{ background: pre.swatch.field, border: `1px solid ${pre.swatch.ink}33` }} />
-                </span>
-                <span className="min-w-0 text-[12.5px] text-ink-300"><b className="block text-ink-100">{pre.label}</b>{pre.note} <span className="text-ink-500">Fonts: {pre.font}{pre.head ? " and " + pre.head : ""}.</span>
-                {d.bg?.on && <span className="mt-1 block text-amber-200">Background and text (below) is on, so its background is used instead of the theme's. Turn it off to see the theme's own background.</span>}</span>
-              </div> : <span className="text-[12.5px] text-ink-400">A theme is a whole look to start from: the page, the top bar, the messages, the answer box, the choices and the buttons. Anything you set below is put on over it.</span>}
-            </div>
-            <div className="fit-cols gap-x-3 gap-y-3">
-              <label className={lab}>Light or dark<select className={sel} value={u.mode || ""} onChange={(e) => setUi({ mode: (e.target.value || undefined) as any })}><option value="">{u.preset ? "The theme's own" : "The Studio's own"}</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
-              <label className={lab}>Corners<select className={sel} value={u.radius || ""} onChange={(e) => setUi({ radius: (e.target.value || undefined) as any })}><option value="">Soft (standard)</option><option value="sharp">Square</option><option value="round">Very round</option></select></label>
-              <label className={lab}>Chat width<select className={sel} value={u.width || ""} onChange={(e) => setUi({ width: (e.target.value || undefined) as any })}><option value="">Standard</option><option value="narrow">Narrow column</option><option value="wide">Full width</option></select></label>
-              <label className={lab}>Message shape<select className={sel} value={u.bubble || ""} onChange={(e) => setUi({ bubble: e.target.value || undefined })}>{DIY_BUBBLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-              <label className={lab}>Text font<select className={sel} value={u.font || ""} onChange={(e) => setUi({ font: e.target.value || undefined })}><option value="">The Studio's own (Manrope)</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
-              <label className={lab}>Heading font<select className={sel} value={u.head || ""} onChange={(e) => setUi({ head: e.target.value || undefined })}><option value="">Same as the text</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
-            </div>
-            <div className="fit-cols gap-x-3 gap-y-3">
-              {col("Accent (progress, links)", u.accent, "#5b7cff", (v) => setUi({ accent: v }))}
-              {col("Buttons", u.btn, u.accent || "#5b7cff", (v) => setUi({ btn: v }))}
-              {col("Top bar", u.header, "#101622", (v) => setUi({ header: v }))}
-              {col("Page background", c.page, "#150b10", (v) => setC({ page: v }))}
-              {col("Assistant's messages", c.bot, "#1f1218", (v) => setC({ bot: v }))}
-              {col("Visitor's messages", c.you, "#ff3fa4", (v) => setC({ you: v }))}
-              {col("Answer boxes", u.field, "#161d2b", (v) => setUi({ field: v }))}
-              {col("Choices (pills)", u.chip, "#161d2b", (v) => setUi({ chip: v }))}
-            </div>
-            <div className="flex flex-col gap-2">
-              <span className="text-[12.5px] font-semibold">Layout and effects</span>
-              <label className={lab + " sm:w-80"}>Questions<select className={sel} value={u.flow || ""} onChange={(e) => setUi({ flow: (e.target.value || undefined) as any })}><option value="">As a chat</option><option value="focus">One big question at a time</option></select></label>
-              <div className="fit-cols gap-x-3 gap-y-2">
+            <PartBox title="Colours" note={u.pal ? "A palette sets every colour of the page at once: the background, top bar, messages, answer box, choices and buttons. Text on each turns light or dark by itself to read on it." : "Pick a theme, or your Studio's own look. Turn colour palettes on to use a ready-made colour scheme instead."}>
+              <label className="flex items-center gap-2.5 text-[13px]"><input type="checkbox" className="h-4 w-4" checked={!!u.pal} onChange={(e) => palettesOn(e.target.checked)} /><b>Use a colour palette</b></label>
+              {u.pal ? <>
+                {(["dark", "light"] as const).map((m) => (
+                  <div key={m} className="flex flex-col gap-2">
+                    <span className="text-[12px] font-semibold text-ink-400">{m === "dark" ? "Dark" : "Light"}</span>
+                    <div role="radiogroup" aria-label={`${m === "dark" ? "Dark" : "Light"} palettes`} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      {DIY_PALETTES.filter((p) => p.mode === m).map((p) => { const on = u.palette === p.id; return (
+                        <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => usePalette(p)}
+                          className={`flex flex-col gap-1.5 rounded-xl border p-1.5 text-left transition ${on ? "border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/40" : "border-ink-700 hover:border-ink-500"}`}>
+                          <PalSwatch p={p} /><span className="flex items-center justify-between gap-1 px-0.5 text-[12.5px] font-semibold">{p.label}{on && <span aria-hidden className="text-brand-300">✓</span>}</span>
+                        </button>
+                      ); })}
+                    </div>
+                  </div>
+                ))}
+              </> : <>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+                  <label className={lab}>Theme<select className={sel} value={u.preset || ""} onChange={(e) => usePreset(e.target.value)}><option value="">Studio (your Studio's own look)</option>{DIY_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+                  <label className={lab}>Light or dark<select className={sel} value={u.mode || ""} onChange={(e) => setUi({ mode: (e.target.value || undefined) as any })}><option value="">{u.preset ? "The theme's own" : "The Studio's own"}</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+                </div>
+                <div className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-900/40 p-3">
+                  {pre ? <span aria-hidden className="flex h-[58px] w-[92px] flex-none flex-col justify-center gap-1 rounded-lg border border-ink-600 p-1.5" style={{ background: pre.swatch.bg }}>
+                    <span className="h-2.5 w-12 rounded-full" style={{ background: pre.swatch.bot, boxShadow: "0 1px 2px rgb(0 0 0/.15)" }} />
+                    <span className="ml-auto h-2.5 w-9 rounded-full" style={{ background: pre.swatch.you }} />
+                    <span className="h-3.5 w-full rounded-md" style={{ background: pre.swatch.field, border: `1px solid ${pre.swatch.ink}33` }} />
+                  </span> : <span aria-hidden className="grid h-[58px] w-[92px] flex-none place-items-center rounded-lg border border-ink-600 bg-ink-950"><span className="h-3 w-3 rounded-full bg-brand-500" /></span>}
+                  <span className="min-w-0 text-[12.5px] text-ink-300">{pre ? <><b className="block text-ink-100">{pre.label}</b>{pre.note} <span className="text-ink-500">Fonts: {pre.font}{pre.head ? " and " + pre.head : ""}.</span></> : <><b className="block text-ink-100">Studio</b>Your Studio's own colours and look, on every part of the page alike.</>}</span>
+                </div>
+                {own > 0 && <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-amber-200">{own} colour{own === 1 ? " picked" : "s picked"} one by one before palettes still sit over the {pre ? "theme" : "Studio's look"}. <button type="button" className="underline hover:text-ink-100" onClick={() => clean()}>Clear them</button></p>}
+              </>}
+              {d.bg?.on && <p className="text-[12px] text-ink-400">The background below is on: it sets the page's background and whether the page is light or dark. These colours still go on the bar, messages, answer box and buttons.</p>}
+            </PartBox>
+            <PartBox title="Background and text" note="A background of any kind for the page (colour, picture or GIF, slideshow, video, animated, pattern), as a website section's. The text turns light or dark by itself to suit it.">
+            {(() => {
+              const b = d.bg || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold", G = "fit-cols gap-x-3 gap-y-3";
+              const addPic = async (f: File | undefined, slide?: boolean) => { if (!f) return; try { const u = await fitBackdrop(f); if (slide) setBg({ slides: [...(b.slides || []), u].slice(0, 4) }); else setBg({ image: u }); } catch (e: any) { alert(e?.message || "Couldn't use that picture."); } };
+              const media = b.kind === "image" || b.kind === "slides" || b.kind === "video";
+              // The same controls as Page look: a label over a box of one height (a dropdown, a colour, or a slider with its value).
+              const pick = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
+                <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span><select className={sel} value={value} onChange={(e) => set(e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+              );
+              const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void, none = "standard") => (
+                <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
+                  <span className="input flex h-[46px] items-center gap-2 py-0">
+                    <input type="color" aria-label={label} className="h-6 w-8 flex-none cursor-pointer rounded border-0 bg-transparent p-0" value={value || def} onChange={(e) => set(e.target.value)} />
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-normal text-ink-400">{value || none}</span>
+                    {value && <button type="button" className="flex-none text-[11.5px] font-normal text-ink-400 underline hover:text-ink-100" onClick={(e) => { e.preventDefault(); set(undefined); }}>reset</button>}
+                  </span></label>
+              );
+              const rng = (label: string, value: number, min: number, max: number, step: number, unit: string, set: (v: number) => void) => (
+                <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
+                  <span className="input flex h-[46px] items-center gap-3 py-0"><input type="range" aria-label={label} className="min-w-0 flex-1" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /><span className="w-12 flex-none text-right font-mono text-[12px] font-normal text-ink-300">{value}{unit}</span></span></label>
+              );
+              return <>
+                <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={!!b.on} onChange={(e) => setBg({ on: e.target.checked })} /><span><b className="block">Give this page its own background and text</b></span></label>
+                {b.on && <>
+                  <div className={G}>
+                    {pick("Background", b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded") || (!b.kind && b.pattern === "exploded") ? "exploded" : b.kind || "", (v) => setBg(v === "exploded" ? { kind: "", anim: b.anim === "exploded" ? "" : b.anim, pattern: "exploded" } : { kind: v as any, anim: b.anim === "exploded" ? "" : b.anim, pattern: v === "pattern" && b.pattern === "exploded" ? "" : b.pattern }), [["", "A colour"], ["image", "A picture or GIF"], ["slides", "A slideshow of pictures"], ["video", "A video"], ["anim", "An animated background"], ["pattern", "A pattern"], ["exploded", "Dynamic animated background (exploded website)"]])}
+                    {col(b.kind ? "Colour (behind it, and while it loads)" : "Colour", b.color, "#101622", (v) => setBg({ color: v }), "the page's own")}
+                    {b.kind && b.kind !== "pattern" && b.kind !== "exploded" && b.anim !== "exploded" && <label className="flex items-start gap-2 self-end pb-3 text-[13px] sm:col-span-2 lg:col-span-1"><input type="checkbox" className="mt-1" checked={b.pattern === "exploded"} onChange={(e) => setBg({ pattern: e.target.checked ? "exploded" : "" })} /><span><b className="block">Exploded website over it</b><span className="text-[12px] text-ink-400">Comes together in front of this background as they answer.</span></span></label>}
+                    {(b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded") || (!b.kind && b.pattern === "exploded")) && rng("Strength", b.animStrength || 70, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
+                    {b.kind === "anim" && b.anim !== "exploded" && <>
+                      {pick("Animated background", b.anim || "", (v) => setBg({ anim: v }), [["", "Choose one"], ...ANIM_BGS.map(([v, l]) => [v, l] as [string, string])])}
+                      {pick("Speed", b.animSpeed || "", (v) => setBg({ animSpeed: (v || undefined) as any }), ANIM_SPEEDS.map((o) => [o.value, o.label] as [string, string]))}
+                      {rng("Strength", b.animStrength || 60, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
+                    </>}
+                    {/* Over an animated background or a pattern: a soft frosted backdrop (dark by default), as strong as the slider says. */}
+                    {(b.kind === "anim" || b.kind === "pattern" || b.kind === "exploded") && <>
+                      {pick("Backdrop over it", b.shade === "light" ? "light" : "", (v) => setBg({ shade: (v || undefined) as any }), [["", "Soft dark blur"], ["light", "Soft light blur"]])}
+                      {rng("Strength of the backdrop", b.dim || 0, 0, 90, 5, "%", (v) => setBg({ dim: v }))}
+                    </>}
+                    {b.kind === "pattern" && pick("Pattern", b.pattern || "", (v) => setBg({ pattern: v }), [["", "Choose one"], ...BG_PATTERNS.map(([v, l]) => [v, l] as [string, string])])}
+                    {b.kind === "slides" && <>
+                      {rng("Seconds per picture", b.slideSecs || 5, 2, 12, 1, "s", (v) => setBg({ slideSecs: v }))}
+                      {pick("Change of picture", b.slideFx || "", (v) => setBg({ slideFx: (v || undefined) as any }), [["", "Fade"], ["zoom", "Fade with a slow zoom"], ["slide", "Slide"]])}
+                    </>}
+                  </div>
+                  {b.kind === "image" && <div className="flex flex-col gap-2"><span className="text-[12.5px] font-semibold">Picture or GIF</span>
+                    <div className="flex flex-wrap items-center gap-2">{b.image && <img src={b.image} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" />}<label className="btn btn-sm cursor-pointer">{b.image ? "Replace" : "Choose a picture"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0]); e.target.value = ""; }} /></label>{b.image && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBg({ image: undefined })}>Remove</button>}</div>
+                    <input className="input text-[13px]" aria-label="Or a picture's address" placeholder="Or a picture's or GIF's address: https://…" value={b.image && b.image.startsWith("https://") ? b.image : ""} onChange={(e) => setBg({ image: e.target.value.trim() || undefined })} />
+                    <span className="text-[11.5px] text-ink-500">An uploaded picture is shrunk to stay small. For a GIF, or a large sharp picture, give its https address instead.</span></div>}
+                  {b.kind === "slides" && <div className="flex flex-col gap-2"><span className="text-[12.5px] font-semibold">Pictures of the slideshow (2 to 4)</span>
+                    <div className="flex flex-wrap items-center gap-2">{(b.slides || []).map((u, i) => <span key={i} className="relative"><img src={u} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" /><button type="button" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink-700 text-[11px]" aria-label={`Remove picture ${i + 1}`} onClick={() => setBg({ slides: (b.slides || []).filter((_, j) => j !== i) })}>×</button></span>)}
+                      {(b.slides || []).length < 4 && <label className="btn btn-sm cursor-pointer">Add a picture<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0], true); e.target.value = ""; }} /></label>}</div></div>}
+                  {b.kind === "video" && <div className="flex flex-col gap-2"><label className={lab}><span>Video link</span><input className="input text-[13px] font-normal" placeholder="https://youtu.be/…  or  https://vimeo.com/…  or  https://…/film.mp4" value={b.videoUrl || ""} onChange={(e) => setBg({ videoUrl: e.target.value })} /></label>
+                    <div className={G}>{([["videoOnce", "Play once (do not loop)"], ["videoControls", "Show pause and sound buttons"]] as const).map(([k, l]) => <label key={k} className="input flex min-h-[46px] cursor-pointer items-center gap-2.5 py-1.5 text-[13px] font-normal leading-snug"><input type="checkbox" className="flex-none" checked={!!b[k]} onChange={(e) => setBg({ [k]: e.target.checked })} /><span className="min-w-0">{l}</span></label>)}</div>
+                    <span className="text-[11.5px] text-ink-500">A YouTube or Vimeo link, or the address of a video file. It starts by itself, without sound, and loops unless you turn that off. A video can't be uploaded here: the page's settings are kept small so every visitor gets them at once.</span></div>}
+                  {media && <div className={G}>
+                    {rng("Blur the picture or video", b.blur || 0, 0, 30, 1, "px", (v) => setBg({ blur: v }))}
+                    {pick("Backdrop over it", b.shade || "", (v) => setBg({ shade: (v || undefined) as any }), [["", "Automatic (as the text needs)"], ["dark", "Dark backdrop"], ["light", "Light backdrop"]])}
+                    {rng("Strength of the backdrop", b.dim || 0, 0, 90, 5, "%", (v) => setBg({ dim: v }))}
+                  </div>}
+                  <div className="flex flex-col gap-2 border-t border-ink-700/60 pt-4">
+                    <span className="text-[12.5px] font-semibold">Text</span>
+                    <div className={G}>
+                      {pick("Text colour", b.text || "", (v) => setBg({ text: (v || undefined) as any }), [["", "Automatic (to suit the background)"], ["light", "Light text (dark background)"], ["dark", "Dark text (light background)"], ["custom", "A colour of my own"]])}
+                      {b.text === "custom" && col("Colour of the text", b.textColor, "#ffffff", (v) => setBg({ textColor: v || "#ffffff" }), "#ffffff")}
+                      {pick("Font", b.font || "", (v) => setBg({ font: v || undefined }), [["", "The page's fonts"], ...DIY_FONTS.map((f) => [f, f] as [string, string])])}
+                      {pick("Use the font for", b.fontFor || "", (v) => setBg({ fontFor: (v || undefined) as any }), [["", "All the text here"], ["head", "The headings only"]])}
+                      {pick("Text style", b.fontStyle || "", (v) => setBg({ fontStyle: (v || undefined) as any }), [["", "The page's own"], ["bold", "Bold"], ["light", "Light"], ["italic", "Italic"], ["bolditalic", "Bold italic"], ["upper", "CAPITALS"], ["spaced", "Spaced out"]])}
+                    </div>
+                    <span className="text-[11.5px] text-ink-500">On automatic, the page turns light or dark to suit the background, whatever Page look says.</span>
+                  </div>
+                </>}
+              </>;
+            })()}
+            </PartBox>
+            <PartBox title="Shapes and type">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <label className={lab}>Corners<select className={sel} value={u.radius || ""} onChange={(e) => setUi({ radius: (e.target.value || undefined) as any })}><option value="">Soft (standard)</option><option value="sharp">Square</option><option value="round">Very round</option></select></label>
+                <label className={lab}>Message shape<select className={sel} value={u.bubble || ""} onChange={(e) => setUi({ bubble: e.target.value || undefined })}>{DIY_BUBBLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                <label className={lab}>Chat width<select className={sel} value={u.width || ""} onChange={(e) => setUi({ width: (e.target.value || undefined) as any })}><option value="">Standard</option><option value="narrow">Narrow column</option><option value="wide">Full width</option></select></label>
+                <label className={lab}>Text font<select className={sel} value={u.font || ""} onChange={(e) => setUi({ font: e.target.value || undefined })}><option value="">The Studio's own (Manrope)</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
+                <label className={lab}>Heading font<select className={sel} value={u.head || ""} onChange={(e) => setUi({ head: e.target.value || undefined })}><option value="">Same as the text</option>{DIY_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
+                <label className={lab}>Questions<select className={sel} value={u.flow || ""} onChange={(e) => setUi({ flow: (e.target.value || undefined) as any })}><option value="">As a chat</option><option value="focus">One big question at a time</option></select></label>
+              </div>
+            </PartBox>
+            <PartBox title="Effects" note={u.glowBub || u.glowField || u.glowBtn || u.aura ? "Glows use the palette's or theme's accent. They stay still for visitors who ask for less motion." : undefined}>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {([["frame", "Chat in a framed panel"], ["steps", "Strip of stages above the chat"], ["aura", "Soft glows of colour behind the page"], ["glowBub", "Glowing border on messages"], ["glowField", "Glowing border on the answer box"], ["glowBtn", "Glowing border on main buttons"]] as const).map(([k, l]) => (
                   <label key={k} className="input flex min-h-[46px] cursor-pointer items-center gap-2.5 py-1.5 text-[13px] font-normal leading-snug"><input type="checkbox" className="flex-none" checked={!!u[k]} onChange={(e) => setUi({ [k]: e.target.checked || undefined })} /><span className="min-w-0">{l}</span></label>
                 ))}
+                {(u.glowBub || u.glowField || u.glowBtn || u.aura) && <label className={lab}>Glow speed<select className={sel} value={u.glowSpeed || ""} onChange={(e) => setUi({ glowSpeed: (e.target.value || undefined) as any })}><option value="">Calm</option><option value="slow">Slow</option><option value="fast">Fast</option></select></label>}
               </div>
-              {(u.glowBub || u.glowField || u.glowBtn || u.aura) && <div className="fit-cols gap-x-3 gap-y-3">
-                {col("Glow: second colour", u.glow2, u.accent || "#80a0ff", (v) => setUi({ glow2: v }))}
-                <label className={lab}>Glow speed<select className={sel} value={u.glowSpeed || ""} onChange={(e) => setUi({ glowSpeed: (e.target.value || undefined) as any })}><option value="">Calm</option><option value="slow">Slow</option><option value="fast">Fast</option></select></label>
-                <span className="self-end pb-3 text-[11.5px] text-ink-500">The glow's first colour is the accent. It stays still for visitors who ask for less motion.</span>
-              </div>}
               {u.steps && <span className="text-[11.5px] text-ink-500">The stages' names are under Wording (Steps strip).</span>}
-            </div>
-            <div className="fit-cols gap-x-3 gap-y-3">
-              <div className={lab}><span>Logo</span>
-                <span className="flex h-[46px] items-center gap-2">{u.logo && <img src={u.logo} alt="" className="h-9 w-9 flex-none rounded-md border border-ink-600 object-contain" />}
-                  <label className="btn btn-sm cursor-pointer">{u.logo ? "Replace" : "Choose"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} /></label>
-                  {u.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUi({ logo: undefined })}>Remove</button>}</span></div>
-              <label className={lab}>Name<input className="input text-[13px] font-normal" maxLength={40} placeholder="Picaffectz" value={u.name || ""} onChange={(e) => setUi({ name: e.target.value })} /></label>
-              <label className={lab}>Line beside the name<input className="input text-[13px] font-normal" maxLength={60} placeholder="DIY your web" value={u.tag || ""} onChange={(e) => setUi({ tag: e.target.value })} /></label>
-            </div>
-            {c.image && !d.bg?.on && <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-400">An older background picture is still in use. <button type="button" className="underline hover:text-ink-100" onClick={() => setC({ image: undefined, dim: undefined })}>Remove it</button> (pictures are now set under Background and text).</p>}
-            {d.bg?.on && <p className="text-[12.5px] text-ink-400">Background and text is on, so it sets the page's background and whether the page is light or dark. The colours here still apply to the bar, buttons and messages.</p>}
+            </PartBox>
+            <PartBox title="Name and logo">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
+                <div className={lab}><span>Logo</span>
+                  <span className="flex h-[46px] items-center gap-2">{u.logo && <img src={u.logo} alt="" className="h-9 w-9 flex-none rounded-md border border-ink-600 object-contain" />}
+                    <label className="btn btn-sm cursor-pointer">{u.logo ? "Replace" : "Choose"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} /></label>
+                    {u.logo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUi({ logo: undefined })}>Remove</button>}</span></div>
+                <label className={lab}>Name<input className="input h-[46px] text-[13px] font-normal" maxLength={40} placeholder="Picaffectz" value={u.name || ""} onChange={(e) => setUi({ name: e.target.value })} /></label>
+                <label className={lab}>Line beside the name<input className="input h-[46px] text-[13px] font-normal" maxLength={60} placeholder="DIY your web" value={u.tag || ""} onChange={(e) => setUi({ tag: e.target.value })} /></label>
+              </div>
+              {c.image && !d.bg?.on && <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-400">An older background picture is still in use. <button type="button" className="underline hover:text-ink-100" onClick={() => setC({ image: undefined, dim: undefined })}>Remove it</button> (pictures are now set under Background and text).</p>}
+            </PartBox>
           </>;
         })()}
       </Block>
@@ -499,81 +593,6 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         </div>
       </Block>
 
-      <Block title="Background and text" note="A background of any kind for the page (colour, picture or GIF, slideshow, video, animated, pattern), like a website section's. The text turns light or dark by itself to suit it.">
-        {(() => {
-          const b = d.bg || {}, sel = "input h-[46px] w-full py-0 text-[13px]", lab = "flex min-w-0 flex-col gap-1.5 text-[12.5px] font-semibold", G = "fit-cols gap-x-3 gap-y-3";
-          const addPic = async (f: File | undefined, slide?: boolean) => { if (!f) return; try { const u = await fitBackdrop(f); if (slide) setBg({ slides: [...(b.slides || []), u].slice(0, 4) }); else setBg({ image: u }); } catch (e: any) { alert(e?.message || "Couldn't use that picture."); } };
-          const media = b.kind === "image" || b.kind === "slides" || b.kind === "video";
-          // The same controls as Page look: a label over a box of one height (a dropdown, a colour, or a slider with its value).
-          const pick = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
-            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span><select className={sel} value={value} onChange={(e) => set(e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          );
-          const col = (label: string, value: string | undefined, def: string, set: (v: string | undefined) => void, none = "standard") => (
-            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
-              <span className="input flex h-[46px] items-center gap-2 py-0">
-                <input type="color" aria-label={label} className="h-6 w-8 flex-none cursor-pointer rounded border-0 bg-transparent p-0" value={value || def} onChange={(e) => set(e.target.value)} />
-                <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-normal text-ink-400">{value || none}</span>
-                {value && <button type="button" className="flex-none text-[11.5px] font-normal text-ink-400 underline hover:text-ink-100" onClick={(e) => { e.preventDefault(); set(undefined); }}>reset</button>}
-              </span></label>
-          );
-          const rng = (label: string, value: number, min: number, max: number, step: number, unit: string, set: (v: number) => void) => (
-            <label key={label} className={lab}><span className="min-w-0 leading-snug">{label}</span>
-              <span className="input flex h-[46px] items-center gap-3 py-0"><input type="range" aria-label={label} className="min-w-0 flex-1" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /><span className="w-12 flex-none text-right font-mono text-[12px] font-normal text-ink-300">{value}{unit}</span></span></label>
-          );
-          return <>
-            <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={!!b.on} onChange={(e) => setBg({ on: e.target.checked })} /><span><b className="block">Give this page its own background and text</b></span></label>
-            {b.on && <>
-              <div className={G}>
-                {pick("Background", b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded") || (!b.kind && b.pattern === "exploded") ? "exploded" : b.kind || "", (v) => setBg(v === "exploded" ? { kind: "", anim: b.anim === "exploded" ? "" : b.anim, pattern: "exploded" } : { kind: v as any, anim: b.anim === "exploded" ? "" : b.anim, pattern: v === "pattern" && b.pattern === "exploded" ? "" : b.pattern }), [["", "A colour"], ["image", "A picture or GIF"], ["slides", "A slideshow of pictures"], ["video", "A video"], ["anim", "An animated background"], ["pattern", "A pattern"], ["exploded", "Dynamic animated background (exploded website)"]])}
-                {col(b.kind ? "Colour (behind it, and while it loads)" : "Colour", b.color, "#101622", (v) => setBg({ color: v }), "the page's own")}
-                {b.kind && b.kind !== "pattern" && b.kind !== "exploded" && b.anim !== "exploded" && <label className="flex items-start gap-2 self-end pb-3 text-[13px] sm:col-span-2 lg:col-span-1"><input type="checkbox" className="mt-1" checked={b.pattern === "exploded"} onChange={(e) => setBg({ pattern: e.target.checked ? "exploded" : "" })} /><span><b className="block">Exploded website over it</b><span className="text-[12px] text-ink-400">Comes together in front of this background as they answer.</span></span></label>}
-                {(b.kind === "exploded" || (b.kind === "anim" && b.anim === "exploded") || (!b.kind && b.pattern === "exploded")) && rng("Strength", b.animStrength || 70, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
-                {b.kind === "anim" && b.anim !== "exploded" && <>
-                  {pick("Animated background", b.anim || "", (v) => setBg({ anim: v }), [["", "Choose one"], ...ANIM_BGS.map(([v, l]) => [v, l] as [string, string])])}
-                  {pick("Speed", b.animSpeed || "", (v) => setBg({ animSpeed: (v || undefined) as any }), ANIM_SPEEDS.map((o) => [o.value, o.label] as [string, string]))}
-                  {rng("Strength", b.animStrength || 60, 20, 100, 5, "%", (v) => setBg({ animStrength: v }))}
-                </>}
-                {/* Over an animated background or a pattern: a soft frosted backdrop (dark by default), as strong as the slider says. */}
-                {(b.kind === "anim" || b.kind === "pattern" || b.kind === "exploded") && <>
-                  {pick("Backdrop over it", b.shade === "light" ? "light" : "", (v) => setBg({ shade: (v || undefined) as any }), [["", "Soft dark blur"], ["light", "Soft light blur"]])}
-                  {rng("Strength of the backdrop", b.dim || 0, 0, 90, 5, "%", (v) => setBg({ dim: v }))}
-                </>}
-                {b.kind === "pattern" && pick("Pattern", b.pattern || "", (v) => setBg({ pattern: v }), [["", "Choose one"], ...BG_PATTERNS.map(([v, l]) => [v, l] as [string, string])])}
-                {b.kind === "slides" && <>
-                  {rng("Seconds per picture", b.slideSecs || 5, 2, 12, 1, "s", (v) => setBg({ slideSecs: v }))}
-                  {pick("Change of picture", b.slideFx || "", (v) => setBg({ slideFx: (v || undefined) as any }), [["", "Fade"], ["zoom", "Fade with a slow zoom"], ["slide", "Slide"]])}
-                </>}
-              </div>
-              {b.kind === "image" && <div className="flex flex-col gap-2"><span className="text-[12.5px] font-semibold">Picture or GIF</span>
-                <div className="flex flex-wrap items-center gap-2">{b.image && <img src={b.image} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" />}<label className="btn btn-sm cursor-pointer">{b.image ? "Replace" : "Choose a picture"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0]); e.target.value = ""; }} /></label>{b.image && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBg({ image: undefined })}>Remove</button>}</div>
-                <input className="input text-[13px]" aria-label="Or a picture's address" placeholder="Or a picture's or GIF's address: https://…" value={b.image && b.image.startsWith("https://") ? b.image : ""} onChange={(e) => setBg({ image: e.target.value.trim() || undefined })} />
-                <span className="text-[11.5px] text-ink-500">An uploaded picture is shrunk to stay small. For a GIF, or a large sharp picture, give its https address instead.</span></div>}
-              {b.kind === "slides" && <div className="flex flex-col gap-2"><span className="text-[12.5px] font-semibold">Pictures of the slideshow (2 to 4)</span>
-                <div className="flex flex-wrap items-center gap-2">{(b.slides || []).map((u, i) => <span key={i} className="relative"><img src={u} alt="" className="h-14 w-24 rounded-md border border-ink-600 object-cover" /><button type="button" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink-700 text-[11px]" aria-label={`Remove picture ${i + 1}`} onClick={() => setBg({ slides: (b.slides || []).filter((_, j) => j !== i) })}>×</button></span>)}
-                  {(b.slides || []).length < 4 && <label className="btn btn-sm cursor-pointer">Add a picture<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { addPic(e.target.files?.[0], true); e.target.value = ""; }} /></label>}</div></div>}
-              {b.kind === "video" && <div className="flex flex-col gap-2"><label className={lab}><span>Video link</span><input className="input text-[13px] font-normal" placeholder="https://youtu.be/…  or  https://vimeo.com/…  or  https://…/film.mp4" value={b.videoUrl || ""} onChange={(e) => setBg({ videoUrl: e.target.value })} /></label>
-                <div className={G}>{([["videoOnce", "Play once (do not loop)"], ["videoControls", "Show pause and sound buttons"]] as const).map(([k, l]) => <label key={k} className="input flex min-h-[46px] cursor-pointer items-center gap-2.5 py-1.5 text-[13px] font-normal leading-snug"><input type="checkbox" className="flex-none" checked={!!b[k]} onChange={(e) => setBg({ [k]: e.target.checked })} /><span className="min-w-0">{l}</span></label>)}</div>
-                <span className="text-[11.5px] text-ink-500">A YouTube or Vimeo link, or the address of a video file. It starts by itself, without sound, and loops unless you turn that off. A video can't be uploaded here: the page's settings are kept small so every visitor gets them at once.</span></div>}
-              {media && <div className={G}>
-                {rng("Blur the picture or video", b.blur || 0, 0, 30, 1, "px", (v) => setBg({ blur: v }))}
-                {pick("Backdrop over it", b.shade || "", (v) => setBg({ shade: (v || undefined) as any }), [["", "Automatic (as the text needs)"], ["dark", "Dark backdrop"], ["light", "Light backdrop"]])}
-                {rng("Strength of the backdrop", b.dim || 0, 0, 90, 5, "%", (v) => setBg({ dim: v }))}
-              </div>}
-              <div className="flex flex-col gap-2 border-t border-ink-700/60 pt-4">
-                <span className="text-[12.5px] font-semibold">Text</span>
-                <div className={G}>
-                  {pick("Text colour", b.text || "", (v) => setBg({ text: (v || undefined) as any }), [["", "Automatic (to suit the background)"], ["light", "Light text (dark background)"], ["dark", "Dark text (light background)"], ["custom", "A colour of my own"]])}
-                  {b.text === "custom" && col("Colour of the text", b.textColor, "#ffffff", (v) => setBg({ textColor: v || "#ffffff" }), "#ffffff")}
-                  {pick("Font", b.font || "", (v) => setBg({ font: v || undefined }), [["", "The page's fonts"], ...DIY_FONTS.map((f) => [f, f] as [string, string])])}
-                  {pick("Use the font for", b.fontFor || "", (v) => setBg({ fontFor: (v || undefined) as any }), [["", "All the text here"], ["head", "The headings only"]])}
-                  {pick("Text style", b.fontStyle || "", (v) => setBg({ fontStyle: (v || undefined) as any }), [["", "The page's own"], ["bold", "Bold"], ["light", "Light"], ["italic", "Italic"], ["bolditalic", "Bold italic"], ["upper", "CAPITALS"], ["spaced", "Spaced out"]])}
-                </div>
-                <span className="text-[11.5px] text-ink-500">On automatic, the page turns light or dark to suit the background, whatever Page look says.</span>
-              </div>
-            </>}
-          </>;
-        })()}
-      </Block>
 
       <Block title="Help tour" note="A short tour of the DIY Studio page: shown by itself on a visitor's first visit, every time their finished preview opens, and from the Help button at the top.">
         <Toggle id="ds-help" label="Show the help tour to visitors" checked={d.help !== false} onChange={(v) => upd({ help: v ? undefined : false })} />

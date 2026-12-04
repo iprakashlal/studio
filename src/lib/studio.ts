@@ -120,6 +120,8 @@ export class Studio {
   async updateIndex(fn: (i: StudioIndex) => void, message: string, files: { path: string; base64: string }[] = [], remove: string[] = []): Promise<StudioIndex> {
     const idx = await this.loadIndex();
     fn(idx);
+    const self = new Set(idx.projects.filter((x) => x.diy?.plan === "self").map((x) => x.id));
+    if (self.size) files = files.filter((f) => !self.has((/^projects\/([^/]+)\//.exec(f.path) || [])[1] || ""));
     if (this.space) {
       // A person's own list is saved in their own space. A change to the Studio's shared parts is not theirs to make: said, never dropped quietly.
       if (JSON.stringify(this.sharedOf(idx)) !== this.sharedWas) throw new Error(this.viewing ? "You are looking at someone else's projects. Switch back to your own projects (on the Projects page) to change a Studio-wide setting." : "Only an Administrator can change this Studio-wide setting.");
@@ -143,12 +145,31 @@ export class Studio {
     return { index, id };
   }
 
+  /** A DIY self-edit website's project: its content and photos live only in the website's own database on its account,
+   *  never in the Studio's. Returns that database (as a Repo), or null for every other project. */
+  private async selfSite(id: string): Promise<Repo | null> {
+    const p = (this.lastIndex || (await this.loadIndex())).projects.find((x) => x.id === id);
+    if (p?.diy?.plan !== "self") return null;
+    const r = p.host?.cf && this.siteRepo ? this.siteRepo(p) : null;
+    if (!r) throw new Error("This self-edit website keeps its content in its own database, which can't be reached from here right now.");
+    return r;
+  }
+  private selfIds(): Set<string> { return new Set((this.lastIndex?.projects || []).filter((x) => x.diy?.plan === "self").map((x) => x.id)); }
+
   async loadContent(id: string): Promise<any | null> {
+    const own = await this.selfSite(id);
+    if (own) return (await own.getJSON("content.json"))?.data ?? null;
     const f = await this.repo.getJSON(`projects/${id}/content.json`);
     return f ? f.data : null;
   }
 
   async saveContent(id: string, content: any, summary: string): Promise<StudioIndex> {
+    const own = await this.selfSite(id);
+    if (own) {
+      // Saved in the website's own database (where its admin and pages read it); the Studio keeps only the summary.
+      await own.pushFiles([{ path: "content.json", base64: jsonB64(content) }], "Update content (from the Studio)");
+      return this.updateIndex((i) => { const m = i.projects.find((x) => x.id === id); if (m) { m.updatedAt = m.contentAt = now(); m.summary = summary; } }, "Update project summary");
+    }
     return this.updateIndex(
       (i) => {
         const m = i.projects.find((x) => x.id === id);
@@ -179,6 +200,8 @@ export class Studio {
 
   async uploadAsset(id: string, file: File): Promise<{ path: string }> {
     const path = `assets/uploads/${Date.now()}-${safeFileName(file.name)}`;
+    const own = await this.selfSite(id);
+    if (own) { await own.putFile(path, bytesB64(await blobToBytes(file)), `Upload ${file.name}`); return { path }; }
     await this.repo.putFile(`projects/${id}/${path}`, bytesB64(await blobToBytes(file)), `Upload ${file.name}`);
     return { path };
   }
@@ -186,6 +209,8 @@ export class Studio {
   /** Pictures from an imported site ZIP, at the paths its content names (only the uploads folder). */
   async importAssets(id: string, list: { path: string; data: Uint8Array }[], step?: (done: number, of: number) => void): Promise<void> {
     const ok = list.filter((f) => /^assets\/uploads\/[\w][\w.\-]{0,200}$/.test(f.path));
+    const own = await this.selfSite(id);
+    if (own) { for (let i = 0; i < ok.length; i++) { step?.(i, ok.length); await own.putFile(ok[i].path, bytesB64(ok[i].data), `Import ${ok[i].path.split("/").pop()}`); } return; }
     for (let i = 0; i < ok.length; i++) { step?.(i, ok.length); await this.repo.putFile(`projects/${id}/${ok[i].path}`, bytesB64(ok[i].data), `Import ${ok[i].path.split("/").pop()}`); }
   }
 
@@ -259,12 +284,13 @@ export class Studio {
       const m = i.projects.find((x) => x.id === id);
       if (m && !track) { m.updatedAt = m.contentAt = now(); m.summary = TEMPLATES[m.template]?.summary(f.data) ?? m.summary; }
       else if (m) { m.updatedAt = m.contentAt = m.syncedAt = now(); m.siteSha = f.sha; m.summary = TEMPLATES[m.template]?.summary(f.data) ?? m.summary; }
-    }, "Update from the live site (edited in its own Picaffectz Web Studio)", [{ path: `projects/${id}/content.json`, base64: jsonB64(f.data) }]);
+    }, "Update from the live site (edited in its own Picaffectz Web Studio)", this.selfIds().has(id) ? [] : [{ path: `projects/${id}/content.json`, base64: jsonB64(f.data) }]);
     return { index, content: f.data, missing: [] };
   }
 
   /** Copies photos the Studio doesn't have from a site (used when pulling from a secondary copy). Returns how many were missing everywhere. */
   async copyMissingAssets(id: string, content: any, from: Repo): Promise<number> {
+    if (this.selfIds().has(id)) return 0; // a self-edit website's photos stay in its own database
     const have = new Set(await this.repo.list(`projects/${id}/assets/`).catch(() => [] as string[]));
     const files: { path: string; base64: string }[] = [];
     let missing = 0;

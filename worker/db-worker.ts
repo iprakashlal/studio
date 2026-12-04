@@ -158,7 +158,17 @@ async function readFile(env: Env, scope: string, path: string) {
   return { ...f, bytes: out };
 }
 async function sha1(b: Uint8Array) { return hex(await crypto.subtle.digest("SHA-1", b)); }
+/** A DIY self-edit website made by this Studio: its data lives only in its own database on its account, never here. */
+const diySelfSites = new Map<string, { v: boolean; at: number }>();
+async function isDiySelfSite(env: Env, site: string): Promise<boolean> {
+  const c = diySelfSites.get(site); if (c && Date.now() - c.at < 300_000) return c.v;
+  let v = false;
+  try { v = !!(await env.DB.prepare("select 1 from diy_track where json_extract(data, '$.plan') = 'self' and json_extract(data, '$.auto.site') = ? limit 1").bind(site).first()); } catch { /* no DIY orders here */ }
+  diySelfSites.set(site, { v, at: Date.now() }); return v;
+}
+const DIY_HERE = "This is a self-edit website: its data is kept only in its own database on its Cloudflare account, never in the Studio's database.";
 async function writeFile(env: Env, scope: string, path: string, bytes: Uint8Array, sha?: string) {
+  if (scope.startsWith("site:") && (await isDiySelfSite(env, scope.slice(5)))) throw Object.assign(new Error(DIY_HERE), { status: 403 });
   const s = sha || "c" + (await sha1(bytes));
   const n = Math.max(1, Math.ceil(bytes.length / CHUNK));
   const st = [env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path)];
@@ -2532,6 +2542,7 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
     return err(502, "The website couldn't be set up on its account: " + why);
   }
   // A database of its own there: made, connected to that account's database service, given its tables, then switched on.
+  // Its data goes only there: if it can't be made, nothing is built.
   try {
     let own = list.find((x) => x.name === name);
     if (!own) {
@@ -2554,8 +2565,9 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
     return json({ ok: true, bound: false, own: true, api, account: A.acct });
   } catch (e: any) {
     const why = String(e?.message || e).slice(0, 240);
-    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), api, db: "account", dbNote: (old ? old + " " : "") + "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {});
-    return json({ ok: true, bound: false, own: false, api, account: A.acct, note: why });
+    // Never put elsewhere (not the Studio's database, not that account's shared one): the build stops and the Studio is told.
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), api, dbNote: (old ? old + " " : "") + "Its own database couldn't be made on " + A.acct + ": " + why } }).catch(() => {});
+    return err(502, "The website's own database couldn't be made: " + why);
   }
 }
 async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
@@ -2564,6 +2576,11 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
   const d = diyData(t), op = String(q.op || "");
   if (!(d.paidAt && d.plan === "self")) return err(409, "This website isn't on the self-edit plan yet.");
   const A = await diySelfAccount(env, id, d);
+  if (A?.main) {
+    // A self-edit website never goes on the Studio's own account, so none of its data can reach the Studio's database.
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), state: "waiting", err: "We're finishing your website's setup. It will go online shortly.", dbNote: "Self-edit websites are only made on Client Shared Picaffectz, never on the Studio's own account: pick that account in Settings → Project defaults (DIY self edit account)." } }).catch(() => {});
+    return err(409, "Your website is paid and queued. We're finishing its setup and it will go online shortly.");
+  }
   if (!A) {
     if (d.auto?.state !== "waiting") { await diySet(env, id, t.num, { auto: { ...(d.auto || {}), state: "waiting", err: "We're finishing your website's setup. It will go online shortly." } }); await diyMail(env, id, await dmail(env, id, "diyWaiting", { name: String(t.name), code: diyCode(t.num) }, {}, { subject: `${diyCode(t.num)} is waiting: self-edit account not connected`, html: WRAP(`<p style="margin:0">${hesc(t.name)} (${diyCode(t.num)}) is paid for self edit, but it can't be put online by itself: the Studio's database keeps no token for the self-edit websites' Cloudflare account (Client Shared Picaffectz). Keep that account's token in Settings → Hostings → Publish from any device; the customer's tracking page then finishes it.</p>`) }), null); }
     return err(409, "Your website is paid and queued. We're finishing its setup and it will go online shortly.");
@@ -2620,6 +2637,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
   if (op === "bridge") {
     const site = String(d.auto?.site || ""), b: any = q.b && typeof q.b === "object" ? q.b : {};
     if (A.main || !site || !d.auto?.api) return err(409, "Not on another account.");
+    if (!d.auto?.ownDb) return err(409, "Its own database isn't made yet.");
     if (!["list", "meta", "get", "put", "delete"].includes(String(b.op))) return err(403, "Not allowed.");
     return cfxDbCall(env, { ...b, account: A.acct, site, api: String(d.auto.api) });
   }
@@ -2634,7 +2652,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
   // The website couldn't get its own database and went online on the shared one: kept for the Studio (DIY details, hosting panel).
   if (op === "dbnote") {
     const note = String(q.note || "").slice(0, 300) || "Its own database wasn't ready in time.";
-    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), db: "shared", dbNote: d.auto?.dbNote || note } });
+    await diySet(env, id, t.num, { auto: { ...(d.auto || {}), dbNote: d.auto?.dbNote || note } });
     return json({ ok: true });
   }
   if (op === "progress") {
@@ -2646,6 +2664,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
   if (op === "done") {
     const site = String(d.auto?.site || ""), url = String(q.url || ""), admin = String(q.admin || "");
     if (!site || !/^https:\/\//.test(url)) return err(400, "Not finished yet.");
+    if (!d.auto?.ownDb || !/^https:\/\//.test(String(d.auto?.api || ""))) return err(409, "Its own database isn't made yet.");
     const content = q.content && typeof q.content === "object" ? q.content : null; const raw = content ? JSON.stringify(content) : "";
     if (raw.length > 8_000_000) return err(413, "The website's content is too large.");
     // The project in the Studio, linked to the live site (as if it had been published from the Studio).
@@ -2653,8 +2672,8 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     const idx: any = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api: !A.main && d.auto?.ownDb && d.auto?.api && d.auto?.db === "own" ? String(d.auto.api) : api, site } }, pay: diyPayNote(d) };
-      if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
+      const meta: any = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api: String(d.auto?.api || ""), site } }, pay: diyPayNote(d) };
+      // Only the project's entry: its content stays in the website's own database (the Studio reads it from there).
       idx.projects = [meta, ...(Array.isArray(idx.projects) ? idx.projects : [])];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
     }
@@ -4303,6 +4322,10 @@ export default {
       const email = await who(env, req); if (!email) return err(401, "Sign in first.");
       const scope = u.searchParams.get("scope") || "";
       if (!scopeOk(scope)) return err(400, "Unknown scope.");
+      // A DIY self-edit website writes nothing in the Studio's database: only publishing (/cf), and taking it down or
+      // removing its files, are done here; everything else goes to its own database on its account.
+      if (scope.startsWith("site:") && req.method !== "GET" && !["/cf", "/sdb/purge", "/f/delete", "/a/stats"].includes(p) && !p.startsWith("/f/get") && !p.startsWith("/f/meta") && !p.startsWith("/f/list")
+        && (await isDiySelfSite(env, scope.slice(5)))) return err(403, DIY_HERE);
       let role = await roleOf(env, scope, email);
       // A site's numbers (built-in analytics) for the owners of the Studio that publishes it, even when they were never
       // added to the site's own people: the Studio's Analytics page reads them with the Studio's sign-in.
@@ -4517,6 +4540,7 @@ export default {
       }
       if (p === "/f/put" && req.method === "PUT") {
         if (!pathOk(path)) return err(400, "Bad file name.");
+        if (scope.startsWith("site:") && (await isDiySelfSite(env, scope.slice(5)))) return err(403, DIY_HERE);
         const want = u.searchParams.get("sha");
         if (want) { const cur: any = await env.DB.prepare("select sha from files where scope = ? and path = ?").bind(scope, path).first(); if (cur && cur.sha !== want) return err(409, "The file changed since it was loaded."); }
         const sha = await writeFile(env, scope, path, new Uint8Array(await req.arrayBuffer()), req.headers.get("x-sha") || undefined);

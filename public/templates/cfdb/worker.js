@@ -109,7 +109,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 176;
+var CFDB_VERSION = 177;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1653,7 +1653,21 @@ async function readFile(env, scope, path) {
 async function sha1(b) {
   return hex3(await crypto.subtle.digest("SHA-1", b));
 }
+var diySelfSites = /* @__PURE__ */ new Map();
+async function isDiySelfSite(env, site) {
+  const c = diySelfSites.get(site);
+  if (c && Date.now() - c.at < 3e5) return c.v;
+  let v = false;
+  try {
+    v = !!await env.DB.prepare("select 1 from diy_track where json_extract(data, '$.plan') = 'self' and json_extract(data, '$.auto.site') = ? limit 1").bind(site).first();
+  } catch {
+  }
+  diySelfSites.set(site, { v, at: Date.now() });
+  return v;
+}
+var DIY_HERE = "This is a self-edit website: its data is kept only in its own database on its Cloudflare account, never in the Studio's database.";
 async function writeFile(env, scope, path, bytes, sha) {
+  if (scope.startsWith("site:") && await isDiySelfSite(env, scope.slice(5))) throw Object.assign(new Error(DIY_HERE), { status: 403 });
   const s = sha || "c" + await sha1(bytes);
   const n = Math.max(1, Math.ceil(bytes.length / CHUNK));
   const st = [env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path)];
@@ -4891,9 +4905,9 @@ async function diyAcctDb(env, id, t, d, A) {
     return json({ ok: true, bound: false, own: true, api, account: A.acct });
   } catch (e) {
     const why = String(e?.message || e).slice(0, 240);
-    await diySet(env, id, t.num, { auto: { ...d.auto || {}, api, db: "account", dbNote: (old ? old + " " : "") + "Its own database couldn't be made on " + A.acct + " (" + why + "); its data is in that account's database." } }).catch(() => {
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, api, dbNote: (old ? old + " " : "") + "Its own database couldn't be made on " + A.acct + ": " + why } }).catch(() => {
     });
-    return json({ ok: true, bound: false, own: false, api, account: A.acct, note: why });
+    return err(502, "The website's own database couldn't be made: " + why);
   }
 }
 async function diyAuto(env, id, req) {
@@ -4903,6 +4917,11 @@ async function diyAuto(env, id, req) {
   const d = diyData(t), op = String(q.op || "");
   if (!(d.paidAt && d.plan === "self")) return err(409, "This website isn't on the self-edit plan yet.");
   const A = await diySelfAccount(env, id, d);
+  if (A?.main) {
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "waiting", err: "We're finishing your website's setup. It will go online shortly.", dbNote: "Self-edit websites are only made on Client Shared Picaffectz, never on the Studio's own account: pick that account in Settings \u2192 Project defaults (DIY self edit account)." } }).catch(() => {
+    });
+    return err(409, "Your website is paid and queued. We're finishing its setup and it will go online shortly.");
+  }
   if (!A) {
     if (d.auto?.state !== "waiting") {
       await diySet(env, id, t.num, { auto: { ...d.auto || {}, state: "waiting", err: "We're finishing your website's setup. It will go online shortly." } });
@@ -4969,6 +4988,7 @@ async function diyAuto(env, id, req) {
   if (op === "bridge") {
     const site = String(d.auto?.site || ""), b = q.b && typeof q.b === "object" ? q.b : {};
     if (A.main || !site || !d.auto?.api) return err(409, "Not on another account.");
+    if (!d.auto?.ownDb) return err(409, "Its own database isn't made yet.");
     if (!["list", "meta", "get", "put", "delete"].includes(String(b.op))) return err(403, "Not allowed.");
     return cfxDbCall(env, { ...b, account: A.acct, site, api: String(d.auto.api) });
   }
@@ -4985,7 +5005,7 @@ async function diyAuto(env, id, req) {
   }
   if (op === "dbnote") {
     const note = String(q.note || "").slice(0, 300) || "Its own database wasn't ready in time.";
-    await diySet(env, id, t.num, { auto: { ...d.auto || {}, db: "shared", dbNote: d.auto?.dbNote || note } });
+    await diySet(env, id, t.num, { auto: { ...d.auto || {}, dbNote: d.auto?.dbNote || note } });
     return json({ ok: true });
   }
   if (op === "progress") {
@@ -5000,6 +5020,7 @@ async function diyAuto(env, id, req) {
   if (op === "done") {
     const site = String(d.auto?.site || ""), url = String(q.url || ""), admin = String(q.admin || "");
     if (!site || !/^https:\/\//.test(url)) return err(400, "Not finished yet.");
+    if (!d.auto?.ownDb || !/^https:\/\//.test(String(d.auto?.api || ""))) return err(409, "Its own database isn't made yet.");
     const content = q.content && typeof q.content === "object" ? q.content : null;
     const raw = content ? JSON.stringify(content) : "";
     if (raw.length > 8e6) return err(413, "The website's content is too large.");
@@ -5007,8 +5028,7 @@ async function diyAuto(env, id, req) {
     const idx = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
       pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api: !A.main && d.auto?.ownDb && d.auto?.api && d.auto?.db === "own" ? String(d.auto.api) : api, site } }, pay: diyPayNote(d) };
-      if (raw) await writeFile(env, "studio:" + id, `projects/${pid}/content.json`, new TextEncoder().encode(raw));
+      const meta = { id: pid, name: String(t.name || site).slice(0, 120), template: String(t.kind), category: idx.categories?.[0]?.id || "", client: String(t.name || "").slice(0, 120), notes: "Made by itself from " + diyCode(t.num) + " (self edit)", status: "published", createdAt: now, updatedAt: now, contentAt: now, version: 1, summary: String(q.summary || "").slice(0, 300), exports: [{ at: now, version: 1, kind: "cloudflare", note: "DIY self edit", target: site }], diy: { num: t.num, plan: "self" }, host: { kind: "cloudflare", siteId: site, siteName: site, url, account: A.acct, cf: { api: String(d.auto?.api || ""), site } }, pay: diyPayNote(d) };
       idx.projects = [meta, ...Array.isArray(idx.projects) ? idx.projects : []];
       await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
     }
@@ -7207,6 +7227,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       if (!email) return err(401, "Sign in first.");
       const scope = u.searchParams.get("scope") || "";
       if (!scopeOk(scope)) return err(400, "Unknown scope.");
+      if (scope.startsWith("site:") && req.method !== "GET" && !["/cf", "/sdb/purge", "/f/delete", "/a/stats"].includes(p) && !p.startsWith("/f/get") && !p.startsWith("/f/meta") && !p.startsWith("/f/list") && await isDiySelfSite(env, scope.slice(5))) return err(403, DIY_HERE);
       let role = await roleOf(env, scope, email);
       if (!role && scope.startsWith("site:") && p === "/a/stats" && await studioOwnsSite(env, email, scope.slice(5))) role = "member";
       if (!role && scope.startsWith("site:") && p === "/sdb/purge" && await studioOwnsSite(env, email, scope.slice(5))) role = "owner";
@@ -7503,6 +7524,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       }
       if (p === "/f/put" && req.method === "PUT") {
         if (!pathOk(path)) return err(400, "Bad file name.");
+        if (scope.startsWith("site:") && await isDiySelfSite(env, scope.slice(5))) return err(403, DIY_HERE);
         const want = u.searchParams.get("sha");
         if (want) {
           const cur = await env.DB.prepare("select sha from files where scope = ? and path = ?").bind(scope, path).first();

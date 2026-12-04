@@ -739,6 +739,9 @@
     b = b || {};
     var a = document.querySelector(".fx-badge");
     if (b.show === false) { if (a) a.remove(); return; }
+    // Only the Studio's own badge: from the site's assets/badge.js (published) or the Studio's preview. No look of its
+    // own is filled in here, so a page without either shows none.
+    if (!window.SITE_BADGE && !b.design) { if (a) a.remove(); return; }
     var g = {}, k, w = window.SITE_BADGE || {};
     for (k in BADGE) g[k] = BADGE[k];
     for (k in w) if (w[k] != null && w[k] !== "") g[k] = w[k];

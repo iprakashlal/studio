@@ -91,12 +91,14 @@ export function NavDrawer({ groups, cur, wide, onWide, onPick }: { groups: Drawe
       <button type="button" className={`mb-1 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[12px] font-semibold text-ink-400 hover:bg-ink-800 hover:text-ink-100 ${wide ? "" : "justify-center"}`} aria-label={wide ? "Make the menu narrow" : "Make the menu wide"} aria-pressed={wide} title={wide ? "Make the menu narrow" : "Make the menu wide"} onClick={() => { shut(); onWide(!wide); }}>
         <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px] flex-none" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M9 5v14" />{wide ? <path d="m15.5 10-2 2 2 2" /> : <path d="m13.5 10 2 2-2 2" />}</svg>{wide && <span>Collapse</span>}
       </button>
-      {groups.map((x) => { const on = open?.group === x.group, mine = here(x.items), at = x.items.find((i) => i.id === cur); return (
-        <button key={x.group} type="button" data-nav-group aria-haspopup="menu" aria-expanded={on} title={wide ? undefined : x.group} aria-label={wide ? undefined : x.group}
-          onClick={(e) => { setSub(null); setOpen(on ? null : { group: x.group, at: e.currentTarget.getBoundingClientRect() }); }}
+      {groups.map((x) => { const on = open?.group === x.group, mine = here(x.items), at = x.items.find((i) => i.id === cur);
+        // A heading with just one section (Publish & tools, say) opens that section itself: no list of one to pick from.
+        const only = x.items.length === 1 && !x.items[0].sub ? x.items[0] : null; return (
+        <button key={x.group} type="button" data-nav-group aria-haspopup={only ? undefined : "menu"} aria-expanded={only ? undefined : on} aria-current={only && mine ? "page" : undefined} title={wide ? undefined : x.group} aria-label={wide ? undefined : x.group}
+          onClick={(e) => { if (only) { go(only.id); return; } setSub(null); setOpen(on ? null : { group: x.group, at: e.currentTarget.getBoundingClientRect() }); }}
           className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${wide ? "" : "justify-center"} ${on ? "bg-ink-800 text-ink-100" : mine ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
           <NavIcon name={x.group} className="h-5 w-5" />
-          {wide && <><span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-bold">{x.group}</span>{at && <span className="block truncate text-[11.5px] font-medium text-ink-400">{at.label}</span>}</span><Chevron /></>}
+          {wide && <><span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-bold">{x.group}</span>{at && !(only && at.label === x.group) && <span className="block truncate text-[11.5px] font-medium text-ink-400">{at.label}</span>}</span>{!only && <Chevron />}</>}
         </button>
       ); })}
       {open && g && (

@@ -60,12 +60,15 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
   const [diyId, setDiyId] = useState<string>(() => { if (demo) return "demo"; try { return localStorage.getItem(DIY_KEY) || ""; } catch { return ""; } });
   useEffect(() => { if (demo) return; loadHostConfig().then((hc) => { const id = hc && hc.kind === "cloudflare" ? hc.studio : ""; setDiyId(id); try { if (id) localStorage.setItem(DIY_KEY, id); else localStorage.removeItem(DIY_KEY); } catch { /* private mode */ } }).catch(() => {}); }, [demo]);
   const projects = useMemo(() => (diyId ? [diyMeta(diyId), ...index.projects] : index.projects.slice()), [index.projects, diyId]);
+  const listRef = useRef(list); listRef.current = list;
   useEffect(() => {
     let live = true;
     // What this device saw last for this period, straight away; the fresh numbers replace it as they come.
     const sn = demo ? null : readSnap(rk), seen = new Map<string, SiteStats | null | undefined>();
     if (sn) { const l = fromSnap(projects, sn); l.forEach((e) => seen.set(e.p.id, e.stats)); setList(l); setAt(sn.at); }
-    else { setList((old) => old && old.map((e) => ({ ...e, stats: e.src ? undefined : e.stats }))); setAt(null); }
+    // (no numbers seen for this period yet: the last period's stay on screen, marked "updating…", until the new ones
+    // come; blanking them made the page jump and flicker at each switch)
+    else { (listRef.current || []).forEach((e) => { if (e.stats) seen.set(e.p.id, e.stats); }); setAt(null); }
     setBusy(true);
     (async () => {
       if (demo) { if (live) { setList(projects.map((p, i) => ({ p, src: { cf: { api: "", site: p.id } }, stats: sample(rk, i, isDiy(p)) }))); setBusy(false); } return; }
@@ -137,7 +140,7 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
       {view === "reports" ? <Reports list={counted} rk={rk} loading={loading || busy} /> : <>
       <SitePicker list={counted} pick={pick} onPick={setPick} />
 
-      {!demo && list !== null && <LivePanel list={counted} one={one && one.src ? one : null} />}
+      {!demo && list !== null && <LivePanel list={counted} one={pick ? (list || []).find((e) => e.p.id === pick && e.src) || null : null} />}
       {list === null ? <SkelPage /> : one && one.stats ? <SiteView e={one} /> : one && one.stats === undefined ? <SkelPage /> : <>
         <Kpis s={total} label={`All ${counted.length} counted site${counted.length === 1 ? "" : "s"}`} />
         <Panel title="Views and visitors" right={<Legend />}><Chart s={total} /></Panel>
@@ -167,7 +170,13 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
 type LiveRow = LiveHit & { name: string; id: string };
 const LIVE_MAX = 12;
 function LivePanel({ list, one }: { list: Entry[]; one: Entry | null }) {
-  const sites = useMemo(() => (one ? [one] : list).filter((e) => e.src && e.src.cf.api).slice(0, LIVE_MAX), [one?.p.id, list.map((e) => e.p.id + (e.src?.cf.api || "")).join()]);
+  // The sites watched. While a period is being read the list briefly has no addresses: the panel keeps the sites it
+  // has (so it neither disappears nor starts over, and the page below doesn't jump when the period changes).
+  const found = (one ? [one] : list).filter((e) => e.src && e.src.cf.api).slice(0, LIVE_MAX);
+  const kept = useRef<{ for: string; sites: Entry[] }>({ for: "", sites: [] }), forWhat = one?.p.id || "*";
+  if (found.length || kept.current.for !== forWhat) kept.current = { for: forWhat, sites: found.length ? found : kept.current.for === forWhat ? kept.current.sites : (one ? [one] : list).filter((e) => e.src) };
+  const sitesKey = kept.current.sites.map((e) => e.p.id + "@" + (e.src?.cf.api || "")).join();
+  const sites = useMemo(() => kept.current.sites.filter((e) => e.src && e.src.cf.api), [sitesKey]);
   const [feed, setFeed] = useState<LiveRow[]>([]), [per, setPer] = useState<Record<string, { active: number; views30: number; at: number }>>({});
   const [, tick] = useState(0), [on, setOn] = useState(() => { try { return localStorage.getItem("studio-analytics-live") !== "off"; } catch { return true; } });
   const secs = useRef<number[]>(Array(60).fill(0)), seenSince = useRef(0), count = useRef(0), [off, setOff] = useState<string[]>([]);

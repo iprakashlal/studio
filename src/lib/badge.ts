@@ -55,3 +55,6 @@ export function badgeVersion(b: BadgeCfg = current): string {
 
 /** assets/badge.js for a site: the badge's look. */
 export const badgeScript = (b: BadgeCfg = current) => `window.SITE_BADGE = ${JSON.stringify(resolveBadge(b))};\n`;
+
+/** Content for a preview frame, with the Studio's badge (a site shows no badge of its own: see fx.js badge()). */
+export const withStudioBadge = (c: any) => (c && typeof c === "object" && c.poweredBy?.show !== false && !c.poweredBy?.design ? { ...c, poweredBy: { ...(c.poweredBy || {}), design: currentBadge() } } : c);

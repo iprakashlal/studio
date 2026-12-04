@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 178;
+var CFDB_VERSION = 179;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -8133,7 +8133,13 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           }
           d = await diyExpire(env, sid, num3, d);
           const notes = ((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || []).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
-          return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: await (async () => {
+          const who2 = t.qid ? await env.DB.prepare("select person, phone, answers from design_queries where studio = ? and id = ?").bind(sid, t.qid).first().catch(() => null) : null;
+          let city = "";
+          try {
+            city = String(JSON.parse(String(who2?.answers || "{}"))?.city || "").slice(0, 80);
+          } catch {
+          }
+          return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, person: String(who2?.person || ""), phone: String(who2?.phone || ""), city, data: d, notes, prices: await (async () => {
             const own = await diyPrices(env, sid);
             return { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) };
           })() });

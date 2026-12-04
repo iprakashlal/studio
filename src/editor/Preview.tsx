@@ -1,3 +1,4 @@
+import { withStudioBadge } from "../lib/badge";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pushPref } from "../lib/prefs";
 import type { TemplateDef } from "../schema/types";
@@ -126,7 +127,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
 
   const send = () => {
     const w = frame.current?.contentWindow;
-    if (w) w.postMessage({ type: "cms:content", content: latest.current.content, assets: latest.current.assets }, location.origin);
+    if (w) w.postMessage({ type: "cms:content", content: withStudioBadge(latest.current.content), assets: latest.current.assets }, location.origin);
   };
 
   useEffect(() => {

@@ -5092,7 +5092,10 @@ export default {
           }
           d = await diyExpire(env, sid, num, d);
           const notes = (((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num).all()).results || []) as any[]).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
-          return json({ code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, data: d, notes, prices: await (async () => { const own = await diyPrices(env, sid); return { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }; })() });
+          // the person who sent it (for the project's client details): from their submission
+          const who: any = t.qid ? await env.DB.prepare("select person, phone, answers from design_queries where studio = ? and id = ?").bind(sid, t.qid).first().catch(() => null) : null;
+          let city = ""; try { city = String(JSON.parse(String(who?.answers || "{}"))?.city || "").slice(0, 80); } catch { /* none */ }
+          return json({ code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, person: String(who?.person || ""), phone: String(who?.phone || ""), city, data: d, notes, prices: await (async () => { const own = await diyPrices(env, sid); return { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }; })() });
         }
         // A reply to the customer's change request (shown on their tracking page, and emailed to them).
         if (p === "/dq/note") {

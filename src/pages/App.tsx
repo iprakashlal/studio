@@ -62,8 +62,12 @@ export function App() {
   // On the DIY Studio's (or theme gallery's) own address, that page is the only page: an address that would show the
   // Studio instead (Back to the bare address, a stray link) goes back to it, without a new step in the history.
   const publicHome = useRef<{ re: RegExp; to: string } | null>(null);
+  // On the DIY Studio's own address the page is the address itself (diy.example.com/), not …/#/design: the bare address
+  // shows the DIY Studio, and a #/design without anything after it is tidied back to the bare address.
+  const [diyHome, setDiyHome] = useState(false);
+  const BARE = /^(#\/?)?$/;
   useEffect(() => {
-    const on = () => { const home = publicHome.current; if (home && !sess.load(NS) && !home.re.test(location.hash)) { goTo(home.to); setHash(location.hash); } };
+    const on = () => { const home = publicHome.current; if (home && !sess.load(NS) && (!home.re.test(location.hash) || (home.to === "" && location.hash === "#/design"))) { goTo(home.to); setHash(location.hash); } };
     addEventListener("hashchange", on); addEventListener("popstate", on); return () => { removeEventListener("hashchange", on); removeEventListener("popstate", on); };
   }, []);
   useEffect(() => {
@@ -76,10 +80,10 @@ export function App() {
       writeDesignSettings(b.design);
       // The DIY Studio page's own address opens straight on that page.
       const dom = b.design?.domain, here = location.hostname.toLowerCase().replace(/^www\./, "");
-      if (dom && here === dom) publicHome.current = { re: /^#\/(design|preview\/)/, to: "#/design" }; /* (a DIY customer's preview link opens here too) */
+      if (dom && here === dom) { publicHome.current = { re: /^(#\/?)?$|^#\/(design|preview\/)/, to: "" }; setDiyHome(true); } /* (a DIY customer's preview link opens here too) */
       else if (b.design?.gallery?.domain && here === b.design.gallery.domain) publicHome.current = { re: /^#\/themes/, to: "#/themes" };
       const home = publicHome.current;
-      if (home && !home.re.test(location.hash)) goTo(home.to);
+      if (home && (!home.re.test(location.hash) || (home.to === "" && location.hash === "#/design"))) goTo(home.to);
       setHash(location.hash);
     }).catch(() => {}).finally(() => { clearTimeout(cap); if (live) setBrandDone(true); });
     return () => { live = false; clearTimeout(cap); };
@@ -98,7 +102,9 @@ export function App() {
   ghPublish.setLoginIsGitHub(!(session && isHosted(session)));
   const repo = useMemo<Repo | null>(() => (demo ? new MemoryRepo() : session ? (isHosted(session) && host ? backendOf(host).repo() : new GitHubRepo(session.cfg, session.token)) : null), [demo, session, host]);
   // Search engines may list the DIY Studio page (as a visitor sees it); the Studio, its theme gallery and the rest stay out.
-  useEffect(() => { setIndexable(/^#\/design(\?|$)/.test(hash) && !/[?&]track/.test(hash) && !repo); /* (a customer's tracking page never is) */ }, [hash, !!repo]);
+  // What the address means: on the DIY Studio's own address, the bare address is the DIY Studio page.
+  const route = diyHome && !session && BARE.test(hash) ? "#/design" : hash;
+  useEffect(() => { setIndexable(/^#\/design(\?|$)/.test(route) && !/[?&]track/.test(route) && !repo); /* (a customer's tracking page never is) */ }, [route, !!repo]);
 
   const signOut = () => {
     if (host) backendOf(host).signOut().catch(() => {});
@@ -121,12 +127,12 @@ export function App() {
   if (handed) return <HelperLanding url={handed} />;
 
   // Themes and DIY Studio are public pages: no sign-in is checked for them; they open at once (a tab that is already signed in keeps showing them as signed in).
-  const publicHash = /^#\/(design|themes)(\?|$)/.test(hash);
+  const publicHash = /^#\/(design|themes)(\?|$)/.test(route);
   if (publicHash && !repo && host === undefined) return <div className="grid min-h-screen place-items-center bg-ink-950"><StepLoader title="Starting the Studio" at={0} steps={["Finding where this Studio keeps its files"]} /></div>;
 
   // The theme gallery is public: anyone with the link can browse it without signing in.
   // DIY Studio: a chat that builds a preview site. Signed in, the Studio shows it (and keeps the previews).
-  if (/^#\/design(\?|$)/.test(hash) && !repo) return <DesignPage />;
+  if (/^#\/design(\?|$)/.test(route) && !repo) return <DesignPage />;
   if (/^#\/themes(\?|$)/.test(hash)) return <ThemesPage signedIn={!!repo} />;
 
   // The Studio's own pages (privacy, terms…) are public too: #/pages/<name>.

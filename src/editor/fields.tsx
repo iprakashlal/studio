@@ -10,7 +10,7 @@ import { pdfToText } from "../lib/pdftext";
 import { clearPhotos, fillPhotos, findPhotos, photosUsed, photoWords, type PhotoSet } from "../lib/photoset";
 import { accentFromImage } from "../lib/tint";
 import { EVERY_THEME, Motifs, Natural, THEMES, type Theme } from "../themes/catalog";
-import { genresOf, styleOnly, themesOfGenre } from "../themes/themestyle";
+import { genresOf, savedStyle, styleOnly, themesOfGenre, uiChoice, uiLookOf, uiStylesOf } from "../themes/themestyle";
 import { limitThemes } from "../themes/limit";
 import { themeCode } from "../themes/codes";
 import type { Field as F, TemplateDef } from "../schema/types";
@@ -779,33 +779,42 @@ export function adminThemeChoice(root: any, all: Theme[]): { mode: "current" | "
   return { mode, themes: all.filter((t) => ids.has(t.id)) };
 }
 
-/** Theme & layout → Layout → Theme style: pick a genre and the site takes the style of one of its themes (colours, fonts,
- *  cards, buttons, effects), keeping its own layout. “Another” steps to the genre's next theme; “The theme's own” puts back
- *  the current theme's style. Kept in content.theme.genre / genreAt so the choice shows when the site is opened again. */
+/** Theme & layout → Layout → Theme style: pick a genre (or a UI style) and the site takes the style of one of its themes
+ *  (colours, fonts, cards, buttons, effects; a UI style also its page style), keeping its own layout. “Another” steps to the
+ *  next theme of it; “Current saved theme” puts back the style the site had when it was opened. Kept in content.theme.genre /
+ *  genreAt so the choice shows when the site is opened again. */
 function ThemeStyleField() {
   const { tpl, root, bump } = useCtx();
   const themes: Theme[] = tpl.themes || THEMES, T = root.theme || (root.theme = {});
+  const base = savedStyle(T);
   const { moods, kinds } = useMemo(() => genresOf(themes), [themes]);
+  const ui = useMemo(() => uiStylesOf(themes, tpl.themeValues), [themes, tpl]);
   const bg = /^#[0-9a-f]{6}$/i.test(T.bg || "") ? parseInt(T.bg.slice(1), 16) : 0xffffff, dark = (0.299 * (bg >> 16) + 0.587 * ((bg >> 8) & 255) + 0.114 * (bg & 255)) / 255 < 0.45;
-  const list = T.genre ? themesOfGenre(themes, T.genre, dark) : [];
-  const put = (th: Theme | undefined) => { if (th) Object.assign(T, styleOnly(tpl.themeValues(th))); };
-  const choose = (genre: string, at = 0) => {
-    if (!genre) { delete T.genre; delete T.genreAt; put(themes.find((t) => t.id === T.preset)); bump(); return; }
-    const of = themesOfGenre(themes, genre, dark); if (!of.length) return;
-    T.genre = genre; T.genreAt = at % of.length; put(of[T.genreAt]); bump();
+  const listOf = (g: string) => { const look = uiLookOf(g); return look ? ui.find((x) => x.look === look)?.themes || [] : themesOfGenre(themes, g, dark); };
+  const atSaved = Object.keys(base).every((k) => JSON.stringify(T[k]) === JSON.stringify(base[k]));
+  const choice = atSaved ? "" : T.genre || "";
+  const list = choice ? listOf(choice) : [];
+  const choose = (g: string, at = 0) => {
+    if (!g) { for (const [k, v] of Object.entries(base)) if (v === undefined) delete T[k]; else T[k] = v; bump(); return; }
+    const of = listOf(g); if (!of.length) return;
+    const i = at % of.length, look = uiLookOf(g);
+    Object.assign(T, styleOnly(tpl.themeValues(of[i]), !!look));
+    if (!look && base.look !== undefined) T.look = base.look; // a genre never changes the page style: a UI style picked before is undone
+    T.genre = g; T.genreAt = i; bump();
   };
   return (
     <div className="flex flex-col gap-1.5">
       <label className="label" htmlFor="theme-style">Theme style</label>
       <div className="flex gap-2">
-        <select id="theme-style" className="input min-w-0 flex-1" value={T.genre || ""} onChange={(e) => choose(e.target.value)}>
-          <option value="">The theme's own</option>
+        <select id="theme-style" className="input min-w-0 flex-1" value={choice} onChange={(e) => choose(e.target.value)}>
+          <option value="">Current saved theme</option>
+          {ui.length > 0 && <optgroup label="UI style">{ui.map((x) => <option key={x.look} value={uiChoice(x.look)}>{x.label}</option>)}</optgroup>}
           {moods.length > 0 && <optgroup label="Mood">{moods.map((g) => <option key={g} value={g}>{g}</option>)}</optgroup>}
           {kinds.length > 0 && <optgroup label="Kind of site">{kinds.map((g) => <option key={g} value={g}>{g}</option>)}</optgroup>}
         </select>
-        {list.length > 1 && <button type="button" className="btn btn-sm shrink-0" title={`Another ${T.genre} style (${(T.genreAt || 0) + 1} of ${list.length})`} onClick={() => choose(T.genre, (T.genreAt || 0) + 1)}>↻ Another</button>}
+        {list.length > 1 && <button type="button" className="btn btn-sm shrink-0" title={`Another style like this (${(T.genreAt || 0) + 1} of ${list.length})`} onClick={() => choose(choice, (T.genreAt || 0) + 1)}>↻ Another</button>}
       </div>
-      <span className="text-[12px] text-ink-400">Changes colours, fonts, cards, buttons and effects. The layout stays as it is.</span>
+      <span className="text-[12px] text-ink-400">Changes colours, fonts, cards, buttons and effects. The layout stays as it is. “Current saved theme” puts back the style as last saved.</span>
     </div>
   );
 }

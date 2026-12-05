@@ -39,8 +39,22 @@ const DEVICES = [
 /** The content shown in a preview: the same, with the "Powered by" badge turned off. */
 const quiet = (c: any) => (c && typeof c === "object" ? { ...c, poweredBy: { ...(c.poweredBy || {}), show: false } } : c);
 
+/** The page as the preview reports it, matched to its entry in the page list. Hosts that serve pages without ".html"
+ *  (shop.html → /shop, index.html → /) report "shop" or "checkout?preview=cart"; the list has "shop.html" and
+ *  "checkout.html?preview=cart". */
+const pageKey = (f: string) => { const [n, q = ""] = f.split("?"); const b = n.split("/").pop()!.replace(/\.html$/i, ""); return (b === "" ? "index" : b) + "?" + q.split("&").filter((x) => x && !/^(v|r|lite)=/.test(x)).sort().join("&"); };
+const listed = (list: { file: string }[], f: string) => list.find((p) => pageKey(p.file) === pageKey(f))?.file || f;
+
+/** A readable name for a page that isn't in the list (one opened by a "Show it in the live preview" button). */
+const rawLabel = (f: string) => {
+  const k = pageKey(f), [n, q] = k.split("?"), pv = /(?:^|&)preview=([^&]+)/.exec(q)?.[1] || "";
+  const name = n === "index" ? "Home" : n.charAt(0).toUpperCase() + n.slice(1).replace(/[-_]/g, " ");
+  return pv === "cart" ? `${name} (sample cart)` : pv === "signin" ? "Sign-in step (sample)" : pv === "account" ? "My account (sample)" : q ? `${name} (${decodeURIComponent(q)})` : name;
+};
+
 export function Preview({ follow, tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop", actions }: { /** Buttons of the page that holds the preview, set in its bar before the device sizes (the editor's Discard). */ actions?: React.ReactNode; /** The editor's open section: the content keys it edits (hero, services…); the preview scrolls to it when it changes. */ follow?: string[]; /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const pagesRef = useRef<{ file: string }[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>(startDevice);
   const [page, setPage] = useState(tpl.pages[0].file);
@@ -134,7 +148,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
     const on = (e: MessageEvent) => {
       if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return;
       if (e.data?.type === "cms:ready") {
-        if (e.data.page) setPage(e.data.page);
+        if (e.data.page) setPage(listed(pagesRef.current, String(e.data.page)));
         send();
       }
     };
@@ -155,12 +169,13 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
     return () => ro.disconnect();
   }, []);
 
-  const pages = previewPages(tpl, content);
+  const pages = previewPages(tpl, content); pagesRef.current = pages;
   const dw = DEVICES.find((d) => d.id === device)!.w;
   const scale = Math.min(1, (size.w - 24) / dw);
+  // Every pick loads the page again, even when it is the one shown (a host can also drop ".html", so the address alone can't tell).
   const go = (file: string) => {
     setPage(file);
-    setSrc(pageUrl(base, file, file === page ? Date.now() : 0, lite));
+    setSrc(pageUrl(base, file, Date.now(), lite));
   };
 
   useEffect(() => { const on = (e: Event) => { const f = (e as CustomEvent).detail?.file; if (typeof f === "string") go(f); }; addEventListener("studio:preview-page", on); return () => removeEventListener("studio:preview-page", on); });
@@ -172,7 +187,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
         {note && <p role="note" className="m-0 min-w-0 flex-1 basis-[16rem] rounded-lg border border-yellow-400 bg-yellow-200 px-3 py-1.5 text-[12.5px] leading-snug text-yellow-950">{note}</p>}
         {!hidePages && pages.length > 1 && (
           <select aria-label="Preview page" className="input w-auto max-w-[260px] py-1.5 text-[13px]" value={page} onChange={(e) => go(e.target.value)}>
-            {!pages.some((p) => p.file === page) && <option value={page}>{page}</option>}
+            {!pages.some((p) => p.file === page) && <option value={page}>{rawLabel(page)}</option>}
             {pages.map((p) => <option key={p.file} value={p.file}>{p.label}</option>)}
           </select>
         )}

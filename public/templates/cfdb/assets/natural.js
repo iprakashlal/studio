@@ -291,7 +291,7 @@
     var seen = {}, by = [], src = "";
     walk(C0, function (o) { var c = o.auto && o.credit; if (c && c.by && !seen[c.by]) { seen[c.by] = 1; by.push(c); src = c.src || src; } });
     var old = document.querySelector(".nat-credit"); if (old) old.remove();
-    if (!by.length) return;
+    if (!by.length || (C0.footer && C0.footer.photoCredit === false)) return; // Contact & footer → Footer: the owner can hide it
     var foot = document.querySelector("footer"); if (!foot) return;
     var p = document.createElement("p"); p.className = "nat-credit";
     var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };

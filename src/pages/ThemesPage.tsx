@@ -2,7 +2,7 @@ import { diyButtonCss } from "../lib/diypresets";
 import { BrandMark, useBrand } from "../lib/brand";
 import { STUDIO_BUILD } from "../build-info";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { THEMES, THEME_TAGS, type Theme } from "../themes/catalog";
+import { SHOP_THEMES, THEMES, THEME_TAGS, type Theme } from "../themes/catalog";
 import { withTheme } from "../lib/themepreview";
 import { useKindPhotos } from "../lib/pictures";
 import { BIZ_STYLE_TAGS, BIZ_TYPES, BIZ_THEMES } from "../themes/business";
@@ -35,8 +35,8 @@ const family = (k: Kind) => (k === "business" || k === "restaurant" || k === "ev
 const familyOf = (t: Theme) => (t.id.startsWith("biz-") ? "business" : t.id.startsWith("rest-") ? "restaurant" : t.id.startsWith("evt-") ? "events" : "shared");
 const KINDS: { id: Kind; label: string }[] = [{ id: "portfolio", label: "Personal portfolio" }, { id: "store", label: "Shop" }, { id: "business", label: "Business portfolio" }, { id: "restaurant", label: "Restaurant & café" }, { id: "events", label: "Event" }];
 /** Business sites have their own themes; personal portfolios and shops share the rest. */
-const poolOf = (k: Kind): Theme[] => withoutReserved(limitThemes(k === "business" ? BIZ_THEMES : k === "restaurant" ? REST_THEMES : k === "events" ? EVT_THEMES : THEMES, undefined, k));
-const ALL: Theme[] = [...THEMES, ...BIZ_THEMES, ...REST_THEMES, ...EVT_THEMES];
+const poolOf = (k: Kind): Theme[] => withoutReserved(limitThemes(k === "business" ? BIZ_THEMES : k === "restaurant" ? REST_THEMES : k === "events" ? EVT_THEMES : k === "store" ? SHOP_THEMES : THEMES, undefined, k));
+const ALL: Theme[] = [...THEMES, ...SHOP_THEMES.filter((t) => t.only), ...BIZ_THEMES, ...REST_THEMES, ...EVT_THEMES];
 const LS = "site-studio:theme-shortlist";
 
 function parse(): { v: Kind; t: string; list: string[] } {

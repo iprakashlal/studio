@@ -2,7 +2,7 @@
 // and DIY Studio). Two ways to set them, kept in step: theme IDs typed in a box (comma separated), or a switch on each
 // theme in a list per type of site, which also says how many of the Studio's projects use each theme.
 import { useEffect, useMemo, useState } from "react";
-import { THEMES, type Theme } from "../themes/catalog";
+import { SHOP_THEMES, THEMES, type Theme } from "../themes/catalog";
 import { BIZ_THEMES } from "../themes/business";
 import { REST_THEMES } from "../themes/restaurant";
 import { EVT_THEMES } from "../themes/events";
@@ -11,7 +11,7 @@ import type { Studio, StudioIndex } from "../lib/studio";
 
 type Group = { id: string; label: string; list: Theme[]; templates: string[] };
 const GROUPS: Group[] = [
-  { id: "shared", label: "Portfolio & Shop", list: THEMES, templates: ["portfolio", "store"] },
+  { id: "shared", label: "Portfolio & Shop", list: [...THEMES, ...SHOP_THEMES.filter((t) => t.only)], templates: ["portfolio", "store"] },
   { id: "business", label: "Business", list: BIZ_THEMES as Theme[], templates: ["business"] },
   { id: "restaurant", label: "Restaurant & café", list: REST_THEMES as Theme[], templates: ["restaurant"] },
   { id: "events", label: "Event", list: EVT_THEMES as Theme[], templates: ["events"] },

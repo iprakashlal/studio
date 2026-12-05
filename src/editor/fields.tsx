@@ -9,7 +9,7 @@ import { LinkedInImport } from "./LinkedInImport";
 import { pdfToText } from "../lib/pdftext";
 import { clearPhotos, fillPhotos, findPhotos, photosUsed, photoWords, type PhotoSet } from "../lib/photoset";
 import { accentFromImage } from "../lib/tint";
-import { ALL_THEMES, Motifs, Natural, THEMES, type Theme } from "../themes/catalog";
+import { EVERY_THEME, Motifs, Natural, THEMES, type Theme } from "../themes/catalog";
 import { limitThemes } from "../themes/limit";
 import { themeCode } from "../themes/codes";
 import type { Field as F, TemplateDef } from "../schema/types";
@@ -736,7 +736,7 @@ async function autoPhotos(root: any, kind: string, words: string, bump: () => vo
 /** Design → Theme: the site's real photos (Unsplash or Pexels with the Studio's key), what they were found with, and their colours. */
 function PhotosPanel() {
   const { tpl, root, bump } = useCtx(), toast = useToast();
-  const set: PhotoSet | undefined = root.photos, cur = (tpl.themes || ALL_THEMES).find((t) => t.id === root.theme?.preset);
+  const set: PhotoSet | undefined = root.photos, cur = [...(tpl.themes || []), ...EVERY_THEME].find((t) => t.id === root.theme?.preset);
   const [words, setWords] = useState(set?.words || photoWords(tpl.id, cur)), [busy, setBusy] = useState("");
   useEffect(() => { setWords(root.photos?.words || photoWords(tpl.id, cur)); }, [root.photos?.words, root.theme?.preset]);
   const find = async () => {
@@ -856,7 +856,7 @@ function AdminThemesField() {
 /** Switches theme, remembering the one being left: its settings as you changed them come back when you return to it. */
 export function applyTheme(root: any, tpl: TemplateDef, th: Theme) {
   root.theme = root.theme || {};
-  const prevId = root.theme.preset, all = tpl.themes || ALL_THEMES, prev = all.find((t) => t.id === prevId); /* (a retired theme still on a site is found too) */
+  const prevId = root.theme.preset, all = [...(tpl.themes || []), ...EVERY_THEME], prev = all.find((t) => t.id === prevId); /* (a retired theme still on a site is found too) */
   root.themeMemory = root.themeMemory && typeof root.themeMemory === "object" ? root.themeMemory : {};
   if (prev && prev.id !== th.id) {
     // Only the settings a theme controls, and only when they differ from that theme's own defaults.

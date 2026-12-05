@@ -22,7 +22,7 @@ import { deployClientApp, getClientFeatures, hostOf, partnerSignedIn, prepareCli
 import { CLIENT_FEATURES, cleanThemeList } from "../lib/features";
 import { PayNote } from "./PayNote";
 import { cleanPay } from "../lib/studio";
-import { THEMES, type Theme } from "../themes/catalog";
+import { SHOP_THEMES, THEMES, type Theme } from "../themes/catalog";
 import { BIZ_THEMES } from "../themes/business";
 import { REST_THEMES } from "../themes/restaurant";
 import { EVT_THEMES } from "../themes/events";
@@ -67,7 +67,7 @@ export function PartnersTab({ studio, index, session, onIndex }: { studio: Studi
 }
 
 // The themes of each type of site (the shop and the portfolio share one catalogue).
-const THEME_KINDS: { id: "portfolio" | "store" | "business" | "restaurant" | "events"; label: string; pool: Theme[] }[] = [{ id: "portfolio", label: "Portfolio sites", pool: THEMES }, { id: "store", label: "Online shops", pool: THEMES }, { id: "business", label: "Business sites", pool: BIZ_THEMES as unknown as Theme[] }, { id: "restaurant", label: "Restaurant sites", pool: REST_THEMES as unknown as Theme[] }, { id: "events", label: "Event sites", pool: EVT_THEMES as unknown as Theme[] }];
+const THEME_KINDS: { id: "portfolio" | "store" | "business" | "restaurant" | "events"; label: string; pool: Theme[] }[] = [{ id: "portfolio", label: "Portfolio sites", pool: THEMES }, { id: "store", label: "Online shops", pool: SHOP_THEMES }, { id: "business", label: "Business sites", pool: BIZ_THEMES as unknown as Theme[] }, { id: "restaurant", label: "Restaurant sites", pool: REST_THEMES as unknown as Theme[] }, { id: "events", label: "Event sites", pool: EVT_THEMES as unknown as Theme[] }];
 /** Choosing the themes a client Studio may use for one type of site: all of them, or the ticked ones. */
 function ThemePick({ label, pool, value, onChange }: { label: string; pool: Theme[]; value: string[]; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false), [find, setFind] = useState("");

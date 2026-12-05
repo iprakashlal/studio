@@ -1,7 +1,7 @@
 // Stable theme IDs (T-01, T-02, …) that clients can quote when choosing a design.
 // They never change once given out: add new themes at the END with the next free number,
 // and never renumber or reuse an ID, even if a theme is removed.
-import { ALL_THEMES, THEMES, type Theme } from "./catalog";
+import { EVERY_THEME as ALL_THEMES, THEMES, type Theme } from "./catalog";
 import { BIZ_CODES, BIZ_THEMES } from "./business";
 import { REST_CODES, REST_THEMES } from "./restaurant";
 import { EVT_CODES, EVT_THEMES } from "./events";
@@ -266,6 +266,18 @@ export const THEME_CODES: Record<string, string> = {
   "wash-studio": "T-257",
   "mosaic-gold": "T-258",
   "desk-darkroom": "T-259",
+  "shop-showroom": "T-260",
+  "shop-showroom-night": "T-261",
+  "shop-bigword": "T-262",
+  "shop-bigword-steep": "T-263",
+  "shop-rail": "T-264",
+  "shop-rail-tech": "T-265",
+  "shop-scatter": "T-266",
+  "shop-scatter-kiln": "T-267",
+  "shop-hangers": "T-268",
+  "shop-hangers-dark": "T-269",
+  "shop-colorblock": "T-270",
+  "shop-colorblock-berry": "T-271",
 };
 
 /** The ID shown for a theme, e.g. "T-07". Themes without an ID yet fall back to their slug. */

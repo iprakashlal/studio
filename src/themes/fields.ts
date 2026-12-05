@@ -6,9 +6,10 @@ const sel = (a: Axis): Field => ({ t: "select", path: "theme." + a.key, label: a
 
 /** The "Theme & layout" cards both templates share, plus their own section layouts. */
 /** How the top menu behaves while scrolling. "" keeps each theme's own behaviour. */
-/** Brand & theme → Colours: the page pattern's own colour and strength (dots, grids, lines and the hand-drawn craft
+/** Brand & theme → Colours: the menu bar's own colour (assets/natural.js paints it), and the page pattern's own colour and strength (dots, grids, lines and the hand-drawn craft
  *  patterns alike); empty keeps the theme's. Read by assets/natural.js through html[data-pattern-color|alpha]. */
 export const PATTERN_COLOUR_FIELD: Field = { t: "grid", cols: 2, fields: [
+  { t: "color", path: "theme.headerBg", label: "Menu bar colour (empty: the theme's; its words turn light or dark to suit)" },
   { t: "color", path: "theme.patternColor", label: "Background pattern colour (empty: the theme's)" },
   { t: "select", path: "theme.patternAlpha", label: "Pattern strength", options: [{ value: "", label: "The theme's own" }, { value: "0.06", label: "Very faint" }, { value: "0.1", label: "Faint" }, { value: "0.14", label: "Light" }, { value: "0.22", label: "Medium" }, { value: "0.32", label: "Strong" }] },
 ] };

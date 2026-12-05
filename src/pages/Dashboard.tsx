@@ -440,7 +440,8 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
         onDone={async (r) => {
           if (r.failed.length) { toast("Some parts couldn't be removed, so the project was kept. Press Delete again to retry.", "bad"); return; }
           await declineDiy(tearDel); onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
-        }} onClose={nextTear} />}
+        }} onClose={nextTear}
+        force={{ label: "Remove from the Studio anyway", run: async () => { await declineDiy(tearDel); onIndex(await studio.remove(tearDel.id)); toast("Project removed from the Studio. Remove the parts still listed where they live."); } }} />}
       {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "client" && qp.diy ? <FlipModal from={quick.from} title={`Client details · ${qp.name}`} onClose={() => setQuick(null)} head={<Head kicker="Client details" p={qp} />} footer={<a className="btn btn-pri btn-sm" href={`#/p/${qp.id}`} onClick={() => setQuick(null)}>Open project</a>}><ClientDetails num={qp.diy.num} kind={qp.template} onFill={(f) => fillFrom(qp, f)} onReplied={() => setBriefsAt(Date.now())} /></FlipModal> : quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} studio={studio} onIndex={onIndex} onClient={qp.diy ? () => setQuick({ id: qp.id, kind: "client", from: quick.from }) : undefined} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
     </main>
   );

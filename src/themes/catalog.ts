@@ -506,7 +506,36 @@ const spreadPages = (list: Theme[]): Theme[] => {
   // every fifth stays on the classic page (its hero layouts, 3D skills cube and card deck)
   return list.map((t) => (t.kit === "classic" && !t.look && !t.signature && t.style.layout !== "velocity" && pls.length && k++ % 5 !== 4 ? { ...t, kit: pls[(n++ * 7) % pls.length] } : t));
 };
-export const THEMES: Theme[] = tagAnimated(spreadPages([VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES]));
+/** (A site or a DIY order made with a retired theme still finds it, by id or code.) */
+/** Themes made for the newer hand-built pages (Gravity, Colour wash, Mosaic, Desk): id, name, tags, the nine colours
+ *  (bg surface deep text soft line c1 c2 c3), heading font, text font, page. They take the rest from a plain base. */
+const NEW_ROWS: [string, string, string, string, string, string, string][] = [
+  ["gravity-aurora", "Gravity Aurora", "Dark Tech Bold", "#05060F #0D1024 #02030A #EEF1FF #9AA3C7 #1D2244 #6FD6FF #3B46FF #FF9EE6", "Sora", "Inter", "kx-gravity"],
+  ["wash-studio", "Wash Studio", "Light Bold Playful", "#F3F0EA #FFFFFF #141414 #141414 #5B5852 #D9D4CB #2F46FF #F0392B #F6C62E", "Unbounded", "Inter", "kx-wash"],
+  ["mosaic-gold", "Mosaic Gold", "Dark Tech Retro", "#07070A #121218 #030305 #F3EFE6 #A39D8F #26252C #FFC857 #FF7A45 #7FC8FF", "Chakra Petch", "IBM Plex Sans", "kx-mosaic"],
+  ["desk-darkroom", "Desk Darkroom", "Dark Playful Retro", "#170806 #24100C #0C0403 #FBEEDD #C9A892 #3E211A #D8452F #EAB564 #7FB7A4", "DM Serif Display", "Karla", "kx-desk"],
+];
+const NEW_THEMES: Theme[] = NEW_ROWS.filter((r) => Layouts.has(r[6])).map(([id, name, tags, cols, display, body, kit]) => {
+  const base = BASE_THEMES.find((t) => t.id === "rose-noir") || BASE_THEMES[0], c = cols.split(" ");
+  const n = parseInt(c[0].slice(1), 16), dark = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.45;
+  return { ...base, id, name, tags: [...tags.split(" "), "Immersive", "Motion"], dark, colors: { bg: c[0], surface: c[1], deep: c[2], text: c[3], soft: c[4], line: c[5], c1: c[6], c2: c[7], c3: c[8] }, display, body, kit, motif: "tech", fx: { cursor: "none", loader: "none", textfx: "none", hoverfx: "none", scrollfx: "none", overlay: "none" } };
+});
+const SPREAD = tagAnimated(spreadPages([VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES]));
+/** Every theme ever offered (the newest first after Velocity), the retired ones included. */
+export const ALL_THEMES: Theme[] = [SPREAD[0], ...tagAnimated(NEW_THEMES), ...SPREAD.slice(1)];
+/** Retired: look-alikes that opened on the same page layout with the same hero as an earlier theme (only their colours
+ *  and fonts differed). They are no longer offered; their ids and codes stay, and are never reused. */
+export const RETIRED_THEMES = new Set<string>([
+  "swiss", "pz-pickle-jar", "pz-wood-and-whittle", "pz-subscribe", "pz-clay-and-kiln", "mint-fresh",
+  "tech-lead-dark", "rose-quartz", "in-indigo-dabu", "fest-navratri", "marble", "harbour",
+  "sage-studio", "in-haldi-blockprint", "coral-reef", "champagne", "candy", "pz-cargo-mart",
+  "in-kerala-kasavu", "fest-diwali", "pz-editorial-model", "pz-lifestyle-lens", "pz-bazaar-trade", "pz-catwalk",
+  "blush-studio", "pz-candle-craft", "indigo-hour", "pz-bake-at-home", "glass-night", "pz-shopfront",
+  "pz-cookie-jar", "pz-cake-corner", "pz-mithai-ghar", "pz-coach-teach", "pz-merchant-row", "in-kolam",
+  "fest-holi", "pz-collab-club", "pz-scoreboard", "in-mughal-jaali",
+]);
+/** The themes offered. (Page layouts are spread over the whole list first, so retiring one doesn't move another's layout.) */
+export const THEMES: Theme[] = ALL_THEMES.filter((t) => !RETIRED_THEMES.has(t.id));
 
 const styleValues = (t: Theme) => ({ preset: t.id, ...themeAnimValues(t), ...t.style, ...t.fx, ...(t.herofx ? { herofx: t.herofx } : {}), motif: t.motif, introBg: t.colors.deep, introFg: onColor(t.colors.deep) });
 
@@ -532,4 +561,4 @@ export function storeThemeValues(t: Theme): Record<string, unknown> {
   };
 }
 
-export const themeById = (id: string) => THEMES.find((t) => t.id === id);
+export const themeById = (id: string) => ALL_THEMES.find((t) => t.id === id);

@@ -1,7 +1,7 @@
 // Stable theme IDs (T-01, T-02, …) that clients can quote when choosing a design.
 // They never change once given out: add new themes at the END with the next free number,
 // and never renumber or reuse an ID, even if a theme is removed.
-import { THEMES, type Theme } from "./catalog";
+import { ALL_THEMES, THEMES, type Theme } from "./catalog";
 import { BIZ_CODES, BIZ_THEMES } from "./business";
 import { REST_CODES, REST_THEMES } from "./restaurant";
 import { EVT_CODES, EVT_THEMES } from "./events";
@@ -262,6 +262,10 @@ export const THEME_CODES: Record<string, string> = {
   "fest-pongal": "T-253",
   "fest-shaadi": "T-254",
   "fest-navratri": "T-255",
+  "gravity-aurora": "T-256",
+  "wash-studio": "T-257",
+  "mosaic-gold": "T-258",
+  "desk-darkroom": "T-259",
 };
 
 /** The ID shown for a theme, e.g. "T-07". Themes without an ID yet fall back to their slug. */
@@ -277,8 +281,8 @@ export function findTheme(q: string): Theme | undefined {
   const e = s.match(/^e-?0*(\d+)$/);
   if (e) return EVT_THEMES.find((t) => EVT_CODES[t.id] === "E-" + e[1].padStart(4, "0"));
   const n = s.match(/^(?:t-?)?0*(\d+)$/);
-  if (n) return THEMES.find((t) => THEME_CODES[t.id] === "T-" + n[1].padStart(2, "0"));
-  return THEMES.find((t) => t.id === s) || BIZ_THEMES.find((t) => t.id === s) || REST_THEMES.find((t) => t.id === s) || EVT_THEMES.find((t) => t.id === s);
+  if (n) return ALL_THEMES.find((t) => THEME_CODES[t.id] === "T-" + n[1].padStart(2, "0"));
+  return ALL_THEMES.find((t) => t.id === s) || BIZ_THEMES.find((t) => t.id === s) || REST_THEMES.find((t) => t.id === s) || EVT_THEMES.find((t) => t.id === s);
 }
 
 /** Any theme by its slug, personal/shop or business. */

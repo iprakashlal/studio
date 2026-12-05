@@ -215,7 +215,7 @@ const schema: Category[] = [
       { title: "Panel", fields: [{ t: "text", path: "contact.eyebrow", label: "Small label", ml: true }, { t: "text", path: "contact.title", label: "Title", hint: "Use *asterisks* to highlight. Press Enter to break the line.", ml: true }, { t: "textarea", path: "contact.body", label: "Message" },
         g2({ t: "text", path: "contact.email", label: "Email shown", check: "email" }, { t: "text", path: "contact.copyLabel", label: "Copy button label" })] },
       { title: "Links", fields: [{ t: "list", path: "contact.links", add: () => ({ label: "New link", url: "https://" }), max: 8, title: (it) => it.label, item: [g2({ t: "text", path: "label", label: "Label" }, { t: "text", path: "url", label: "URL" })] }] },
-      { title: "Footer", fields: [g2({ t: "text", path: "contact.footerLeft", label: "Left" }, { t: "text", path: "contact.footerRight", label: "Right" })] },
+      { title: "Footer", fields: [g2({ t: "text", path: "contact.footerLeft", label: "Left" }, { t: "text", path: "contact.footerRight", label: "Right" }), { t: "toggle", path: "footer.photoCredit", label: "Show the photo credit under the footer (“Photos by … on Unsplash”)", def: true }, { t: "note", text: "Shown only when the site uses free stock photos picked by the Studio. Unsplash and Pexels ask for this credit, so keep it on unless the photos are replaced with your own." }] },
     ],
   },
   staticPagesCategory("portfolio"),

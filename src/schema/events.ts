@@ -221,7 +221,7 @@ const schema: Category[] = [
   },
   {
     id: "footer", label: "Footer", group: "Pages", desc: "The bottom of every page.",
-    cards: [{ title: "Footer", fields: [{ t: "textarea", path: "footer.text", label: "Short description", rows: 2 }, { t: "text", path: "footer.legal", label: "Legal line", hint: "{year} becomes the current year." },
+    cards: [{ title: "Footer", fields: [{ t: "textarea", path: "footer.text", label: "Short description", rows: 2 }, { t: "toggle", path: "footer.photoCredit", label: "Show the photo credit under the footer (“Photos by … on Unsplash”)", def: true }, { t: "note", text: "Shown only when the site uses free stock photos picked by the Studio. Unsplash and Pexels ask for this credit, so keep it on unless the photos are replaced with your own." }, { t: "text", path: "footer.legal", label: "Legal line", hint: "{year} becomes the current year." },
       { t: "list", path: "footer.links", max: 6, title: (it) => it.label || "Link", add: () => ({ label: "New link", url: "" }), item: [g2({ t: "text", path: "label", label: "Label" }, { t: "text", path: "url", label: "Link", check: "https" })] }] }],
   },
   staticPagesCategory("page"),

@@ -86,7 +86,7 @@ export function fieldPaths(fields: Field[] | undefined, out: string[] = [], conn
 const uniq = <T,>(l: T[]) => [...new Set(l)];
 export function pdPaths(kind: string, sec: PdId): string[] {
   const skip = SKIP[sec] || [];
-  return uniq(pdCards(kind, sec).flatMap((c) => fieldPaths(c.fields))).filter((p) => p !== "@legal" && !skip.includes(p) && (sec !== "footer" || FOOTER.includes(p) || (kind === "store" && p === "footer.text")));
+  return uniq(pdCards(kind, sec).flatMap((c) => fieldPaths(c.fields))).filter((p) => p !== "@legal" && !skip.includes(p) && (sec !== "footer" || FOOTER.includes(p)));
 }
 
 /** A field's own path(s), without what is inside a "when" (that is judged field by field). */
@@ -142,10 +142,10 @@ export function pdSeed(kind: string, sec: PdId, base: any): any {
   for (const p of pdPaths(kind, sec)) { const x = getP(base, p); if (x !== undefined) setP(v, p, clone(x)); }
   if (sec === "emails") fillStandard(kind, v);
   if (sec === "footer") {
-    // The sample's own name and year become placeholders; a shop's footer line starts as the copyright line.
+    // The sample's own name and year become placeholders; a shop's bottom line (footer.legal) starts as the copyright line.
     const nm = identity(base).name, gen = (t: string) => (nm ? t.split(nm).join("{name}") : t).replace(/\b20\d\d\b/g, "{year}");
     for (const p of pdPaths(kind, sec)) { const x = getP(v, p); if (typeof x === "string") setP(v, p, gen(x)); }
-    if (kind === "store") setP(v, "footer.text", "© {year} {name}");
+    if (kind === "store" && !getP(v, "footer.legal")) setP(v, "footer.legal", "© {year} {name}");
   }
   return v;
 }

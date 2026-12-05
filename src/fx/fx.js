@@ -1912,31 +1912,50 @@
     if (m) { v = m[1].split(/[,\/ ]+/).filter(Boolean).map(parseFloat); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; }
     m = /color\(srgb\s+([^)]+)\)/.exec(c); if (m) { v = m[1].split(/[\s\/]+/).filter(Boolean).map(parseFloat); return { r: v[0] * 255, g: v[1] * 255, b: v[2] * 255, a: v.length > 3 ? v[3] : 1 }; }
     return null; }
-  var cg = { t: 0, off: false, mo: null, busy: false };
-  function contrastSoon(delay) { if (cg.off) return; clearTimeout(cg.t); cg.t = setTimeout(function () { var run = function () { try { contrastGuard(); } catch (e) { /* the text keeps the theme's colours */ } }; if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 900 }); else run(); }, delay == null ? 250 : delay); }
+  var cg = { t: 0, t2: 0, t3: 0, off: false, mo: null, busy: false };
+  // Run once things settle, and twice more a little later (fonts, late pictures, a hero graphic that sizes itself and a page
+  // that draws in steps change what the text sits on).
+  function contrastSoon(delay) {
+    if (cg.off) return; clearTimeout(cg.t); clearTimeout(cg.t2); clearTimeout(cg.t3);
+    var run = function () { var go = function () { try { contrastGuard(); } catch (e) { /* the text keeps the theme's colours */ } finally { var h = document.getElementById("fx-cg-hold"); if (h) h.remove(); cg.busy = false; } }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 900 }); else go(); };
+    cg.t = setTimeout(function () { run(); cg.t2 = setTimeout(run, 900); cg.t3 = setTimeout(run, 2600); }, delay == null ? 250 : delay);
+  }
   function contrastGuard() {
     if (cg.off || !document.body) return;
     cg.busy = true;
+    // colours are read as they end, not halfway through a change of theme or skin (transitions are held off while reading)
+    var hold = document.createElement("style"); hold.id = "fx-cg-hold"; hold.textContent = "*,*::before,*::after{transition:none!important}"; document.head.appendChild(hold);
     // what an earlier pass changed is put back first: the colours may have changed since
     Array.prototype.forEach.call(document.querySelectorAll("[data-fx-cf]"), function (e) { var o = e.getAttribute("data-fx-cf"); if (o === "-") e.style.removeProperty("color"); else { var bits = o.split("|"); e.style.setProperty("color", bits[0], bits[1] || ""); } e.removeAttribute("data-fx-cf"); });
     var parse = cssRgb;
     var lum = function (c) { var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
     var ratio = function (a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
     var info = new Map();
-    var of = function (e) { var x = info.get(e); if (x) return x; var cs = getComputedStyle(e); x = { img: !!(cs.backgroundImage && cs.backgroundImage !== "none"), bg: parse(cs.backgroundColor), covers: null, pseudo: false, filter: cs.filter !== "none" || cs.mixBlendMode !== "normal" };
-      for (var ps = 0; ps < 2; ps++) { var pc = getComputedStyle(e, ps ? "::after" : "::before"); if (pc && pc.content && pc.content !== "none" && (pc.position === "absolute" || pc.position === "fixed") && !(parseFloat(pc.height) < 16 || parseFloat(pc.width) < 16) && ((pc.backgroundImage && pc.backgroundImage !== "none") || ((parse(pc.backgroundColor) || { a: 0 }).a > 0.05))) x.pseudo = true; }
+    // A gradient of plain colours (a button's sheen, a two-tone band) counts as the average of its colours; a picture does not.
+    var gradBg = function (bi) { if (!/gradient\(/.test(bi) || /url\(/.test(bi)) return null; var cs2 = bi.match(/rgba?\([^)]+\)|color\(srgb[^)]+\)/g) || [], n2 = 0, s2 = { r: 0, g: 0, b: 0 };
+      cs2.forEach(function (v) { var c2 = parse(v); if (c2 && c2.a > 0.6) { s2.r += c2.r; s2.g += c2.g; s2.b += c2.b; n2++; } }); return n2 && n2 === cs2.length ? { r: s2.r / n2, g: s2.g / n2, b: s2.b / n2, a: 1 } : null; };
+    var of = function (e) { var x = info.get(e); if (x) return x; var cs = getComputedStyle(e), sized = /^(auto|auto auto|100% 100%|cover)$/.test(cs.backgroundSize) || /,/.test(cs.backgroundSize), bi = cs.backgroundImage && cs.backgroundImage !== "none" ? cs.backgroundImage : "", gb = bi ? gradBg(bi) : null;
+      // Gradients only (no picture): drawn full size they are the backdrop (their average colour); a pattern, a thin underline
+      // or a see-through wash over a plain colour is decoration, and the plain colour is what the text sits on.
+      if (bi && /gradient\(/.test(bi) && !/url\(/.test(bi) && (!gb || !sized)) { bi = ""; gb = null; } x = { img: !!bi && !gb, bg: gb || parse(cs.backgroundColor), covers: null, pseudo: false, filter: cs.filter !== "none" || cs.mixBlendMode !== "normal" };
+      // a laid-over ::before / ::after counts only when it is seen and covers most of the element (a corner glow, a stripe or a
+      // hover shine that is hidden does not change what the text sits on)
+      var er = e.getBoundingClientRect();
+      for (var ps = 0; ps < 2; ps++) { var pc = getComputedStyle(e, ps ? "::after" : "::before"); if (pc && pc.content && pc.content !== "none" && (pc.position === "absolute" || pc.position === "fixed") && +pc.opacity > 0.15 && pc.visibility !== "hidden" && parseFloat(pc.height) >= Math.max(16, er.height * 0.6) && parseFloat(pc.width) >= Math.max(16, er.width * 0.6) && ((pc.backgroundImage && pc.backgroundImage !== "none") || ((parse(pc.backgroundColor) || { a: 0 }).a > 0.05))) x.pseudo = true; }
       info.set(e, x); return x; };
     // pictures, videos and laid-over blocks inside an element, read once
     var covers = function (e) { var x = of(e); if (x.covers) return x.covers; var out = [];
       Array.prototype.forEach.call(e.querySelectorAll("img,video,canvas,iframe,picture"), function (m) { var r = m.getBoundingClientRect(); if (r.width > 40 && r.height > 20) out.push({ n: m, r: r }); });
-      for (var i = 0; i < e.children.length && i < 30; i++) { var ch = e.children[i], cc = getComputedStyle(ch); if ((cc.position === "absolute" || cc.position === "fixed") && cc.display !== "none") { var r2 = ch.getBoundingClientRect(); if (r2.width > 40 && r2.height > 20) out.push({ n: ch, r: r2 }); } }
+      for (var i = 0; i < e.children.length && i < 30; i++) { var ch = e.children[i], cc = getComputedStyle(ch); if ((cc.position === "absolute" || cc.position === "fixed") && cc.display !== "none" && !ch.matches("#site-consent,#site-consent-open,#sf-ribbon,#sf-deco,.fx-skip")) { /* a cookie window or a greeting floats over the page for a moment: the text is judged as it will be seen */ var r2 = ch.getBoundingClientRect(); if (r2.width > 40 && r2.height > 20) out.push({ n: ch, r: r2 }); } }
       x.covers = out; return out; };
-    var behind = function (el) { var q = el.getBoundingClientRect(), cx = q.left + q.width / 2, cy = q.top + q.height / 2;
+    var behind = function (el) { var q = el.getBoundingClientRect(), cx = q.left + q.width / 2, cy = q.top + q.height / 2, see = [];
       for (var e = el; e && e.nodeType === 1; e = e.parentElement) { var x = of(e); if (x.img || x.filter) return null;
         if (e !== el) { if (x.pseudo) return null; var cv = covers(e); for (var i = 0; i < cv.length; i++) { var c = cv[i]; if (c.n === el || c.n.contains(el)) continue; if (cx >= c.r.left && cx <= c.r.right && cy >= c.r.top && cy <= c.r.bottom) return null; } }
         if (e.getAttribute("data-sbg") && e.getAttribute("data-sbg") !== "color") return null;
-        if (x.bg && x.bg.a > 0.95) return x.bg; if (x.bg && x.bg.a > 0.05) return null; }
-      return parse(getComputedStyle(document.documentElement).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 }; };
+        if (x.bg && x.bg.a > 0.95) return blend(x.bg); if (x.bg && x.bg.a > 0.05) see.push(x.bg); }
+      return blend(parse(getComputedStyle(document.documentElement).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 });
+      // see-through layers (a frosted menu bar, a tinted card) laid over the solid colour found under them
+      function blend(base) { var c = { r: base.r, g: base.g, b: base.b, a: 1 }; for (var k = see.length - 1; k >= 0; k--) { var t = see[k]; c = { r: t.r * t.a + c.r * (1 - t.a), g: t.g * t.a + c.g * (1 - t.a), b: t.b * t.a + c.b * (1 - t.a), a: 1 }; } return c; } };
     var probe = document.createElement("i"); probe.style.display = "none";
     var colOf = function (v, where) { if (!v) return null; probe.style.color = ""; probe.style.color = v; if (!probe.style.color) return null; where.appendChild(probe); var c = parse(getComputedStyle(probe).color); probe.remove(); return c; };
     var list = document.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,a,button,label,span,td,th,small,summary,blockquote,figcaption,dt,dd,b,strong,em,i,div");
@@ -1944,15 +1963,17 @@
     for (var i = 0; i < list.length && n < 4000; i++) {
       var el = list[i];
       var own = false; for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && /[\p{L}\p{N}]/u.test(c.nodeValue)) { own = true; break; } if (!own) continue;
-      if (el.closest(".fx-skip,.sbg,[aria-hidden=true],#site-consent,#site-code-bar,.hg,[data-no-contrast],svg,[contenteditable=true]")) continue;
+      if (el.closest(".fx-skip,.sbg,#site-consent,#site-code-bar,.hg,[data-no-contrast],svg,[contenteditable=true]")) continue; /* text hidden from screen readers (a page behind an open cookie window, a ticker's copy) is still seen */
       if (!el.getClientRects().length) continue; n++;
       var cs = getComputedStyle(el); if (cs.visibility === "hidden") continue;
       var fg = parse(cs.color); if (!fg || fg.a < 0.5 || (cs.webkitTextFillColor && /rgba?\([^)]*,\s*0\)|transparent/.test(cs.webkitTextFillColor)) || cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text") continue;
       if (cs.textShadow && cs.textShadow !== "none" && /\d+px\s+\d+px\s+(1[0-9]|[2-9]\d)px/.test(cs.textShadow)) continue;
       var bg = behind(el); if (!bg) continue;
       var lf = lum(fg), lb = lum(bg), size = parseFloat(cs.fontSize), big = size >= 24 || (size >= 18.5 && parseInt(cs.fontWeight, 10) >= 700);
-      // only text that has all but disappeared: a muted accent label (an orange at 2.8:1, say) is the theme's own choice
-      if (ratio(lf, lb) >= (big ? 2.1 : 2.4)) continue;
+      // Buttons, chips and badges must read clearly (3:1, large or small); other text is changed only when it has all but
+      // disappeared: a muted accent label (an orange at 2.8:1, say) is the theme's own choice.
+      var press = !!el.closest("a.btn,button,.btn,[role=button],.chip,.badge,.tag,.pill,.cta,.sc-b,.sm-btn");
+      if (ratio(lf, lb) >= (press ? 3 : big ? 2.1 : 2.4)) continue;
       // light or dark text: the theme's own text or background colour when it reads well, else near-black or white
       var best = null, cands = [cs.getPropertyValue("--text").trim(), cs.getPropertyValue("--bg").trim(), cs.getPropertyValue("--on-deep").trim(), "#14161a", "#ffffff"];
       for (var j = 0; j < cands.length; j++) { var cc = colOf(cands[j], el.parentElement || document.body); if (!cc) continue; var r = ratio(lum(cc), lb); if (r >= 4.5) { best = "rgb(" + cc.r + "," + cc.g + "," + cc.b + ")"; break; } }
@@ -1961,12 +1982,14 @@
     }
     // written all at once, after reading, so the page is laid out only once
     fixes.forEach(function (f) { var e = f[0], o = e.style.getPropertyValue("color"); e.setAttribute("data-fx-cf", o ? o + "|" + e.style.getPropertyPriority("color") : "-"); e.style.setProperty("color", f[1], "important"); });
+    if (fixes.length) void getComputedStyle(fixes[0][0]).color; // the new colours are taken in while transitions are held, so nothing fades or flickers
+    hold.remove();
     cg.busy = false;
     if (!cg.mo && "MutationObserver" in window) {
       // content drawn later (a gallery from the database, reviews, a language change) and a switch to dark mode
       cg.mo = new MutationObserver(function (recs) { if (cg.busy) return; var onlyText = function (l) { for (var q = 0; q < l.length; q++) if (l[q].nodeType === 1) return false; return true; }; for (var k = 0; k < recs.length; k++) { var t = recs[k].target; if (recs[k].type === "childList" && onlyText(recs[k].addedNodes) && onlyText(recs[k].removedNodes)) continue; if (recs[k].type === "attributes" ? t === document.documentElement : !(t.closest && t.closest(".fx-skip,.sbg,.hg,canvas"))) { contrastSoon(400); return; } } });
       cg.mo.observe(document.body, { childList: true, subtree: true });
-      cg.mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-mode", "data-theme", "data-dark", "style"] });
+      cg.mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-mode", "data-theme", "data-dark", "data-look", "data-skin", "data-buttons", "data-cards", "style"] });
       addEventListener("resize", function () { contrastSoon(600); });
     }
   }

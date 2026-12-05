@@ -25,9 +25,12 @@
   // Shared parts of the four templates.
   var CARD = ".card,.pcard,.wcard,.ocard,.box,.cat,.quote,.sum,.banner,.ctaband,.cta-box,.stat,.step,.value,.person,.qa-i,.hp-card,.order-box,.offer",
     BTN = ".btn", FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),textarea,select",
-    CHIP = ".chip,.badge,.sch-tag,.dtag,.sp-tag", HEAD = ".h1,.h2,main h1,main h2", NAV = "header.nav .nav-in,body>header",
+    CHIP = ".chip,.sch-tag,.dtag,.sp-tag", HEAD = ".h1,.h2,main h1,main h2", NAV = "header.nav .nav-in,body>header",
     // colour variables of every template (business-like: c1 c2 c3; shop: accent accent2 sale)
     C1 = "var(--c1,var(--accent,#5b5bd6))", C2 = "var(--c2,var(--sale,#ff5fa2))", C3 = "var(--c3,var(--accent2,#ffd23f))";
+  // Plain cards (their text is the page's own): a skin may clear their fill. Panels such as a call-to-action box or a banner
+  // carry their own dark or accent fill with light text, so they keep it.
+  var PLAIN = ".card:not(.cta-box),.pcard,.wcard,.ocard,.box,.cat,.quote,.sum,.stat,.step,.value,.person,.qa-i,.hp-card";
   var css = [];
   var add = function (k, rules) { var r = ":where(:root[data-skin=" + k + "])"; rules.forEach(function (x) { css.push(x.replace(/&/g, r)); }); };
   var all = function (sel) { return sel.split(",").map(function (s) { return "& " + s; }).join(","); };
@@ -43,12 +46,12 @@
   ]);
   add("raw", [
     "&{--r:0px!important}",
-    all(CARD) + "{border:1.5px solid var(--text)!important;border-radius:0!important;box-shadow:none!important;background:var(--bg)!important}",
+    all(CARD) + "{border:1.5px solid var(--text)!important;border-radius:0!important;box-shadow:none!important}",
     all(BTN) + "{border:1.5px solid var(--text)!important;border-radius:0!important;box-shadow:none!important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;text-transform:uppercase;letter-spacing:.06em}",
     "& .btn:hover{background:var(--text)!important;color:var(--bg)!important}",
     all(FIELD) + "{border:1.5px solid var(--text)!important;border-radius:0!important;box-shadow:none!important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important}",
     all(HEAD) + "{text-transform:uppercase;letter-spacing:-.01em}",
-    all(CHIP) + "{border:1.5px solid var(--text)!important;border-radius:0!important;background:none!important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important}",
+    all(CHIP) + "{border:1.5px solid var(--text)!important;border-radius:0!important;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important}",
     all(NAV) + "{border-bottom:1.5px solid var(--text)!important;box-shadow:none!important}& img{border-radius:0!important}",
   ]);
   add("clay", [
@@ -88,16 +91,16 @@
   ]);
   add("glass", [
     "& body{background-image:radial-gradient(55% 45% at 10% 6%,color-mix(in srgb," + C1 + " 38%,transparent),transparent 70%),radial-gradient(50% 50% at 92% 30%,color-mix(in srgb," + C2 + " 32%,transparent),transparent 70%),radial-gradient(60% 55% at 40% 100%,color-mix(in srgb," + C3 + " 30%,transparent),transparent 70%)!important;background-attachment:fixed!important}",
-    all(CARD) + "{background:color-mix(in srgb,var(--surface) 30%,transparent)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgb(255 255 255/.35)!important;border-radius:22px!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.4),0 20px 40px -24px rgb(0 0 0/.45)!important}",
+    all(PLAIN) + "{background:color-mix(in srgb,var(--surface) 30%,transparent)!important;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgb(255 255 255/.35)!important;border-radius:22px!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.4),0 20px 40px -24px rgb(0 0 0/.45)!important}",
     all(BTN) + "{border-radius:999px!important;border:1px solid rgb(255 255 255/.4)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.35),0 8px 20px -10px rgb(0 0 0/.4)!important}",
     all(FIELD) + "{background:color-mix(in srgb,var(--surface) 35%,transparent)!important;border:1px solid rgb(255 255 255/.35)!important;border-radius:14px!important}",
     all(NAV) + "{background:color-mix(in srgb,var(--surface) 30%,transparent)!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}",
   ]);
   add("modular", [
     "&{--r:22px!important}",
-    all(CARD) + "{border:0!important;border-radius:24px!important;background:color-mix(in srgb,var(--surface) 88%," + C1 + ")!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 9%,transparent)!important}",
-    all(CARD.split(",").map(function (s) { return s + ":nth-child(4n+2)"; }).join(",")) + "{background:color-mix(in srgb,var(--surface) 86%," + C2 + ")!important}",
-    all(CARD.split(",").map(function (s) { return s + ":nth-child(4n+3)"; }).join(",")) + "{background:color-mix(in srgb,var(--surface) 86%," + C3 + ")!important}",
+    all(PLAIN) + "{border:0!important;border-radius:24px!important;background:color-mix(in srgb,var(--surface) 88%," + C1 + ")!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 9%,transparent)!important}",
+    all(PLAIN.split(",").map(function (s) { return s + ":nth-child(4n+2)"; }).join(",")) + "{background:color-mix(in srgb,var(--surface) 86%," + C2 + ")!important}",
+    all(PLAIN.split(",").map(function (s) { return s + ":nth-child(4n+3)"; }).join(",")) + "{background:color-mix(in srgb,var(--surface) 86%," + C3 + ")!important}",
     all(BTN) + "{border-radius:14px!important}" + all(FIELD) + "{border-radius:14px!important}" + all(CHIP) + "{border-radius:10px!important}",
   ]);
   add("flat", [
@@ -111,11 +114,11 @@
   ]);
   add("swiss", [
     "&{--r:0px!important}",
-    all(CARD) + "{border:0!important;border-top:3px solid var(--text)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}",
+    all(CARD) + "{border:0!important;border-top:3px solid var(--text)!important;border-radius:0!important;box-shadow:none!important}" + all(PLAIN) + "{background:transparent!important}",
     all(BTN) + "{border-radius:0!important;box-shadow:none!important;font-weight:700!important}",
     all(FIELD) + "{border-radius:0!important;box-shadow:none!important}",
     all(HEAD) + "{letter-spacing:-.04em;font-weight:800;line-height:.98}",
-    all(CHIP) + "{border-radius:0!important;background:none!important;border:0!important;padding-inline:0!important;color:" + C1 + "!important;font-weight:800}",
+    all(CHIP) + "{border-radius:0!important;font-weight:800}",
   ]);
   add("linear", [
     "& body{background-image:radial-gradient(60% 38% at 50% 0%,color-mix(in srgb," + C1 + " 16%,transparent),transparent 70%)!important;background-repeat:no-repeat!important}",
@@ -123,16 +126,16 @@
     all(BTN) + "{border-radius:8px!important;border:1px solid color-mix(in srgb,var(--text) 16%,transparent)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.08)!important;font-weight:600!important}",
     all(FIELD) + "{border:1px solid color-mix(in srgb,var(--text) 14%,transparent)!important;border-radius:8px!important;box-shadow:none!important}",
     all(HEAD) + "{letter-spacing:-.035em}",
-    all(CHIP) + "{border:1px solid color-mix(in srgb,var(--text) 16%,transparent)!important;border-radius:999px!important;background:color-mix(in srgb,var(--text) 5%,transparent)!important}",
+    all(CHIP) + "{border:1px solid color-mix(in srgb,var(--text) 16%,transparent)!important;border-radius:999px!important}",
     all(NAV) + "{border-bottom:1px solid color-mix(in srgb,var(--text) 10%,transparent)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}",
   ]);
   add("editorial", [
     "&{--r:0px!important}",
-    all(CARD) + "{border:0!important;border-top:1px solid var(--text)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}",
+    all(CARD) + "{border:0!important;border-top:1px solid var(--text)!important;border-radius:0!important;box-shadow:none!important}" + all(PLAIN) + "{background:transparent!important}",
     all(BTN) + "{border-radius:0!important;box-shadow:none!important;letter-spacing:.04em}",
     "& .btn:not(.pri){background:transparent!important;border:0!important;border-bottom:1.5px solid currentColor!important}",
     all(HEAD) + "{letter-spacing:-.02em;font-weight:600}",
-    all(CHIP) + "{background:none!important;border:0!important;box-shadow:none!important;padding-inline:0!important;text-transform:uppercase;letter-spacing:.2em;font-size:11px!important}",
+    all(CHIP) + "{background:none!important;color:var(--text)!important;border:0!important;box-shadow:none!important;padding-inline:0!important;text-transform:uppercase;letter-spacing:.2em;font-size:11px!important}",
     all(NAV) + "{border-bottom:1px solid var(--text)!important;box-shadow:none!important}",
   ]);
   // Skins that box every value, step, person and question: the text inside keeps a margin from the edge.

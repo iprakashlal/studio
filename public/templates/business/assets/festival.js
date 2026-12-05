@@ -87,7 +87,8 @@
     var p = document.createElement("i"); p.style.cssText = "position:absolute;visibility:hidden;color:" + css; scope.appendChild(p);
     var c = getComputedStyle(p).color, m = /([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(c), k = /^color\(/.test(c) ? 255 : 1; p.remove();
     if (!m) return "#fff";
-    return 0.299 * m[1] * k + 0.587 * m[2] * k + 0.114 * m[3] * k > 150 ? "#111" : "#fff";
+    var f = function (v) { v = v * k / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }, L = 0.2126 * f(+m[1]) + 0.7152 * f(+m[2]) + 0.0722 * f(+m[3]);
+    return (L + 0.05) / 0.0556 > 1.05 / (L + 0.05) ? "#111" : "#fff"; // whichever reads better on it (WCAG contrast)
   }
   function clear() { unpin(); ["sf-ribbon", "sf-deco"].forEach(function (id) { var e = document.getElementById(id); if (e) e.remove(); }); }
   var shownKey = "";

@@ -27,8 +27,10 @@ const subs = new Set<(b: Brand) => void>();
 
 /** A page that wears a look of its own (the DIY Studio page): while it's set, the Studio's colours, arriving or changing,
  *  don't go over it, so the page never shows the Studio's colours for a moment. */
-let pageLook: { tint: string | null; mode: string } | null = null;
-export function setPageLook(l: { tint: string | null; mode: string } | null) {
+let pageLook: { tint?: string | null; mode?: string; studio?: boolean } | null = null;
+/** The Studio's own light or dark, as its current layout makes it (a dark or light layout wins over the mode). */
+export const studioMode = () => LAYOUT_MODE[layoutOk(cur.layout)] || cur.mode || "dark";
+export function setPageLook(l: { tint?: string | null; mode?: string; studio?: boolean } | null) {
   const same = JSON.stringify(l) === JSON.stringify(pageLook); pageLook = l;
   if (!same) applyDoc(cur);
 }
@@ -36,7 +38,8 @@ function applyDoc(b: Brand) {
   let l = document.querySelector<HTMLLinkElement>("link[rel=icon]");
   if (b.logo) { if (!l) { l = document.createElement("link"); l.rel = "icon"; document.head.appendChild(l); } l.href = b.logo; }
   else if (l) l.remove();
-  if (pageLook) { applyTint(pageLook.tint, pageLook.mode as any); delete document.documentElement.dataset.layout; return; }
+  // (studio: the Studio's own look exactly, as below; otherwise the page's own colours, without the Studio's layout)
+  if (pageLook && !pageLook.studio) { applyTint(pageLook.tint || null, (pageLook.mode || studioMode()) as any); delete document.documentElement.dataset.layout; return; }
   applyTint(b.tint || null, LAYOUT_MODE[layoutOk(b.layout)] || b.mode);
   if (layoutOk(b.layout)) document.documentElement.dataset.layout = layoutOk(b.layout); else delete document.documentElement.dataset.layout;
 }

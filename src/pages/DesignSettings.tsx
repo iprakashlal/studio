@@ -230,6 +230,13 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
   const [err, setErr] = useState("");
   const dirty = useMemo(() => !same(cleanDesignSettings({ ...d, on: saved.on }), cleanDesignSettings(saved)), [d, saved]);
   const upd = (p: Partial<DesignSettings>) => { setD((o) => ({ ...o, ...p })); setErr(""); };
+  // The saved settings arriving from the Studio's database (a new device, or another device's save) are shown at once,
+  // unless there are changes here not saved yet.
+  const dirtyRef = useRef(dirty); dirtyRef.current = dirty;
+  useEffect(() => {
+    const on = () => { if (dirtyRef.current) return; const n = readDesignSettings(); setSaved(n); setD(n); };
+    addEventListener("studio:design-page", on); return () => removeEventListener("studio:design-page", on);
+  }, []);
 
   /** A connected (or removed) address is saved at once: it isn't part of the Save bar below. */
   const setDomain = async (domain: string | undefined) => {

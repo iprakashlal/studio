@@ -5,7 +5,7 @@ import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
 import { themeCode } from "../themes/codes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Theme } from "../themes/catalog";
-import { BrandMark, brand, setPageLook, useBrand } from "../lib/brand";
+import { BrandMark, brand, setPageLook, studioMode, useBrand } from "../lib/brand";
 import { TEMPLATES } from "../schema";
 import { Preview } from "../editor/Preview";
 import { Logo, Spinner, useToast } from "../ui/kit";
@@ -185,14 +185,17 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
   useEffect(() => { const f = () => setAgain((n) => n + 1); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
   // The page wears its own look only: the Studio's layout (Settings → Customize → Studio layout) would restyle its cards, fields
   // and buttons over the theme. It is taken off while the page is open (and again if the Studio puts it back), and returned after.
+  // With Theme → Studio (no theme, no palette) the page wears the Studio's own current look, its layout included.
+  const studioLook = !ui.preset && !ui.pal;
   useEffect(() => {
+    if (studioLook) return;
     const de = document.documentElement, was = de.dataset.layout;
     const off = () => { if (de.dataset.layout) delete de.dataset.layout; };
     off(); const mo = new MutationObserver(off); mo.observe(de, { attributes: true, attributeFilter: ["data-layout"] });
     return () => { mo.disconnect(); const now = brand().layout || was; if (now && now !== "classic") de.dataset.layout = now; };
-  }, []);
+  }, [studioLook]);
   // Put on before the page is drawn, and kept over the Studio's own colours while the page is open (see setPageLook).
-  useLayoutEffect(() => { setPageLook({ tint: accent || base.tint || null, mode: mode || base.mode || "dark" }); }, [mode, accent, base, again]);
+  useLayoutEffect(() => { setPageLook(studioLook && !mode && !accent ? { studio: true } : { tint: accent || base.tint || null, mode: mode || studioMode() }); }, [mode, accent, base, again, studioLook]);
   useLayoutEffect(() => () => setPageLook(null), []);
   useEffect(() => {
     const de = document.documentElement, id = "diy-look";
@@ -311,11 +314,12 @@ function bgMode(bg: any): "" | "light" | "dark" {
 }
 /** The DIY page's colours as its settings (kept on this device) say, before anything is drawn: put on at once when the
  *  page opens, so a reload never shows the Studio's own colours or loader first. */
-export function diyLookNow(): { tint: string | null; mode: string } {
+export function diyLookNow(): { tint?: string | null; mode?: string; studio?: boolean } {
   const S = readDesignSettings(), ui = S.ui || {}, b = brand(), pre = diyPreset(ui.preset);
+  if (!ui.preset && !ui.pal && !ui.accent && !ui.mode && !S.bg?.on && !S.chat?.page) return { studio: true };
   const pg = S.bg?.on || S.chat?.image ? "" : S.chat?.page || "";
   const byPage = pg && /^#[0-9a-f]{6}$/i.test(pg) ? modeOn(pg) : "";
-  return { tint: ui.accent || pre?.accent || b.tint || null, mode: bgMode(S.bg) || byPage || ui.mode || pre?.mode || b.mode || "dark" };
+  return { tint: ui.accent || pre?.accent || b.tint || null, mode: bgMode(S.bg) || byPage || ui.mode || pre?.mode || studioMode() };
 }
 function useDiyBg(on: boolean): "" | "light" | "dark" {
   const bg = readDesignSettings().bg, key = JSON.stringify(bg || null);

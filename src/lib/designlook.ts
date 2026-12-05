@@ -197,15 +197,6 @@ export const readLookAnswer = (s: string | undefined): Record<string, string> =>
 };
 export const readColsAnswer = (s: string | undefined): Colours => { try { return cleanColours(JSON.parse(s || "{}")); } catch { return {}; } };
 
-/** The layout choices a visitor is offered for a type (hidden ones left out, options narrowed to what the owner allows). */
-export function visibleAxes(kind: Kind, s: DesignSettings): { axis: Axis; forAnswer: string; group: Group; def: string }[] {
-  const rules = s.look?.[kind] || {};
-  return (LOOK_AXES[kind] || []).filter(([a]) => !rules[a.key]?.h).map(([a, forAnswer, group]) => {
-    const allow = rules[a.key]?.a;
-    return { axis: allow ? { ...a, options: a.options.filter(([v]) => allow.includes(v)) } : a, forAnswer, group, def: rules[a.key]?.d || "" };
-  });
-}
-
 /** The theme values to lay over a theme: the owner's defaults, then the visitor's own picks ("-" = the theme's own). */
 export function lookValues(kind: Kind, answer: string | undefined, s: DesignSettings): Record<string, string> {
   const own = readLookAnswer(answer), out: Record<string, string> = {}, rules = s.look?.[kind] || {};

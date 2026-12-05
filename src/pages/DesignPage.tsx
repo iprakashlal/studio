@@ -17,9 +17,9 @@ import { COLOUR_DOT, STEPS, STEP_LABEL, buildDesign, fromDoc, isOptional, nextSt
 import { TRACK_OFF_TEXT } from "../lib/designlook";
 import { maintEmails, maintHash } from "../lib/maintallow";
 import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, type Copy, type DesignRec } from "../lib/designs";
-import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnswer, readLookAnswer, resolvedLook, visibleAxes, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
+import { DIY_WORDS, NOTICE_TEXT, readColsAnswer, resolvedLook, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
 import { inkOn, modeOn } from "../lib/diylook";
-import { SITE_ACCENTS, paletteFor } from "../lib/sitepalette";
+import { SITE_ACCENTS, paletteFor, randomPalette } from "../lib/sitepalette";
 import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
@@ -70,7 +70,7 @@ const PREVIEW_HELP: MiniStep[] = [
   { title: "Your preview is ready", text: "This is your website, made from your answers. Look around: it isn't published yet." },
   { sel: '[data-tour="diy-themes"]', title: "Try other designs", text: "Use the arrows to switch between designs that suit you. Your words and pictures stay the same." },
   { sel: '[role=dialog][aria-label="Your website preview"] [aria-label="Device size"]', title: "Phone, tablet or computer", text: "See how it looks on each screen." },
-  { sel: '[data-tour="diy-play"]', title: "Make it yours", text: "Tap a colour dot to recolour your whole website, or Customise for every colour, layout, font and effect, live." },
+  { sel: '[data-tour="diy-play"]', title: "Make it yours", text: "Tap a colour to recolour your whole website. The first one mixes a new combination every time." },
   { sel: '[data-tour="diy-edit"]', title: "Change your answers", text: "Go back to the questions; the preview updates." },
   { sel: '[data-tour="diy-connect"]', title: "Like it? Connect with us", text: "Send it to us and we'll build and publish your website." },
 ];
@@ -1095,7 +1095,6 @@ const CtaGlow = () => <span className="pv-glow" aria-hidden>{[[8, 30, 0], [22, 8
 
 export function PreviewPopup({ design, ver, a, onClose, onEdit, onEditLink, onConnect, done, onTweak, build }: { design: Design; ver: number; a: Answers; onClose: () => void; onEdit?: () => void; onEditLink?: (id: string) => void; onConnect?: (from?: DOMRect) => void; done: boolean; onTweak?: (p: Answers) => void; /** The same website in another theme (builds the cards of the carousel). */ build?: (themeId: string) => Promise<Design | null> }) {
   const hints = useMemo(() => answerHints(a, design.content?.brand?.logo?.url || ""), [a, design]);
-  const [play, setPlay] = useState(false);
   // Finished: the whole preview is a carousel of the themes that suit the website (the one in use first, at the left); each card is the person's own site in that theme.
   const flow = !!(done && onTweak && build);
   // A phone can't hold several live websites at once (its browser gives up and reloads the page): there only the card in focus is live; its neighbours are light colour cards.
@@ -1148,10 +1147,10 @@ export function PreviewPopup({ design, ver, a, onClose, onEdit, onEditLink, onCo
         <b className="min-w-0 truncate text-sm">{a.name || "Your website"}</b>
         <span className="chip shrink-0 border-amber-400/50 text-amber-200 max-sm:hidden">{done ? "Preview · not published" : "Preview so far"}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {onTweak && <SitePalette a={a} design={design} onTweak={onTweak} more={play} onMore={() => setPlay((v) => !v)} />}
+          {onTweak && readDesignSettings().pick !== false && <SitePalette a={a} design={design} onTweak={onTweak} />}
           {onEdit && <button type="button" data-tour="diy-edit" className="btn btn-sm" onClick={onEdit}>Edit answers</button>}
-          {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon /><span className="max-sm:hidden">Help</span></button>}
           <button type="button" className="btn btn-sm" onClick={onClose} autoFocus>{done ? "Close" : "Back"}</button>
+          {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon /><span className="max-sm:hidden">Help</span></button>}
         </span>
       </div>
       <div className="relative flex min-h-0 flex-1">
@@ -1184,100 +1183,25 @@ export function PreviewPopup({ design, ver, a, onClose, onEdit, onEditLink, onCo
             </div>
           )}
         </div>
-        {play && onTweak && <Tweaks a={a} design={design} onTweak={onTweak} onClose={() => setPlay(false)} />}
       </div>
       {help && <MiniTour label="Help" steps={PREVIEW_HELP} onEnd={() => setHelp(false)} />}
     </div>
   );
 }
 
-/** A foldable group of controls in the customise panel. */
-function Group({ title, note, open, children }: { title: string; note?: string; open?: boolean; children: React.ReactNode }) {
-  return (
-    <details open={open} className="group rounded-2xl border border-ink-700 bg-ink-800/40">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-[13px] font-bold tracking-wide text-ink-100 [&::-webkit-details-marker]:hidden">
-        {title}<span aria-hidden className="ml-auto text-ink-500 transition-transform group-open:rotate-180">▾</span>
-      </summary>
-      <div className="flex flex-col gap-3.5 border-t border-ink-700/70 px-4 pb-4 pt-3.5">{note && <p className="text-[12px] leading-snug text-ink-400">{note}</p>}{children}</div>
-    </details>
-  );
-}
-const fieldLabel = "text-[12px] font-semibold text-ink-300";
-
-/** The preview's quick colours: the theme's own, then one dot per accent (each recolours the whole website on the theme's
- *  own light or dark ground, so text keeps reading), and “Customise” for every colour and the layout choices (Tweaks). */
-function SitePalette({ a, design, onTweak, more, onMore }: { a: Answers; design: Design; onTweak: (p: Answers) => void; more: boolean; onMore: () => void }) {
+/** The preview's colours: a surprise mix (a new combination each tap), then one dot per accent. Each recolours the whole
+ *  website on the theme's own light or dark ground, so text keeps reading (see sitepalette.ts). */
+function SitePalette({ a, design, onTweak }: { a: Answers; design: Design; onTweak: (p: Answers) => void }) {
   const theme = themeOf(design.kind as LookKind, design.themeId) || themesFor(design.kind)[0];
   const base = tweakTheme(theme, { ...a, cols: "" }).colors as Record<string, string>, own = readColsAnswer(a.cols);
-  const sets = SITE_ACCENTS.map(([name, hex]) => ({ name, cols: paletteFor(base, hex), hex }));
-  const on = Object.keys(own).length ? sets.find((p) => p.cols.c1 === own.c1 && p.cols.bg === own.bg)?.name || "own" : "theme";
+  const sets = SITE_ACCENTS.map(([name, hex]) => ({ name, hex, cols: paletteFor(base, hex) }));
+  const on = own.c1 ? sets.find((p) => p.cols.c1 === own.c1 && p.cols.bg === own.bg)?.name || "mix" : "";
   return (
-    <div className="sp-pal" role="group" aria-label="Colours of your website">
-      <button type="button" className="sp-dot" aria-pressed={on === "theme"} title="The theme's own colours" aria-label="The theme's own colours" style={{ background: `conic-gradient(${base.c1},${base.c2},${base.c3},${base.c1})` }} onClick={() => onTweak({ cols: "" })} />
+    <div className="sp-pal" role="group" aria-label="Colours of your website" data-tour="diy-play">
+      <button type="button" className="sp-dot sp-mix" aria-pressed={on === "mix"} title="Surprise me: a new colour mix" aria-label="Surprise me: a new colour mix" onClick={() => onTweak({ cols: JSON.stringify(randomPalette(base)) })} />
+      <span className="sp-sep" aria-hidden />
       {sets.map((p) => <button key={p.name} type="button" className="sp-dot" aria-pressed={on === p.name} title={p.name} aria-label={p.name} style={{ background: p.hex }} onClick={() => onTweak({ cols: JSON.stringify(p.cols) })} />)}
-      <button type="button" data-tour="diy-play" className={`btn btn-sm rounded-full px-3 ${more ? "bg-ink-700" : "btn-ghost"}`} aria-pressed={more} onClick={onMore}>Customise</button>
     </div>
-  );
-}
-
-/** "Play with your design": the colours, layouts, style and interactions of the chosen type, changed live. What is offered here is set in the Studio's Settings → DIY Studio. */
-function Tweaks({ a, design, onTweak, onClose }: { a: Answers; design: Design; onTweak: (p: Answers) => void; onClose: () => void }) {
-  const kind = design.kind as LookKind;
-  const settings = useMemo(readDesignSettings, [a.kind]);
-  const axes = visibleAxes(kind, settings);
-  const picks = readLookAnswer(a.look), own = readColsAnswer(a.cols);
-  const baseTheme = themeOf(kind, design.themeId) || themesFor(design.kind)[0];
-  const shown = tweakTheme(baseTheme, a).colors as Record<string, string>;
-  const setCols = (c: Record<string, string>) => onTweak({ cols: Object.keys(c).length ? JSON.stringify(c) : "" });
-  const changed = ["theme", "cols", "look"].some((x) => a[x]);
-  const pagesAxis = axes.find((x) => x.axis.key === "pages");
-  const grouped = GROUPS.map((g) => ({ g, rows: axes.filter((x) => x.group === g) })).filter((x) => x.rows.length);
-  const pick = (axis: (typeof axes)[number]) => {
-    const cur = picks[axis.axis.key] ?? axis.def ?? "";
-    return (
-      <label key={axis.axis.key} className="flex flex-col gap-1.5" title={"Shapes: " + axis.forAnswer}><span className={fieldLabel}>{axis.axis.label}</span>
-        <select className="input h-10 py-0 text-[13px]" value={cur || "-"} onChange={(e) => onTweak({ look: JSON.stringify({ ...picks, [axis.axis.key]: e.target.value }) })}>
-          <option value="-">Theme's own</option>
-          {axis.axis.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </label>
-    );
-  };
-  return (
-    <aside aria-label="Play with your design" className="z-10 flex flex-col gap-3 overflow-y-auto border-ink-700 bg-ink-900 p-4 max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[62%] max-md:border-t md:w-[360px] md:flex-none md:border-l">
-      <div className="flex items-start gap-2"><div className="min-w-0"><b className="text-[16px]">Play with your design</b><p className="mt-0.5 text-[12px] leading-snug text-ink-400">Try other looks for your {TEMPLATES[design.kind].name.toLowerCase()}. The preview changes as you tap.</p></div><button type="button" className="btn btn-ghost btn-sm ml-auto shrink-0" onClick={onClose} aria-label="Close this panel">✕</button></div>
-
-      <Group title="Colours" open>
-        {settings.pick !== false && <div className="flex flex-col gap-2"><span className={fieldLabel}>Each colour</span>
-          <div className="grid grid-cols-3 gap-x-2.5 gap-y-3">
-            {COLOUR_SLOTS.map(([k, label]) => (
-              <label key={k} className="flex flex-col gap-1.5 text-[11px] leading-tight text-ink-400"><span className="min-h-[2.4em]">{label}</span>
-                <input type="color" aria-label={label} className="h-9 w-full cursor-pointer rounded-lg border border-ink-600 bg-transparent p-0.5" value={/^#[0-9a-f]{6}$/i.test(shown[k] || "") ? shown[k] : "#888888"} onChange={(e) => setCols({ ...own, [k]: e.target.value })} />
-              </label>
-            ))}
-          </div></div>}
-        {Object.keys(own).length > 0 && <button type="button" className="btn btn-sm self-start" onClick={() => onTweak({ cols: "" })}>Back to the theme's colours</button>}
-      </Group>
-
-      {grouped.map(({ g, rows }, i) => (
-        <Group key={g} title={g === "Layout" ? "Navigation style" : g} open={g === "Layout"} note={g === "Intro screen" ? "Shown while the site opens, when an intro is switched on." : undefined}>
-          {g === "Layout" && pagesAxis && (
-            <div className="flex flex-col gap-1.5"><span className={fieldLabel}>Pages</span>
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-ink-600 p-1" role="radiogroup" aria-label="Pages">
-                {([["single", "One page"], ["multi", "Separate pages"]] as const).filter(([v]) => pagesAxis.axis.options.some(([o]) => o === v)).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={pagesChoice(kind, a.pages, settings) === v} onClick={() => onTweak({ pages: v })} className={`h-8 rounded-lg text-[13px] font-semibold ${(a.pages || "single") === v ? "bg-ink-700 text-ink-100" : "text-ink-400 hover:text-ink-100"}`}>{l}</button>)}
-              </div>
-            </div>
-          )}
-          {rows.filter((x) => x.axis.key !== "pages").map(pick)}
-        </Group>
-      ))}
-
-
-      <div className="flex flex-wrap items-center gap-2 pb-1">
-        {changed && <button type="button" className="btn btn-sm" onClick={() => onTweak({ theme: "", cols: "", look: "" })}>Back to my first design</button>}
-        <p className="text-[12px] text-ink-500">Your changes are kept with your request when you connect with us.</p>
-      </div>
-    </aside>
   );
 }
 

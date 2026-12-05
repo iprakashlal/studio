@@ -3,7 +3,7 @@ import { heroGfxField } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { BODY_FONTS, DISPLAY_FONTS, FX_AXES, HERO_FX_AXIS, LOADER_ON_AXIS, LINE_BREAKS_AXIS, type Axis } from "../themes/catalog";
 import { EVT_AXES as BIZ_AXES, EVT_TAGS, EVT_THEMES, EVT_TYPES, REG_KINDS, eventThemeValues } from "../themes/events";
-import { INTRO_CARD, NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, PATTERN_COLOUR_FIELD } from "../themes/fields";
+import { INTRO_CARD, NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, PATTERN_COLOUR_FIELDS } from "../themes/fields";
 import { themeOnly, ANIM_BG_FIELDS, adminCategory, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, customFontsCard } from "./common";
 
 const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
@@ -47,7 +47,7 @@ const schema: Category[] = [
       { title: "Colours", fields: [{ t: "paletteFrom" }, g3(
         { t: "color", path: "theme.bg", label: "Background" }, { t: "color", path: "theme.surface", label: "Cards" }, { t: "color", path: "theme.text", label: "Text" },
         { t: "color", path: "theme.soft", label: "Secondary text" }, { t: "color", path: "theme.line", label: "Borders" }, { t: "color", path: "theme.deep", label: "Dark panels & footer" },
-        { t: "color", path: "theme.c1", label: "Primary (buttons, links)" }, { t: "color", path: "theme.c2", label: "Secondary" }, { t: "color", path: "theme.c3", label: "Highlight" }), PATTERN_COLOUR_FIELD] },
+        { t: "color", path: "theme.c1", label: "Primary (buttons, links)" }, { t: "color", path: "theme.c2", label: "Secondary" }, { t: "color", path: "theme.c3", label: "Highlight" }), ...PATTERN_COLOUR_FIELDS] },
       { title: "Typography & corners", fields: [g2({ t: "select", path: "theme.fontDisplay", label: "Headings font", options: DISPLAY_FONTS }, { t: "select", path: "theme.fontBody", label: "Body font", options: BODY_FONTS }),
         { t: "select", path: "theme.lineBreaks", label: LINE_BREAKS_AXIS.label, options: LINE_BREAKS_AXIS.options.map(([value, label]) => ({ value, label })) },
         { t: "range", path: "theme.radius", label: "Corner radius", min: 0, max: 28, step: 1, unit: "px" }] },

@@ -31,7 +31,7 @@ export type Field =
   | { t: "images"; path: string; label: string; hint?: string }
   | { t: "strings"; path: string; label: string; addLabel?: string; number?: boolean; multiline?: boolean }
   | { t: "list"; path: string; label?: string; item: Field[]; add: () => any; title: (it: any, i: number) => string; max?: number; fixed?: boolean }
-  | { t: "grid"; cols?: 2 | 3; fields: Field[] }
+  | { t: "grid"; cols?: 2 | 3 | 4; fields: Field[] }
   /** `studio`: shown in the Studio only, not in the site's own admin page. */
   | { t: "note"; text: string; tone?: "info" | "warn"; studio?: boolean }
   /** A connection kept on the site's own database (keys encrypted there): Razorpay keys ("rz") or WhatsApp ("wa"). */

@@ -209,7 +209,7 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
     }
     case "grid":
       return (
-        <div className={`grid gap-3.5 ${f.cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        <div className={`grid gap-3.5 ${f.cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : f.cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           {f.fields.map((x, i) => <FieldView key={i} f={x} obj={obj} base={base} />)}
         </div>
       );

@@ -6,6 +6,7 @@ import { themeCode } from "../themes/codes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Theme } from "../themes/catalog";
 import { BrandMark, brand, setPageLook, studioMode, useBrand } from "../lib/brand";
+import { tellField } from "../lib/themetips";
 import { TEMPLATES } from "../schema";
 import { Preview } from "../editor/Preview";
 import { Logo, Spinner, useToast } from "../ui/kit";
@@ -246,10 +247,11 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
       // a moving, glowing border: a ring of two colours that turns, with a soft glow of the first around it
       `@property --diy-ga{syntax:"<angle>";initial-value:0deg;inherits:false}@keyframes diyglow{to{--diy-ga:360deg}}`,
       `.diy-page,[role=dialog]{--g1:rgb(var(--brand-500,91 124 255));--g2:${g2 || "rgb(var(--brand-300,170 190 255))"}}`,
-      `:root[data-diy-gb] .diy-bub,:root[data-diy-gf] .diy-field,:root[data-diy-gn] .diy-page .btn-pri:not(.absolute):not(.fixed),:root[data-diy-gn] [role=dialog] .btn-pri:not(.absolute):not(.fixed){position:relative}:root[data-diy-gb] .diy-bub,:root[data-diy-gn] .diy-page .btn-pri,:root[data-diy-gn] [role=dialog] .btn-pri{box-shadow:0 0 22px -6px var(--g1)}:root[data-diy-gf] .diy-page .diy-field{box-shadow:none!important}`,
-      `:root[data-diy-gb] .diy-bub::before,:root[data-diy-gf] .diy-field::before,:root[data-diy-gn] .diy-page .btn-pri::before,:root[data-diy-gn] [role=dialog] .btn-pri::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--diy-ga),var(--g1),var(--g2),transparent 40%,transparent 60%,var(--g2),var(--g1));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:diyglow ${gs}s linear infinite;pointer-events:none}`,
-      `:root[data-diy-gb] .diy-bub,:root[data-diy-gf] .diy-field{border-color:transparent!important}`,
-      `@media(prefers-reduced-motion:reduce){.diy-bub::before,.diy-field::before,.btn-pri::before{animation:none!important}}`,
+      `:root[data-diy-gb] .diy-bub,:root[data-diy-gn] .diy-page .btn-pri:not(.absolute):not(.fixed),:root[data-diy-gn] [role=dialog] .btn-pri:not(.absolute):not(.fixed){position:relative}:root[data-diy-gb] .diy-bub,:root[data-diy-gn] .diy-page .btn-pri,:root[data-diy-gn] [role=dialog] .btn-pri{box-shadow:0 0 22px -6px var(--g1)}:root[data-diy-gf] .diy-page .diy-field{border-color:rgb(var(--ink-600,80 86 104) / .55);box-shadow:0 14px 34px -16px color-mix(in srgb,var(--g1) 55%,transparent),0 2px 8px -2px rgb(0 0 0/.12);transition:box-shadow .25s,transform .25s}`,
+      `:root[data-diy-gf] .diy-page .diy-field:focus-within{transform:translateY(-2px);box-shadow:0 22px 44px -18px color-mix(in srgb,var(--g1) 70%,transparent),0 3px 10px -2px rgb(0 0 0/.14)}`,
+      `:root[data-diy-gb] .diy-bub::before,:root[data-diy-gn] .diy-page .btn-pri::before,:root[data-diy-gn] [role=dialog] .btn-pri::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--diy-ga),var(--g1),var(--g2),transparent 40%,transparent 60%,var(--g2),var(--g1));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:diyglow ${gs}s linear infinite;pointer-events:none}`,
+      `:root[data-diy-gb] .diy-bub{border-color:transparent!important}`,
+      `@media(prefers-reduced-motion:reduce){.diy-bub::before,.btn-pri::before{animation:none!important}.diy-field{transition:none!important;transform:none!important}}`,
       // the strip of stages above the chat
       `.diy-focus{display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto;min-height:calc(100svh - 96px);padding:20px 0 48px}.diy-fq-top{display:flex;align-items:center;gap:8px;min-height:56px}
 .diy-ring{margin-left:auto;flex:none;width:56px;height:56px;border-radius:50%;background:conic-gradient(currentColor calc(var(--p) * 1%),rgb(var(--ink-100,230 235 245) / .1) 0);display:grid;place-items:center;transition:background .5s}
@@ -1384,7 +1386,7 @@ function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thr
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
   const ask = async (e?: React.FormEvent) => {
     e?.preventDefault(); if (!host) return;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return toast("Enter a valid email address.", "bad");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { if (!tellField("eg-email", "Enter your full email address, like name@example.com.")) toast("Enter a valid email address.", "bad"); return; }
     setBusy(true);
     try {
       const r = await otpSend(host, mail);
@@ -1394,7 +1396,9 @@ function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thr
     setBusy(false);
   };
   const check = async (e?: React.FormEvent) => {
-    e?.preventDefault(); if (!host || code.trim().length < 6) return; setBusy(true);
+    e?.preventDefault(); if (!host) return;
+    if (code.trim().length < 6) { tellField("eg-code", "Type all 6 digits of the code we emailed you."); return; }
+    setBusy(true);
     try { const r = await otpCheck(host, mail, code.trim()); onPass({ email: mail, otp: r.token }); }
     catch (x: any) { toast(x?.message || "That code isn't right.", "bad"); }
     setBusy(false);
@@ -1412,9 +1416,9 @@ function useEmailChat(host: DesignHost | null, onPass: (p: Pass) => void): { thr
       <div className="diy-field flex items-end gap-2 rounded-3xl border border-ink-600 bg-ink-900 p-2 pl-4 shadow-xl focus-within:border-brand-400">
         {asked
           ? <><label className="sr-only" htmlFor="eg-code">The 6-digit code we emailed you</label><input id="eg-code" className="min-w-0 flex-1 bg-transparent py-2.5 font-mono text-lg tracking-widest text-ink-100 outline-none placeholder:text-ink-500" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-            <button type="submit" className="btn btn-pri diy-edge px-5" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Verify and start"}</button></>
+            <button type="submit" className="btn btn-pri diy-edge px-5" disabled={busy}>{busy ? "Checking…" : "Verify and start"}</button></>
           : <><label className="sr-only" htmlFor="eg-email">Your email</label><input id="eg-email" className="min-w-0 flex-1 bg-transparent py-2.5 text-[15px] text-ink-100 outline-none placeholder:text-ink-500" type="email" autoComplete="email" autoFocus required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button type="submit" className="btn btn-pri diy-edge px-5" disabled={busy || !mail}>{busy ? "Sending…" : "Send code"}</button></>}
+            <button type="submit" className="btn btn-pri diy-edge px-5" disabled={busy}>{busy ? "Sending…" : "Send code"}</button></>}
       </div>
       {asked && <div className="flex flex-wrap gap-2 px-1">
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy || wait > 0} onClick={() => ask()}>{wait > 0 ? `Resend (${wait})` : "Resend code"}</button>

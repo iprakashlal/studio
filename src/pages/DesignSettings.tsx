@@ -570,7 +570,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
             </PartBox>
             <PartBox title="Effects" note={u.glowBub || u.glowField || u.glowBtn || u.aura ? "Glows use the palette's or theme's accent. They stay still for visitors who ask for less motion." : undefined}>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {([["frame", "Chat in a framed panel"], ["steps", "Strip of stages above the chat"], ["aura", "Soft glows of colour behind the page"], ["glowBub", "Glowing border on messages"], ["glowField", "Glowing border on the answer box"], ["glowBtn", "Glowing border on main buttons"]] as const).map(([k, l]) => (
+                {([["frame", "Chat in a framed panel"], ["steps", "Strip of stages above the chat"], ["aura", "Soft glows of colour behind the page"], ["glowBub", "Glowing border on messages"], ["glowField", "Soft lift and glow under the answer box"], ["glowBtn", "Glowing border on main buttons"]] as const).map(([k, l]) => (
                   <label key={k} className="input flex min-h-[46px] cursor-pointer items-center gap-2.5 py-1.5 text-[13px] font-normal leading-snug"><input type="checkbox" className="flex-none" checked={!!u[k]} onChange={(e) => setUi({ [k]: e.target.checked || undefined })} /><span className="min-w-0">{l}</span></label>
                 ))}
                 {(u.glowBub || u.glowField || u.glowBtn || u.aura) && <label className={lab}>Glow speed<select className={sel} value={u.glowSpeed || ""} onChange={(e) => setUi({ glowSpeed: (e.target.value || undefined) as any })}><option value="">Calm</option><option value="slow">Slow</option><option value="fast">Fast</option></select></label>}

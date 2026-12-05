@@ -5,11 +5,15 @@ import { App } from "./pages/App";
 import { ConfirmHost, ToastHost } from "./ui/kit";
 import { startAutoContrast } from "./lib/autocontrast";
 import { watchStaleChunks } from "./lib/staleChunk";
+import { startThemeTips } from "./lib/themetips";
 
 watchStaleChunks();
 
 // Dark text on a dark panel (or light on light) is switched to a readable colour by itself.
 startAutoContrast();
+
+// Tooltips and form messages in the interface's own colours.
+startThemeTips();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

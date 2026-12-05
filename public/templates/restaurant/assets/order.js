@@ -737,7 +737,8 @@
     // The Studio's preview: a sample cart (not saved) with the checkout open, so its look can be chosen.
     if (pvOf() && !bind.pv) { bind.pv = true; const x = D.find((d) => !d.d.soldOut && !d.need) || D[0]; if (!cart.length && x) cart.push({ key: x.id + "|||", id: x.id, name: x.d.name, diet: x.d.diet || "", variant: "", addons: [], note: "", qty: 2, unit: x.base }); if (pvOf() !== "account" && cart.length) { ui.drawer = "checkout"; over(true); } }
     // The Studio's preview has no database: a made-up account stands in, so the look can be chosen.
-    if (A.PREVIEW && C.account && C.account.on) loadAcct().then(() => {
+    // "Sign-in step" and "My account" (Theme & layout → Account customization) show the sample account even while accounts are off
+    if (A.PREVIEW && ((C.account && C.account.on) || pvOf() === "signin" || pvOf() === "account") && (C.account = C.account || {})) loadAcct().then(() => {
       const by = C.account.by === "email" || C.account.by === "either" ? C.account.by : "phone", again = () => { sync(); applyMe(true); const host = root.parentNode, y = scrollY; host.innerHTML = page(A); bind(A); scrollTo(0, y); };
       const dishes = (C.food.categories || []).flatMap((k) => k.items || []).filter((d) => d && d.name).slice(0, 3).map((d) => ({ n: d.name, i: (d.image && d.image.path) || "" }));
       SiteAcct.init({ demo: true, signedIn: pvOf() === "account", api: "", site: "preview", kind: "restaurant", addresses: !!(C.account || {}).addresses, ask: { dob: !!(C.account || {}).dob, gender: !!(C.account || {}).gender }, ui: C.account.ui || {}, acct: { by, phone: by === "email" ? [] : ["wa"], email: by !== "phone" }, money: (n) => fmt(n), img: (path) => A.imgUrl({ path }), demoItems: dishes, biz: { name: (C.brand && C.brand.name) || "" }, onChange: again });

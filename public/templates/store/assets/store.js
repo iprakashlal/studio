@@ -521,7 +521,9 @@ const uiT = (k, d) => { const v = C.account && C.account.ui && String(C.account.
 const coLook = () => { const v = C.account && C.account.ui && C.account.ui.checkout; return ["cards", "steps", "plain"].includes(v) ? v : "cards"; };
 /* The Studio's preview has no database: a made-up account stands in, so the look can be chosen. */
 function previewAcct() {
-  if (!PREVIEW || !(C.account && C.account.on)) return;
+  // "Sign-in step" and "My account" (Theme & layout → Account customization) show the sample account even while accounts are off
+  if (!PREVIEW || !((C.account && C.account.on) || PV === "signin" || PV === "account")) return;
+  C.account = C.account || {};
   loadAcct().then(() => { const by = C.account.by === "email" || C.account.by === "either" ? C.account.by : "phone", had = !!(window.SiteAcct && SiteAcct.on());
     SiteAcct.init({ demo: true, signedIn: PV === "account", api: "", site: "preview", kind: "store", addresses: (C.account || {}).addresses !== false, ask: { dob: !!(C.account || {}).dob, gender: !!(C.account || {}).gender }, ui: C.account.ui || {}, acct: { by, phone: by === "email" ? [] : ["wa"], email: by !== "phone" }, money: (n) => money(n), img: (path) => imgUrl({ path }), demoItems: (C.products || []).slice(0, 3).map((p) => ({ n: p.name, i: (p.images && p.images[0] && p.images[0].path) || "" })), biz: { name: (C.brand && C.brand.name) || "" }, onChange: () => render() });
     if (PV === "account" && !previewAcct.opened) { previewAcct.opened = true; SiteAcct.open(); }

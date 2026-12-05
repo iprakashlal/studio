@@ -168,6 +168,25 @@
     if (/^#[0-9a-f]{6}$/i.test(c)) H.style.setProperty("--pat-c", c); else H.style.removeProperty("--pat-c");
     if (a > 0 && a <= 1) H.style.setProperty("--pat-a", String(Math.min(1, a * 2.5))); else H.style.removeProperty("--pat-a");
   }
+  /** The menu bar's own colour (Brand & theme → Colours → Menu bar): painted on the part that shows as the bar (the header
+   *  itself, or the floating pill inside a see-through header), with its words turned light or dark to read on it. */
+  var HDR = "header.nav,header.hdr,.hdr,header.vx-hdr,header.sp-top,body>header";
+  function ownHeader(H) {
+    var c = H.getAttribute("data-header-bg") || "", old = document.querySelectorAll("[data-hdr-paint]");
+    for (var i = 0; i < old.length; i++) old[i].removeAttribute("data-hdr-paint");
+    if (!/^#[0-9a-f]{6}$/i.test(c)) { H.style.removeProperty("--hdr-bg"); H.style.removeProperty("--hdr-ink"); return; }
+    var n = parseInt(c.slice(1), 16), f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    var L = 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+    H.style.setProperty("--hdr-bg", c); H.style.setProperty("--hdr-ink", (L + 0.05) / 0.0556 > 1.05 / (L + 0.05) ? "#14151a" : "#ffffff");
+    var heads = document.querySelectorAll(HDR);
+    for (var k = 0; k < heads.length; k++) {
+      var h = heads[k], seen = function (e) { var b = getComputedStyle(e).backgroundColor; var m = /rgba?\(([^)]+)\)/.exec(b); if (!m) return false; var p = m[1].split(/[ ,/]+/); return p.length < 4 || +p[3] > 0.1; };
+      var pill = h.querySelector(".nav-in");
+      (pill && !seen(h) && seen(pill) ? pill : h).setAttribute("data-hdr-paint", "");
+    }
+  }
+  var HDR_CSS = "[data-hdr-paint]{background:var(--hdr-bg)!important;color:var(--hdr-ink)!important;--text:var(--hdr-ink);--soft:color-mix(in srgb,var(--hdr-ink) 72%,transparent);--line:color-mix(in srgb,var(--hdr-ink) 18%,transparent);--on-deep:var(--hdr-ink);border-color:color-mix(in srgb,var(--hdr-ink) 14%,transparent)!important}" +
+    "[data-hdr-paint] :is(a,.brand,.logo-name,.menubtn):not(.btn){color:inherit!important}";
   // the templates draw their own patterns on body::before (the portfolio on .plane.p1) with the line colour or the text's
   var PAT_CSS = "html[style*='--pat-c'] body::before,html[style*='--pat-c'] .plane.p1{--line:var(--pat-c);color:var(--pat-c)}" +
     // strength: the line patterns only (textures such as paper or grain, the photo and the frosted glass keep their own; the
@@ -176,7 +195,7 @@
       return on + " body::before," + on + " .plane.p1{opacity:var(--pat-a)!important}"; })();
   function artPaint(H) {
     var p = H.getAttribute("data-pattern") || "";
-    ownPattern(H);
+    ownPattern(H); ownHeader(H);
     if (!ART_NAMES[p]) { H.style.removeProperty("--nat-art"); return; }
     // the pattern's own colour and strength (Brand & theme → Colours → Pattern), else the theme's accent, faint
     var cs = getComputedStyle(H), own = H.getAttribute("data-pattern-color") || "", c = /^#[0-9a-f]{6}$/i.test(own) ? own : (cs.getPropertyValue("--c1") || cs.getPropertyValue("--accent") || "").trim() || "#888";
@@ -213,7 +232,7 @@
 
   function style() {
     if (typeof document === "undefined" || document.getElementById("nat-css")) return;
-    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS; (document.head || document.documentElement).appendChild(s);
+    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS + HDR_CSS; (document.head || document.documentElement).appendChild(s);
   }
 
   /** Pictures: lazy below the first screen, decoded off the main thread, and faded in when they arrive. */
@@ -260,7 +279,7 @@
     var mo = typeof MutationObserver !== "undefined" ? new MutationObserver(function (list) { for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].addedNodes.length; j++) { var n = list[i].addedNodes[j]; if (n.nodeType === 1) tidy(n.tagName === "IMG" ? n.parentNode : n); } }) : null;
     var go = function () { if (mo && document.body) mo.observe(document.body, { childList: true, subtree: true }); tidy(); };
     // a pattern, its colour or its strength changed on the page (the editor's preview): paint it again
-    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-dark"] }); } catch (e) {}
+    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-header-bg", "data-dark"] }); } catch (e) {}
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
   }
 

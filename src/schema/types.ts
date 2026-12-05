@@ -43,6 +43,8 @@ export type Field =
   | { t: "presets"; target: string; presets: { name: string; values: Record<string, string> }[] }
   /** The theme gallery: picking one writes the template's themeValues into content.theme. */
   | { t: "themes" }
+  /** Theme & layout → Layout: a genre whose theme style (not layout) is put on the site (themes/themestyle.ts). */
+  | { t: "themeStyle" }
   /** Studio only: which themes the site's own admin page offers (content.cms.themes). */
   | { t: "adminThemes" }
   /** Studio only: which sections this site's own admin page shows (content.cms.hide lists the hidden ones). */

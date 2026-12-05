@@ -180,6 +180,31 @@
   var FONT_CSS = "html[style*='--all-ink']{--text:var(--all-ink)!important;--ink:var(--all-ink)!important;--soft:color-mix(in srgb,var(--all-ink) 74%,transparent)!important}" +
     "html[style*='--all-ink'] body{color:var(--all-ink)}" +
     "html[style*='--all-ink'] :is(h1,h2,h3,h4,.h1,.h2,.h3,.title,.eyebrow,.lead):not(.btn *,.badge *,.chip *,[data-ink],[data-ink] *,.has-sbg *,.cta-box *,.ctaband *,.banner *,.hx-cb-panel *,[data-hdr-paint] *){color:var(--all-ink)!important;-webkit-text-fill-color:currentColor}";
+  /** Button colours (Brand & theme → Colours → Main buttons / Other buttons): html[data-btn-bg|btn2-bg] fill the buttons, their
+   *  words turn light or dark to read on it, and data-btn-border|btn2-border ("on"/"off") add or take away the outline. */
+  function inkOn(c) {
+    var n = parseInt(c.slice(1), 16), f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    var L = 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+    return (L + 0.05) / 0.0556 > 1.05 / (L + 0.05) ? "#14151a" : "#ffffff";
+  }
+  function ownButtons(H) {
+    [["data-btn-bg", "--btn-bg", "--btn-ink"], ["data-btn2-bg", "--btn2-bg", "--btn2-ink"]].forEach(function (k) {
+      var c = H.getAttribute(k[0]) || "";
+      if (/^#[0-9a-f]{6}$/i.test(c)) { H.style.setProperty(k[1], c); H.style.setProperty(k[2], inkOn(c)); } else { H.style.removeProperty(k[1]); H.style.removeProperty(k[2]); }
+    });
+  }
+  var B1 = ".btn.pri,.b.pri,.ksu-btn.pri", B2 = ".btn:not(.pri):not(.inv):not(.wish):not(.off),.b:not(.pri),.ksu-btn:not(.pri)";
+  function btnCss(sel, v, attr) {
+    var on = function (x) { return sel.split(",").map(function (q) { return x + " " + q; }).join(","); };
+    var has = "html[style*='" + v + "-bg']", hov = function (x) { return sel.split(",").map(function (q) { return x + " " + q + ":hover"; }).join(","); };
+    return on(has) + "{background:var(" + v + "-bg)!important;background-image:none!important;color:var(" + v + "-ink)!important;-webkit-text-fill-color:var(" + v + "-ink)!important;border-color:var(" + v + "-bg)!important}" +
+      hov(has) + "{background:var(" + v + "-bg)!important;color:var(" + v + "-ink)!important;filter:brightness(1.07)}" +
+      on(has) + " *{color:inherit!important;-webkit-text-fill-color:inherit!important}" +
+      on("html[" + attr + "=on]") + "{border:2px solid var(--text,currentColor)!important}" +
+      on("html[" + attr + "=on]" + has) + "{border-color:var(--text,var(" + v + "-ink))!important}" +
+      on("html[" + attr + "=off]") + "{border-color:transparent!important;outline:0}";
+  }
+  var BTN_CSS = btnCss(B1, "--btn", "data-btn-border") + btnCss(B2, "--btn2", "data-btn2-border");
   var HDR = "header.nav,header.hdr,.hdr,header.vx-hdr,header.sp-top,body>header";
   function ownHeader(H) {
     var c = H.getAttribute("data-header-bg") || "", old = document.querySelectorAll("[data-hdr-paint]");
@@ -205,7 +230,7 @@
       return on + " body::before," + on + " .plane.p1{opacity:var(--pat-a)!important}"; })();
   function artPaint(H) {
     var p = H.getAttribute("data-pattern") || "";
-    ownPattern(H); ownHeader(H); ownFont(H);
+    ownPattern(H); ownHeader(H); ownFont(H); ownButtons(H);
     if (!ART_NAMES[p]) { H.style.removeProperty("--nat-art"); return; }
     // the pattern's own colour and strength (Brand & theme → Colours → Pattern), else the theme's accent, faint
     var cs = getComputedStyle(H), own = H.getAttribute("data-pattern-color") || "", c = /^#[0-9a-f]{6}$/i.test(own) ? own : (cs.getPropertyValue("--c1") || cs.getPropertyValue("--accent") || "").trim() || "#888";
@@ -242,7 +267,7 @@
 
   function style() {
     if (typeof document === "undefined" || document.getElementById("nat-css")) return;
-    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS + HDR_CSS + FONT_CSS; (document.head || document.documentElement).appendChild(s);
+    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS + HDR_CSS + FONT_CSS + BTN_CSS; (document.head || document.documentElement).appendChild(s);
   }
 
   /** Pictures: lazy below the first screen, decoded off the main thread, and faded in when they arrive. */
@@ -289,7 +314,7 @@
     var mo = typeof MutationObserver !== "undefined" ? new MutationObserver(function (list) { for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].addedNodes.length; j++) { var n = list[i].addedNodes[j]; if (n.nodeType === 1) tidy(n.tagName === "IMG" ? n.parentNode : n); } }) : null;
     var go = function () { if (mo && document.body) mo.observe(document.body, { childList: true, subtree: true }); tidy(); };
     // a pattern, its colour or its strength changed on the page (the editor's preview): paint it again
-    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-header-bg", "data-font-color", "data-dark"] }); } catch (e) {}
+    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-header-bg", "data-font-color", "data-btn-bg", "data-btn2-bg", "data-btn-border", "data-btn2-border", "data-dark"] }); } catch (e) {}
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
   }
 

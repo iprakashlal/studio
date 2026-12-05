@@ -2336,7 +2336,13 @@
     for (var j = 0; j < w.length; j++) if (/^\d+$/.test(w[j])) {
       var pct = Math.max(50, Math.min(300, +w[j])); if (pct === 100) continue;
       var base = el.getAttribute("data-fx-size"); if (!base) { var cs = getComputedStyle(el), ps = el.parentElement ? getComputedStyle(el.parentElement) : cs; base = String((parseFloat(cs.fontSize) || 16) / (parseFloat(ps.fontSize) || 16)); el.setAttribute("data-fx-size", base); }
-      el.style.setProperty("font-size", (+base * pct / 100).toFixed(3) + "em", "important");
+      // a larger size grows less on tablets and phones (and never wider than the screen allows), so big words still fit there
+      var big = +base * pct / 100, tab = +base * (pct > 100 ? 100 + (pct - 100) * 0.7 : pct) / 100, mob = +base * (pct > 100 ? 100 + (pct - 100) * 0.42 : pct) / 100;
+      el.style.setProperty("--fx-fs", big.toFixed(3) + "em"); el.style.setProperty("--fx-fs-t", tab.toFixed(3) + "em"); el.style.setProperty("--fx-fs-m", mob.toFixed(3) + "em");
+      el.style.setProperty("font-size", "var(--fx-fs-now,var(--fx-fs))", "important");
+      if (!document.getElementById("fx-fs-css")) { var fs = document.createElement("style"); fs.id = "fx-fs-css";
+        fs.textContent = "@media (max-width:900px){[data-fx-size]{--fx-fs-now:var(--fx-fs-t)}}@media (max-width:600px){[data-fx-size]{--fx-fs-now:min(var(--fx-fs-m),13vw);overflow-wrap:break-word;max-width:100%}}";
+        (document.head || document.documentElement).appendChild(fs); }
     }
     el.setAttribute("data-fx", f);
   }

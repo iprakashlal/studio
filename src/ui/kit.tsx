@@ -84,10 +84,10 @@ export function ConfirmHost({ children }: { children: ReactNode }) {
 }
 
 // ---------- small pieces ----------
-export function Field({ label, htmlFor, hint, children, warn }: { label: string; htmlFor?: string; hint?: string; children: ReactNode; warn?: string }) {
+export function Field({ label, htmlFor, hint, children, warn, aside }: { label: string; htmlFor?: string; hint?: string; children: ReactNode; warn?: string; /** A small control beside the label (e.g. a Border switch). */ aside?: ReactNode }) {
   return (
     <div data-field className="flex min-w-0 flex-col gap-1.5 rounded-lg">
-      <label className="label" htmlFor={htmlFor}>{label}</label>
+      {aside ? <div className="flex min-h-[20px] items-center justify-between gap-2"><label className="label" htmlFor={htmlFor}>{label}</label>{aside}</div> : <label className="label" htmlFor={htmlFor}>{label}</label>}
       {children}
       {warn ? <span className="text-xs text-amber-300">{warn}</span> : hint ? <span className="hint">{hint}</span> : null}
     </div>

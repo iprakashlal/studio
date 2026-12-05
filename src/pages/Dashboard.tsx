@@ -231,6 +231,25 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
     toast(out.did.length ? `Filled from ${file.name}: ${out.did.join(", ")}.` : `Nothing in ${file.name} matched a part of this kind of website.`, out.did.length ? undefined : "bad");
   };
   /** A DIY project being deleted: the customer's tracking page shows it as declined. */
+  // Projects deleted together (the table's selection): those with no live site go at once after one question; each one
+  // with a live site then gets its own teardown, one after another, as when deleted alone.
+  const [tearNext, setTearNext] = useState<ProjectMeta[]>([]);
+  const deleteMany = async (ps: ProjectMeta[]) => {
+    const live = ps.filter((p) => p.host || p.worker || p.inbox || p.publish), plain = ps.filter((p) => !live.includes(p));
+    const names = ps.slice(0, 4).map((p) => `“${p.name}”`).join(", ") + (ps.length > 4 ? ` and ${ps.length - 4} more` : "");
+    const what = `This removes ${ps.length === 1 ? "the project" : `${ps.length} projects`} (${names}), with their images and export snapshots, from the Studio.` + (live.length ? ` ${live.length} of them ${live.length === 1 ? "has a live site: it is" : "have live sites: each is"} taken down next, one at a time, with its own confirmation.` : "");
+    if (!(await confirm(`Delete ${ps.length === 1 ? `“${ps[0].name}”` : `${ps.length} projects`}?`, what, "Delete", true))) return;
+    if (plain.length) {
+      setBusy("del-many");
+      let last: StudioIndex | null = null, failed = 0;
+      for (const p of plain) { try { await declineDiy(p); last = await studio.remove(p.id); } catch { failed++; } }
+      if (last) onIndex(last);
+      setBusy(""); toast(failed ? `${plain.length - failed} deleted; ${failed} couldn't be. Try again.` : `${plain.length === 1 ? "Project" : `${plain.length} projects`} deleted`, failed ? "bad" : undefined);
+    }
+    if (live.length) { setTearDel(live[0]); setTearNext(live.slice(1)); }
+  };
+  /** The teardown dialog closed: the next project with a live site, if several were deleted together. */
+  const nextTear = () => { const [n, ...rest] = tearNext; setTearDel(n || null); setTearNext(rest); };
   const declineDiy = async (p: ProjectMeta) => { if (!p.diy) return; const h = await designHost().catch(() => null); if (h) await diyDecline(h, p.diy.num).catch(() => {}); };
   // Pro table: the payment note opens in a small window (the card shows it inline).
   const [payFor, setPayFor] = useState(""); const payP = index.projects.find((x) => x.id === payFor);
@@ -362,7 +381,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
       ) : !list.length ? (
         <Empty title="No projects match" body="Try another category, template or search." />
       ) : (
-        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} pending={(p) => !!(p.diy && briefs[p.diy.num]?.pending)}
+        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} onDelete={hid("delete") ? undefined : deleteMany} pending={(p) => !!(p.diy && briefs[p.diy.num]?.pending)}
           extra={(p) => <>
             {p.diy && briefs[p.diy.num] ? <button type="button" className="btn btn-sm w-[7.25rem] justify-center whitespace-nowrap border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`${briefs[p.diy.num].files ? `${briefs[p.diy.num].files} document(s)` : "No documents"}${briefs[p.diy.num].requests ? ` · ${briefs[p.diy.num].requests} request(s)` : ""} · last ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: (e.currentTarget as HTMLElement).closest("tr") as HTMLElement | null })}>Client details</button>
               : list.some((x) => x.diy && briefs[x.diy.num]) && <span aria-hidden className="w-[7.25rem] flex-none" />}
@@ -421,7 +440,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
         onDone={async (r) => {
           if (r.failed.length) { toast("Some parts couldn't be removed, so the project was kept. Press Delete again to retry.", "bad"); return; }
           await declineDiy(tearDel); onIndex(await studio.remove(tearDel.id)); toast("Project and its live site deleted");
-        }} onClose={() => setTearDel(null)} />}
+        }} onClose={nextTear} />}
       {quick && (() => { const qp = index.projects.find((x) => x.id === quick.id); return qp ? (quick.kind === "client" && qp.diy ? <FlipModal from={quick.from} title={`Client details · ${qp.name}`} onClose={() => setQuick(null)} head={<Head kicker="Client details" p={qp} />} footer={<a className="btn btn-pri btn-sm" href={`#/p/${qp.id}`} onClick={() => setQuick(null)}>Open project</a>}><ClientDetails num={qp.diy.num} kind={qp.template} onFill={(f) => fillFrom(qp, f)} onReplied={() => setBriefsAt(Date.now())} /></FlipModal> : quick.kind === "setup" ? <QuickSetup project={qp} start={quick.tab} from={quick.from} onClose={() => setQuick(null)} studio={studio} onIndex={onIndex} onClient={qp.diy ? () => setQuick({ id: qp.id, kind: "client", from: quick.from }) : undefined} /> : <QuickOverview project={qp} from={quick.from} onClose={() => setQuick(null)} />) : null; })()}
     </main>
   );

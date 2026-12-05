@@ -909,10 +909,10 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           <section className="diy-focus" aria-label="Your email">
             <div className="diy-fq-top"><div className="diy-ring text-brand-500" aria-hidden style={{ ["--p" as any]: 0 }}><span>0%</span></div></div>
             <div className="diy-fq">
-              <p className="m-0 text-[15px] leading-relaxed text-ink-300">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b className="text-ink-100">Welcome 👋</b> Answer a few quick questions and your website takes shape as you go.</>}</p>
+              <p className="m-0 text-[15px] leading-relaxed text-ink-200">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b className="text-ink-100">Welcome 👋</b> Answer a few quick questions and your website takes shape as you go.</>}</p>
               <p className="diy-fq-kick text-brand-400">Before we start</p>
               <h1 className="diy-fq-q" aria-live="polite">{mailChat.title}</h1>
-              <p className="diy-fq-help text-ink-400">{mailChat.help}</p>
+              <p className="diy-fq-help text-ink-200">{mailChat.help}</p>
               <div className="diy-fq-ans flex flex-col gap-4">{mailChat.composer}</div>
               <p className="diy-fq-hint text-ink-500">{mailChat.busy || <>Press <b>Enter ↵</b> to go on</>}</p>
             </div>
@@ -972,10 +972,10 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
                       <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri" onClick={() => setBack(nextOf(backStep.id))}>Keep it ↓</button><button type="button" className="btn" onClick={() => rewind(backStep.id)}>Change it (the answers after it are asked again)</button></div></div>
                     : <div className="diy-fq-ans"><AnswerEdit s={backStep} a={a} onSave={(id, v) => { saveAnswer(id, v); setBack(nextOf(id)); }} onCancel={() => setBack(nextOf(backStep.id))} /></div>}
                 </> : <>
-                  {!chatStarted && <p className="m-0 text-[15px] leading-relaxed text-ink-300">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b className="text-ink-100">Welcome 👋</b> Answer a few quick questions and your website takes shape as you go.</>}</p>}
+                  {!chatStarted && <p className="m-0 text-[15px] leading-relaxed text-ink-200">{readDesignSettings().words?.welcome ? word("welcome", brand.name) : <><b className="text-ink-100">Welcome 👋</b> Answer a few quick questions and your website takes shape as you go.</>}</p>}
                   <p className="diy-fq-kick text-brand-400">{num(cur)} → {STEP_LABEL[cur.id] || "Question"}</p>
                   <h1 className="diy-fq-q" aria-live="polite">{cur.ask(a)}</h1>
-                  {cur.help && cur.help(a) && <p className="diy-fq-help text-ink-400">{cur.help(a)}</p>}
+                  {cur.help && cur.help(a) && <p className="diy-fq-help text-ink-200">{cur.help(a)}</p>}
                   {reading && <p className="inline-flex items-center gap-2 text-sm text-ink-300"><Spinner />Reading it…</p>}
                   <div className="diy-fq-ans flex flex-col gap-4">{answerArea}</div>
                   <p className="diy-fq-hint text-ink-500">{(cur.type === "choice" || cur.type === "many") && cur.id !== "how" ? <>Press a letter key, or tap your answer</> : cur.type === "text" && !cur.input ? <>Press <b>Enter ↵</b> to go on</> : null}</p>

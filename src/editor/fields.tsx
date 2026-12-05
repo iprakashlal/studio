@@ -780,7 +780,7 @@ export function adminThemeChoice(root: any, all: Theme[]): { mode: "current" | "
 }
 
 /** Theme & layout → Layout → Theme style: pick a genre (or a UI style) and the site takes the style of one of its themes
- *  (colours, fonts, cards, buttons, effects; a UI style also its page style), keeping its own layout. “Another” steps to the
+ *  (colours, fonts, cards, buttons, effects), keeping its whole layout, page style included. “Another” steps to the
  *  next theme of it; “Current saved theme” puts back the style the site had when it was opened. Kept in content.theme.genre /
  *  genreAt so the choice shows when the site is opened again. */
 function ThemeStyleField() {
@@ -797,9 +797,8 @@ function ThemeStyleField() {
   const choose = (g: string, at = 0) => {
     if (!g) { for (const [k, v] of Object.entries(base)) if (v === undefined) delete T[k]; else T[k] = v; bump(); return; }
     const of = listOf(g); if (!of.length) return;
-    const i = at % of.length, look = uiLookOf(g);
-    Object.assign(T, styleOnly(tpl.themeValues(of[i]), !!look));
-    if (!look && base.look !== undefined) T.look = base.look; // a genre never changes the page style: a UI style picked before is undone
+    const i = at % of.length;
+    Object.assign(T, styleOnly(tpl.themeValues(of[i])));
     T.genre = g; T.genreAt = i; bump();
   };
   return (
@@ -808,7 +807,7 @@ function ThemeStyleField() {
       <div className="flex gap-2">
         <select id="theme-style" className="input min-w-0 flex-1" value={choice} onChange={(e) => choose(e.target.value)}>
           <option value="">Current saved theme</option>
-          {ui.length > 0 && <optgroup label="UI style">{ui.map((x) => <option key={x.look} value={uiChoice(x.look)}>{x.label}</option>)}</optgroup>}
+          {ui.length > 0 && <optgroup label="UI style (colours and type)">{ui.map((x) => <option key={x.look} value={uiChoice(x.look)}>{x.label}</option>)}</optgroup>}
           {moods.length > 0 && <optgroup label="Mood">{moods.map((g) => <option key={g} value={g}>{g}</option>)}</optgroup>}
           {kinds.length > 0 && <optgroup label="Kind of site">{kinds.map((g) => <option key={g} value={g}>{g}</option>)}</optgroup>}
         </select>

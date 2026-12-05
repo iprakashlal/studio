@@ -15,7 +15,7 @@ const NOT_GENRES = new Set(["Neumorphism", "Spatial UI", "Hero-Centric", "UI sty
 /** Genres that describe a mood rather than a kind of site: listed first, in this order. */
 const MOODS = ["Light", "Dark", "Minimal", "Modern", "Bold", "Classy", "Classic", "Elegant", "Luxury", "Playful", "Calm", "Warm", "Nature", "Retro", "Tech", "Craft", "Indian", "Festive"];
 
-/** UI styles: a page style (content.theme.look) that only restyles (outlines, glass, depth…), with its theme tag. */
+/** UI styles (the themes made for a page style such as Neubrutalism): their colours and type are offered; the page style itself stays. */
 const UI_STYLES: [string, string][] = [["neu", "Neumorphism"], ["spatial", "Spatial UI"], ["brutal", "Neubrutalism"], ["glass", "Glassmorphism"], ["clay", "Claymorphism"],
   ["cyber", "Cyber-Tech"], ["retro", "Retro Y2K"], ["organic", "Organic Serif"], ["swiss", "Swiss Style"], ["kinetic", "Kinetic Type"]];
 /** A UI style's choice in the list ("ui:brutal"), and back. */
@@ -39,14 +39,14 @@ export function themesOfGenre(themes: Theme[], genre: string, dark: boolean): Th
   return genre === "Light" || genre === "Dark" ? of : [...of.filter((t) => !!t.dark === dark), ...of.filter((t) => !!t.dark !== dark)];
 }
 
-/** Only the style part of a theme's values (and, for a UI style, its page style). */
-export function styleOnly(values: Record<string, unknown>, withLook = false): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(values).filter(([k]) => STYLE_KEYS.includes(k) || (withLook && k === "look")));
+/** Only the style part of a theme's values: never its layout or page style. */
+export function styleOnly(values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).filter(([k]) => STYLE_KEYS.includes(k)));
 }
 
 /** The site's style as it was when the editor opened it (its last saved state), per content object: “Current saved theme”. */
 const saved = new WeakMap<object, Record<string, unknown>>();
 export function savedStyle(theme: Record<string, unknown>): Record<string, unknown> {
-  if (!saved.has(theme)) saved.set(theme, Object.fromEntries([...STYLE_KEYS, "look", "genre", "genreAt"].map((k) => [k, theme[k]])));
+  if (!saved.has(theme)) saved.set(theme, Object.fromEntries([...STYLE_KEYS, "genre", "genreAt"].map((k) => [k, theme[k]])));
   return saved.get(theme)!;
 }

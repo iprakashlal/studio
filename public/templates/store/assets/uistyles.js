@@ -257,7 +257,7 @@
   add("retro", [
     "& .eyebrow,& .btn,& .case-meta,& .stat small{font-family:'Silkscreen',ui-monospace,monospace!important;letter-spacing:.02em}",
     "& .card,& .hero-in,& .cta-box,& .stat,& .step,& .person,& .value,& .qa-i{position:relative;border:2px solid #000!important;border-radius:0!important;box-shadow:inset -3px -3px 0 rgb(0 0 0 / .25),inset 3px 3px 0 rgb(255 255 255 / .7),4px 4px 0 #000!important;padding-top:44px!important}",
-    "& .card::before,& .hero-in::before,& .cta-box::before,& .stat::before,& .step::before,& .person::before,& .value::before{content:'\\25A0  \\25A0  \\25A0';position:absolute;left:0;right:0;top:0;height:26px;line-height:26px;padding:0 10px;font-size:9px;letter-spacing:2px;color:#fff;background:linear-gradient(90deg,var(--c1),var(--c2));border-bottom:2px solid #000}",
+    "& .card::before,& .hero-in::before,& .cta-box::before,& .stat::before,& .step::before,& .person::before,& .value::before{content:'\\25A0  \\25A0  \\25A0';position:absolute;left:0;right:0;top:0;height:26px;line-height:26px;padding:0 10px;font-size:9px;letter-spacing:2px;color:var(--on-c1,#fff);background:linear-gradient(90deg,var(--c1),var(--c2));border-bottom:2px solid #000}",
     "& .hero-in{background:var(--surface);padding:44px clamp(18px,3vw,40px) clamp(18px,3vw,40px)!important}",
     "& .btn{border:2px solid #000!important;border-radius:0!important;box-shadow:inset -3px -3px 0 rgb(0 0 0 / .3),inset 3px 3px 0 rgb(255 255 255 / .6)!important;font-size:12px}",
     "& .btn.pri{background:var(--c3);color:var(--on-c3,#000)}& .btn:active{box-shadow:inset 3px 3px 0 rgb(0 0 0 / .3)!important}",

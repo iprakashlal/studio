@@ -561,7 +561,7 @@ function applyTheme(t) {
   r.setProperty("--logo-r", Math.max(0, Math.min(50, t.logoRadius ?? 26)) + "%");
   MOTIF = window.SiteMotifs ? (SiteMotifs.use ? SiteMotifs.use(t, imgUrl, "cafe") : SiteMotifs.resolve(t, "cafe")) : "geometric"; // (use: a photo, clip or custom pack's own media too)
   const d = document.documentElement.dataset; d.motif = moOn() ? MOTIF : "geometric";
-  for (const k of ["look", "skin", "layout", "heroArt", "nav", "cards", "buttons", "motionStyle", "pattern", "ornament", "heading", "shead", "width", "grid", "product", "cursor", "loader", "textfx", "hoverfx", "scrollfx", "overlay", "herofx", "loaderOn"]) d[k] = String(t[k] || "");
+  for (const k of ["look", "skin", "patternColor", "patternAlpha", "layout", "heroArt", "nav", "cards", "buttons", "motionStyle", "pattern", "ornament", "heading", "shead", "width", "grid", "product", "cursor", "loader", "textfx", "hoverfx", "scrollfx", "overlay", "herofx", "loaderOn"]) d[k] = String(t[k] || "");
   // A UI skin over the page style (Theme & layout → Theme style): its rules load only when one is set.
   if (t.skin && !window.SiteSkins && !document.getElementById("skins-js")) { const s = document.createElement("script"); s.id = "skins-js"; s.src = "assets/skins.js"; document.head.appendChild(s); }
   d.scrollease = t.scrollEase || "light"; d.linebreaks = t.lineBreaks || "typed"; d.menu = String(t.navMode || ""); d.menumob = String(t.navModeMob || "");

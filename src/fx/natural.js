@@ -161,13 +161,29 @@
     var all = Object.keys(ART_NAMES).map(function (k) { return "[data-pattern=" + k + "]"; }).join(",");
     return "html:is(" + all + ") body{background-image:var(--nat-art,none)}@media print{html:is(" + all + ") body{background-image:none}}";
   }
+  /** Every page pattern (the drawn ones above and each template's own dots, grids, lines…) can take its own colour and
+   *  strength (Brand & theme → Colours → Pattern): html[data-pattern-color|alpha] → --pat-c / --pat-a, used by PAT_CSS. */
+  function ownPattern(H) {
+    var c = H.getAttribute("data-pattern-color") || "", a = parseFloat(H.getAttribute("data-pattern-alpha") || "");
+    if (/^#[0-9a-f]{6}$/i.test(c)) H.style.setProperty("--pat-c", c); else H.style.removeProperty("--pat-c");
+    if (a > 0 && a <= 1) H.style.setProperty("--pat-a", String(Math.min(1, a * 2.5))); else H.style.removeProperty("--pat-a");
+  }
+  // the templates draw their own patterns on body::before (the portfolio on .plane.p1) with the line colour or the text's
+  var PAT_CSS = "html[style*='--pat-c'] body::before,html[style*='--pat-c'] .plane.p1{--line:var(--pat-c);color:var(--pat-c)}" +
+    // strength: the line patterns only (textures such as paper or grain, the photo and the frosted glass keep their own; the
+    // hand-drawn craft patterns take it in their tiles)
+    (function () { var on = "html[style*='--pat-a']:not(" + ["none", "tint", "paper", "linen", "stone", "photo", "grain", "noise", "glass"].concat(Object.keys(ART_NAMES)).map(function (k) { return "[data-pattern=" + k + "]"; }).join(",") + ")";
+      return on + " body::before," + on + " .plane.p1{opacity:var(--pat-a)!important}"; })();
   function artPaint(H) {
     var p = H.getAttribute("data-pattern") || "";
+    ownPattern(H);
     if (!ART_NAMES[p]) { H.style.removeProperty("--nat-art"); return; }
-    var cs = getComputedStyle(H), c = (cs.getPropertyValue("--c1") || cs.getPropertyValue("--accent") || "").trim() || "#888";
-    var key = p + "|" + c + "|" + H.getAttribute("data-dark");
+    // the pattern's own colour and strength (Brand & theme → Colours → Pattern), else the theme's accent, faint
+    var cs = getComputedStyle(H), own = H.getAttribute("data-pattern-color") || "", c = /^#[0-9a-f]{6}$/i.test(own) ? own : (cs.getPropertyValue("--c1") || cs.getPropertyValue("--accent") || "").trim() || "#888";
+    var al = parseFloat(H.getAttribute("data-pattern-alpha") || ""), alpha = al > 0 && al <= 1 ? al : H.getAttribute("data-dark") === "true" ? 0.16 : 0.14;
+    var key = p + "|" + c + "|" + alpha;
     if (H.getAttribute("data-nat-art") === key) return;
-    H.setAttribute("data-nat-art", key); H.style.setProperty("--nat-art", art(p, c, H.getAttribute("data-dark") === "true" ? 0.16 : 0.14));
+    H.setAttribute("data-nat-art", key); H.style.setProperty("--nat-art", art(p, c, alpha));
   }
 
 
@@ -197,7 +213,7 @@
 
   function style() {
     if (typeof document === "undefined" || document.getElementById("nat-css")) return;
-    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS; (document.head || document.documentElement).appendChild(s);
+    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS; (document.head || document.documentElement).appendChild(s);
   }
 
   /** Pictures: lazy below the first screen, decoded off the main thread, and faded in when they arrive. */
@@ -243,6 +259,8 @@
     style();
     var mo = typeof MutationObserver !== "undefined" ? new MutationObserver(function (list) { for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].addedNodes.length; j++) { var n = list[i].addedNodes[j]; if (n.nodeType === 1) tidy(n.tagName === "IMG" ? n.parentNode : n); } }) : null;
     var go = function () { if (mo && document.body) mo.observe(document.body, { childList: true, subtree: true }); tidy(); };
+    // a pattern, its colour or its strength changed on the page (the editor's preview): paint it again
+    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-dark"] }); } catch (e) {}
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
   }
 

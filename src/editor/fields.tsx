@@ -68,17 +68,34 @@ function checkMsg(kind: string | undefined, v: string): string | undefined {
 const NO_INK = /(url|href|link|email|phone|mobile|whats|slug|domain|vpa|upi|gstin|pan|code|css|html|js|id|key|token|secret|password|handle|username|map|embed|src|file|path|color|colour|lang|currency|pin|zip|date|time|verification)$/i;
 export const canInk = (path: string) => !/^feeds\./.test(path) && !NO_INK.test(path.split(".").pop() || "");
 const INK_HEX = /^#[0-9a-f]{6}$/i;
+/** Words as the site matches them for colours (assets/fx.js tcNorm): case, spaces, quotes and dashes don't count. */
+const inkNorm = (t: string) => String(t).replace(/[*_\u201c\u201d"\u2018\u2019']/g, "").replace(/[\u2013\u2014\u2012\u2212-]/g, "-").replace(/\s+/g, "").toLowerCase();
+/** The page colours text by its words, so the same words kept in two places (the shop's name and a hero title that repeats
+ *  it) are one piece of text on the page: a colour picked for one is given to the others that already carry a colour of
+ *  their own, or one of them would win over the other. */
+function inkSameWords(root: any, self: any, sk: string, words: string, colour: string) {
+  const want = inkNorm(words); if (!want) return;
+  (function walk(o: any, d: number) {
+    if (!o || typeof o !== "object" || d > 9) return;
+    if (Array.isArray(o)) { o.forEach((x) => walk(x, d + 1)); return; }
+    for (const key of Object.keys(o)) {
+      const v = o[key];
+      if (typeof v === "string" && !(o === self && key === sk) && typeof o[key + "Ink"] === "string" && o[key + "Ink"] && inkNorm(v) === want) o[key + "Ink"] = colour;
+      else if (v && typeof v === "object" && key !== "code" && key !== "i18n" && key !== "cms") walk(v, d + 1);
+    }
+  })(root, 0);
+}
 /** A colour for one piece of text. It is kept beside the text (title → titleInk) so it follows the item when a list is moved or copied. */
 function TextInk({ obj, k, label }: { obj: any; k: string; label: string }) {
-  const { bump } = useCtx();
+  const { bump, root } = useCtx();
   const ck = k + "Ink", cur = String(getP(obj, ck) ?? ""), on = INK_HEX.test(cur);
   return (
     <span className="mt-1 flex shrink-0 items-center gap-1" data-ink-ctl>
       <label className="icon-btn relative cursor-pointer" title={on ? "Text colour (click to change)" : "Choose a colour for this text"}>
         <span aria-hidden className="text-[13px] font-bold leading-none" style={{ borderBottom: `3px solid ${on ? cur : "currentColor"}`, paddingBottom: 1 }}>A</span>
-        <input type="color" aria-label={`Text colour: ${label}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={on ? cur : "#ffffff"} onChange={(e) => { setP(obj, ck, e.target.value); bump(); }} />
+        <input type="color" aria-label={`Text colour: ${label}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={on ? cur : "#ffffff"} onChange={(e) => { setP(obj, ck, e.target.value); inkSameWords(root, getP(obj, k.split(".").slice(0, -1).join(".")) ?? obj, k.split(".").pop()!, String(getP(obj, k) ?? ""), e.target.value); bump(); }} />
       </label>
-      {on && <button type="button" className="icon-btn" title="Back to the theme's colour" aria-label={`Use the theme's colour for ${label}`} onClick={() => { setP(obj, ck, ""); bump(); }}>↺</button>}
+      {on && <button type="button" className="icon-btn" title="Back to the theme's colour" aria-label={`Use the theme's colour for ${label}`} onClick={() => { setP(obj, ck, ""); inkSameWords(root, getP(obj, k.split(".").slice(0, -1).join(".")) ?? obj, k.split(".").pop()!, String(getP(obj, k) ?? ""), ""); bump(); }}>↺</button>}
     </span>
   );
 }

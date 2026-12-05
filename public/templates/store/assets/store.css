@@ -534,7 +534,7 @@ html[data-shead=roman] .sec-h h2::before{content:counter(sec,upper-roman) ".";fo
 /* marquee */
 .hx-marquee{padding-block:clamp(36px,6vw,72px)}
 .hx-mq{overflow:hidden;border-block:1px solid var(--line);padding-block:clamp(8px,1.4vw,16px);margin-bottom:clamp(28px,4vw,52px)}
-.hx-mq-t{display:flex;width:max-content;gap:.32em;align-items:center;animation:hxmq 40s linear infinite;font-family:var(--fd);font-weight:700;font-size:clamp(64px,11vw,176px);line-height:1;letter-spacing:-.035em;white-space:nowrap}
+.hx-mq-t{display:flex;width:max-content;gap:.32em;align-items:center;animation:hxmq 75s linear infinite;font-family:var(--fd);font-weight:700;font-size:clamp(64px,11vw,176px);line-height:1;letter-spacing:-.035em;white-space:nowrap}
 .hx-mq-t i{font-style:normal;font-size:.4em;color:var(--accent)}
 .hx-mq-t span:nth-of-type(even){color:transparent;-webkit-text-stroke:1.5px var(--text)}
 @keyframes hxmq{to{transform:translateX(-50%)}}
@@ -711,7 +711,7 @@ html:is([data-buttons=underline],[data-buttons=outline]) .banner .btn{color:inhe
 .hx :is(.hx-sw-item,.hx-bw-prod,.hx-rl-big,.hx-rl-t,.hx-sc-it,.hx-hg-pic,.hx-cb-prod) img{width:100%;height:100%;object-fit:cover;display:block}
 /* showroom */
 .hx-showroom{position:relative;overflow:hidden;padding-block:clamp(28px,5vw,64px)}
-.hx-sw-word{position:absolute;inset:8% 0 auto;white-space:nowrap;font-family:var(--fd);font-weight:800;font-size:clamp(90px,17vw,280px);line-height:1;letter-spacing:-.04em;color:var(--text);opacity:.06;pointer-events:none;animation:hxmq 60s linear infinite;width:max-content}
+.hx-sw-word{position:absolute;inset:8% 0 auto;white-space:nowrap;font-family:var(--fd);font-weight:800;font-size:clamp(90px,17vw,280px);line-height:1;letter-spacing:-.04em;color:var(--text);opacity:.06;pointer-events:none;animation:hxmq 100s linear infinite;width:max-content}
 .hx-sw-stage{position:relative;height:clamp(300px,42vw,520px);margin-bottom:8px}
 .hx-sw-arc{position:absolute;left:8%;right:8%;bottom:4%;width:84%;height:22%;color:color-mix(in srgb,var(--text) 35%,transparent)}
 .hx-sw-item{position:absolute;left:50%;top:44%;width:clamp(200px,34vw,460px);aspect-ratio:4/3;border-radius:calc(var(--r)*1.4);overflow:hidden;background:var(--surface);box-shadow:0 40px 60px -30px rgb(0 0 0/.45);transition:transform .8s cubic-bezier(.2,.8,.2,1),opacity .6s,filter .6s;transform:translate(-50%,-50%) scale(var(--s,1));z-index:3}

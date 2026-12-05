@@ -19,6 +19,7 @@ import { maintEmails, maintHash } from "../lib/maintallow";
 import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, type Copy, type DesignRec } from "../lib/designs";
 import { DIY_WORDS, NOTICE_TEXT, COLOUR_SLOTS, GROUPS, pagesChoice, readColsAnswer, readLookAnswer, resolvedLook, visibleAxes, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
 import { inkOn, modeOn } from "../lib/diylook";
+import { SITE_ACCENTS, paletteFor } from "../lib/sitepalette";
 import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
@@ -69,7 +70,7 @@ const PREVIEW_HELP: MiniStep[] = [
   { title: "Your preview is ready", text: "This is your website, made from your answers. Look around: it isn't published yet." },
   { sel: '[data-tour="diy-themes"]', title: "Try other designs", text: "Use the arrows to switch between designs that suit you. Your words and pictures stay the same." },
   { sel: '[role=dialog][aria-label="Your website preview"] [aria-label="Device size"]', title: "Phone, tablet or computer", text: "See how it looks on each screen." },
-  { sel: '[data-tour="diy-play"]', title: "Make it yours", text: "Change colours, layouts, fonts and effects, live." },
+  { sel: '[data-tour="diy-play"]', title: "Make it yours", text: "Tap a colour dot to recolour your whole website, or Customise for every colour, layout, font and effect, live." },
   { sel: '[data-tour="diy-edit"]', title: "Change your answers", text: "Go back to the questions; the preview updates." },
   { sel: '[data-tour="diy-connect"]', title: "Like it? Connect with us", text: "Send it to us and we'll build and publish your website." },
 ];
@@ -1147,7 +1148,7 @@ export function PreviewPopup({ design, ver, a, onClose, onEdit, onEditLink, onCo
         <b className="min-w-0 truncate text-sm">{a.name || "Your website"}</b>
         <span className="chip shrink-0 border-amber-400/50 text-amber-200 max-sm:hidden">{done ? "Preview · not published" : "Preview so far"}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {onTweak && <button type="button" data-tour="diy-play" className={`btn btn-sm play-btn !border-0 ${play ? "ring-2 ring-white/70" : ""}`} aria-pressed={play} onClick={() => setPlay((v) => !v)}><span className="max-sm:hidden">Play with your design</span><span className="sm:hidden">Customise</span></button>}
+          {onTweak && <SitePalette a={a} design={design} onTweak={onTweak} more={play} onMore={() => setPlay((v) => !v)} />}
           {onEdit && <button type="button" data-tour="diy-edit" className="btn btn-sm" onClick={onEdit}>Edit answers</button>}
           {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon /><span className="max-sm:hidden">Help</span></button>}
           <button type="button" className="btn btn-sm" onClick={onClose} autoFocus>{done ? "Close" : "Back"}</button>
@@ -1202,6 +1203,22 @@ function Group({ title, note, open, children }: { title: string; note?: string; 
   );
 }
 const fieldLabel = "text-[12px] font-semibold text-ink-300";
+
+/** The preview's quick colours: the theme's own, then one dot per accent (each recolours the whole website on the theme's
+ *  own light or dark ground, so text keeps reading), and “Customise” for every colour and the layout choices (Tweaks). */
+function SitePalette({ a, design, onTweak, more, onMore }: { a: Answers; design: Design; onTweak: (p: Answers) => void; more: boolean; onMore: () => void }) {
+  const theme = themeOf(design.kind as LookKind, design.themeId) || themesFor(design.kind)[0];
+  const base = tweakTheme(theme, { ...a, cols: "" }).colors as Record<string, string>, own = readColsAnswer(a.cols);
+  const sets = SITE_ACCENTS.map(([name, hex]) => ({ name, cols: paletteFor(base, hex), hex }));
+  const on = Object.keys(own).length ? sets.find((p) => p.cols.c1 === own.c1 && p.cols.bg === own.bg)?.name || "own" : "theme";
+  return (
+    <div className="sp-pal" role="group" aria-label="Colours of your website">
+      <button type="button" className="sp-dot" aria-pressed={on === "theme"} title="The theme's own colours" aria-label="The theme's own colours" style={{ background: `conic-gradient(${base.c1},${base.c2},${base.c3},${base.c1})` }} onClick={() => onTweak({ cols: "" })} />
+      {sets.map((p) => <button key={p.name} type="button" className="sp-dot" aria-pressed={on === p.name} title={p.name} aria-label={p.name} style={{ background: p.hex }} onClick={() => onTweak({ cols: JSON.stringify(p.cols) })} />)}
+      <button type="button" data-tour="diy-play" className={`btn btn-sm rounded-full px-3 ${more ? "bg-ink-700" : "btn-ghost"}`} aria-pressed={more} onClick={onMore}>Customise</button>
+    </div>
+  );
+}
 
 /** "Play with your design": the colours, layouts, style and interactions of the chosen type, changed live. What is offered here is set in the Studio's Settings → DIY Studio. */
 function Tweaks({ a, design, onTweak, onClose }: { a: Answers; design: Design; onTweak: (p: Answers) => void; onClose: () => void }) {

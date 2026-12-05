@@ -242,11 +242,13 @@
 .sp-body, .sp-body p, .sp-body li, .sp-body td, .sp-body th, .sp-body h2, .sp-body h3, .sp-head h1 { color: var(--text); }
 .sp-sub, .sp-date, .sp-crumbs { color: var(--soft); }
 
-/* "Play with your design": a soft, slowly shifting mix of colours behind the button. */
-@keyframes play-mix { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-.btn.play-btn, .play-btn { color: #fff !important; border-color: transparent; background-image: linear-gradient(110deg, #ff5fa2, #ff9a3c, #ffd23f, #3ddc97, #35b6ff, #8b5cf6, #ff5fa2); background-size: 300% 300%; animation: play-mix 7s ease-in-out infinite; text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
-.play-btn:hover { filter: brightness(1.08); }
-@media (prefers-reduced-motion: reduce) { .play-btn { animation: none; } }
+/* The preview's colour palette: a row of dots in a pill, the picked one ringed. */
+.sp-pal { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid rgb(var(--ink-600, 71 85 105)); background: rgb(var(--ink-900, 18 25 33) / .7); }
+.sp-dot { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); transition: transform .15s; }
+.sp-dot:hover { transform: scale(1.1); }
+.sp-dot[aria-pressed="true"] { box-shadow: 0 0 0 2px rgb(var(--ink-950, 8 11 16)), 0 0 0 4px rgb(var(--ink-100, 238 241 246)); }
+.sp-dot:focus-visible { outline: 2px solid rgb(var(--brand-400, 130 150 255)); outline-offset: 3px; }
+@media (max-width: 640px) { .sp-pal .sp-dot:nth-child(n+5) { display: none; } }
 
 /* Design yourself: chat bubbles slide in; dots pulse while the assistant "types". */
 @keyframes chat-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

@@ -9,6 +9,11 @@ import type { Theme } from "./catalog";
 const STYLE_KEYS = ["bg", "surface", "deep", "text", "soft", "line", "c1", "c2", "c3", "glow", "accent", "accent2", "sale", "fontDisplay", "fontBody", "radius", "cards", "buttons",
   "heading", "shead", "pattern", "ornament", "divider", "motionStyle", "motion", "cursor", "loader", "textfx", "hoverfx", "scrollfx", "overlay", "introBg", "introFg", "motif"];
 
+/** The colour keys among them: kept as saved when Colours → “Saved colours” is chosen. */
+export const COLOUR_KEYS = ["bg", "surface", "deep", "text", "soft", "line", "c1", "c2", "c3", "glow", "accent", "accent2", "sale", "introBg", "introFg"];
+/** Is this background dark? */
+export const darkBg = (hex: unknown) => { const n = /^#[0-9a-f]{6}$/i.test(String(hex || "")) ? parseInt(String(hex).slice(1), 16) : 0xffffff; return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.45; };
+
 /** Tags that name a page layout or a family of themes, not a genre: left out of the list. */
 const NOT_GENRES = new Set(["Neumorphism", "Spatial UI", "Hero-Centric", "UI style", "Bento Grid", "Split-Screen", "Broken Grid", "Single-Column", "F-Pattern", "Z-Pattern", "Card Grid", "Masonry", "Sidebar",
   "Immersive", "Swiss Style", "Neubrutalism", "Glassmorphism", "Claymorphism", "Cyber-Tech", "Kinetic Type", "Scrollytelling", "Retro Y2K", "Organic Serif", "3D world", "Signature", "Picaffectz", "Motion", "Animated"]);

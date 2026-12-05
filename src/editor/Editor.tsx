@@ -1,4 +1,5 @@
 import { MENU_LAYOUTS, applyLayout } from "./menuLayout";
+import { savedStyle } from "../themes/themestyle";
 import { Layouts, Motifs, Natural } from "../themes/catalog";
 import { packMedia } from "../lib/pictures";
 import { pushPref } from "../lib/prefs";
@@ -38,6 +39,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   /** The site's own Cloudflare database, when it is hosted on one. */
   cf?: EditorCtx["cf"];
 }) {
+  // The site's style as opened (its last saved state), kept for Theme style's “Current saved theme” and Colours → Saved colours.
+  if (draft?.theme && typeof draft.theme === "object") savedStyle(draft.theme);
   tpl.prepare?.(draft);
   // Only natural looks: older mesh, blob and floating-shape settings take their nearest natural setting (src/fx/natural.js).
   if (draft?.theme && Natural) Object.assign(draft.theme, Natural.theme(draft.theme));

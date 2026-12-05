@@ -40,7 +40,9 @@ function applyDoc(b: Brand) {
   else if (l) l.remove();
   // (studio: the Studio's own look exactly, as below; otherwise the page's own colours, without the Studio's layout)
   if (pageLook && !pageLook.studio) { applyTint(pageLook.tint || null, (pageLook.mode || studioMode()) as any); delete document.documentElement.dataset.layout; return; }
-  applyTint(b.tint || null, LAYOUT_MODE[layoutOk(b.layout)] || b.mode);
+  // Theme → Studio: the Studio's own layout always; a background of the page's own (or a light / dark or accent picked over
+  // the Studio) only changes the colours, never the layout.
+  applyTint(pageLook?.tint || b.tint || null, ((pageLook?.mode as UiMode) || LAYOUT_MODE[layoutOk(b.layout)] || b.mode) as any);
   if (layoutOk(b.layout)) document.documentElement.dataset.layout = layoutOk(b.layout); else delete document.documentElement.dataset.layout;
 }
 applyDoc(cur);

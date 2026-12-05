@@ -1609,23 +1609,23 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           </form>
         </div>)}
         {t && (<>
-          <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Your website">
+          <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-6 p-7 sm:p-8" aria-label="Your website">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
-                <span className="font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>
+                <span className="mb-1 block font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>
                 <h1 className="font-display text-2xl font-extrabold leading-tight">{t.name}</h1>
-                <p className="mt-0.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>
+                <p className="mt-1.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>
               </div>
               {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
             </div>
             {/* At a glance: how far along it is. */}
-            <div className="flex flex-col gap-2" aria-hidden>
+            <div className="flex flex-col gap-2.5" aria-hidden>
               <div className="flex items-center gap-2 text-[13px]"><b className="text-ink-100">{steps.filter((x) => x.at).length === steps.length ? "All done" : steps[cur]?.title || ""}</b><span className="ml-auto font-mono text-ink-400">{steps.filter((x) => x.at).length}/{steps.length}</span></div>
               <div className="h-2 overflow-hidden rounded-full bg-ink-800/70"><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${Math.round((steps.filter((x) => x.at).length / Math.max(1, steps.length)) * 100)}%` }} /></div>
             </div>
           </section>
           {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr ? plain(payErr) : payOk}</p>}
-          {t.plan === "self" && !t.deployed && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Putting your website online">
+          {t.plan === "self" && !t.deployed && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Putting your website online">
             <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{autoErr || t.auto?.state === "failed" ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
             <div className="h-2.5 overflow-hidden rounded-full bg-ink-800/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(autoPct)}><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${autoPct}%` }} /></div>
             <p className="text-[13px] text-ink-300">{autoErr || t.auto?.state === "failed" ? plain(autoErr || t.auto?.err || "") : autoStep || t.auto?.step || "Starting…"}</p>
@@ -1633,9 +1633,9 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               : <p className="text-[12.5px] text-ink-400">It takes a few minutes. Keep this page open until it reaches 100%; if you close it, it carries on when you open it again.</p>}
           </section>}
           {/* Wide screens: what to do now on the left, the timeline beside it. */}
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
-          <div className="flex min-w-0 flex-col gap-5 [&>*]:!my-0">
-          {!t.plan && (t.choice === "studio" && !t.approved) && steps[cur] && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="What happens now">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
+          <div className="flex min-w-0 flex-col gap-6 lg:gap-8 [&>*]:!my-0">
+          {!t.plan && (t.choice === "studio" && !t.approved) && steps[cur] && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="What happens now">
             <span className="text-[12px] font-bold uppercase tracking-wider text-brand-300">Now · step {cur + 1} of {steps.length}</span>
             <h2 className="font-display text-xl font-extrabold leading-snug">{steps[cur].title}</h2>
             {steps[cur].todo && <p className="text-sm text-ink-300">{steps[cur].todo}</p>}
@@ -1643,12 +1643,12 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <p className="text-[13px] text-ink-400">We email you as it moves along. Keep this page's link to come back any time.</p>
           </section>}
           {(!!t.confirmed || t.plan === "studio") && t.plan !== "self" && !(!t.plan && t.choice === "self") && host && <BriefCard t={t} host={host} onSent={() => look(host, { num: String(t.num), k: t.k }, true)} />}
-          {!t.plan && t.approved && t.choice !== "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your website is released">
+          {!t.plan && t.approved && t.choice !== "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Your website is released">
             <h2 className="text-[17px] font-extrabold">Your website is released</h2>
             <p className="text-sm text-ink-300">It's built, checked and online{t.url ? <> at <b className="text-ink-100">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</b></> : null}.</p>
             {t.url && <a className="btn btn-pri self-start" href={t.url} target="_blank" rel="noopener">View my website ↗</a>}
           </section>}
-          {!t.plan && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Choose how it's edited">
+          {!t.plan && !(t.approved && t.choice !== "self") && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-5 p-7 sm:p-8" aria-label="Choose how it's edited">
             <div><h2 className="text-[17px] font-extrabold">{t.approved ? "Your website is ready. Who edits it from now on?" : "Choose your development style"}</h2><p className="mt-1 text-sm text-ink-300">{t.url ? <>It's online at <a className="text-brand-300 underline" href={t.url} target="_blank" rel="noopener">{t.url.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>. </> : null}{t.approved ? "Choose one, then pay once to finish." : `Edit it yourself: pay once and your website is put online by itself, in a few minutes. Or choose ${assist}: we start on your project as soon as the payment is completed.`}</p></div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
               {([["self", "I'll edit it myself", t.prices.self, ["Your own admin page to change text, photos, prices and more", "Connect your own domain yourself (we show you how)", "Up to 3 change requests you can send us", "One payment, no monthly fee"]], ["studio", assist, t.prices.studio, ["Tell us what to change and we do it", "See the changes on a private preview link first", "Up to 3 change requests"]]] as const).map(([k, title, price, pts]) => (
@@ -1667,27 +1667,27 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
             </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
           </section>}
-          {t.plan === "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-3 p-6" aria-label="Your admin page">
+          {t.plan === "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-5 p-7 sm:p-8" aria-label="Your admin page">
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
-            <p className="text-sm text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
+            <p className="text-sm leading-relaxed text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
-            {!!t.upgrade && <div className="flex flex-col gap-2 rounded-xl border border-brand-400/40 bg-brand-500/5 p-3" aria-label={`Switch to ${assist}`}>
-              <p className="text-[13.5px] text-ink-200"><b className="text-ink-100">Rather have us do it?</b> Switch to <b className="text-ink-100">{assist}</b>: we make all the changes for you, with a private preview first. You pay only the difference: <b className="text-ink-100">₹{t.upgrade.toLocaleString("en-IN")}</b>.</p>
+            {!!t.upgrade && <div className="flex flex-col gap-3.5 rounded-2xl border border-brand-400/40 bg-brand-500/5 p-5" aria-label={`Switch to ${assist}`}>
+              <p className="text-[13.5px] leading-relaxed text-ink-200"><b className="text-ink-100">Rather have us do it?</b> Switch to <b className="text-ink-100">{assist}</b>: we make all the changes for you, with a private preview first. You pay only the difference: <b className="text-ink-100">₹{t.upgrade.toLocaleString("en-IN")}</b>.</p>
               {t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => pay(g, "upgrade")}>{paying === g ? "Opening…" : `Pay ₹${t.upgrade!.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to switch.</p>}
             </div>}
-            <div className="flex flex-wrap gap-2">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
+            <div className="flex flex-wrap gap-3">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
             {!!t.deployed && !!t.admin && <p className="text-[12.5px] leading-relaxed text-ink-400">To sign in to your admin page, use the email address you gave us for this website{/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim()) ? <> (<b className="text-ink-200">{mail.trim()}</b>)</> : ""}. We email a one-time code (OTP) to it; enter that code to get in.</p>}
           </section>}
           {(t.plan === "studio" || t.plan === "self") && <StudioEdits self={t.plan === "self"} t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} buy={(g) => pay(g, "more")} paying={paying} />}
           </div>
-          <div className="lg:sticky lg:top-6 [&>*]:!my-0">
-          <section style={bubSt()} className="diy-bub diy-bot card p-6" aria-label="Progress">
-            <h2 className="mb-4 text-[15px] font-extrabold">Where it has got to</h2>
+          <div className="lg:sticky lg:top-8 [&>*]:!my-0">
+          <section style={bubSt()} className="diy-bub diy-bot card p-7 sm:p-8" aria-label="Progress">
+            <h2 className="mb-6 text-[15px] font-extrabold">Where it has got to</h2>
             <ol className="relative flex flex-col gap-0">
               {steps.map((x, i) => {
                 const done = !!x.at, now = i === cur;
                 return (
-                  <li key={x.id} className="relative flex gap-3 pb-6 last:pb-0" aria-current={now ? "step" : undefined}>
+                  <li key={x.id} className="relative flex gap-4 pb-7 last:pb-0" aria-current={now ? "step" : undefined}>
                     {i < steps.length - 1 && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${done ? "bg-brand-500/70" : "bg-ink-700"}`} />}
                     <span aria-hidden className={`relative z-10 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-[12px] font-extrabold ${done ? "border-brand-500 bg-brand-500 text-white" : now ? "border-brand-400 bg-brand-500/15 text-brand-200" : "border-ink-600 text-ink-500"}`}>{done ? "✓" : i + 1}</span>
                     <div className="min-w-0 pt-0.5">
@@ -1806,24 +1806,24 @@ function StudioEdits({ t, host, onSent, buy, paying, self }: { /** Self edit: th
   };
   const when = (iso: string) => { try { return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
   return (
-    <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-6" aria-label="Changes">
-      <div><h2 className="text-[17px] font-extrabold">{self ? "Need us to change something?" : `${t.studio || diyName()} Assist`}</h2><p className="mt-1 text-sm text-ink-300">{self ? <>You can edit your website yourself any time. If you'd rather have {t.studio || diyName()} make a change, send a request: you have <b className="text-ink-100">{left} of {t.max ?? 3}</b> change requests left.</> : <>{t.upgradedAt ? "You switched to Assist: we make the changes now. " : ""}{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of {t.max ?? 3}</b> change requests left.</>}</p></div>
+    <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-6 p-7 sm:p-8" aria-label="Changes">
+      <div><h2 className="text-[17px] font-extrabold">{self ? "Need us to change something?" : `${t.studio || diyName()} Assist`}</h2><p className="mt-2 text-sm leading-relaxed text-ink-300">{self ? <>You can edit your website yourself any time. If you'd rather have {t.studio || diyName()} make a change, send a request: you have <b className="text-ink-100">{left} of {t.max ?? 3}</b> change requests left.</> : <>{t.upgradedAt ? "You switched to Assist: we make the changes now. " : ""}{t.studio || diyName()} makes the changes. See them on your preview link, then tell us what else to change: you have <b className="text-ink-100">{left} of {t.max ?? 3}</b> change requests left.</>}</p></div>
       {!self && <div className="flex flex-wrap gap-2">
         {link ? <a className="btn btn-pri" href={link} target="_blank" rel="noopener">Open my preview ↗</a> : <span className="rounded-lg border border-ink-600 px-3 py-2 text-[13px] text-ink-400">Your preview link appears here once we've set it up.</span>}
         {t.url && (t.approved ? <a className="btn" href={t.url} target="_blank" rel="noopener">View my website ↗</a> : <button type="button" className="btn" disabled title="Available once your website is released">View my website ↗</button>)}
       </div>}
       {notes.length > 0 && <ol className="flex flex-col gap-2" aria-label="Requests and replies">{notes.map((n, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] ${n.who === "customer" ? "self-end bg-brand-500/15 text-ink-100" : "self-start border border-ink-700 bg-ink-900 text-ink-200"}`}><span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-ink-400">{n.who === "customer" ? "You" : t.studio || diyName()} · {when(n.at)}</span><span className="whitespace-pre-line">{n.body}</span>{!!n.files?.length && <span className="mt-1.5 flex flex-wrap gap-1.5">{n.files.map((f, k) => <span key={k} className={`rounded-md border border-current/20 px-2 py-0.5 text-[11.5px] ${f.gone ? "opacity-60" : ""}`}>📎 {f.name}{f.gone ? " · deleted" : f.exp ? ` · kept until ${fmtDay(f.exp)}` : ""}</span>)}</span>}</li>)}</ol>}
-      {left > 0 ? <form onSubmit={send} className="flex flex-col gap-2" aria-label="Ask for a change">
+      {left > 0 ? <form onSubmit={send} className="flex flex-col gap-3" aria-label="Ask for a change">
         <label className="label" htmlFor="diy-note">Ask for a change</label>
         <textarea id="diy-note" className="input min-h-[5.5rem]" maxLength={2000} placeholder="Say what you'd like changed, and where. Put everything for this round in one request." value={text} onChange={(e) => setText(e.target.value)} />
         <input ref={pick} type="file" multiple accept={BRIEF_ACCEPT} className="sr-only" aria-label="Attach documents" onChange={(e) => { attach(e.target.files); e.target.value = ""; }} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <button type="button" className="btn btn-sm diy-out" onClick={() => pick.current?.click()}>📎 Attach documents</button>
           {att.map((f, i) => <span key={i} className="flex items-center gap-1 rounded-lg border border-ink-700 px-2 py-1 text-[12.5px]">{f.name} <span className="text-ink-400">{fmtSize(f.size)}</span><button type="button" aria-label={`Remove ${f.name}`} className="text-ink-400" onClick={() => setAtt(att.filter((_, k) => k !== i))}>×</button></span>)}
           <span className="text-[12px] text-ink-400">Up to 3 files, kept for 3 days.</span>
         </div>
         {err && <p role="alert" className="text-[13px] text-red-300">{err}</p>}
-        <button type="submit" className="btn btn-pri self-start" disabled={busy || text.trim().length < 3}>{busy ? "Sending…" : `Send request (${left} left)`}</button>
+        <button type="submit" className="btn btn-pri mt-2 self-start" disabled={busy || text.trim().length < 3}>{busy ? "Sending…" : `Send request (${left} left)`}</button>
       </form> : <div className="flex flex-col gap-2 rounded-xl border border-brand-400/40 bg-brand-500/5 p-3" aria-label="More change requests">
         <p className="text-[13.5px] text-ink-200">You've used all {t.max ?? 3} change requests.{t.more ? <> Get <b className="text-ink-100">{t.more.requests} more</b> for <b className="text-ink-100">₹{t.more.price.toLocaleString("en-IN")}</b>.</> : " Reply to our email if you need anything else."}</p>
         {t.more && (t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => buy(g)}>{paying === g ? "Opening…" : `Get ${t.more!.requests} more · ₹${t.more!.price.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to get more.</p>)}

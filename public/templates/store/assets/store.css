@@ -788,3 +788,4 @@ html:is([data-buttons=underline],[data-buttons=outline]) .banner .btn{color:inhe
 @media(prefers-reduced-motion:reduce){.hx-sw-word,.hx-bw-prod,.hx-sc-it,.hx-hg-it,.hx-cb-prod{animation:none!important}.hx-sw-item{transition:none}}
 .hx-cb-tx :is(h1,.lead,.eyebrow,.fit){color:var(--on-accent,#fff)!important;-webkit-text-fill-color:currentColor!important;background:none!important}
 .hx-sw-word,.hx-bw-word{text-transform:uppercase}
+.hx-still :is(.hx-sw-word,.hx-bw-prod,.hx-sc-it,.hx-hg-it,.hx-cb-prod){animation:none!important}.hx-still .hx-sc-it{transform:rotate(var(--r))}

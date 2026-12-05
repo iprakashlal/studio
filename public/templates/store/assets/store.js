@@ -680,44 +680,58 @@ function hxBits(H) {
     flat: esc(String(H.hero.title || "").replace(/\s*\n\s*/g, " ")),
   };
 }
-/** Products for a hero: the featured ones first, then the rest, repeated to fill `n` (a stand-in when there are none). */
-function hxProds(n) {
-  const f = C.products.filter((p) => p.featured), all = f.concat(C.products.filter((p) => !p.featured));
-  const src = all.length ? all : [{ id: "a", name: "Product", price: 0 }];
+/** A product-led hero's own settings (Home → Hero → “Product hero”). */
+const hxOpt = () => (C.home.hero && C.home.hero.pick) || {};
+const hxPrice = (p) => esc(kindsOf(p).length ? "From " + money(Math.min(...kindsOf(p).map((k) => k.price))) : money(p.price));
+/** A hero picture's link: a web address, or a page of this shop (“shop.html”, “product.html?p=…”); the shop page otherwise. */
+const hxLink = (u) => safeUrl(u) || (/^[\w-]+\.html([?#][\w=&%.-]*)?$|^#[\w-]+$/.test(String(u || "").trim()) ? String(u).trim() : "shop.html");
+/** What a product-led hero shows, as {name, url, price, pic}: the hero's own pictures when it has them, otherwise the shop's
+ *  products, featured first. Repeated to fill `n` (a stand-in when there is nothing yet). */
+function hxItems(n) {
+  const X = hxOpt(), own = (X.source === "own" && X.items || []).filter((x) => x && (x.image || x.title));
+  const prods = C.products.filter((p) => p.featured).concat(C.products.filter((p) => !p.featured));
+  const src = own.length ? own.map((x) => ({ name: x.title || "", url: hxLink(x.link), price: esc(x.price || ""),
+    pic: x.image ? `<img src="${esc(imgUrl(x.image))}" alt="${esc(x.title || "")}" loading="lazy">` : ph(x.title || "") }))
+    : prods.length ? prods.map((p) => ({ name: p.name, url: productUrl(p), price: hxPrice(p), pic: pimg(p) })) : [{ name: "Product", url: "shop.html", price: "", pic: ph("Product") }];
   return Array.from({ length: n }, (_, i) => src[i % src.length]);
 }
-const hxPrice = (p) => esc(kindsOf(p).length ? "From " + money(Math.min(...kindsOf(p).map((k) => k.price))) : money(p.price));
+/** How many things a hero shows: its own count when set (within lo..hi), otherwise `d`. */
+const hxCount = (d, lo, hi) => { const v = +hxOpt().count; return v ? Math.max(lo, Math.min(hi, Math.round(v))) : d; };
+/** The hero's big background word: its own, otherwise the shop's name. */
+const hxWord = (H) => String(hxOpt().word || C.brand.name || H.hero.eyebrow || "").split(/\n/)[0].trim();
+/** The hero's opening classes: “still” when its own movement is switched off. */
+const hxCls = (k) => `hero hx hx-${k}${hxOpt().still ? " hx-still" : ""}`;
 const HXS = {
-  /* ---- Product-led heroes (each puts the shop's own products at the centre) ---- */
+  /* ---- Product-led heroes (each puts the shop's own products, or the hero's own pictures, at the centre) ---- */
   // Showroom: a big product on a turntable arc, its neighbours either side, the shop's name huge and faint behind.
-  showroom(H) { const P = hxProds(5), B = hxBits(H), word = esc(C.brand.name).toUpperCase();
-    return `<section class="hero hx hx-showroom" data-hx="cycle"><div class="hx-sw-word" aria-hidden="true">${(word + " ").repeat(4)}</div><div class="wrap hxw">
-      <div class="hx-sw-stage">${P.map((p, i) => `<a class="hx-sw-item" data-i="${i}" href="${productUrl(p)}" tabindex="${i ? -1 : 0}">${pimg(p)}</a>`).join("")}<svg class="hx-sw-arc" viewBox="0 0 800 120" preserveAspectRatio="none" aria-hidden="true"><path d="M20,10 Q400,190 780,10" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></div>
+  showroom(H) { const P = hxItems(hxCount(5, 3, 9)), B = hxBits(H), word = esc(hxWord(H)).toUpperCase();
+    return `<section class="${hxCls("showroom")}" data-hx="cycle"><div class="hx-sw-word" aria-hidden="true">${(word + " ").repeat(4)}</div><div class="wrap hxw">
+      <div class="hx-sw-stage">${P.map((p, i) => `<a class="hx-sw-item" data-i="${i}" href="${p.url}" tabindex="${i ? -1 : 0}">${p.pic}</a>`).join("")}${hxOpt().noArc ? "" : `<svg class="hx-sw-arc" viewBox="0 0 800 120" preserveAspectRatio="none" aria-hidden="true"><path d="M20,10 Q400,190 780,10" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>`}</div>
       <div class="hx-sw-dots" role="group" aria-label="Products">${P.map((p, i) => `<button type="button" data-go="${i}" aria-label="${esc(p.name)}" aria-pressed="${!i}"></button>`).join("")}</div>
-      <div class="hx-sw-foot"><div class="htx">${B.eb}<p class="lead">${ml(H.hero.text)}</p></div><div class="hx-sw-name"><b data-name>${esc(P[0].name)}</b><span data-price>${hxPrice(P[0])}</span></div><div class="hx-sw-go"><button type="button" class="hx-sw-nav" data-step="-1" aria-label="Previous">←</button><button type="button" class="hx-sw-nav" data-step="1" aria-label="Next">→</button>${B.cta}</div></div>
+      <div class="hx-sw-foot"><div class="htx">${B.eb}<p class="lead">${ml(H.hero.text)}</p></div><div class="hx-sw-name"><b data-name>${esc(P[0].name)}</b><span data-price>${P[0].price}</span></div><div class="hx-sw-go"><button type="button" class="hx-sw-nav" data-step="-1" aria-label="Previous">←</button><button type="button" class="hx-sw-nav" data-step="1" aria-label="Next">→</button>${B.cta}</div></div>
       <h1 class="sr">${esc(B.flat)}</h1></div></section>`; },
-  // Big word: the title set enormous and faint across the page, one product standing in front, its price and an Add to bag.
-  bigword(H) { const p = hxProds(1)[0], B = hxBits(H), raw = String(C.brand.name || H.hero.eyebrow || "").split(/\n/)[0].trim(), word = esc(raw).toUpperCase(), fs = Math.min(24, Math.round(150 / Math.max(4, raw.length)));
-    return `<section class="hero hx hx-bigword"><div class="hx-bw-word" aria-hidden="true" style="font-size:clamp(90px,${fs}vw,420px)">${word}</div><div class="wrap hxw"><div class="hx-bw-prod"><a href="${productUrl(p)}">${pimg(p)}</a></div>
-      <div class="hx-bw-foot"><div><h1 class="fit">${ml(H.hero.title)}</h1><div class="hx-bw-buy"><b>${hxPrice(p)}</b><a class="btn pri" href="${productUrl(p)}">${esc(p.name)} →</a></div></div><p class="lead">${ml(H.hero.text)}</p></div></div></section>`; },
+  // Big word: a word set enormous and faint across the page, one product standing in front, its price and a button to it.
+  bigword(H) { const p = hxItems(1)[0], raw = hxWord(H), fs = Math.min(24, Math.round(150 / Math.max(4, raw.length)));
+    return `<section class="${hxCls("bigword")}"><div class="hx-bw-word" aria-hidden="true" style="font-size:clamp(90px,${fs}vw,420px)">${esc(raw).toUpperCase()}</div><div class="wrap hxw"><div class="hx-bw-prod"><a href="${p.url}">${p.pic}</a></div>
+      <div class="hx-bw-foot"><div><h1 class="fit">${ml(H.hero.title)}</h1><div class="hx-bw-buy">${p.price ? `<b>${p.price}</b>` : ""}<a class="btn pri" href="${p.url}">${esc(p.name || H.hero.cta)} →</a></div></div><p class="lead">${ml(H.hero.text)}</p></div></div></section>`; },
   // Rail: the chosen product large in the middle, the others in a rail down each side to pick from.
-  rail(H) { const P = hxProds(7), B = hxBits(H), L = P.slice(1, 4), R = P.slice(4, 7);
-    const thumb = (p, i) => `<button type="button" class="hx-rl-t" data-pick="${i}" aria-label="${esc(p.name)}">${pimg(p)}<small>${esc(p.name)}</small><span>${hxPrice(p)}</span></button>`;
-    return `<section class="hero hx hx-rail" data-hx="pick"><div class="wrap hxw"><div class="hx-rl-grid"><div class="hx-rl-side">${L.map((p, k) => thumb(p, k + 1)).join("")}</div>
-      <div class="hx-rl-main"><div class="hx-rl-top">${B.eb}${B.h1}</div><a class="hx-rl-big" data-big href="${productUrl(P[0])}">${pimg(P[0])}</a><div class="hx-rl-buy"><div><b data-name>${esc(P[0].name)}</b><span data-price>${hxPrice(P[0])}</span></div><a class="btn pri" data-link href="${productUrl(P[0])}">${esc(H.hero.cta)} →</a></div></div>
-      <div class="hx-rl-side">${R.map((p, k) => thumb(p, k + 4)).join("")}</div></div><script type="application/json" class="hx-data">${JSON.stringify(P.map((p) => ({ n: p.name, u: productUrl(p), pr: hxPrice(p) }))).replace(/</g, "\\u003c")}</script></div></section>`; },
+  rail(H) { const P = hxItems(7), B = hxBits(H), L = P.slice(1, 4), R = P.slice(4, 7);
+    const thumb = (p, i) => `<button type="button" class="hx-rl-t" data-pick="${i}" aria-label="${esc(p.name)}">${p.pic}<small>${esc(p.name)}</small><span>${p.price}</span></button>`;
+    return `<section class="${hxCls("rail")}" data-hx="pick"><div class="wrap hxw"><div class="hx-rl-grid"><div class="hx-rl-side">${L.map((p, k) => thumb(p, k + 1)).join("")}</div>
+      <div class="hx-rl-main"><div class="hx-rl-top">${B.eb}${B.h1}</div><a class="hx-rl-big" data-big href="${P[0].url}">${P[0].pic}</a><div class="hx-rl-buy"><div><b data-name>${esc(P[0].name)}</b><span data-price>${P[0].price}</span></div><a class="btn pri" data-link href="${P[0].url}">${esc(H.hero.cta)} →</a></div></div>
+      <div class="hx-rl-side">${R.map((p, k) => thumb(p, k + 4)).join("")}</div></div></div></section>`; },
   // Scatter: the products thrown around the page at different sizes and angles, drifting, the headline in the middle.
-  scatter(H) { const P = hxProds(9), B = hxBits(H), spots = [[6, 10, 15, -14], [28, 4, 11, 9], [70, 6, 14, 12], [86, 26, 11, -8], [4, 58, 12, 10], [22, 78, 10, -12], [74, 70, 15, -6], [52, 82, 10, 16], [90, 72, 9, 8]];
-    return `<section class="hero hx hx-scatter" data-hx="drift"><div class="hx-sc-field" aria-hidden="true">${P.map((p, i) => { const s = spots[i % spots.length]; return `<a class="hx-sc-it" tabindex="-1" href="${productUrl(p)}" style="left:${s[0]}%;top:${s[1]}%;width:${s[2]}%;--r:${s[3]}deg;--d:${7 + i * 1.3}s;--z:${(i % 3) + 1}">${pimg(p)}</a>`; }).join("")}</div>
+  scatter(H) { const P = hxItems(hxCount(9, 4, 9)), B = hxBits(H), spots = [[6, 10, 15, -14], [28, 4, 11, 9], [70, 6, 14, 12], [86, 26, 11, -8], [4, 58, 12, 10], [22, 78, 10, -12], [74, 70, 15, -6], [52, 82, 10, 16], [90, 72, 9, 8]];
+    return `<section class="${hxCls("scatter")}" data-hx="drift"><div class="hx-sc-field" aria-hidden="true">${P.map((p, i) => { const s = spots[i]; return `<a class="hx-sc-it" tabindex="-1" href="${p.url}" style="left:${s[0]}%;top:${s[1]}%;width:${s[2]}%;--r:${s[3]}deg;--d:${7 + i * 1.3}s;--z:${(i % 3) + 1}">${p.pic}</a>`; }).join("")}</div>
       <div class="wrap hxw"><div class="htx">${B.eb}${B.h1}${B.lead}${B.cta}</div></div></section>`; },
   // Hangers: a bold headline over a rail of products hanging side by side, swaying as you pass.
-  hangers(H) { const P = hxProds(10), B = hxBits(H);
-    return `<section class="hero hx hx-hangers"><div class="wrap hxw"><div class="hx-hg-top"><div>${B.eb}${B.h1}</div><div>${B.lead}${B.cta}</div></div></div>
-      <div class="hx-hg-rail"><div class="hx-hg-row">${P.map((p, i) => `<a class="hx-hg-it" href="${productUrl(p)}" style="--d:${(i % 5) * 0.4}s"><i aria-hidden="true"></i><span class="hx-hg-pic">${pimg(p)}</span><small>${esc(p.name)} · ${hxPrice(p)}</small></a>`).join("")}</div></div></section>`; },
-  // Colour block: the whole hero one strong colour, a tag, a big slanted headline, and the product tilted and floating.
-  colorblock(H) { const p = hxProds(1)[0], B = hxBits(H);
-    return `<section class="hero hx hx-colorblock"><div class="wrap hxw"><div class="hx-cb-panel"><span class="hx-cb-c tl" aria-hidden="true"></span><span class="hx-cb-c tr" aria-hidden="true"></span><span class="hx-cb-c bl" aria-hidden="true"></span><span class="hx-cb-c br" aria-hidden="true"></span>
-      <div class="hx-cb-tx"><span class="hx-cb-tag">${ml(H.hero.eyebrow)}</span>${B.h1}${B.lead}${B.cta}</div><a class="hx-cb-prod" href="${productUrl(p)}">${pimg(p)}</a></div></div></section>`; },
+  hangers(H) { const P = hxItems(hxCount(10, 3, 14)), B = hxBits(H);
+    return `<section class="${hxCls("hangers")}"><div class="wrap hxw"><div class="hx-hg-top"><div>${B.eb}${B.h1}</div><div>${B.lead}${B.cta}</div></div></div>
+      <div class="hx-hg-rail"><div class="hx-hg-row">${P.map((p, i) => `<a class="hx-hg-it" href="${p.url}" style="--d:${(i % 5) * 0.4}s"><i aria-hidden="true"></i><span class="hx-hg-pic">${p.pic}</span><small>${esc(p.name)}${p.price ? " · " + p.price : ""}</small></a>`).join("")}</div></div></section>`; },
+  // Colour block: the whole hero one strong colour (the accent, or the hero's own), a tag, a big slanted headline, and the product tilted and floating.
+  colorblock(H) { const p = hxItems(1)[0], B = hxBits(H), c = /^#[0-9a-f]{6}$/i.test(hxOpt().panel || "") ? hxOpt().panel : "";
+    return `<section class="${hxCls("colorblock")}"><div class="wrap hxw"><div class="hx-cb-panel"${c ? ` style="--accent:${c};--on-accent:${onColor(c)}"` : ""}><span class="hx-cb-c tl" aria-hidden="true"></span><span class="hx-cb-c tr" aria-hidden="true"></span><span class="hx-cb-c bl" aria-hidden="true"></span><span class="hx-cb-c br" aria-hidden="true"></span>
+      <div class="hx-cb-tx">${H.hero.eyebrow ? `<span class="hx-cb-tag">${ml(H.hero.eyebrow)}</span>` : ""}${B.h1}${B.lead}${B.cta}</div><a class="hx-cb-prod" href="${p.url}">${p.pic}</a></div></div></section>`; },
   marquee(H, col) { const B = hxBits(H), run = Array.from({ length: 6 }, () => `<span>${B.flat}</span><i>✦</i>`).join("");
     return `<section class="hero${storeGfx(H) === "none" ? " hero-solo" : ""} hx hx-marquee"><div class="hx-mq fx-skip" aria-hidden="true"><div class="hx-mq-t">${run}</div></div><div class="wrap hxw"><div class="hx-row"><div class="htx">${B.eb}<div class="sr">${B.h1}</div>${B.lead}${B.cta}</div>${hxArt(H, col)}</div></div></section>`; },
   bento(H, col) { const B = hxBits(H), n = C.products.length, cats = C.categories.length;
@@ -1087,20 +1101,20 @@ let hxStop = null;
 function hxLive() {
   if (hxStop) { hxStop(); hxStop = null; }
   const h = PAGE === "home" ? $("#main .hero.hx") : null; if (!h) return;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, ac = new AbortController(), on = { signal: ac.signal }; let tm = 0;
+  const still = h.classList.contains("hx-still") || matchMedia("(prefers-reduced-motion: reduce)").matches, ac = new AbortController(), on = { signal: ac.signal }; let tm = 0;
   if (h.dataset.hx === "cycle") {
-    const items = [...h.querySelectorAll(".hx-sw-item")], dots = [...h.querySelectorAll("[data-go]")], P = hxProds(items.length), n = items.length; let at = 0;
+    const items = [...h.querySelectorAll(".hx-sw-item")], dots = [...h.querySelectorAll("[data-go]")], P = hxItems(items.length), n = items.length; let at = 0;
+    const secs = hxOpt().secs === "off" ? 0 : Math.max(2, Math.min(20, +hxOpt().secs || 4.2));
     const show = (k) => { at = (k + n) % n; items.forEach((el, i) => { const d = ((i - at + n + Math.floor(n / 2)) % n) - Math.floor(n / 2); el.dataset.pos = String(Math.max(-2, Math.min(2, d))); el.tabIndex = d ? -1 : 0; });
-      dots.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at))); const nm = h.querySelector("[data-name]"), pr = h.querySelector("[data-price]"); if (nm) nm.textContent = P[at].name; if (pr) pr.innerHTML = hxPrice(P[at]); };
+      dots.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at))); const nm = h.querySelector("[data-name]"), pr = h.querySelector("[data-price]"); if (nm) nm.textContent = P[at].name; if (pr) pr.innerHTML = P[at].price; };
     show(0);
     h.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"), st = e.target.closest("[data-step]"), it = e.target.closest(".hx-sw-item");
       if (g) show(+g.dataset.go); else if (st) show(at + +st.dataset.step); else if (it && it.dataset.pos !== "0") { e.preventDefault(); show(+it.dataset.i); } else return; clearInterval(tm); }, on);
-    if (!still && n > 1) tm = setInterval(() => { if (document.visibilityState === "visible") show(at + 1); }, 4200);
+    if (!still && secs && n > 1) tm = setInterval(() => { if (document.visibilityState === "visible") show(at + 1); }, secs * 1000);
   } else if (h.dataset.hx === "pick") {
-    let D = []; try { D = JSON.parse(h.querySelector(".hx-data").textContent); } catch (e) { /* none */ }
-    const P = hxProds(D.length || 1), big = h.querySelector("[data-big]");
-    h.addEventListener("click", (e) => { const t = e.target.closest("[data-pick]"); if (!t || !D[+t.dataset.pick]) return; const d = D[+t.dataset.pick], p = P[+t.dataset.pick];
-      big.href = d.u; big.innerHTML = pimg(p); h.querySelector("[data-link]").href = d.u; h.querySelector("[data-name]").textContent = d.n; h.querySelector("[data-price]").innerHTML = d.pr;
+    const P = hxItems(7), big = h.querySelector("[data-big]");
+    h.addEventListener("click", (e) => { const t = e.target.closest("[data-pick]"), p = t && P[+t.dataset.pick]; if (!p) return;
+      big.href = p.url; big.innerHTML = p.pic; h.querySelector("[data-link]").href = p.url; h.querySelector("[data-name]").textContent = p.name; h.querySelector("[data-price]").innerHTML = p.price;
       h.querySelectorAll("[data-pick]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); big.animate && !still && big.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" }); }, on);
   } else if (h.dataset.hx === "drift" && !still) {
     const f = h.querySelector(".hx-sc-field");

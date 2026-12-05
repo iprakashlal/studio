@@ -1376,6 +1376,11 @@
   function kxPlain(v) { return String(v || "").replace(/<[^>]*>/g, "").replace(/\*/g, "").trim(); }
   function kxTitle(c) { return kxPlain(c.hero.eyebrow).split(/\s+[·|•]\s+/)[0] || name(c); }
   function kxPlace(c) { return kxPlain(c.hero.eyebrow).split(/\s+[·|•]\s+/).slice(1).join(" · "); }
+  /** A page layout's own settings (Theme & layout → “This layout's own settings”, content.kx); each layout reads what it uses. */
+  function kxOpt(c) { return c.kx || {}; }
+  var KX_HEX = /^#[0-9a-f]{6}$/i;
+  /** The colour choices a visitor can switch between: the layout's own list when it has well-formed ones, otherwise `def`. */
+  function kxTones(list, keys, def) { var own = (list || []).filter(function (t) { return t && keys.every(function (k) { return KX_HEX.test(t[k] || ""); }); }); return own.length ? own.map(function (t) { return [t.name || "Colour"].concat(keys.map(function (k) { return t[k]; })); }) : def; }
   /* ---------- 8. Gravity: a drawn disc of light in deep space ---------- */
   // A canvas of stars and thousands of points orbiting a dark centre (drawn here, no picture); the visitor picks its light.
   kxKit("gravity", "Gravity: a turning disc of light in deep space behind your words; visitors can change its colour", [
@@ -1391,11 +1396,11 @@
     ".k-kx-gravity .kx-nav{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:#fff}.k-kx-gravity .kx-nav nav a{font-size:13px;letter-spacing:.22em;text-transform:uppercase}.k-kx-gravity .kx-nav .kx-cta{border-color:rgba(255,255,255,.5)}",
     ".k-kx-gravity .kx-skl{background:none;border:0;gap:18px}.k-kx-gravity .kx-skl li{border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--surface) 70%,transparent)}",
   ], function (c, h) {
-    var H = c.hero, tones = [["Aurora", "#6fd6ff", "#3b46ff"], ["Ice", "#dff3ff", "#5d7bff"], ["Nebula", "#ff9ee6", "#7a3bff"], ["Tide", "#8dffd9", "#1f8bff"]];
-    return kxNav(c, h) + '<main id="top"><section class="kxg-hero"><canvas class="kxg-cv" aria-hidden="true"></canvas><div class="kxg-txt"><h1>' + h.rich(H.role || name(c)) + "</h1><p>" + h.esc(kxPlain(H.eyebrow)) + '</p></div>' +
-      '<div class="kxg-bar"><span>' + h.esc(name(c).toUpperCase()) + '<b data-tone>' + tones[0][0].toUpperCase() + '</b></span><div class="kxg-sw" role="group" aria-label="Colour of the light">' + tones.map(function (t, i) { return '<button type="button" aria-pressed="' + (i === 0) + '" aria-label="' + t[0] + '" data-a="' + t[1] + '" data-b="' + t[2] + '" data-n="' + t[0] + '" style="--a:' + t[1] + ";--b:" + t[2] + '"><i></i></button>'; }).join("") + "</div></div></section>" + kxBody(c, h, { proj: "alt" }) + "</main>";
+    var H = c.hero, X = kxOpt(c), own = kxTones(X.tones, ["a", "b"], null), tones = own || [["Aurora", "#6fd6ff", "#3b46ff"], ["Ice", "#dff3ff", "#5d7bff"], ["Nebula", "#ff9ee6", "#7a3bff"], ["Tide", "#8dffd9", "#1f8bff"]];
+    return kxNav(c, h) + '<main id="top"><section class="kxg-hero"' + (own ? " data-own" : "") + '><canvas class="kxg-cv" aria-hidden="true"></canvas><div class="kxg-txt"><h1>' + h.rich(X.heading || H.role || name(c)) + "</h1><p>" + h.esc(X.sub || kxPlain(H.eyebrow)) + '</p></div>' +
+      '<div class="kxg-bar"><span>' + h.esc(name(c).toUpperCase()) + '<b data-tone>' + h.esc(tones[0][0].toUpperCase()) + '</b></span><div class="kxg-sw" role="group" aria-label="Colour of the light"' + (X.noPicker ? ' style="display:none"' : "") + ">" + tones.map(function (t, i) { return '<button type="button" aria-pressed="' + (i === 0) + '" aria-label="' + h.esc(t[0]) + '" data-a="' + t[1] + '" data-b="' + t[2] + '" data-n="' + h.esc(t[0]) + '" style="--a:' + t[1] + ";--b:" + t[2] + '"><i></i></button>'; }).join("") + "</div></div></section>" + kxBody(c, h, { proj: "alt" }) + "</main>";
   }, function (root, c, h) {
-    var hero = root.querySelector(".kxg-hero"), cv = root.querySelector(".kxg-cv"), g = cv.getContext("2d"), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), raf = 0, t = 0, A = "#6fd6ff", B = "#3b46ff";
+    var hero = root.querySelector(".kxg-hero"), cv = root.querySelector(".kxg-cv"), g = cv.getContext("2d"), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), raf = 0, t = 0, f = root.querySelector(".kxg-sw button"), A = f ? f.getAttribute("data-a") : "#6fd6ff", B = f ? f.getAttribute("data-b") : "#3b46ff";
     var N = innerWidth < 700 ? 900 : 2200, P = [], S = [], i;
     for (i = 0; i < N; i++) { var r = 0.22 + Math.pow(Math.random(), 1.9) * 1.25; P.push({ r: r, a: Math.random() * 6.283, s: (0.5 + Math.random()) * 0.0042 / Math.pow(r, 1.5), z: Math.random(), w: Math.random() < 0.08 ? 2 : 1 }); }
     for (i = 0; i < 160; i++) S.push([Math.random(), Math.random(), Math.random()]);
@@ -1417,9 +1422,9 @@
       for (var b = 0; b < P.length; b++) put(P[b], false);
     }
     function loop() { t++; for (var a = 0; a < P.length; a++) P[a].a += P[a].s; draw(); raf = requestAnimationFrame(loop); }
-    // The first light is the theme's own two colours.
-    var cs = getComputedStyle(root), c1 = cs.getPropertyValue("--c1").trim(), c2 = cs.getPropertyValue("--c2").trim(), f = root.querySelector(".kxg-sw button");
-    if (f && /^#[0-9a-f]{6}$/i.test(c1) && /^#[0-9a-f]{6}$/i.test(c2)) { A = c1; B = c2; f.setAttribute("data-a", c1); f.setAttribute("data-b", c2); f.setAttribute("data-n", "Theme"); f.setAttribute("aria-label", "Theme"); f.style.setProperty("--a", c1); f.style.setProperty("--b", c2); var tn = root.querySelector("[data-tone]"); if (tn) tn.textContent = "THEME"; }
+    // The first light is the theme's own two colours (unless the layout has colours of its own).
+    var cs = getComputedStyle(root), c1 = cs.getPropertyValue("--c1").trim(), c2 = cs.getPropertyValue("--c2").trim();
+    if (f && !hero.hasAttribute("data-own") && /^#[0-9a-f]{6}$/i.test(c1) && /^#[0-9a-f]{6}$/i.test(c2)) { A = c1; B = c2; f.setAttribute("data-a", c1); f.setAttribute("data-b", c2); f.setAttribute("data-n", "Theme"); f.setAttribute("aria-label", "Theme"); f.style.setProperty("--a", c1); f.style.setProperty("--b", c2); var tn = root.querySelector("[data-tone]"); if (tn) tn.textContent = "THEME"; }
     size(); draw();
     var ro = "ResizeObserver" in window ? new ResizeObserver(function () { size(); draw(); }) : null; if (ro) ro.observe(hero);
     root.querySelectorAll(".kxg-sw button").forEach(function (bt) { bt.addEventListener("click", function () { A = bt.getAttribute("data-a"); B = bt.getAttribute("data-b"); root.querySelectorAll(".kxg-sw button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === bt)); }); var n = root.querySelector("[data-tone]"); if (n) n.textContent = bt.getAttribute("data-n").toUpperCase(); draw(); }); });
@@ -1445,11 +1450,11 @@
     ".k-kx-wash .kx-h h2{text-transform:uppercase;font-weight:500}",
     "@media(prefers-reduced-motion:reduce){.kxw-wash i{animation:none}}",
   ], function (c, h) {
-    var H = c.hero, words = kxTitle(c).split(/\s+/), mid = Math.ceil(words.length / 2), l1 = words.slice(0, mid).join(" "), l2 = words.slice(mid).join(" ");
-    var sets = [["Mix", "var(--c1)", "var(--c2)", "var(--c3)"], ["One", "var(--c1)", "color-mix(in srgb,var(--c1) 55%,#fff)", "color-mix(in srgb,var(--c1) 70%,#000)"], ["Two", "var(--c2)", "color-mix(in srgb,var(--c2) 55%,#fff)", "var(--c1)"], ["Three", "var(--c3)", "color-mix(in srgb,var(--c3) 55%,#fff)", "var(--c2)"]];
+    var H = c.hero, X = kxOpt(c), words = (kxPlain(X.heading) || kxTitle(c)).split(/\s+/), mid = Math.ceil(words.length / 2), l1 = words.slice(0, mid).join(" "), l2 = words.slice(mid).join(" ");
+    var sets = kxTones(X.washes, ["a", "b", "c"], null) || [["Mix", "var(--c1)", "var(--c2)", "var(--c3)"], ["One", "var(--c1)", "color-mix(in srgb,var(--c1) 55%,#fff)", "color-mix(in srgb,var(--c1) 70%,#000)"], ["Two", "var(--c2)", "color-mix(in srgb,var(--c2) 55%,#fff)", "var(--c1)"], ["Three", "var(--c3)", "color-mix(in srgb,var(--c3) 55%,#fff)", "var(--c2)"]];
     return kxNav(c, h) + '<main id="top"><section class="kxw-hero"><div class="kxw-wash" aria-hidden="true">' + [[2, 4, "a", 24, 14, -8], [44, -6, "b", 30, -12, 12], [58, 46, "c", 22, -16, -10], [8, 52, "b", 34, 18, 8], [30, 24, "a", 28, 10, 14]].map(function (b) { return '<i data-k="' + b[2] + '" style="left:' + b[0] + "%;top:" + b[1] + "%;--d:" + b[3] + "s;--x:" + b[4] + "%;--y:" + b[5] + '%"></i>'; }).join("") + '</div><div class="kxw-grain" aria-hidden="true"></div>' +
-      '<h1 class="kxw-big" aria-label="' + h.esc(words.join(" ")) + '"><span>' + h.esc(l1) + "</span>" + (l2 ? "<span>" + h.esc(l2) + "</span>" : "") + '</h1><div class="kxw-meta"><p>' + h.esc(kxPlain(H.role) || name(c)) + (kxPlace(c) ? "<br>" + h.esc(kxPlace(c)) : "") + '</p><div class="kxw-dots" role="group" aria-label="Colours of the wash">' +
-      sets.map(function (s, i) { return '<button type="button" aria-pressed="' + (i === 0) + '" aria-label="' + s[0] + '" data-a="' + s[1] + '" data-b="' + s[2] + '" data-c="' + s[3] + '" style="--k:' + (i === 0 ? "conic-gradient(var(--c1),var(--c2),var(--c3),var(--c1))" : s[1]) + '"></button>'; }).join("") + "</div></div></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
+      '<h1 class="kxw-big" aria-label="' + h.esc(words.join(" ")) + '"><span>' + h.esc(l1) + "</span>" + (l2 ? "<span>" + h.esc(l2) + "</span>" : "") + '</h1><div class="kxw-meta"><p>' + h.esc(X.sub || kxPlain(H.role) || name(c)) + (kxPlace(c) ? "<br>" + h.esc(kxPlace(c)) : "") + '</p><div class="kxw-dots" role="group" aria-label="Colours of the wash"' + (X.noPicker ? ' style="display:none"' : "") + ">" +
+      sets.map(function (s, i) { return '<button type="button" aria-pressed="' + (i === 0) + '" aria-label="' + h.esc(s[0]) + '" data-a="' + s[1] + '" data-b="' + s[2] + '" data-c="' + s[3] + '" style="--k:' + (i === 0 ? "conic-gradient(" + s[1] + "," + s[2] + "," + s[3] + "," + s[1] + ")" : s[1]) + '"></button>'; }).join("") + "</div></div></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
   }, function (root) {
     var blobs = root.querySelectorAll(".kxw-wash i"), wash = root.querySelector(".kxw-wash");
     // On a dark page the colours are added as light (screen); on a light one they soak in (multiply).
@@ -1476,15 +1481,15 @@
     ".k-kx-mosaic .kx-eb,.k-kx-mosaic .kx-when,.k-kx-mosaic .kx-tags li,.k-kx-mosaic .kx-stats dt{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:12.5px}.k-kx-mosaic .kx-tags li{border-radius:0}",
     ".k-kx-mosaic .kx-pj figure{border-radius:0;image-rendering:auto}",
   ], function (c, h) {
-    var H = c.hero, img = h.heroPic || h.photo("portrait", 1200);
-    return kxNav(c, h) + '<main id="top"><section class="kxm-hero" data-img="' + h.esc(img) + '"><canvas class="kxm-cv" aria-hidden="true"></canvas><div class="kxm-grid" aria-hidden="true"></div><div class="kxm-shade" aria-hidden="true"></div>' +
-      '<div class="kxm-top"><p>' + h.esc(kxPlain(H.role)) + '</p></div><div class="kxm-bot"><small>[ ' + h.esc(kxTitle(c)) + " ]</small><h1>" + h.esc(name(c)) + "</h1><div>" + (kxPlace(c) ? "<span>" + h.esc(kxPlace(c)) + "</span>" : "") + "<span>" + h.esc(c.contact.footerLeft || "") + "</span></div></div></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
+    var H = c.hero, X = kxOpt(c), img = (X.image && h.imgUrl(X.image)) || h.heroPic || h.photo("portrait", 1200);
+    return kxNav(c, h) + '<main id="top"><section class="kxm-hero" data-img="' + h.esc(img) + '" data-tile="' + (X.tile === "small" ? 7 : X.tile === "large" ? 18 : "") + '"><canvas class="kxm-cv" aria-hidden="true"></canvas><div class="kxm-grid" aria-hidden="true"></div><div class="kxm-shade" aria-hidden="true"></div>' +
+      '<div class="kxm-top"><p>' + h.esc(X.sub || kxPlain(H.role)) + '</p></div><div class="kxm-bot"><small>[ ' + h.esc(X.heading || kxTitle(c)) + " ]</small><h1>" + h.esc(name(c)) + "</h1><div>" + (kxPlace(c) ? "<span>" + h.esc(kxPlace(c)) + "</span>" : "") + "<span>" + h.esc(c.contact.footerLeft || "") + "</span></div></div></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
   }, function (root, c, h) {
     var hero = root.querySelector(".kxm-hero"), cv = root.querySelector(".kxm-cv"), g = cv.getContext("2d"), dpr = Math.min(2, window.devicePixelRatio || 1), W = 0, H = 0, cells = [], cols = 0, rows = 0, sz = 0, raf = 0, t0 = 0, mx = -9, my = -9, im = new Image(), ok = false, accent = getComputedStyle(root).getPropertyValue("--c1").trim() || "#ffcf5a";
     function tint() { var m = /^#([0-9a-f]{6})$/i.exec(accent), n = m ? parseInt(m[1], 16) : 0xffcf5a; return [n >> 16, (n >> 8) & 255, n & 255]; }
     function sample() {
       var b = hero.getBoundingClientRect(); W = b.width; H = b.height; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      sz = W < 700 ? 9 : 12; cols = Math.ceil(W / sz); rows = Math.ceil(H / sz); cells = [];
+      sz = +hero.getAttribute("data-tile") || (W < 700 ? 9 : 12); if (W < 700) sz = Math.max(6, Math.round(sz * 0.75)); cols = Math.ceil(W / sz); rows = Math.ceil(H / sz); cells = [];
       var o = document.createElement("canvas"); o.width = cols; o.height = rows; var x = o.getContext("2d"), data = null, T = tint();
       if (ok) { try { var s = Math.max(cols / im.width, rows / im.height), w = im.width * s, hh = im.height * s; x.drawImage(im, (cols - w) / 2, (rows - hh) * 0.3, w, hh); data = x.getImageData(0, 0, cols, rows).data; } catch (e) { data = null; } }
       for (var r = 0; r < rows; r++) for (var q = 0; q < cols; q++) {
@@ -1534,15 +1539,17 @@
     ".k-kx-desk .kx-eb{font-family:var(--px);font-size:13px;letter-spacing:.05em}.k-kx-desk .kx-skl li{border-radius:14px}.k-kx-desk .kx-skl{gap:14px;background:none;border:0}.k-kx-desk .kx-skl li{border:1px solid var(--line)}",
     "@media(max-width:620px){.kxd-pic:nth-child(n+5){display:none}}@media(prefers-reduced-motion:reduce){.kxd-dust{animation:none}}",
   ], function (c, h) {
-    var H = c.hero, P = c.projects.items.slice(0, 6), tilts = [-3, 2, -1.5, 2.5, -2, 1.5];
-    if (P.length < 4) P = P.concat([{}, {}, {}, {}, {}, {}]).slice(0, 6);   // (no work pictures yet: the theme's own stand in)
+    var H = c.hero, X = kxOpt(c), mine = (X.pics || []).filter(function (p) { return p && p.image; }).slice(0, 8), tilts = [-3, 2, -1.5, 2.5, -2, 1.5];
+    // The line's pictures: the layout's own, otherwise the work's (the theme's own stand in while there are none); none when switched off.
+    var P = X.noLine ? [] : mine.length ? mine : c.projects.items.slice(0, 6);
+    if (!X.noLine && !mine.length && P.length < 4) P = P.concat([{}, {}, {}, {}, {}, {}]).slice(0, 6);
     var folder = '<svg viewBox="0 0 92 76" aria-hidden="true"><path d="M6 14a6 6 0 0 1 6-6h20l8 9h40a6 6 0 0 1 6 6v6H6z" fill="#c98f45"/><rect x="6" y="22" width="80" height="48" rx="7" fill="#eab564"/><rect x="14" y="62" width="64" height="2.5" rx="1.2" fill="#c98f45" opacity=".7"/></svg>';
     var note = '<svg viewBox="0 0 92 76" aria-hidden="true"><path d="M24 4h34l14 14v50a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f6efe4"/><path d="M58 4v10a4 4 0 0 0 4 4h10z" fill="#d9cfbf"/><rect x="28" y="18" width="14" height="5" rx="2" fill="#e2553d"/><g fill="#b5ab9b"><rect x="28" y="32" width="36" height="2.5" rx="1"/><rect x="28" y="40" width="36" height="2.5" rx="1"/><rect x="28" y="48" width="24" height="2.5" rx="1"/><rect x="28" y="56" width="32" height="2.5" rx="1"/></g></svg>';
     var app = '<svg viewBox="0 0 92 76" aria-hidden="true"><rect x="12" y="4" width="68" height="68" rx="16" fill="#d8452f"/><rect x="18" y="10" width="56" height="56" rx="11" fill="none" stroke="#f6c9bd" stroke-width="2.5"/><circle cx="46" cy="34" r="9" fill="none" stroke="#fff" stroke-width="3.5"/><rect x="41" y="46" width="10" height="3.5" rx="1.5" fill="#fff"/><rect x="42.5" y="52" width="7" height="3" rx="1.5" fill="#fff"/></svg>';
     var secs = kxSecs(c), icons = secs.map(function (s) { return '<a class="kxd-ic" href="#' + s.id + '">' + (s.id === "about" ? note : s.id === "contact" ? app : folder) + "<span>" + h.esc(String(s.navLabel || s.id).toLowerCase()) + (s.id === "about" ? ".txt" : "") + "</span></a>"; }).join("");
     var first = (name(c) || "?").charAt(0).toUpperCase();
-    return '<main id="top"><section class="kxd-hero"><div class="kxd-dust" aria-hidden="true"></div>' + (P.length ? '<div class="kxd-line" aria-hidden="true">' + P.map(function (p, i) { return '<div class="kxd-pic" style="--t:' + tilts[i % 6] + 'deg">' + h.itemImg(p, i + 1, "", 300) + "</div>"; }).join("") + "</div>" : '<div style="height:90px"></div>') +
-      '<div class="kxd-me"><div class="kxd-av">' + (h.heroPic ? '<img src="' + h.esc(h.heroPic) + '" alt="">' : h.esc(first)) + "</div><h1>" + h.esc(name(c)) + "</h1><p>" + h.esc(kxPlain(H.eyebrow) || kxPlain(H.role)) + '</p></div><nav class="kxd-icons" aria-label="Sections">' + icons + "</nav></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
+    return '<main id="top"><section class="kxd-hero"><div class="kxd-dust" aria-hidden="true"></div>' + (P.length ? '<div class="kxd-line" aria-hidden="true">' + P.map(function (p, i) { return '<div class="kxd-pic" style="--t:' + tilts[i % 6] + 'deg">' + h.itemImg(p, i + 1, p.caption || "", 300) + "</div>"; }).join("") + "</div>" : '<div style="height:90px"></div>') +
+      '<div class="kxd-me"><div class="kxd-av">' + (h.heroPic ? '<img src="' + h.esc(h.heroPic) + '" alt="">' : h.esc(first)) + "</div><h1>" + h.esc(name(c)) + "</h1><p>" + h.esc(X.sub || kxPlain(H.eyebrow) || kxPlain(H.role)) + '</p></div><nav class="kxd-icons" aria-label="Sections">' + icons + "</nav></section>" + kxBody(c, h, { proj: "grid" }) + "</main>";
   }, function (root, c, h) {
     // The pixel face for the labels (one small font; the page still reads without it).
     if (!document.getElementById("kxd-font")) { var l = document.createElement("link"); l.id = "kxd-font"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Silkscreen&display=swap"; document.head.appendChild(l); }

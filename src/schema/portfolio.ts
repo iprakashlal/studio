@@ -266,6 +266,29 @@ const SECTION_WORDS: Record<string, [string, Field[]][]> = {
     ["editorial-motion", [g2({ t: "text", path: "labels.letters", label: "Section heading", ph: "Letters to the editor" }, { t: "text", path: "labels.writeTo", label: "Before your email", ph: "Write to" })]]],
 };
 for (const cat of schema) for (const [kit, fields] of SECTION_WORDS[cat.id] || []) cat.cards.splice(1, 0, { title: "Words the page layout shows here", showIf: (c) => kitOf(c) === kit, fields });
+/* The immersive layouts' own settings (content.kx, read by assets/layouts.js through kxOpt): a card in the Hero section,
+ * shown only with that layout. Every box left empty keeps the layout's standard (your name, role, badge and pictures). */
+const kxIs = (id: string) => (c: any) => c?.theme?.kit === "kx-" + id;
+const kxWords = (heading: string, sub: string): Field => g2({ t: "text", path: "kx.heading", label: heading, ml: true }, { t: "text", path: "kx.sub", label: sub, ml: true });
+const kxColours = (path: string, what: string, keys: [string, string][]): Field[] => [
+  { t: "list", path, add: () => ({ name: "", ...Object.fromEntries(keys.map(([k]) => [k, ""])) }), max: 6, title: (it) => it.name || "Colour",
+    item: [{ t: "text", path: "name", label: "Name (shown when picked)" }, { t: "grid", cols: keys.length as 2 | 3, fields: keys.map(([k, label]): Field => ({ t: "color", path: k, label })) }] },
+  { t: "toggle", path: "kx.noPicker", label: `Hide the ${what} switcher from visitors` },
+];
+const KX_CARDS: [string, Field[]][] = [
+  ["gravity", [kxWords("Headline (empty: your role)", "Line under it (empty: the badge)"),
+    { t: "note", text: "The colours visitors can give the light. Empty: your theme's two colours first, then Aurora, Ice, Nebula and Tide." }, ...kxColours("kx.tones", "colour", [["a", "Bright"], ["b", "Deep"]])]],
+  ["wash", [kxWords("Big words (empty: the badge's first part)", "Line beside them (empty: your role)"),
+    { t: "note", text: "The colour mixes visitors can switch between. Empty: your theme's three colours, then one of each." }, ...kxColours("kx.washes", "colour", [["a", "First"], ["b", "Second"], ["c", "Third"]])]],
+  ["mosaic", [{ t: "image", path: "kx.image", label: "Picture built from tiles", hint: "Empty: your photo (Brand & theme → Logo icon), or a portrait in your theme's colours." },
+    kxWords("Line in brackets (empty: the badge's first part)", "Line at the top (empty: your role)"),
+    { t: "select", path: "kx.tile", label: "Tile size", options: [{ value: "", label: "Standard" }, { value: "small", label: "Small (finer picture)" }, { value: "large", label: "Large (bolder)" }] }]],
+  ["desk", [{ t: "text", path: "kx.sub", label: "Line under your name (empty: the badge)", ml: true },
+    { t: "note", text: "The pictures pegged on the line. Empty: your projects' pictures." },
+    { t: "list", path: "kx.pics", add: () => ({ caption: "" }), max: 8, title: (it) => it.caption || "Picture", item: [{ t: "image", path: "image", label: "Picture" }, { t: "text", path: "caption", label: "Description (for screen readers)" }] },
+    { t: "toggle", path: "kx.noLine", label: "No line of pictures" }]],
+];
+schema.find((c) => c.id === "hero")!.cards.splice(1, 0, ...KX_CARDS.map(([id, fields]) => ({ title: "This layout's hero", showIf: kxIs(id), fields })));
 const VELOCITY_OWN = ["Hero graphic", "Hero elements", "Background slides"];
 for (const cat of schema) {
   const m = KIT_CARDS[cat.id]; if (!m) continue;

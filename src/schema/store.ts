@@ -1,6 +1,6 @@
 import { legalChecks } from "../lib/legal";
 import { heroGfxField } from "./herogfx";
-import type { Category, Field, TemplateDef } from "./types";
+import type { Card, Category, Field, TemplateDef } from "./types";
 import { uid, vpaOk, paypalOk, httpsOk } from "../lib/util";
 import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, SHOP_THEMES, STORE_AXES, STORE_LAYOUT_AXIS, onColor, storeThemeValues } from "../themes/catalog";
 import { themeOnly, gstCategory, adminCategory, loyaltyCard, accountsCategory, accountLookCard, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard, feedsCategory } from "./common";
@@ -11,6 +11,26 @@ const FONTS_D = DISPLAY_FONTS;
 const FONTS_B = BODY_FONTS;
 const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
 const g3 = (...fields: Field[]): Field => ({ t: "grid", cols: 3, fields });
+
+/** The product-led heroes (Showroom, Big word, Rail, Scatter, Hangers, Colour block): what they show and how they move.
+ *  Shown with those layouts only; read by assets/store.js (hxOpt, hxItems). */
+const PRODUCT_HEROES = ["showroom", "bigword", "rail", "scatter", "hangers", "colorblock"];
+const productHeroCard = (): Card => ({
+  title: "Product hero", showIf: (c) => PRODUCT_HEROES.includes(c?.theme?.layout),
+  fields: [
+    { t: "note", text: "This hero shows products in the middle of the page. Leave it on your products (featured ones first), or give it pictures of its own." },
+    { t: "select", path: "home.hero.pick.source", label: "What it shows", options: [{ value: "", label: "My products, featured first" }, { value: "own", label: "Pictures I add here" }] },
+    { t: "when", path: "home.hero.pick.source", is: "own", fields: [
+      { t: "list", path: "home.hero.pick.items", add: () => ({ title: "", price: "", link: "" }), max: 14, title: (it) => it.title || "Picture",
+        item: [{ t: "image", path: "image", label: "Picture", hint: "A product on a plain or see-through background looks best." }, g3({ t: "text", path: "title", label: "Name" }, { t: "text", path: "price", label: "Price line", ph: "₹1,499" }, { t: "text", path: "link", label: "Link", ph: "shop.html", hint: "A web address, or a page of the shop such as shop.html." })] },
+    ] },
+    g3({ t: "text", path: "home.hero.pick.word", label: "Big word behind (Showroom, Big word)", ph: "Your shop's name" },
+      { t: "number", path: "home.hero.pick.count", label: "How many (Showroom, Scatter, Hangers)", min: 3, step: 1, hint: "Empty: 5, 9 and 10. Up to 9 for Showroom and Scatter, 14 for Hangers." },
+      { t: "color", path: "home.hero.pick.panel", label: "Panel colour (Colour block; empty: the accent)" }),
+    g3({ t: "select", path: "home.hero.pick.secs", label: "Next product every (Showroom)", options: [{ value: "", label: "4 seconds" }, { value: "3", label: "3 seconds" }, { value: "6", label: "6 seconds" }, { value: "10", label: "10 seconds" }, { value: "off", label: "Never (visitors step through)" }] },
+      { t: "toggle", path: "home.hero.pick.noArc", label: "Hide the arc (Showroom)" }, { t: "toggle", path: "home.hero.pick.still", label: "Keep the hero still (no floating, drifting or turning)" }),
+  ],
+});
 
 const schema: Category[] = [
   {
@@ -54,6 +74,7 @@ const schema: Category[] = [
       { title: "Hero", fields: [{ t: "text", path: "home.hero.eyebrow", label: "Small label", ml: true }, { t: "text", path: "home.hero.title", label: "Headline", ml: true }, { t: "textarea", path: "home.hero.text", label: "Text", hint: "Line breaks you type show on the site." },
         { t: "text", path: "home.hero.cta", label: "Button label" }, { t: "image", path: "home.hero.image", label: "Hero image", hint: "Wide images look best. Without one, a pattern in your colours is used." },
         { t: "videoFile", path: "home.hero.video", label: "Or a hero video", hint: "MP4 or WebM, up to 20 MB. It plays silently on a loop in the image's place; the image is shown first, while it loads. A short clip works best." }] },
+      productHeroCard(),
       { title: "Picture or graphic", fields: heroGfxField("home.hero.graphic", "Your picture, video or collage (as set above)") },
       heroSlidesCard("home.hero", "the hero image or collage"),
       { title: "Featured products", fields: [g2({ t: "text", path: "home.featuredTitle", label: "Title", ml: true }, { t: "text", path: "home.featuredText", label: "Line under the title", ml: true }),

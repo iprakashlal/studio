@@ -170,6 +170,16 @@
   }
   /** The menu bar's own colour (Brand & theme → Colours → Menu bar): painted on the part that shows as the bar (the header
    *  itself, or the floating pill inside a see-through header), with its words turned light or dark to read on it. */
+  /** One colour for all the site's words (Brand & theme → Colours → All text): body text, secondary text and headings on
+   *  the page and its cards. Words on a coloured fill (buttons, badges, dark bands) keep their own, and the readable-text
+   *  guard (fx.js) still steps in wherever a chosen colour would disappear into what it sits on. */
+  function ownFont(H) {
+    var c = H.getAttribute("data-font-color") || "";
+    if (/^#[0-9a-f]{6}$/i.test(c)) H.style.setProperty("--all-ink", c); else H.style.removeProperty("--all-ink");
+  }
+  var FONT_CSS = "html[style*='--all-ink']{--text:var(--all-ink)!important;--ink:var(--all-ink)!important;--soft:color-mix(in srgb,var(--all-ink) 74%,transparent)!important}" +
+    "html[style*='--all-ink'] body{color:var(--all-ink)}" +
+    "html[style*='--all-ink'] :is(h1,h2,h3,h4,.h1,.h2,.h3,.title,.eyebrow,.lead):not(.btn *,.badge *,.chip *,[data-ink],[data-ink] *,.has-sbg *,.cta-box *,.ctaband *,.banner *,.hx-cb-panel *,[data-hdr-paint] *){color:var(--all-ink)!important;-webkit-text-fill-color:currentColor}";
   var HDR = "header.nav,header.hdr,.hdr,header.vx-hdr,header.sp-top,body>header";
   function ownHeader(H) {
     var c = H.getAttribute("data-header-bg") || "", old = document.querySelectorAll("[data-hdr-paint]");
@@ -195,7 +205,7 @@
       return on + " body::before," + on + " .plane.p1{opacity:var(--pat-a)!important}"; })();
   function artPaint(H) {
     var p = H.getAttribute("data-pattern") || "";
-    ownPattern(H); ownHeader(H);
+    ownPattern(H); ownHeader(H); ownFont(H);
     if (!ART_NAMES[p]) { H.style.removeProperty("--nat-art"); return; }
     // the pattern's own colour and strength (Brand & theme → Colours → Pattern), else the theme's accent, faint
     var cs = getComputedStyle(H), own = H.getAttribute("data-pattern-color") || "", c = /^#[0-9a-f]{6}$/i.test(own) ? own : (cs.getPropertyValue("--c1") || cs.getPropertyValue("--accent") || "").trim() || "#888";
@@ -232,7 +242,7 @@
 
   function style() {
     if (typeof document === "undefined" || document.getElementById("nat-css")) return;
-    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS + HDR_CSS; (document.head || document.documentElement).appendChild(s);
+    var s = document.createElement("style"); s.id = "nat-css"; s.textContent = CSS + PAT_CSS + HDR_CSS + FONT_CSS; (document.head || document.documentElement).appendChild(s);
   }
 
   /** Pictures: lazy below the first screen, decoded off the main thread, and faded in when they arrive. */
@@ -279,7 +289,7 @@
     var mo = typeof MutationObserver !== "undefined" ? new MutationObserver(function (list) { for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].addedNodes.length; j++) { var n = list[i].addedNodes[j]; if (n.nodeType === 1) tidy(n.tagName === "IMG" ? n.parentNode : n); } }) : null;
     var go = function () { if (mo && document.body) mo.observe(document.body, { childList: true, subtree: true }); tidy(); };
     // a pattern, its colour or its strength changed on the page (the editor's preview): paint it again
-    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-header-bg", "data-dark"] }); } catch (e) {}
+    try { new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pattern", "data-pattern-color", "data-pattern-alpha", "data-header-bg", "data-font-color", "data-dark"] }); } catch (e) {}
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
   }
 

@@ -20,7 +20,8 @@ export type Field =
   | { t: "ref"; path: string; label: string; source: string; valueKey: string; labelKey: string; empty?: string }
   | { t: "toggle"; path: string; label: string; /** Shown as on until the owner switches it off. */ def?: boolean }
   | { t: "range"; path: string; label: string; min: number; max: number; step: number; unit?: string }
-  | { t: "color"; path: string; label: string }
+  /** border: where a Border switch beside the label keeps "on" or "off" ("" or missing: the theme's own). */
+  | { t: "color"; path: string; label: string; border?: string }
   | { t: "colorKey"; path: string; label: string }
   | { t: "shape"; path: string; label: string }
   | { t: "image"; path: string; label: string; hint?: string }

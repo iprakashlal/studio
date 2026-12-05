@@ -9,12 +9,16 @@ const sel = (a: Axis): Field => ({ t: "select", path: "theme." + a.key, label: a
 /** Brand & theme → Colours: one colour for all the site's words, the menu bar's own colour (assets/natural.js paints it), and the page pattern's own colour and strength (dots, grids, lines and the hand-drawn craft
  *  patterns alike); empty keeps the theme's. Read by assets/natural.js through html[data-pattern-color|alpha]. */
 export const PATTERN_COLOUR_FIELDS: Field[] = [
-  { t: "note", text: "Finishing touches. Leave any of these empty to keep the theme's own. The menu bar's words turn light or dark by themselves." },
+  { t: "note", text: "Finishing touches. Leave any of these empty to keep the theme's own. The words on the menu bar and on buttons turn light or dark by themselves. Border beside a button colour adds or removes its outline." },
   { t: "grid", cols: 4, fields: [
     { t: "color", path: "theme.fontColor", label: "All text" },
     { t: "color", path: "theme.headerBg", label: "Menu bar" },
     { t: "color", path: "theme.patternColor", label: "Pattern" },
     { t: "select", path: "theme.patternAlpha", label: "Pattern strength", options: [{ value: "", label: "The theme's own" }, { value: "0.06", label: "Very faint" }, { value: "0.1", label: "Faint" }, { value: "0.14", label: "Light" }, { value: "0.22", label: "Medium" }, { value: "0.32", label: "Strong" }] },
+  ] },
+  { t: "grid", cols: 2, fields: [
+    { t: "color", path: "theme.btnBg", label: "Main buttons", border: "theme.btnBorder" },
+    { t: "color", path: "theme.btn2Bg", label: "Other buttons", border: "theme.btn2Border" },
   ] },
 ];
 export const NAV_MODE_FIELD: Field = { t: "select", path: "theme.navMode", label: "Menu when scrolling", options: [

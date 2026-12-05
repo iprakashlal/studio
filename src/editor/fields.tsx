@@ -307,15 +307,24 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
           </div>
         </Field>
       );
-    case "color":
+    case "color": {
+      const bp = f.border, bv = bp ? String(getP(obj, bp) ?? "") : "", bOn = bv === "on";
+      const aside = bp ? (
+        <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-ink-300" title={bv ? (bOn ? "Border shown" : "No border") : "The theme's own border; switch to choose"}>
+          <span>Border</span>
+          <input type="checkbox" className="peer sr-only" aria-label={`Border: ${f.label}`} checked={bOn} onChange={(e) => { setP(obj, bp, e.target.checked ? "on" : "off"); bump(); }} />
+          <span aria-hidden className={`relative h-4 w-7 flex-none rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400 after:absolute after:left-[2px] after:top-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition ${bOn ? "bg-brand-500 after:translate-x-3" : bv ? "bg-ink-600" : "bg-ink-700 opacity-70"}`} />
+          {bv && <button type="button" className="text-ink-500 hover:text-ink-100" title="Back to the theme's own border" aria-label={`Theme's own border: ${f.label}`} onClick={(e) => { e.preventDefault(); setP(obj, bp, ""); bump(); }}>↺</button>}
+        </label>) : undefined;
       return (
-        <Field label={f.label} htmlFor={id}>
+        <Field label={f.label} htmlFor={id} aside={aside}>
           <div className="flex gap-2">
             <input type="color" aria-label={`${f.label} picker`} className="h-[42px] w-11 flex-none cursor-pointer rounded-lg border border-ink-600 bg-ink-950 p-0" value={/^#[0-9a-f]{6}$/i.test(val) ? val : "#000000"} onChange={(e) => set(e.target.value)} />
             <ColorText id={id} value={val} onValid={set} />
           </div>
         </Field>
       );
+    }
     case "colorKey": {
       const theme = getP(root, tpl.themePath) || {};
       return (

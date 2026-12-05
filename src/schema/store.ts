@@ -46,7 +46,7 @@ const schema: Category[] = [
         ...logoFields("brand.logo", 38, "the home page's title"),
         { t: "toggle", path: "brand.showName", label: "Show the store name next to the logo" }] },
       { title: "Announcement bar", fields: [{ t: "toggle", path: "brand.showAnnouncement", label: "Show the bar above the menu" }, { t: "text", path: "brand.announcement", label: "Message", ml: true }] },
-      { title: "Colours", fields: [g3(
+      { title: "Colours", fields: [{ t: "paletteFrom" }, g3(
         { t: "color", path: "theme.bg", label: "Background" }, { t: "color", path: "theme.surface", label: "Cards" }, { t: "color", path: "theme.text", label: "Text" },
         { t: "color", path: "theme.soft", label: "Secondary text" }, { t: "color", path: "theme.line", label: "Borders" }, { t: "color", path: "theme.accent", label: "Accent & buttons" },
         { t: "color", path: "theme.accent2", label: "Second accent" }, { t: "color", path: "theme.sale", label: "Sale & badges" })] },

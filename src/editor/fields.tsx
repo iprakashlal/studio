@@ -10,7 +10,7 @@ import { pdfToText } from "../lib/pdftext";
 import { clearPhotos, fillPhotos, findPhotos, photosUsed, photoWords, type PhotoSet } from "../lib/photoset";
 import { accentFromImage } from "../lib/tint";
 import { EVERY_THEME, Motifs, Natural, THEMES, type Theme } from "../themes/catalog";
-import { genresOf, savedStyle, styleOnly, themesOfGenre, uiChoice, uiLookOf, uiStylesOf } from "../themes/themestyle";
+import { COLOUR_KEYS, darkBg, genresOf, savedStyle, styleOnly, themesOfGenre, uiChoice, uiLookOf, uiStylesOf } from "../themes/themestyle";
 import { limitThemes } from "../themes/limit";
 import { themeCode } from "../themes/codes";
 import type { Field as F, TemplateDef } from "../schema/types";
@@ -354,6 +354,8 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
       return <ThemesField />;
     case "themeStyle":
       return <ThemeStyleField />;
+    case "paletteFrom":
+      return <PaletteFromField />;
     case "adminThemes":
       return <AdminThemesField />;
     case "adminSections":
@@ -784,14 +786,21 @@ export function adminThemeChoice(root: any, all: Theme[]): { mode: "current" | "
  *  layout, page style included. “Another” steps to the
  *  next theme of it; “Current saved theme” puts back the style the site had when it was opened. Kept in content.theme.genre /
  *  genreAt so the choice shows when the site is opened again. */
+/** The themes a Theme style choice draws from (light or dark as the saved site first). */
+function styleThemes(tpl: TemplateDef, T: any, g: string): Theme[] {
+  const themes: Theme[] = tpl.themes || THEMES, look = uiLookOf(g);
+  return look ? uiStylesOf(tpl.id, themes).find((x) => x.look === look)?.themes || [] : themesOfGenre(themes, g, darkBg(savedStyle(T).bg));
+}
+/** Colours → “Saved colours”: the colour keys go back to the saved ones (the rest of the Theme style stays). */
+const keepSavedColours = (T: any) => { const base = savedStyle(T); for (const k of COLOUR_KEYS) if (k in base) { if (base[k] === undefined) delete T[k]; else T[k] = base[k]; } };
+
 function ThemeStyleField() {
   const { tpl, root, bump } = useCtx();
   const themes: Theme[] = tpl.themes || THEMES, T = root.theme || (root.theme = {});
   const base = savedStyle(T);
   const { moods, kinds } = useMemo(() => genresOf(themes), [themes]);
   const ui = useMemo(() => uiStylesOf(tpl.id, themes), [themes, tpl]);
-  const bg = /^#[0-9a-f]{6}$/i.test(T.bg || "") ? parseInt(T.bg.slice(1), 16) : 0xffffff, dark = (0.299 * (bg >> 16) + 0.587 * ((bg >> 8) & 255) + 0.114 * (bg & 255)) / 255 < 0.45;
-  const listOf = (g: string) => { const look = uiLookOf(g); return look ? ui.find((x) => x.look === look)?.themes || [] : themesOfGenre(themes, g, dark); };
+  const listOf = (g: string) => styleThemes(tpl, T, g);
   const atSaved = Object.keys(base).every((k) => JSON.stringify(T[k]) === JSON.stringify(base[k]));
   const choice = atSaved ? "" : T.genre || "";
   const list = choice ? listOf(choice) : [];
@@ -802,6 +811,7 @@ function ThemeStyleField() {
     // one; a mood or kind of site changes colours and type and keeps the skin.
     const i = of.length ? at % of.length : 0;
     if (of.length) Object.assign(T, styleOnly(tpl.themeValues(of[i])));
+    if (T.paletteFrom === "saved") keepSavedColours(T); // Colours → Saved colours: only fonts, cards, buttons and effects change
     if (look) T.skin = look;
     T.genre = g; T.genreAt = i; bump();
   };
@@ -818,6 +828,33 @@ function ThemeStyleField() {
         {list.length > 1 && <button type="button" className="btn btn-sm shrink-0" title={`Another style like this (${(T.genreAt || 0) + 1} of ${list.length})`} onClick={() => choose(choice, (T.genreAt || 0) + 1)}>↻ Another</button>}
       </div>
       <span className="text-[12px] text-ink-400">Changes colours, fonts, cards, buttons and effects. The layout stays as it is. “Current saved theme” puts back the style as last saved.</span>
+    </div>
+  );
+}
+
+/** Theme & layout → Colours: the saved colours, or the colours of the Theme style picked under Layout. Switching puts the
+ *  chosen palette on at once (the colour boxes below follow). Kept in content.theme.paletteFrom ("saved", or unset). */
+function PaletteFromField() {
+  const { tpl, root, bump } = useCtx();
+  const T = root.theme || (root.theme = {}), saved = T.paletteFrom === "saved";
+  const set = (keep: boolean) => {
+    if (keep) { T.paletteFrom = "saved"; keepSavedColours(T); }
+    else {
+      delete T.paletteFrom;
+      const of = T.genre ? styleThemes(tpl, T, T.genre) : [], th = of.length ? of[(T.genreAt || 0) % of.length] : undefined;
+      if (th) { const v = tpl.themeValues(th) as Record<string, unknown>; for (const k of COLOUR_KEYS) if (k in v) T[k] = v[k]; }
+    }
+    bump();
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="label">Colour palette</span>
+      <div className="grid max-w-md grid-cols-2 gap-1 rounded-xl border border-ink-600 p-1" role="radiogroup" aria-label="Colour palette">
+        {([[true, "Saved colours"], [false, "Theme style colours"]] as const).map(([k, l]) => (
+          <button key={l} type="button" role="radio" aria-checked={saved === k} onClick={() => saved !== k && set(k)} className={`h-9 rounded-lg text-[13px] font-semibold transition ${saved === k ? "bg-ink-700 text-ink-100" : "text-ink-400 hover:text-ink-100"}`}>{l}</button>
+        ))}
+      </div>
+      <span className="text-[12px] text-ink-400">{saved ? "The colours below stay as saved, whatever Theme style you pick: it changes only fonts, cards, buttons and effects." : T.genre ? "The colours below come from the Theme style picked under Layout." : "Pick a Theme style under Layout to change the colours with it; you can still edit each colour below."}</span>
     </div>
   );
 }

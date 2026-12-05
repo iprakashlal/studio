@@ -44,7 +44,7 @@ const schema: Category[] = [
         { t: "range", path: "theme.logoRadius", label: "Logo shape: 0 = square, 50 = circle", min: 0, max: 50, step: 1, unit: "%" },
         ...logoFields("brand.logo", 36),
         { t: "toggle", path: "brand.showName", label: "Show the event name next to the logo" }] },
-      { title: "Colours", fields: [g3(
+      { title: "Colours", fields: [{ t: "paletteFrom" }, g3(
         { t: "color", path: "theme.bg", label: "Background" }, { t: "color", path: "theme.surface", label: "Cards" }, { t: "color", path: "theme.text", label: "Text" },
         { t: "color", path: "theme.soft", label: "Secondary text" }, { t: "color", path: "theme.line", label: "Borders" }, { t: "color", path: "theme.deep", label: "Dark panels & footer" },
         { t: "color", path: "theme.c1", label: "Primary (buttons, links)" }, { t: "color", path: "theme.c2", label: "Secondary" }, { t: "color", path: "theme.c3", label: "Highlight" })] },

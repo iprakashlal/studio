@@ -45,6 +45,8 @@ export type Field =
   | { t: "themes" }
   /** Theme & layout → Layout: a genre whose theme style (not layout) is put on the site (themes/themestyle.ts). */
   | { t: "themeStyle" }
+  /** Theme & layout → Colours: the saved colours, or the colours of the Theme style picked (themes/themestyle.ts). */
+  | { t: "paletteFrom" }
   /** Studio only: which themes the site's own admin page offers (content.cms.themes). */
   | { t: "adminThemes" }
   /** Studio only: which sections this site's own admin page shows (content.cms.hide lists the hidden ones). */

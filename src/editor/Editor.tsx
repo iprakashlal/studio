@@ -5,7 +5,7 @@ import { packMedia } from "../lib/pictures";
 import { pushPref } from "../lib/prefs";
 import { tourSections } from "../ui/Tour";
 import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from "react";
-import type { TemplateDef } from "../schema/types";
+import type { Field, TemplateDef } from "../schema/types";
 import { Ctx, FieldView, openListItem, type EditorCtx } from "./fields";
 import { locateField } from "./locate";
 import { NavDrawer } from "./NavDrawer";
@@ -23,6 +23,20 @@ const LOOK_GROUP = "Look & feel";
 export type ExtraPanel = { id: string; label: string; group: string; desc: string; render: () => ReactNode };
 
 /** Category navigation + the cards of the selected category. Mutates `draft` and calls `onChange`. */
+/** Field types that choose a theme or its style. */
+const LOOK_FIELDS = ["themes", "themeStyle", "paletteFrom", "adminThemes"];
+/** A card's fields without those that set the site's look (theme pickers, every setting under content.theme and the
+ *  sections' own backgrounds); a group left with nothing but notes goes too. */
+function withoutLook(fields: Field[]): Field[] {
+  const out: Field[] = [];
+  for (const f of fields as any[]) {
+    if (LOOK_FIELDS.includes(f.t) || (typeof f.path === "string" && /^(theme|sectionBg)\./.test(f.path) && f.t !== "list")) continue;
+    if (Array.isArray(f.fields)) { const inner = withoutLook(f.fields); if (inner.some((x: any) => x.t !== "note")) out.push({ ...f, fields: inner }); continue; }
+    out.push(f);
+  }
+  return out;
+}
+
 export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf }: {
   tpl: TemplateDef;
   draft: any;
@@ -72,7 +86,11 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // A client Studio whose partner switched the festival overlay off doesn't show it at all.
   const noFestival = !site && studioHidden().has("festival");
   const shown = tpl.schema.filter((c) => (!c.showIf || c.showIf(draft)) && !cmsHide.includes(c.id) && !(site && c.siteIf && !cmsAllow.includes(c.siteIf)) && !(c.id === "festival" && noFestival)).map((c) => (site && c.site ? { ...c, label: c.site.label || c.label, group: c.site.group || c.group } : c));
-  const nav0 = applyMenu(shown, extras.filter((e) => !cmsHide.includes(e.id)), menu);
+  // Without its website preview (content.cms.preview off, the standard), a site's admin page doesn't change the look: the
+  // settings that set the theme, layout, colours or fonts are left out, and a card or a section left with none goes too.
+  const lookOff = site && !draft?.cms?.preview;
+  const shownL = lookOff ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
+  const nav0 = applyMenu(shownL, extras.filter((e) => !cmsHide.includes(e.id)), menu);
   const byOwnerDay = !menu?.items?.length ? MENU_LAYOUTS[tpl.id] : undefined;
   const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0) : nav0;
   // The admin (in the Studio and on the site) keeps the setup that makes it work (sign-in people, email, codes, payments) together in one place, each once.

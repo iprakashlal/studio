@@ -246,6 +246,9 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
   const [cat, setCat] = useState("");
   // Analytics needs the whole width: the preview steps aside while it is open.
   const wide = cat === "analytics";
+  // The preview can be put away on large screens (remembered on this device); the editor then uses the whole width.
+  const [pvOff, setPvOff] = useState(() => { try { return localStorage.getItem("site-admin-pv-off") === "1"; } catch { return false; } });
+  const togglePv = () => setPvOff((o) => { try { localStorage.setItem("site-admin-pv-off", o ? "0" : "1"); } catch { /* private mode */ } return !o; });
 
   const load = useCallback(async () => {
     setErr("");
@@ -482,6 +485,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>
+          {!wide && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={!pvOff} onClick={togglePv} title={pvOff ? "Show the live preview beside the editor" : "Put the preview away and use the whole width for editing"}>{pvOff ? "Show preview" : "Hide preview"}</button>}
           <a className="btn btn-sm" data-tour="view" href="./" target="_blank" rel="noopener">View site ↗</a>
           <button type="button" role="switch" aria-checked={!!draft.maintenance?.on} className={`btn btn-sm ${draft.maintenance?.on ? "border-amber-400/60 text-amber-200" : ""}`} title="Shows a maintenance page to visitors instead of the site. Takes effect when you publish. Its text is under Publish & admin." onClick={() => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); }}>Maintenance: {draft.maintenance?.on ? "On" : "Off"}</button>
           {dirty || !draftSha
@@ -512,9 +516,9 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
       )}
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || wide ? "flex" : "hidden"}`}>
-          <Editor site menu={cleanMenu(info.menu)} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} />
+          <Editor site menu={cleanMenu(info.menu)} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} />
         </div>
-        <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
+        <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
         </div>
       </div>

@@ -37,7 +37,15 @@ function withoutLook(fields: Field[]): Field[] {
   return out;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf, noLook = false }: {
+/** A card that needs the whole row when cards sit side by side: lists, long texts, connections and big cards. */
+function bigCard(fields: any[]): boolean {
+  let n = 0;
+  const walk = (fs: any[]): boolean => fs.some((f) => { if (!f) return false; if (f.t === "grid") return walk(f.fields || []); if (f.t !== "note") n++;
+    return ["list", "mailtpl", "connection", "images", "strings", "themes", "adminThemes", "adminSections", "code", "codeTemplate", "legalPages", "translations", "siteWords", "feedLinks", "previewPages", "googleReviews", "presets", "a11yCheck", "adminLook", "themeStyle"].includes(f.t) || (f.t === "textarea" && (f.rich || f.code || (f.rows || 0) > 5)); });
+  return walk(fields || []) || n > 6;
+}
+
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf, noLook = false, full = false }: {
   tpl: TemplateDef;
   draft: any;
   version: number;
@@ -52,6 +60,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   menu?: MenuCfg;
   /** Leave out the settings that change the look (the Studio's project editor with its live preview switched off). */
   noLook?: boolean;
+  /** No live preview beside the editor: use the whole width, with smaller cards side by side on large screens. */
+  full?: boolean;
   /** The site's own Cloudflare database, when it is hosted on one. */
   cf?: EditorCtx["cf"];
 }) {
@@ -267,13 +277,16 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
           {!found && !(drawer && !wide) && <button type="button" className="mt-auto hidden rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-ink-500 hover:bg-ink-800 hover:text-ink-200 md:block" onClick={() => { const v = drawer ? "list" : "drawer"; setNavView(v); keep("studio-nav", v); pushPref({ nav: { view: v as "drawer" | "list" } }); }}>{drawer ? "Show the full list instead" : "Show as a drawer with icons"}</button>}
         </nav>
         <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
-          <div className={`mx-auto flex ${extra?.id === "analytics" ? "max-w-[1400px]" : "max-w-5xl"} flex-col gap-4 px-4 py-5 sm:px-6`}>
-            <div key={landed} data-tour="section-head" className={landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : undefined}>
+          <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex ${extra?.id === "analytics" ? "max-w-[1400px]" : "max-w-5xl"} flex-col gap-4 px-4 py-5 sm:px-6`}>
+            <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>
               <h2 className="text-lg font-extrabold">{entry?.label}</h2>
               <p className="mt-1 text-sm text-ink-400">{entry?.desc}</p>
             </div>
-            {!entry?.extra && (() => { const shownPd = new Set<string>(); return entry?.cards.filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft))).map(({ card, cat: from }) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); return (
-              <section key={from + ":" + card.title} className="card flex flex-col gap-4 p-4 sm:p-5">
+            {!entry?.extra && (() => { const shownPd = new Set<string>(), list = entry?.cards.filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft))) || [];
+              // side by side: small cards go in pairs; a big card, or a small one with no partner beside it, takes the whole row
+              const span: boolean[] = []; if (full) { let i = 0; while (i < list.length) { if (bigCard(list[i].card.fields) || i + 1 >= list.length || bigCard(list[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
+              return list.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); return (
+              <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${full && span[ci] ? "xl:col-span-2" : ""}`}>
                 <h3 className="text-[15px] font-extrabold">{card.title}</h3>
                 <DefaultsLock root={draft} secs={secs} quiet={quiet} onChange={onChange} site={site}>{(use) => {
                   if (!use) return card.fields.map((f, i) => <FieldView key={i} f={f} obj={draft} base={from} />);
@@ -283,7 +296,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                 }}</DefaultsLock>
               </section>
             ); }); })()}
-            {extra?.render()}
+            {full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
           </div>
         </div>
       </div>

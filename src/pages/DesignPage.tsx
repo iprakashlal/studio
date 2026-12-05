@@ -819,6 +819,10 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   // When every question is answered (big-question layout): the answers become a stack of cards; scrolling, the arrow
   // keys or a swipe move through them, and the last card is "Your preview is ready".
   const [deckAt, setDeckAt] = useState(-1), [deckEdit, setDeckEdit] = useState<string | null>(null);
+  // While an answer is being changed, or the preview is being made again after a change, the preview button waits.
+  const updating = finished && !ready, editingNow = !!deckEdit || !!editId || !!back;
+  const [justEdited, setJustEdited] = useState<string | null>(null);
+  useEffect(() => { if (ready) setJustEdited(null); }, [ready]);
   const deckN = answered.length + 1, deckI = deckAt < 0 || deckAt >= deckN ? deckN - 1 : deckAt;
   useEffect(() => { if (!finished) { setDeckAt(-1); setDeckEdit(null); } }, [finished]);
   useEffect(() => {
@@ -891,7 +895,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
         {showSteps && <DiySteps a={a} cur={cur} finished={finished} />}
         <span className="diy-hr ml-auto flex shrink-0 items-center gap-2">
           {cur && chatStarted && !needMail && !focusOn && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
-          {design && a.name && <button type="button" className="btn btn-sm" onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
+          {design && a.name && <button type="button" className="btn btn-sm" disabled={editingNow || updating} title={editingNow ? "Finish changing your answer first." : updating ? "Your preview is being updated." : undefined} onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
           {chatStarted && <button type="button" className="btn btn-ghost btn-sm" onClick={restart}>{word("restartBtn")}</button>}
           {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my web</a>}
           {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon />Help</button>}
@@ -932,9 +936,10 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
                         <p className="diy-fq-kick text-brand-400">{i + 1} → {STEP_LABEL[c.x.id] || "Answer"}</p>
                         <h2 className="m-0 text-[clamp(20px,2.4vw,28px)] font-extrabold leading-snug tracking-tight">{c.x.ask(a)}</h2>
                         {deckEdit === c.x.id && c.x.type !== "file"
-                          ? <div className="diy-fq-ans"><AnswerEdit s={c.x} a={a} onSave={(id, v) => { saveAnswer(id, v); setDeckEdit(null); }} onCancel={() => setDeckEdit(null)} /></div>
+                          ? <div className="diy-fq-ans"><AnswerEdit s={c.x} a={a} onSave={(id, v) => { saveAnswer(id, v); setDeckEdit(null); setJustEdited(id); }} onCancel={() => setDeckEdit(null)} /></div>
                           : <p className="m-0 whitespace-pre-line text-[18px] leading-relaxed text-ink-100">{a[c.x.id] ? sayAnswer(c.x, a) : <i className="text-ink-500">Skipped</i>}</p>}
-                        {deckEdit !== c.x.id && <div><button type="button" className="btn btn-sm" onClick={() => (c.x!.type === "file" ? rewind(c.x!.id) : setDeckEdit(c.x!.id))}>✎ Change this answer</button></div>}
+                        {deckEdit !== c.x.id && <div><button type="button" className="btn btn-sm" disabled={updating} onClick={() => (c.x!.type === "file" ? rewind(c.x!.id) : setDeckEdit(c.x!.id))}>✎ Change this answer</button></div>}
+                        {justEdited === c.x.id && updating && <div className="max-w-sm"><WaitPct label="Updating your preview" secs={6} /></div>}
                       </> : <>
                         {writing && <WaitPct label={word("writing")} />}
                         {ready && readyBody}

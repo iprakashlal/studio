@@ -514,10 +514,10 @@ const spreadPages = (list: Theme[]): Theme[] => {
 /** Themes made for the newer hand-built pages (Gravity, Colour wash, Mosaic, Desk): id, name, tags, the nine colours
  *  (bg surface deep text soft line c1 c2 c3), heading font, text font, page. They take the rest from a plain base. */
 const NEW_ROWS: [string, string, string, string, string, string, string][] = [
-  ["gravity-aurora", "Gravity Aurora", "Dark Tech Bold", "#05060F #0D1024 #02030A #EEF1FF #9AA3C7 #1D2244 #6FD6FF #3B46FF #FF9EE6", "Sora", "Inter", "kx-gravity"],
-  ["wash-studio", "Wash Studio", "Light Bold Playful", "#F3F0EA #FFFFFF #141414 #141414 #5B5852 #D9D4CB #2F46FF #F0392B #F6C62E", "Unbounded", "Inter", "kx-wash"],
-  ["mosaic-gold", "Mosaic Gold", "Dark Tech Retro", "#07070A #121218 #030305 #F3EFE6 #A39D8F #26252C #FFC857 #FF7A45 #7FC8FF", "Chakra Petch", "IBM Plex Sans", "kx-mosaic"],
-  ["desk-darkroom", "Desk Darkroom", "Dark Playful Retro", "#170806 #24100C #0C0403 #FBEEDD #C9A892 #3E211A #D8452F #EAB564 #7FB7A4", "DM Serif Display", "Karla", "kx-desk"],
+  ["gravity-aurora", "Gravity Aurora", "Dark Tech Bold YouTuber Trading", "#05060F #0D1024 #02030A #EEF1FF #9AA3C7 #1D2244 #6FD6FF #3B46FF #FF9EE6", "Sora", "Inter", "kx-gravity"],
+  ["wash-studio", "Wash Studio", "Light Bold Playful Influencer Model Craft", "#F3F0EA #FFFFFF #141414 #141414 #5B5852 #D9D4CB #2F46FF #F0392B #F6C62E", "Unbounded", "Inter", "kx-wash"],
+  ["mosaic-gold", "Mosaic Gold", "Dark Tech Retro YouTuber Sports", "#07070A #121218 #030305 #F3EFE6 #A39D8F #26252C #FFC857 #FF7A45 #7FC8FF", "Chakra Petch", "IBM Plex Sans", "kx-mosaic"],
+  ["desk-darkroom", "Desk Darkroom", "Dark Playful Retro Craft Education Homemade", "#170806 #24100C #0C0403 #FBEEDD #C9A892 #3E211A #D8452F #EAB564 #7FB7A4", "DM Serif Display", "Karla", "kx-desk"],
 ];
 const NEW_THEMES: Theme[] = NEW_ROWS.filter((r) => Layouts.has(r[6])).map(([id, name, tags, cols, display, body, kit]) => {
   const base = BASE_THEMES.find((t) => t.id === "rose-noir") || BASE_THEMES[0], c = cols.split(" ");
@@ -544,23 +544,23 @@ export const THEMES: Theme[] = ALL_THEMES.filter((t) => !RETIRED_THEMES.has(t.id
 /** Shop-only themes, one for each product-led hero (Showroom, Big word, Rail, Scatter, Hangers, Colour block), two each:
  *  id, name, tags, colours (bg surface deep text soft line c1 c2 c3), heading font, text font, hero, product card. */
 const SHOP_ROWS: [string, string, string, string, string, string, string, string][] = [
-  ["shop-showroom", "Showroom Silver", "Light Modern Minimal", "#ECECEA #F7F7F5 #1A1A1A #151515 #6A6A66 #D9D9D5 #151515 #E4572E #8A8A85", "Oswald", "Inter", "showroom", "minimal"],
-  ["shop-showroom-night", "Showroom Night", "Dark Modern Bold", "#0E0F11 #17191C #060708 #F2F2EF #9A9C9F #26292D #F2F2EF #FF6B2C #7AA6FF", "Oswald", "Inter", "showroom", "minimal"],
-  ["shop-bigword", "Big Word Olive", "Light Bold Fashion", "#DCDFCF #EEF0E4 #23261C #1C1F16 #5C614F #C5CAB4 #2A2E22 #B4532A #6C7A4C", "Anton", "Inter", "bigword", "tall"],
-  ["shop-bigword-steep", "Big Word Steep", "Light Minimal Modern", "#E6E6E4 #F5F5F3 #111111 #0E0E0E #5B5B58 #D1D1CE #0E0E0E #2FBF86 #7A7A76", "Inter", "Inter", "bigword", "float"],
-  ["shop-rail", "Rail Leather", "Light Classy Warm", "#F3F1EC #FFFFFF #1E1B16 #1E1B16 #6E675C #E2DDD3 #1E1B16 #C8742E #8E6E4A", "DM Sans", "DM Sans", "rail", "framed"],
-  ["shop-rail-tech", "Rail Gadget", "Dark Tech Modern", "#0B0D12 #141821 #05070A #EEF1F6 #8D95A6 #232A38 #4F8BFF #22D3A6 #FFB547", "Space Grotesk", "Inter", "rail", "framed"],
-  ["shop-scatter", "Scatter Helmet", "Light Playful Bold", "#F1F2F0 #FFFFFF #15171A #15171A #5E6368 #DADDDF #FF6A2B #1D7A4E #2D63E2", "Sora", "Inter", "scatter", "minimal"],
-  ["shop-scatter-kiln", "Scatter Kiln", "Light Warm Playful", "#F4EFE6 #FFFBF4 #2A2018 #2A2018 #7A6A58 #E6DCCB #D3542B #2F5FA7 #E3A93A", "Fraunces", "DM Sans", "scatter", "polaroid"],
-  ["shop-hangers", "Hangers North", "Light Bold Modern", "#EFEFEC #FFFFFF #121212 #121212 #5F5F5B #D8D8D3 #F2612B #1F3A5F #8BB6E0", "Archivo Black", "Inter", "hangers", "tall"],
-  ["shop-hangers-dark", "Hangers Night", "Dark Bold Fashion", "#101113 #1A1B1E #070708 #F1F1EE #9A9A96 #2A2B2F #F2C14E #E2553D #6FA8DC", "Bebas Neue", "Work Sans", "hangers", "tall"],
-  ["shop-colorblock", "Colour Block Sea", "Bold Playful Modern", "#EAF4EF #FFFFFF #0C3B2A #0C2E22 #4D6B5F #CFE3D8 #1F9D6B #F2C14E #0C3B2A", "Archivo Black", "Inter", "colorblock", "float"],
-  ["shop-colorblock-berry", "Colour Block Berry", "Bold Playful Warm", "#FBEFF2 #FFFFFF #3A0F1E #2E0C18 #7A4A5A #F0D4DC #C2185B #FFB547 #3A0F1E", "Unbounded", "Manrope", "colorblock", "overlay"],
+  ["shop-showroom", "Showroom Silver", "Light Modern Minimal Luxury", "#ECECEA #F7F7F5 #1A1A1A #151515 #6A6A66 #D9D9D5 #151515 #E4572E #8A8A85", "Oswald", "Inter", "showroom", "minimal"],
+  ["shop-showroom-night", "Showroom Night", "Dark Modern Bold Luxury Sports", "#0E0F11 #17191C #060708 #F2F2EF #9A9C9F #26292D #F2F2EF #FF6B2C #7AA6FF", "Oswald", "Inter", "showroom", "minimal"],
+  ["shop-bigword", "Big Word Olive", "Light Bold Elegant Model Influencer", "#DCDFCF #EEF0E4 #23261C #1C1F16 #5C614F #C5CAB4 #2A2E22 #B4532A #6C7A4C", "Anton", "Inter", "bigword", "tall"],
+  ["shop-bigword-steep", "Big Word Steep", "Light Minimal Modern Sports", "#E6E6E4 #F5F5F3 #111111 #0E0E0E #5B5B58 #D1D1CE #0E0E0E #2FBF86 #7A7A76", "Inter", "Inter", "bigword", "float"],
+  ["shop-rail", "Rail Leather", "Light Classy Warm Luxury Craft", "#F3F1EC #FFFFFF #1E1B16 #1E1B16 #6E675C #E2DDD3 #1E1B16 #C8742E #8E6E4A", "DM Sans", "DM Sans", "rail", "framed"],
+  ["shop-rail-tech", "Rail Gadget", "Dark Tech Modern YouTuber", "#0B0D12 #141821 #05070A #EEF1F6 #8D95A6 #232A38 #4F8BFF #22D3A6 #FFB547", "Space Grotesk", "Inter", "rail", "framed"],
+  ["shop-scatter", "Scatter Helmet", "Light Playful Bold Sports", "#F1F2F0 #FFFFFF #15171A #15171A #5E6368 #DADDDF #FF6A2B #1D7A4E #2D63E2", "Sora", "Inter", "scatter", "minimal"],
+  ["shop-scatter-kiln", "Scatter Kiln", "Light Warm Playful Craft Homemade", "#F4EFE6 #FFFBF4 #2A2018 #2A2018 #7A6A58 #E6DCCB #D3542B #2F5FA7 #E3A93A", "Fraunces", "DM Sans", "scatter", "polaroid"],
+  ["shop-hangers", "Hangers North", "Light Bold Modern Influencer", "#EFEFEC #FFFFFF #121212 #121212 #5F5F5B #D8D8D3 #F2612B #1F3A5F #8BB6E0", "Archivo Black", "Inter", "hangers", "tall"],
+  ["shop-hangers-dark", "Hangers Night", "Dark Bold Elegant Model", "#101113 #1A1B1E #070708 #F1F1EE #9A9A96 #2A2B2F #F2C14E #E2553D #6FA8DC", "Bebas Neue", "Work Sans", "hangers", "tall"],
+  ["shop-colorblock", "Colour Block Sea", "Bold Playful Modern Nature", "#EAF4EF #FFFFFF #0C3B2A #0C2E22 #4D6B5F #CFE3D8 #1F9D6B #F2C14E #0C3B2A", "Archivo Black", "Inter", "colorblock", "float"],
+  ["shop-colorblock-berry", "Colour Block Berry", "Bold Playful Warm Homemade Festive", "#FBEFF2 #FFFFFF #3A0F1E #2E0C18 #7A4A5A #F0D4DC #C2185B #FFB547 #3A0F1E", "Unbounded", "Manrope", "colorblock", "overlay"],
 ];
 const SHOP_ONLY: Theme[] = SHOP_ROWS.map(([id, name, tags, cols, display, body, layout, product]) => {
   const base = THEMES.find((t) => t.style.layout === "split") || THEMES[0], c = cols.split(" ");
   const n = parseInt(c[0].slice(1), 16), dark = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.45;
-  return { ...base, id, name, only: "store" as const, tags: tags.split(" "), dark, colors: { bg: c[0], surface: c[1], deep: c[2], text: c[3], soft: c[4], line: c[5], c1: c[6], c2: c[7], c3: c[8] }, display, body, radius: 14,
+  return { ...base, id, name, only: "store" as const, tags: [...tags.split(" "), "Products", "Motion"], dark, colors: { bg: c[0], surface: c[1], deep: c[2], text: c[3], soft: c[4], line: c[5], c1: c[6], c2: c[7], c3: c[8] }, display, body, radius: 14,
     style: { ...base.style, layout, heroArt: "default", nav: "bar", cards: "soft", buttons: "pill", pattern: "none", ornament: "none", heading: "normal", shead: "plain" }, store: { grid: "auto", product },
     fx: { cursor: "none", loader: "none", textfx: "none", hoverfx: "none", scrollfx: "none", overlay: "none" }, motif: "tech" };
 });

@@ -99,7 +99,7 @@
     "& .sh{max-width:none;border-bottom:3px double var(--text);padding-bottom:18px}",
     "& .h2{font-size:clamp(30px,4vw,52px)}& p,& .prose{font-size:18px}",
     "& .case-media img,& .about-img img{border-radius:0}",
-    "& .band{background:transparent!important}& .stat-row{border-block:3px double var(--text)}",
+    "& .band:not(.has-sbg){background:transparent!important}& .stat-row{border-block:3px double var(--text)}",
   ]);
   // F-Pattern: strong left titles; items read across in full-width rows.
   add("fpat", [
@@ -162,7 +162,7 @@
     "& .hero.has-img .hero-text{color:#fff;--text:#fff;--soft:rgb(255 255 255 / .82);text-shadow:0 2px 24px rgb(0 0 0 / .35)}",
     "& .hero.has-img::after{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgb(0 0 0 / .12),rgb(0 0 0 / .35) 40%,rgb(0 0 0 / .72))}",
     "& .hero.has-img .btn.sec{color:#fff;border-color:rgb(255 255 255 / .6);background:transparent}& .hero.has-img .btn.pri{background:#fff;color:#111;border-color:#fff}& .hero.has-img .hero-text :is(.eyebrow,.badges,.bi){color:#fff}",
-    "& .card{border:0;background:transparent;box-shadow:none;padding-inline:0}& .band{background:transparent!important}",
+    "& .card{border:0;background:transparent;box-shadow:none;padding-inline:0}& .band:not(.has-sbg){background:transparent!important}",
     "& " + sec + ":not(.hero){padding-block:clamp(72px,11vw,160px)}",
     "& .cases>.case .case-media,& .about-img{margin-inline:calc(-1*var(--gut))}& .case-media img,& .about-img img{border-radius:0!important}",
     "& header.nav:not(.solid){background:transparent!important;box-shadow:none!important}",
@@ -190,12 +190,12 @@
     "& header.nav .nav-in{border-bottom:3px solid #111}& .h1,& .h2{text-transform:uppercase;letter-spacing:-.02em}",
     "& .eyebrow{background:var(--c3);color:var(--on-c3,#111);border:2px solid #111;padding:6px 10px;box-shadow:3px 3px 0 #111}",
     "& .stat-row{border:0;gap:16px}& .stat{padding:18px;background:#fff;color:#111}& .cta-box{border:3px solid #111;box-shadow:10px 10px 0 #111;border-radius:0}",
-    "& .band{background:color-mix(in srgb,var(--c1) 10%,var(--bg))!important}",
+    "& .band:not(.has-sbg){background:color-mix(in srgb,var(--c1) 10%,var(--bg))!important}",
   ]);
   // Glassmorphism: frosted panels over a vivid colour field.
   add("glass", [
     "& body{background:radial-gradient(60% 50% at 12% 8%,color-mix(in srgb,var(--c1) 55%,transparent),transparent 70%),radial-gradient(50% 50% at 90% 30%,color-mix(in srgb,var(--c2) 50%,transparent),transparent 70%),radial-gradient(60% 60% at 40% 100%,color-mix(in srgb,var(--c3) 45%,transparent),transparent 70%),var(--bg);background-attachment:fixed}",
-    "& .band{background:transparent!important}",
+    "& .band:not(.has-sbg){background:transparent!important}",
     "& .card,& .hero-in,& .stat,& .step,& .person,& .value,& .cta-box,& .qa-i,& header.nav .nav-in{background:color-mix(in srgb,var(--surface) 22%,transparent)!important;-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);border:1px solid rgb(255 255 255 / .35)!important;box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),0 24px 48px -28px rgb(0 0 0 / .45)!important}",
     "& .hero-in{border-radius:calc(var(--r) + 16px);padding:clamp(22px,4vw,56px)}& .card,& .stat,& .step,& .person,& .value{border-radius:calc(var(--r) + 10px)}",
     "& header.nav{background:transparent!important;box-shadow:none!important}& header.nav .nav-in{border-radius:999px;margin-top:12px;padding-inline:18px}",
@@ -210,7 +210,7 @@
     "& :is(.svc-grid,.cases,.quotes,.plans,.people)>*{color:#22263a;--text:#22263a;--soft:#5b6077}",
     "& .hero-in{background:#fff;padding:clamp(22px,4vw,56px)}& .hero-media img,& .about-img img,& .case-media img{border-radius:28px!important}",
     "& .svc-ic{border-radius:18px;box-shadow:inset 3px 3px 6px rgb(255 255 255 / .7),0 10px 18px -10px color-mix(in srgb,var(--c1) 60%,transparent)}",
-    "& .stat-row{border:0;gap:16px}& .stat{background:#fff;padding:20px;color:#22263a}& .band{background:transparent!important}",
+    "& .stat-row{border:0;gap:16px}& .stat{background:#fff;padding:20px;color:#22263a}& .band:not(.has-sbg){background:transparent!important}",
   ]);
   // Dark Mode / Cyber-Tech: neon on black, a grid floor, monospace details and glow.
   add("cyber", [
@@ -222,7 +222,7 @@
     "& .card:hover{box-shadow:0 0 0 1px var(--c1),0 0 36px -6px var(--c1)!important}",
     "& .btn{border-radius:2px!important;font-family:'JetBrains Mono','Space Mono',ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;font-size:13.5px}",
     "& .btn.pri{background:var(--c1);color:var(--on-c1);box-shadow:0 0 22px -2px var(--c1)}",
-    "& .band{background:transparent!important}& .stat-row{border-color:color-mix(in srgb,var(--c1) 40%,transparent)}",
+    "& .band:not(.has-sbg){background:transparent!important}& .stat-row{border-color:color-mix(in srgb,var(--c1) 40%,transparent)}",
     "& header.nav{background:color-mix(in srgb,var(--bg) 70%,transparent)!important;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid color-mix(in srgb,var(--c1) 35%,transparent)}",
     "& .hero-media img{border-radius:4px!important;box-shadow:0 0 0 1px var(--c1),0 0 60px -20px var(--c1)}",
   ]);
@@ -243,7 +243,7 @@
   // Scrollytelling: the hero holds still as a stage and fades away as the story scrolls; a progress line on top.
   add("scrolly", [
     "& .hero{position:sticky;top:0;z-index:0;min-height:100svh;display:grid;align-items:center;opacity:var(--ui-h,1);transform:scale(calc(.94 + .06*var(--ui-h,1)))}",
-    "& main>section:not(.hero){position:relative;z-index:1;background:var(--bg)}",
+    "& main>section:not(.hero){position:relative;z-index:1}& main>section:not(.hero):not(.has-sbg){background:var(--bg)}",
     "& main>section:not(.hero)>.wrap{opacity:.25;transform:translateY(40px);transition:opacity .8s,transform .8s}",
     "& main>section.ui-seen:not(.hero)>.wrap{opacity:1;transform:none}",
     "& .ui-prog{position:fixed;left:0;top:0;height:3px;width:calc(var(--ui-p,0)*100%);background:linear-gradient(90deg,var(--c1),var(--c2));z-index:200}",
@@ -274,6 +274,13 @@
     "& .btn{border-radius:999px!important}& .eyebrow{font-style:italic;text-transform:none;letter-spacing:.01em;font-size:15px;font-family:var(--fd)}",
     "& .svc-ic{border-radius:50% 40% 55% 45%}& .person .pp{border-radius:50% 44% 56% 46%}",
   ]);
+
+  // (A section given its own background in the editor, .has-sbg, keeps it: no look's band colour goes over it.)
+  // Looks that draw each value, step, person and question as a box of its own (an outline, a frosted or puffy panel, a
+  // window): the text inside keeps a margin from the edge, and the questions sit apart instead of touching.
+  var BOXED = ":is(" + ["brutal", "glass", "clay", "cyber", "retro"].map(L).join(",") + ")", GAP = "clamp(16px,2vw,22px)";
+  css.push(BOXED + " :is(.value,.step,.person){padding-inline:" + GAP + ";padding-bottom:" + GAP + "}" + BOXED + " :is(.value,.person){padding-top:" + GAP + "}");
+  css.push(BOXED + " .qa-i{padding-inline:" + GAP + "}" + BOXED + " .qa-list{display:grid;gap:14px;border-top:0}");
 
   var st = document.createElement("style"); st.id = "site-uistyles"; st.textContent = css.join("\n");
   (document.head || document.documentElement).appendChild(st);

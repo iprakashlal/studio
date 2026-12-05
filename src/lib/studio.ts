@@ -24,6 +24,8 @@ export type ProjectMeta = {
   id: string;
   /** Tools pinned to this project's top bar (Settings → Publish & tools). Its own choice; other projects keep theirs. */
   pinned?: string[];
+  /** The project editor shows the live preview (and with it the theme and layout settings). Off by default. */
+  preview?: boolean;
   name: string;
   template: string;
   category: string;
@@ -363,6 +365,11 @@ export class Studio {
   /** Pinned tools are each project's own choice. */
   async savePinned(id: string, list: string[]): Promise<StudioIndex> {
     return this.updateIndex((i) => { const m = i.projects.find((x) => x.id === id); if (m) m.pinned = [...new Set(list)]; }, "Update a project's pinned tools");
+  }
+
+  /** Whether the project editor shows the live preview: each project's own choice. */
+  async savePreviewOn(id: string, on: boolean): Promise<StudioIndex> {
+    return this.updateIndex((i) => { const m = i.projects.find((x) => x.id === id); if (m) { if (on) m.preview = true; else delete m.preview; } }, on ? "Show a project's live preview" : "Hide a project's live preview");
   }
 
   async saveBadge(b: BadgeCfg): Promise<StudioIndex> {

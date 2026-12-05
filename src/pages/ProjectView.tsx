@@ -60,6 +60,9 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const [savedV, setSavedV] = useState(0);
   const [saving, setSaving] = useState(false);
   const [pane, setPane] = useState<"edit" | "preview">("edit");
+  // The live preview is each project's own choice, off until switched on; without it the look settings are left out too.
+  const [pvOn, setPvOn] = useState(!!project.preview);
+  const togglePreview = () => { const on = !pvOn; setPvOn(on); if (!on) setPane("edit"); studio.savePreviewOn(project.id, on).then(onIndex).catch(() => toast("Couldn't keep that choice for next time. It applies until you leave.", "bad")); };
   // Click-to-edit from the preview: on small screens, switch to the editor to show the field.
   useEffect(() => { const on = () => setPane("edit"); addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
   useEffect(() => { const on = () => setModal("pamphlet"); addEventListener(PAMPHLET_EVENT, on); return () => removeEventListener(PAMPHLET_EVENT, on); }, []);
@@ -318,10 +321,12 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
           </span>
         </div>
         <div className="ml-auto flex flex-wrap gap-1.5">
-          <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">
+          <button type="button" className={`btn btn-sm ${pvOn ? "" : "btn-ghost"}`} aria-pressed={pvOn} onClick={togglePreview} title={pvOn ? "Hide the live preview (the theme and layout settings are hidden with it)" : "Show the live preview, with the theme and layout settings"}>{pvOn ? "Hide preview" : "Show preview"}</button>
+          {!pvOn && dirty && !saving && <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button>}
+          {pvOn && <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
-          </div>
+          </div>}
           {project.template === "business" && !studio.repo.demo && <button type="button" className="btn btn-sm" onClick={() => setModal("inbox")} title="Save the enquiry form's enquiries as JSON files in a private GitHub repository (no email)">{project.inbox ? "Enquiry inbox ✓" : "Enquiry inbox"}</button>}
           <div data-tour="tools" className="flex flex-wrap gap-1.5">{tools.filter((t) => pinned.includes(t.id)).map((t) => <button key={t.id} type="button" className="btn btn-sm" onClick={() => setModal(t.id)} title={t.hint}>{t.label}</button>)}</div>
           <button type="button" className="btn btn-pri btn-sm" data-tour="save" disabled={!dirty || saving} onClick={() => save()}>Save</button>
@@ -337,13 +342,13 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" ? "flex" : "hidden"}`}>
-          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={index.menus?.[tpl.id]?.studio ? index.menus[tpl.id] : undefined} onCategory={setOpenCat} />
+        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || !pvOn ? "flex" : "hidden"}`}>
+          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={index.menus?.[tpl.id]?.studio ? index.menus[tpl.id] : undefined} onCategory={setOpenCat} noLook={!pvOn} />
         </div>
-        <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:flex lg:w-[46%] ${pane === "preview" ? "flex flex-1" : "hidden"}`}>
+        {pvOn && <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:flex lg:w-[46%] ${pane === "preview" ? "flex flex-1" : "hidden"}`}>
           <Preview follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}
             actions={dirty && !saving ? <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button> : null} />
-        </div>
+        </div>}
       </div>
 
       {modal === "export" && <ExportDialog {...{ studio, project, tpl, draft, dirty, save, onIndex, getBlob }} onImported={(c, n) => { replaceDraft(c); setModal(""); toast(`Loaded into the editor${n ? ` with ${n} picture${n === 1 ? "" : "s"}` : ""}. Check it, then Save to keep it.`); }} onClose={() => setModal("")} />}

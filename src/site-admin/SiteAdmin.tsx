@@ -245,9 +245,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
   const [assets, setAssets] = useState<Record<string, string>>({});
   const [cat, setCat] = useState("");
   // Analytics needs the whole width: the preview steps aside while it is open.
-  // The website preview shows only when the Studio switched it on for this site (Studio → Admin page → Website preview).
-  const noPreview = !draft?.cms?.preview;
-  const wide = cat === "analytics" || noPreview;
+  const wide = cat === "analytics";
 
   const load = useCallback(async () => {
     setErr("");
@@ -516,11 +514,9 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || wide ? "flex" : "hidden"}`}>
           <Editor site menu={cleanMenu(info.menu)} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} />
         </div>
-        {!noPreview && (
         <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
         </div>
-        )}
       </div>
       <TourHost intro={TOUR_INTRO} outro={TOUR_OUTRO} />
     </div>

@@ -3,7 +3,7 @@
 import { EVT_THEMES, EVT_TYPES, EVT_TYPE_INFO, regKindName } from "../themes/events";
 import { REG_HAS_TICKETS, eventDesign, eventTypeFor, regKindFor } from "./eventdesign";
 import { outsideLines, packSections, readSections, unpackSections, type DocSections } from "./docsections";
-import { THEMES, THEME_TAGS, type Theme } from "../themes/catalog";
+import { SHOP_THEMES, THEMES, THEME_TAGS, type Theme } from "../themes/catalog";
 import { BIZ_THEMES } from "../themes/business";
 import { BIZ_TYPES, BIZ_TYPE_WORDS } from "../themes/businessTypes";
 import { REST_THEMES, REST_TAGS } from "../themes/restaurant";
@@ -385,7 +385,7 @@ const STYLE_TAGS: Record<string, { want: string[]; dark?: boolean; light?: boole
 /** "B-27", "b27" and "B-027" are the same theme ID. */
 const codeKey = (v?: string) => { const m = /^([a-z])[\s-]*0*(\d{1,4})$/i.exec((v || "").trim()); return m ? m[1].toLowerCase() + m[2] : ""; };
 const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-function poolOf(kind: Kind): Theme[] { return kind === "business" ? BIZ_THEMES : kind === "restaurant" ? REST_THEMES : kind === "events" ? EVT_THEMES : THEMES; }
+function poolOf(kind: Kind): Theme[] { return kind === "business" ? BIZ_THEMES : kind === "restaurant" ? REST_THEMES : kind === "events" ? EVT_THEMES : kind === "store" ? SHOP_THEMES : THEMES; }
 /** The Studio's own themes of a type (the ones its Themes page shows). */
 export const myThemesOf = (kind: Kind): Theme[] => withoutReserved(limitThemes(poolOf(kind), undefined, kind));
 /** Leaves out the themes the owner reserved (Settings → Themes), unless that would leave none. */

@@ -680,7 +680,44 @@ function hxBits(H) {
     flat: esc(String(H.hero.title || "").replace(/\s*\n\s*/g, " ")),
   };
 }
+/** Products for a hero: the featured ones first, then the rest, repeated to fill `n` (a stand-in when there are none). */
+function hxProds(n) {
+  const f = C.products.filter((p) => p.featured), all = f.concat(C.products.filter((p) => !p.featured));
+  const src = all.length ? all : [{ id: "a", name: "Product", price: 0 }];
+  return Array.from({ length: n }, (_, i) => src[i % src.length]);
+}
+const hxPrice = (p) => esc(kindsOf(p).length ? "From " + money(Math.min(...kindsOf(p).map((k) => k.price))) : money(p.price));
 const HXS = {
+  /* ---- Product-led heroes (each puts the shop's own products at the centre) ---- */
+  // Showroom: a big product on a turntable arc, its neighbours either side, the shop's name huge and faint behind.
+  showroom(H) { const P = hxProds(5), B = hxBits(H), word = esc(C.brand.name).toUpperCase();
+    return `<section class="hero hx hx-showroom" data-hx="cycle"><div class="hx-sw-word" aria-hidden="true">${(word + " ").repeat(4)}</div><div class="wrap hxw">
+      <div class="hx-sw-stage">${P.map((p, i) => `<a class="hx-sw-item" data-i="${i}" href="${productUrl(p)}" tabindex="${i ? -1 : 0}">${pimg(p)}</a>`).join("")}<svg class="hx-sw-arc" viewBox="0 0 800 120" preserveAspectRatio="none" aria-hidden="true"><path d="M20,10 Q400,190 780,10" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></div>
+      <div class="hx-sw-dots" role="group" aria-label="Products">${P.map((p, i) => `<button type="button" data-go="${i}" aria-label="${esc(p.name)}" aria-pressed="${!i}"></button>`).join("")}</div>
+      <div class="hx-sw-foot"><div class="htx">${B.eb}<p class="lead">${ml(H.hero.text)}</p></div><div class="hx-sw-name"><b data-name>${esc(P[0].name)}</b><span data-price>${hxPrice(P[0])}</span></div><div class="hx-sw-go"><button type="button" class="hx-sw-nav" data-step="-1" aria-label="Previous">←</button><button type="button" class="hx-sw-nav" data-step="1" aria-label="Next">→</button>${B.cta}</div></div>
+      <h1 class="sr">${esc(B.flat)}</h1></div></section>`; },
+  // Big word: the title set enormous and faint across the page, one product standing in front, its price and an Add to bag.
+  bigword(H) { const p = hxProds(1)[0], B = hxBits(H), raw = String(C.brand.name || H.hero.eyebrow || "").split(/\n/)[0].trim(), word = esc(raw).toUpperCase(), fs = Math.min(24, Math.round(150 / Math.max(4, raw.length)));
+    return `<section class="hero hx hx-bigword"><div class="hx-bw-word" aria-hidden="true" style="font-size:clamp(90px,${fs}vw,420px)">${word}</div><div class="wrap hxw"><div class="hx-bw-prod"><a href="${productUrl(p)}">${pimg(p)}</a></div>
+      <div class="hx-bw-foot"><div><h1 class="fit">${ml(H.hero.title)}</h1><div class="hx-bw-buy"><b>${hxPrice(p)}</b><a class="btn pri" href="${productUrl(p)}">${esc(p.name)} →</a></div></div><p class="lead">${ml(H.hero.text)}</p></div></div></section>`; },
+  // Rail: the chosen product large in the middle, the others in a rail down each side to pick from.
+  rail(H) { const P = hxProds(7), B = hxBits(H), L = P.slice(1, 4), R = P.slice(4, 7);
+    const thumb = (p, i) => `<button type="button" class="hx-rl-t" data-pick="${i}" aria-label="${esc(p.name)}">${pimg(p)}<small>${esc(p.name)}</small><span>${hxPrice(p)}</span></button>`;
+    return `<section class="hero hx hx-rail" data-hx="pick"><div class="wrap hxw"><div class="hx-rl-grid"><div class="hx-rl-side">${L.map((p, k) => thumb(p, k + 1)).join("")}</div>
+      <div class="hx-rl-main"><div class="hx-rl-top">${B.eb}${B.h1}</div><a class="hx-rl-big" data-big href="${productUrl(P[0])}">${pimg(P[0])}</a><div class="hx-rl-buy"><div><b data-name>${esc(P[0].name)}</b><span data-price>${hxPrice(P[0])}</span></div><a class="btn pri" data-link href="${productUrl(P[0])}">${esc(H.hero.cta)} →</a></div></div>
+      <div class="hx-rl-side">${R.map((p, k) => thumb(p, k + 4)).join("")}</div></div><script type="application/json" class="hx-data">${JSON.stringify(P.map((p) => ({ n: p.name, u: productUrl(p), pr: hxPrice(p) }))).replace(/</g, "\\u003c")}</script></div></section>`; },
+  // Scatter: the products thrown around the page at different sizes and angles, drifting, the headline in the middle.
+  scatter(H) { const P = hxProds(9), B = hxBits(H), spots = [[6, 10, 15, -14], [28, 4, 11, 9], [70, 6, 14, 12], [86, 26, 11, -8], [4, 58, 12, 10], [22, 78, 10, -12], [74, 70, 15, -6], [52, 82, 10, 16], [90, 72, 9, 8]];
+    return `<section class="hero hx hx-scatter" data-hx="drift"><div class="hx-sc-field" aria-hidden="true">${P.map((p, i) => { const s = spots[i % spots.length]; return `<a class="hx-sc-it" tabindex="-1" href="${productUrl(p)}" style="left:${s[0]}%;top:${s[1]}%;width:${s[2]}%;--r:${s[3]}deg;--d:${7 + i * 1.3}s;--z:${(i % 3) + 1}">${pimg(p)}</a>`; }).join("")}</div>
+      <div class="wrap hxw"><div class="htx">${B.eb}${B.h1}${B.lead}${B.cta}</div></div></section>`; },
+  // Hangers: a bold headline over a rail of products hanging side by side, swaying as you pass.
+  hangers(H) { const P = hxProds(10), B = hxBits(H);
+    return `<section class="hero hx hx-hangers"><div class="wrap hxw"><div class="hx-hg-top"><div>${B.eb}${B.h1}</div><div>${B.lead}${B.cta}</div></div></div>
+      <div class="hx-hg-rail"><div class="hx-hg-row">${P.map((p, i) => `<a class="hx-hg-it" href="${productUrl(p)}" style="--d:${(i % 5) * 0.4}s"><i aria-hidden="true"></i><span class="hx-hg-pic">${pimg(p)}</span><small>${esc(p.name)} · ${hxPrice(p)}</small></a>`).join("")}</div></div></section>`; },
+  // Colour block: the whole hero one strong colour, a tag, a big slanted headline, and the product tilted and floating.
+  colorblock(H) { const p = hxProds(1)[0], B = hxBits(H);
+    return `<section class="hero hx hx-colorblock"><div class="wrap hxw"><div class="hx-cb-panel"><span class="hx-cb-c tl" aria-hidden="true"></span><span class="hx-cb-c tr" aria-hidden="true"></span><span class="hx-cb-c bl" aria-hidden="true"></span><span class="hx-cb-c br" aria-hidden="true"></span>
+      <div class="hx-cb-tx"><span class="hx-cb-tag">${ml(H.hero.eyebrow)}</span>${B.h1}${B.lead}${B.cta}</div><a class="hx-cb-prod" href="${productUrl(p)}">${pimg(p)}</a></div></div></section>`; },
   marquee(H, col) { const B = hxBits(H), run = Array.from({ length: 6 }, () => `<span>${B.flat}</span><i>✦</i>`).join("");
     return `<section class="hero${storeGfx(H) === "none" ? " hero-solo" : ""} hx hx-marquee"><div class="hx-mq fx-skip" aria-hidden="true"><div class="hx-mq-t">${run}</div></div><div class="wrap hxw"><div class="hx-row"><div class="htx">${B.eb}<div class="sr">${B.h1}</div>${B.lead}${B.cta}</div>${hxArt(H, col)}</div></div></section>`; },
   bento(H, col) { const B = hxBits(H), n = C.products.length, cats = C.categories.length;
@@ -1038,11 +1075,38 @@ function render() {
   $("#app").innerHTML = html;
   if (SC && SC.drawn) SC.drawn($("#app"), C);
   bind();
+  hxLive();
   if (PAGE === "checkout") recoSave(); // a signed-in shopper's own email counts, even if they never type in the form
   reveal();
   slides();
   if (window.SiteFX) try { window.SiteFX.init({ root: $("#app"), brand: C.theme.introTitle || C.brand.name, badge: C.poweredBy, bgs: C.sectionBg, asset: imgUrl, fonts: FONTS, c: C, policy: policyUrl(), again: render }); } catch (e) {}
   setIcon(); fitLines();
+}
+/* The product-led heroes that move: Showroom turns through its products, Rail swaps the big one, Scatter answers the pointer. */
+let hxStop = null;
+function hxLive() {
+  if (hxStop) { hxStop(); hxStop = null; }
+  const h = PAGE === "home" ? $("#main .hero.hx") : null; if (!h) return;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, ac = new AbortController(), on = { signal: ac.signal }; let tm = 0;
+  if (h.dataset.hx === "cycle") {
+    const items = [...h.querySelectorAll(".hx-sw-item")], dots = [...h.querySelectorAll("[data-go]")], P = hxProds(items.length), n = items.length; let at = 0;
+    const show = (k) => { at = (k + n) % n; items.forEach((el, i) => { const d = ((i - at + n + Math.floor(n / 2)) % n) - Math.floor(n / 2); el.dataset.pos = String(Math.max(-2, Math.min(2, d))); el.tabIndex = d ? -1 : 0; });
+      dots.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at))); const nm = h.querySelector("[data-name]"), pr = h.querySelector("[data-price]"); if (nm) nm.textContent = P[at].name; if (pr) pr.innerHTML = hxPrice(P[at]); };
+    show(0);
+    h.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"), st = e.target.closest("[data-step]"), it = e.target.closest(".hx-sw-item");
+      if (g) show(+g.dataset.go); else if (st) show(at + +st.dataset.step); else if (it && it.dataset.pos !== "0") { e.preventDefault(); show(+it.dataset.i); } else return; clearInterval(tm); }, on);
+    if (!still && n > 1) tm = setInterval(() => { if (document.visibilityState === "visible") show(at + 1); }, 4200);
+  } else if (h.dataset.hx === "pick") {
+    let D = []; try { D = JSON.parse(h.querySelector(".hx-data").textContent); } catch (e) { /* none */ }
+    const P = hxProds(D.length || 1), big = h.querySelector("[data-big]");
+    h.addEventListener("click", (e) => { const t = e.target.closest("[data-pick]"); if (!t || !D[+t.dataset.pick]) return; const d = D[+t.dataset.pick], p = P[+t.dataset.pick];
+      big.href = d.u; big.innerHTML = pimg(p); h.querySelector("[data-link]").href = d.u; h.querySelector("[data-name]").textContent = d.n; h.querySelector("[data-price]").innerHTML = d.pr;
+      h.querySelectorAll("[data-pick]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); big.animate && !still && big.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" }); }, on);
+  } else if (h.dataset.hx === "drift" && !still) {
+    const f = h.querySelector(".hx-sc-field");
+    h.addEventListener("pointermove", (e) => { const r = h.getBoundingClientRect(); f.style.setProperty("--mx", ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); f.style.setProperty("--my", ((e.clientY - r.top) / r.height - 0.5).toFixed(3)); }, { passive: true, signal: ac.signal });
+  }
+  hxStop = () => { ac.abort(); clearInterval(tm); };
 }
 /* Hero background slides on the home page (assets/slides.js, loaded when switched on). */
 let slP, slGen = 0;

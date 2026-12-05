@@ -2,7 +2,7 @@ import { legalChecks } from "../lib/legal";
 import { heroGfxField } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { uid, vpaOk, paypalOk, httpsOk } from "../lib/util";
-import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, STORE_AXES, THEMES, onColor, storeThemeValues } from "../themes/catalog";
+import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, SHOP_THEMES, STORE_AXES, STORE_LAYOUT_AXIS, onColor, storeThemeValues } from "../themes/catalog";
 import { themeOnly, gstCategory, adminCategory, loyaltyCard, accountsCategory, accountLookCard, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard, feedsCategory } from "./common";
 import { NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, themeCards } from "../themes/fields";
 
@@ -14,8 +14,8 @@ const g3 = (...fields: Field[]): Field => ({ t: "grid", cols: 3, fields });
 
 const schema: Category[] = [
   {
-    id: "look", label: "Theme & layout", group: "Design", desc: `Choose from ${THEMES.length} themes, then fine-tune the layout, elements and animation.`,
-    cards: [...withSticker(themeCards([STORE_AXES.look, STORE_AXES.grid, STORE_AXES.product], "“Stacked” puts the hero text over a full-width image. Visitors who ask their device for reduced motion always get a still page.")), accountLookCard("store")],
+    id: "look", label: "Theme & layout", group: "Design", desc: `Choose from ${SHOP_THEMES.length} themes, then fine-tune the layout, elements and animation.`,
+    cards: [...withSticker(themeCards([STORE_AXES.look, STORE_AXES.grid, STORE_AXES.product], "“Stacked” puts the hero text over a full-width image. Visitors who ask their device for reduced motion always get a still page.", STORE_LAYOUT_AXIS)), accountLookCard("store")],
   },
   {
     id: "theme", label: "Brand & theme", group: "Design", desc: "Store name, logo, colours, fonts and the announcement bar.",
@@ -328,6 +328,7 @@ export const storeTemplate: TemplateDef = {
   ],
   schema,
   colorKeys: [{ key: "accent", label: "Accent" }, { key: "accent2", label: "Second accent" }, { key: "sale", label: "Sale" }, { key: "text", label: "Text" }, { key: "surface", label: "Cards" }],
+  themes: SHOP_THEMES,
   themePath: "theme",
   themeValues: storeThemeValues,
   prepare: prepareStore,

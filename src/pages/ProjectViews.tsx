@@ -37,7 +37,8 @@ const COLS: [Col, string, string][] = [["name", "Project", "min-w-[15rem]"], ["t
 /** DIY content waiting to be looked at: the row's edge pulses yellow, as the card's top bar does. */
 export const PENDING_EDGE = "#facc15";
 
-export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: ProjectMeta[]; only?: string; mark: Mark; onQuick: Quick;
+export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete }: { list: ProjectMeta[]; only?: string; mark: Mark; onQuick: Quick;
+  /** Delete the selected projects. With it, a click on a row's empty space selects the row (again: clears it). */ onDelete?: (ps: ProjectMeta[]) => void;
   /** Buttons before Quick Setup (the payment pill and Client details). */ extra?: (p: ProjectMeta) => ReactNode;
   /** DIY content sent and waiting: the edge pulses yellow. */ pending?: (p: ProjectMeta) => boolean }) {
   const [tab, setTab] = useState(only || ""), [page, setPage] = useState(0);
@@ -52,6 +53,12 @@ export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: 
   }, [list, cur, sort]);
   const pages = Math.max(1, Math.ceil(rows.length / size)), at = Math.min(page, pages - 1), shown = rows.slice(at * size, at * size + size);
   const go = (t: string) => { setTab(t); setPage(0); };
+  // Selected rows (only those still in the list count, so a deleted project drops out by itself).
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const picked = list.filter((p) => sel.has(p.id));
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  /** A click on the row itself, not on a link, button or field in it. */
+  const rowClick = (e: React.MouseEvent | React.KeyboardEvent, id: string) => { if (!onDelete || (e.target as HTMLElement).closest("a,button,input,select,textarea,label,summary")) return; toggle(id); };
   const by = (c: Col) => { setSort((s) => (s.c === c ? { c, up: !s.up } : { c, up: c === "name" || c === "type" || c === "client" })); setPage(0); };
 
   return (
@@ -61,6 +68,10 @@ export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: 
           {[["", "All", list.length] as const, ...types.map((t) => [t.id, t.name, list.filter((p) => p.template === t.id).length] as const)].map(([id, l, n]) => (
             <button key={id} type="button" role="tab" aria-selected={cur === id} onClick={() => go(id)} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition ${cur === id ? "bg-ink-100 text-ink-950" : "text-ink-400 hover:text-ink-100"}`}>{l} <span className="tabular-nums opacity-60">{n}</span></button>
           ))}
+        </div>}
+        {picked.length > 0 && onDelete && <div className="flex items-center gap-2" role="group" aria-label="Selected projects">
+          <button type="button" className="inline-flex h-9 items-center rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 text-[13px] font-semibold text-rose-200 transition hover:bg-rose-500/25" onClick={() => onDelete(picked)}>Delete {picked.length === 1 ? "1 project" : `${picked.length} projects`}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(new Set())}>Clear</button>
         </div>}
         <div className="ml-auto flex items-center gap-4 text-[12.5px] text-ink-400" aria-label="Row colours">
           <span className="flex items-center gap-1.5"><span className="h-3.5 w-1 rounded-full" style={{ background: DIY_EDGE }} />DIY website</span>
@@ -83,7 +94,8 @@ export function ProTable({ list, only, mark, onQuick, extra, pending }: { list: 
           </thead>
           <tbody>
             {shown.map((p) => { const t = TEMPLATES[p.template], url = liveUrl(p), wait = !!pending?.(p); return (
-              <tr key={p.id} className="border-b border-ink-800 last:border-0 hover:bg-ink-800/60">
+              <tr key={p.id} aria-selected={onDelete ? sel.has(p.id) : undefined} onClick={(e) => rowClick(e, p.id)}
+                className={`border-b border-ink-800 last:border-0 ${sel.has(p.id) ? "bg-ink-700 hover:bg-ink-700" : "hover:bg-ink-800/60"} ${onDelete ? "cursor-pointer select-none" : ""}`}>
                 <td className="relative w-1 p-0" title={wait ? "The customer sent content: see Client details" : p.diy ? "DIY website" : "Studio project"}>
                   <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${wait ? "diy-pulse" : ""}`} style={{ background: wait ? PENDING_EDGE : p.diy ? DIY_EDGE : STUDIO_EDGE }} />
                   <span className="sr-only">{p.diy ? "DIY website" : "Studio project"}{wait ? ", content waiting" : ""}</span>

@@ -10,7 +10,10 @@
 (function () {
   "use strict";
   if (typeof document === "undefined" || window.SiteLooks) return;
-  var R = ":root[data-look=neu]", S = ":root[data-look=spatial]";
+  // Worn as the page style (data-look) or as a skin over another page style (data-skin: Theme & layout → Theme style).
+  // (As the page style they give way to another skin, so two visual languages never mix.)
+  var NOSKIN = ":is([data-skin=''],:not([data-skin]))";
+  var R = ":root:is([data-look=neu]" + NOSKIN + ",[data-skin=neu])", S = ":root:is([data-look=spatial]" + NOSKIN + ",[data-skin=spatial])";
   var neu = [
     R + "{--nacc:var(--c1,var(--accent));--non:var(--on-c1,var(--on-accent,#fff));--nhi:color-mix(in srgb,var(--bg) 30%,#fff);--nlo:color-mix(in srgb,var(--bg) 84%,#1a2340);",
     "  --nup:12px 12px 28px var(--nlo),-12px -12px 28px var(--nhi);--nsm:6px 6px 14px var(--nlo),-6px -6px 14px var(--nhi);--nin:inset 6px 6px 13px var(--nlo),inset -6px -6px 13px var(--nhi);--nrad:clamp(26px,3.4vw,44px)}",
@@ -116,14 +119,14 @@
   var H = document.documentElement;
   // Light or dark page: the neumorphic light edge and shade, and the spatial glass, are mixed for it.
   function tone() {
-    if (!H.dataset.look) return;
+    if (!H.dataset.look && !H.dataset.skin) return; // (neither page style nor skin: nothing to tone)
     var c = getComputedStyle(H).getPropertyValue("--bg").trim(), m = /^#?([0-9a-f]{6})$/i.exec(c), rgb = null;
     if (m) { var n = parseInt(m[1], 16); rgb = [n >> 16 & 255, n >> 8 & 255, n & 255]; }
     else if ((m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(document.body || H).backgroundColor))) rgb = m[1].split(",").map(parseFloat);
     if (rgb) { var d = String(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] < 110); if (H.dataset.lkdark !== d) H.dataset.lkdark = d; }
   }
   var t = 0; function soon() { clearTimeout(t); t = setTimeout(tone, 30); }
-  try { new MutationObserver(soon).observe(H, { attributes: true, attributeFilter: ["data-look", "style"] }); } catch (e) {}
+  try { new MutationObserver(soon).observe(H, { attributes: true, attributeFilter: ["data-look", "data-skin", "style"] }); } catch (e) {}
   soon();
 
   // Spatial: the hero window turns a little toward the pointer, and its picture moves further than the window.
@@ -134,7 +137,7 @@
     w.style.setProperty("--smx", (px * 16).toFixed(1) + "px"); w.style.setProperty("--smy", (py * 12).toFixed(1) + "px");
   }
   if (!still) addEventListener("pointermove", function (e) {
-    if (H.dataset.look !== "spatial" || e.pointerType === "touch") return;
+    if ((H.dataset.skin ? H.dataset.skin !== "spatial" : H.dataset.look !== "spatial") || e.pointerType === "touch") return;
     px = e.clientX / innerWidth - 0.5; py = e.clientY / innerHeight - 0.5; if (!raf) raf = requestAnimationFrame(tilt);
   }, { passive: true });
 

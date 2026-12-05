@@ -66,6 +66,8 @@ export function cleanDiyLook(x: any): DiyLook {
     if (typeof s.preset === "string" && /^[a-z]{2,20}$/.test(s.preset)) u.preset = s.preset;
     if (s.width === "narrow" || s.width === "wide") u.width = s.width;
     if (s.flow === "focus") u.flow = "focus";
+    // Colour palettes: on, and which one (a palette's own colours are kept above, as the colours they are)
+    if (s.pal === true) { u.pal = true; if (typeof s.palette === "string" && /^[a-z]{2,20}$/.test(s.palette)) u.palette = s.palette; }
     if (typeof s.logo === "string" && s.logo.length <= 140_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s.logo)) u.logo = s.logo;
     if (tx(s.name, 40)) u.name = tx(s.name, 40); if (tx(s.tag, 60)) u.tag = tx(s.tag, 60);
     if (Object.keys(u).length) o.ui = u;

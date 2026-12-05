@@ -141,6 +141,14 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // A wall already set to fill itself, saved before the Studio's address was written into it: it is written now (an unsaved change, so Save and publish carry it to the site).
   useEffect(() => { if (studioApi && draft?.wall?.auto && (draft.wall.api !== studioApi || draft.wall.sid !== wallSid(project.id))) { draft.wall.api = studioApi; draft.wall.sid = wallSid(project.id); setV((n) => n + 1); } }, [studioApi, draft?.wall?.auto]);
   const dirty = v !== savedV;
+  // The content as last saved (or opened), so unsaved edits can be thrown away: taken whenever the editor is in step with it.
+  const savedCopy = useRef("");
+  useEffect(() => { if (!dirty && draft) savedCopy.current = JSON.stringify(draft); }, [dirty, draft]);
+  const discard = async () => {
+    if (!dirty || !savedCopy.current || !(await confirm("Discard your changes?", "Everything you changed since the last save goes back to how it was saved.", "Discard changes", true))) return;
+    const n = Math.max(v, savedV) + 1; setDraft(JSON.parse(savedCopy.current)); setV(n); setSavedV(n);
+    toast("Changes discarded");
+  };
   // The Studio's own update never reloads over unsaved changes.
   useEffect(() => { studioDirty.on = dirty; return () => { studioDirty.on = false; }; }, [dirty]);
   useEffect(() => {
@@ -174,10 +182,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     // A wall that fills itself asks the Studio's database (it holds the Instagram token): the published site is told where that is.
     if (studioApi && draft.wall && typeof draft.wall === "object" && (draft.wall.api !== studioApi || draft.wall.sid !== wallSid(project.id))) { draft.wall.api = studioApi; draft.wall.sid = wallSid(project.id); }
     setSaving(true);
-    const at = v;
+    const at = v, snap = JSON.stringify(draft);
     try {
       onIndex(await studio.saveContent(project.id, draft, tpl.summary(draft)));
-      setSavedV(at);
+      setSavedV(at); savedCopy.current = snap;
       // The preview link (when this project has one) shows what was just saved; it stays on or off as it was.
       if (pv && pvDb.current) pvSave(pvDb.current.api, pvDb.current.studio, { project: project.id, name: project.name, template: project.template, content: draft }).then(setPv).catch(() => toast("Saved, but the preview link wasn't updated. It will be with the next save.", "bad"));
       if (!quiet) toast("Saved to the Studio repository");
@@ -333,7 +341,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
           <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={index.menus?.[tpl.id]?.studio ? index.menus[tpl.id] : undefined} onCategory={setOpenCat} />
         </div>
         <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:flex lg:w-[46%] ${pane === "preview" ? "flex flex-1" : "hidden"}`}>
-          <Preview follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map} />
+          <Preview follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}
+            actions={dirty && !saving ? <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button> : null} />
         </div>
       </div>
 

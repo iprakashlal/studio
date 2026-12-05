@@ -697,7 +697,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         </>}
       </Block>
 
-      <Block title={`Layout, style and interactions · ${KIND_NAME[kind]}`} note="For each choice: the option every visitor's preview starts with (the theme's own if left alone), whether visitors see it, and which options they can pick. Each choice shows the answer it shapes." open={false}>
+      <Block title={`Layout, style and interactions · ${KIND_NAME[kind]}`} note="For each choice: the option every visitor's preview starts with (the theme's own if left alone). Each choice shows the answer it shapes." open={false}>
         {GROUPS.map((g) => {
           const rows = LOOK_AXES[kind].filter((x) => x[2] === g); if (!rows.length) return null;
           return (
@@ -705,7 +705,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
               <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-[13px] font-bold [&::-webkit-details-marker]:hidden">{g}<span className="font-normal text-ink-500">{rows.length} choices</span><span aria-hidden className="ml-auto text-ink-500 transition-transform group-open:rotate-180">▾</span></summary>
               <div className="flex flex-col divide-y divide-ink-700 border-t border-ink-700">
                 {rows.map(([ax, forAnswer]) => {
-                  const r = rules[ax.key] || {}, allowed = r.a && r.a.length ? r.a : ax.options.map(([v]) => v);
+                  const r = rules[ax.key] || {};
                   return (
                     <div key={ax.key} className="grid gap-x-4 gap-y-2.5 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                       <div className="min-w-0"><b className="block text-[13px]">{ax.label}</b><span className="text-[12px] text-ink-500">Shapes: {forAnswer}</span></div>
@@ -714,11 +714,6 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
                           <option value="">Starts with: theme's own</option>
                           {ax.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                         </select>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><Toggle id={`lk-${kind}-${ax.key}`} label="Show to visitors" checked={!r.h} onChange={(v) => setRule(ax.key, { h: !v })} />
-                          <details className="text-[12px] text-ink-400"><summary className="cursor-pointer select-none">Options visitors can pick ({allowed.length} of {ax.options.length})</summary>
-                            <div className="mt-2 grid gap-1.5">
-                              {ax.options.map(([v, l]) => <label key={v} className="flex items-center gap-2"><input type="checkbox" checked={allowed.includes(v)} onChange={(e) => { const n = e.target.checked ? [...allowed, v] : allowed.filter((x) => x !== v); setRule(ax.key, { a: n.length && n.length < ax.options.length ? n : [] }); }} />{l}</label>)}
-                            </div></details></div>
                       </div>
                     </div>
                   );
@@ -730,7 +725,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
       </Block>
 
       <Block title="Colours" open={false}>
-        <Toggle id="design-pick" label="Let visitors change each colour" checked={d.pick !== false} onChange={(v) => upd({ pick: v })} />
+        <Toggle id="design-pick" label="Show the colour dots on the preview (visitors recolour their website in one tap)" checked={d.pick !== false} onChange={(v) => upd({ pick: v })} />
       </Block>
       </>}
 

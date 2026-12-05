@@ -37,7 +37,7 @@ function withoutLook(fields: Field[]): Field[] {
   return out;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf }: {
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf, noLook = false }: {
   tpl: TemplateDef;
   draft: any;
   version: number;
@@ -50,6 +50,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   site?: boolean;
   /** Renamed, reordered, regrouped or combined sections (Settings → Customize → Admin menus). */
   menu?: MenuCfg;
+  /** Leave out the settings that change the look (the Studio's project editor with its live preview switched off). */
+  noLook?: boolean;
   /** The site's own Cloudflare database, when it is hosted on one. */
   cf?: EditorCtx["cf"];
 }) {
@@ -86,10 +88,9 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // A client Studio whose partner switched the festival overlay off doesn't show it at all.
   const noFestival = !site && studioHidden().has("festival");
   const shown = tpl.schema.filter((c) => (!c.showIf || c.showIf(draft)) && !cmsHide.includes(c.id) && !(site && c.siteIf && !cmsAllow.includes(c.siteIf)) && !(c.id === "festival" && noFestival)).map((c) => (site && c.site ? { ...c, label: c.site.label || c.label, group: c.site.group || c.group } : c));
-  // Without its website preview (content.cms.preview off, the standard), a site's admin page doesn't change the look: the
-  // settings that set the theme, layout, colours or fonts are left out, and a card or a section left with none goes too.
-  const lookOff = site && !draft?.cms?.preview;
-  const shownL = lookOff ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
+  // Without the live preview the look isn't edited: the settings that set the theme, layout, colours, fonts or section
+  // backgrounds are left out, and a card or a section left with none goes too.
+  const shownL = noLook ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
   const nav0 = applyMenu(shownL, extras.filter((e) => !cmsHide.includes(e.id)), menu);
   const byOwnerDay = !menu?.items?.length ? MENU_LAYOUTS[tpl.id] : undefined;
   const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0) : nav0;

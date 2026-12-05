@@ -25,7 +25,10 @@
 (function () {
   "use strict";
   if (typeof document === "undefined" || window.SiteUiStyles) return;
-  var L = function (k) { return ":root[data-look=" + k + "]"; };
+  // The styles that only restyle are also worn as a skin over another page style (content.theme.skin → data-skin: Theme &
+  // layout → Theme style). As a page style they give way to a skin, so two visual languages never mix.
+  var VISUAL = ["brutal", "glass", "clay", "cyber", "retro", "organic", "swiss", "kinetic"];
+  var L = function (k) { return VISUAL.indexOf(k) < 0 ? ":root[data-look=" + k + "]" : ":root:is([data-look=" + k + "]:is([data-skin=''],:not([data-skin])),[data-skin=" + k + "])"; };
   var css = [];
   var add = function (k, rules) { var r = L(k); rules.forEach(function (x) { css.push(x.replace(/&/g, r)); }); };
   var sec = "main>section";
@@ -328,13 +331,13 @@
   }
   var done = {};
   function run() {
-    var k = H.dataset.look;
-    if (k === "kinetic" && !done.k && !still) { done.k = 1; kinetic(); }
-    if (k === "scrolly" && !done.s && !still) { done.s = 1; scrolly(); }
+    var has = function (k) { return H.dataset.skin ? H.dataset.skin === k : H.dataset.look === k; };
+    if (has("kinetic") && !done.k && !still) { done.k = 1; kinetic(); }
+    if (has("scrolly") && !done.s && !still) { done.s = 1; scrolly(); }
   }
   // The page draws itself after this file loads: wait for the main content, and again whenever the style changes.
   var tries = 0; (function wait() { if (document.querySelector("main .h1, main .h2") || tries++ > 60) run(); else setTimeout(wait, 100); })();
-  try { new MutationObserver(function () { setTimeout(run, 60); }).observe(H, { attributes: true, attributeFilter: ["data-look"] }); } catch (e) {}
+  try { new MutationObserver(function () { setTimeout(run, 60); }).observe(H, { attributes: true, attributeFilter: ["data-look", "data-skin"] }); } catch (e) {}
 
   window.SiteUiStyles = {
     list: [["hero", "Hero-Centric"], ["bento", "Bento Grid"], ["split", "Split-Screen"], ["broken", "Asymmetrical / Broken Grid"], ["column", "Single-Column / Editorial"], ["fpat", "F-Pattern"], ["zpat", "Z-Pattern"], ["cards", "Card-Based Grid"], ["masonry", "Masonry Grid"], ["sidebar", "Sidebar + Workspace"], ["immersive", "Full-Bleed / Immersive + Minimal"], ["swiss", "Swiss / International Typographic"], ["brutal", "Neubrutalism"], ["glass", "Glassmorphism"], ["clay", "Claymorphism"], ["cyber", "Dark Mode / Cyber-Tech"], ["kinetic", "Kinetic Typography"], ["scrolly", "Scrollytelling"], ["retro", "Retro / Y2K / Pixel UI"], ["organic", "Organic / Editorial Serif"]],

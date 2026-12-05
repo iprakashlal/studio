@@ -780,7 +780,8 @@ export function adminThemeChoice(root: any, all: Theme[]): { mode: "current" | "
 }
 
 /** Theme & layout → Layout → Theme style: pick a genre (or a UI style) and the site takes the style of one of its themes
- *  (colours, fonts, cards, buttons, effects), keeping its whole layout, page style included. “Another” steps to the
+ *  (colours, fonts, cards, buttons, effects; a UI style also its outlines, glass or depth, as a skin), keeping its whole
+ *  layout, page style included. “Another” steps to the
  *  next theme of it; “Current saved theme” puts back the style the site had when it was opened. Kept in content.theme.genre /
  *  genreAt so the choice shows when the site is opened again. */
 function ThemeStyleField() {
@@ -788,7 +789,7 @@ function ThemeStyleField() {
   const themes: Theme[] = tpl.themes || THEMES, T = root.theme || (root.theme = {});
   const base = savedStyle(T);
   const { moods, kinds } = useMemo(() => genresOf(themes), [themes]);
-  const ui = useMemo(() => uiStylesOf(themes, tpl.themeValues), [themes, tpl]);
+  const ui = useMemo(() => uiStylesOf(tpl.id, themes), [themes, tpl]);
   const bg = /^#[0-9a-f]{6}$/i.test(T.bg || "") ? parseInt(T.bg.slice(1), 16) : 0xffffff, dark = (0.299 * (bg >> 16) + 0.587 * ((bg >> 8) & 255) + 0.114 * (bg & 255)) / 255 < 0.45;
   const listOf = (g: string) => { const look = uiLookOf(g); return look ? ui.find((x) => x.look === look)?.themes || [] : themesOfGenre(themes, g, dark); };
   const atSaved = Object.keys(base).every((k) => JSON.stringify(T[k]) === JSON.stringify(base[k]));
@@ -796,9 +797,12 @@ function ThemeStyleField() {
   const list = choice ? listOf(choice) : [];
   const choose = (g: string, at = 0) => {
     if (!g) { for (const [k, v] of Object.entries(base)) if (v === undefined) delete T[k]; else T[k] = v; bump(); return; }
-    const of = listOf(g); if (!of.length) return;
-    const i = at % of.length;
-    Object.assign(T, styleOnly(tpl.themeValues(of[i])));
+    const of = listOf(g), look = uiLookOf(g); if (!of.length && !look) return;
+    // A UI style is worn as a skin over the page style the site has, with a suiting theme's colours and type when there is
+    // one; a mood or kind of site changes colours and type and keeps the skin.
+    const i = of.length ? at % of.length : 0;
+    if (of.length) Object.assign(T, styleOnly(tpl.themeValues(of[i])));
+    if (look) T.skin = look;
     T.genre = g; T.genreAt = i; bump();
   };
   return (
@@ -807,7 +811,7 @@ function ThemeStyleField() {
       <div className="flex gap-2">
         <select id="theme-style" className="input min-w-0 flex-1" value={choice} onChange={(e) => choose(e.target.value)}>
           <option value="">Current saved theme</option>
-          {ui.length > 0 && <optgroup label="UI style (colours and type)">{ui.map((x) => <option key={x.look} value={uiChoice(x.look)}>{x.label}</option>)}</optgroup>}
+          {ui.length > 0 && <optgroup label="UI style">{ui.map((x) => <option key={x.look} value={uiChoice(x.look)}>{x.label}</option>)}</optgroup>}
           {moods.length > 0 && <optgroup label="Mood">{moods.map((g) => <option key={g} value={g}>{g}</option>)}</optgroup>}
           {kinds.length > 0 && <optgroup label="Kind of site">{kinds.map((g) => <option key={g} value={g}>{g}</option>)}</optgroup>}
         </select>
@@ -908,6 +912,7 @@ export function applyTheme(root: any, tpl: TemplateDef, th: Theme) {
   }
   Object.assign(root.theme, tpl.themeValues(th), root.themeMemory[th.id] || {});
   root.theme.preset = th.id;
+  for (const k of ["skin", "genre", "genreAt"]) delete root.theme[k]; // a new theme is worn as it is: no Theme style over it
   // Portfolio: the hero graphic changes with the theme, unless the owner picked one of the others themselves
   // (the monogram and work cards were what every site was given before, so those follow the theme too).
   if (tpl.id === "portfolio" && root.hero && typeof root.hero === "object" && /^(|monogram|cards)$/.test(String(root.hero.graphic || ""))) root.hero.graphic = "theme";

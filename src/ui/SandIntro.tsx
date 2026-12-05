@@ -1,17 +1,19 @@
 // The Studio's opening: its logo gathers out of falling sand over a blurred Projects screen, rests a moment, then
 // blows away as powder while the blur lifts. Plays once per load, never blocks the page (a click or key hurries it),
-// and is skipped for people who ask their device for less motion.
+// and is skipped for people who ask their device for less motion, and when the logo loader is switched off.
 
 import { useEffect, useRef, useState } from "react";
 import { brand } from "../lib/brand";
 import { MARK_URI } from "./logo";
+import { logoLoaderOn } from "./BusyOverlay";
 
 let played = false;
 const N = 96, IN = 1250, HOLD = 650, OUT = 1550;
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export function SandIntro() {
-  const [on, setOn] = useState(() => { try { return !played && !matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } });
+  // (Off with the logo loader: Settings → Customize → Loader.)
+  const [on, setOn] = useState(() => { try { return !played && logoLoaderOn() && !matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } });
   const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!on) return; played = true;

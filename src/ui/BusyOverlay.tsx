@@ -63,9 +63,9 @@ export function LoaderCard() {
   return (
     <section className="card flex flex-col gap-2 p-5" aria-label="Loader">
       <h3 className="text-[15px] font-extrabold">Loader</h3>
-      <p className="text-sm text-ink-300">When the Studio opens, and when something takes a moment (signing in, opening a page, saving, publishing), a loader with your Studio's logo covers the page until it's done.</p>
+      <p className="text-sm text-ink-300">When the Studio opens, and when something takes a moment (signing in, opening a page, saving, publishing), a loader with your Studio's logo covers the page until it's done, and the Projects page opens with your logo gathering out of sand.</p>
       <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={on} onChange={(e) => setLogoLoader(e.target.checked)} />Show the logo loader</label>
-      <p className="text-[12.5px] text-ink-400">{on ? "On: the logo loader shows while the Studio starts and while a button is still working." : "Off: the Studio shows its page outlines (skeletons) while it loads, and buttons just say what they're doing (Saving…, Publishing…). Site admin pages keep their own loader."}</p>
+      <p className="text-[12.5px] text-ink-400">{on ? "On: the logo loader shows while the Studio starts and while a button is still working." : "Off: no logo opening on the Projects page; the Studio shows its page outlines (skeletons) while it loads, and buttons just say what they're doing (Saving…, Publishing…). Site admin pages keep their own loader."}</p>
     </section>
   );
 }

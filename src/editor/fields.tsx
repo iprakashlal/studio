@@ -310,9 +310,9 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
     case "color": {
       const bp = f.border, bv = bp ? String(getP(obj, bp) ?? "") : "", bOn = bv === "on";
       const aside = bp ? (
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-ink-300" title={bv ? (bOn ? "Border shown" : "No border") : "The theme's own border; switch to choose"}>
+        <label className="relative flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-ink-300" title={bv ? (bOn ? "Border shown" : "No border") : "The theme's own border; switch to choose"}>
           <span>Border</span>
-          <input type="checkbox" className="peer sr-only" aria-label={`Border: ${f.label}`} checked={bOn} onChange={(e) => { setP(obj, bp, e.target.checked ? "on" : "off"); bump(); }} />
+          <input type="checkbox" className="peer sr-only left-0 top-0" aria-label={`Border: ${f.label}`} checked={bOn} onChange={(e) => { setP(obj, bp, e.target.checked ? "on" : "off"); bump(); }} />
           <span aria-hidden className={`relative h-4 w-7 flex-none rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400 after:absolute after:left-[2px] after:top-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition ${bOn ? "bg-brand-500 after:translate-x-3" : bv ? "bg-ink-600" : "bg-ink-700 opacity-70"}`} />
           {bv && <button type="button" className="text-ink-500 hover:text-ink-100" title="Back to the theme's own border" aria-label={`Theme's own border: ${f.label}`} onClick={(e) => { e.preventDefault(); setP(obj, bp, ""); bump(); }}>↺</button>}
         </label>) : undefined;

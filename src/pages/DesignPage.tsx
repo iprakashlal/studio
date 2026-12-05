@@ -195,7 +195,7 @@ function useDiyLook(auto: "" | "light" | "dark" = "") {
     return () => { mo.disconnect(); const now = brand().layout || was; if (now && now !== "classic") de.dataset.layout = now; };
   }, [studioLook]);
   // Put on before the page is drawn, and kept over the Studio's own colours while the page is open (see setPageLook).
-  useLayoutEffect(() => { setPageLook(studioLook && !mode && !accent ? { studio: true } : { tint: accent || base.tint || null, mode: mode || studioMode() }); }, [mode, accent, base, again, studioLook]);
+  useLayoutEffect(() => { setPageLook(studioLook ? { studio: true, ...(mode ? { mode } : {}), ...(accent ? { tint: accent } : {}) } : { tint: accent || base.tint || null, mode: mode || studioMode() }); }, [mode, accent, base, again, studioLook]);
   useLayoutEffect(() => () => setPageLook(null), []);
   useEffect(() => {
     const de = document.documentElement, id = "diy-look";
@@ -316,9 +316,10 @@ function bgMode(bg: any): "" | "light" | "dark" {
  *  page opens, so a reload never shows the Studio's own colours or loader first. */
 export function diyLookNow(): { tint?: string | null; mode?: string; studio?: boolean } {
   const S = readDesignSettings(), ui = S.ui || {}, b = brand(), pre = diyPreset(ui.preset);
-  if (!ui.preset && !ui.pal && !ui.accent && !ui.mode && !S.bg?.on && !S.chat?.page) return { studio: true };
   const pg = S.bg?.on || S.chat?.image ? "" : S.chat?.page || "";
   const byPage = pg && /^#[0-9a-f]{6}$/i.test(pg) ? modeOn(pg) : "";
+  // Theme → Studio: the Studio's own look, its layout included; a background of the page's own only turns it light or dark.
+  if (!ui.preset && !ui.pal) { const m = bgMode(S.bg) || byPage || ui.mode; return { studio: true, ...(m ? { mode: m } : {}), ...(ui.accent ? { tint: ui.accent } : {}) }; }
   return { tint: ui.accent || pre?.accent || b.tint || null, mode: bgMode(S.bg) || byPage || ui.mode || pre?.mode || studioMode() };
 }
 function useDiyBg(on: boolean): "" | "light" | "dark" {

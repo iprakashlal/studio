@@ -39,7 +39,7 @@ const DEVICES = [
 /** The content shown in a preview: the same, with the "Powered by" badge turned off. */
 const quiet = (c: any) => (c && typeof c === "object" ? { ...c, poweredBy: { ...(c.poweredBy || {}), show: false } } : c);
 
-export function Preview({ follow, tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop" }: { /** The editor's open section: the content keys it edits (hero, services…); the preview scrolls to it when it changes. */ follow?: string[]; /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
+export function Preview({ follow, tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop", actions }: { /** Buttons of the page that holds the preview, set in its bar before the device sizes (the editor's Discard). */ actions?: React.ReactNode; /** The editor's open section: the content keys it edits (hero, services…); the preview scrolls to it when it changes. */ follow?: string[]; /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>(startDevice);
@@ -176,7 +176,8 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
             {pages.map((p) => <option key={p.file} value={p.file}>{p.label}</option>)}
           </select>
         )}
-        <div className="ml-auto flex gap-1" role="group" aria-label="Device size">
+        {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
+        <div className={`${actions ? "" : "ml-auto "}flex gap-1`} role="group" aria-label="Device size">
           {DEVICES.map((d) => (
             <button key={d.id} type="button" aria-pressed={device === d.id} onClick={() => setDevice(d.id)} className={`btn btn-sm ${device === d.id ? "border-brand-500 text-brand-300" : ""}`}>{d.label}</button>
           ))}

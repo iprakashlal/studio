@@ -66,7 +66,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
     <div className="flex flex-col gap-4 pb-6">
       <p className="max-w-4xl text-sm text-ink-300">What every project of a website type starts with and keeps, set once here: email wording and accounts, the privacy policy and terms, shop policies, the cookie banner's wording, form consent and spam protection, the footer credit, GST invoices and tax, checkout rules and the ways to pay. A section switched on here goes into each site at its next publish or <b className="text-ink-100">Push updates</b>; each site's admin page shows it locked. To let one site have its own, switch “Use the Studio's default” off in that project's editor.</p>
       {/* The website types on the left and Save on the right, in one row that stays under the header while scrolling. */}
-      <div className="sticky top-14 z-20 -mx-1 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-ink-950/90 px-1 py-1.5 backdrop-blur">
+      <div className="sticky top-14 z-20 -mx-1 flex lg:top-2 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-ink-950/90 px-1 py-1.5 backdrop-blur">
       <div className="flex flex-wrap gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1" role="tablist" aria-label="Website type">
         {PD_KINDS.map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
           className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${kind === k ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>

@@ -149,6 +149,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
       if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return;
       if (e.data?.type === "cms:ready") {
         if (e.data.page) setPage(listed(pagesRef.current, String(e.data.page)));
+        if (wantPart.current) { const part = wantPart.current; wantPart.current = ""; setTimeout(() => showPart(part), 900); }
         send();
       }
     };
@@ -179,6 +180,22 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
   };
 
   useEffect(() => { const on = (e: Event) => { const f = (e as CustomEvent).detail?.file; if (typeof f === "string") go(f); }; addEventListener("studio:preview-page", on); return () => removeEventListener("studio:preview-page", on); });
+  // Modify web components: a component opened in the menu comes into view here (its page is opened first when it isn't the one shown).
+  const wantPart = useRef("");
+  const showPart = (part: string) => { try {
+    const d = frame.current?.contentDocument; if (!d || !/^[A-Za-z][\w-]*$/.test(part)) return;
+    const el = (part === "main" ? d.querySelector("main") : part === "nav" ? d.querySelector("header") : part === "footer" ? d.querySelector("footer") : d.querySelector(`[data-part="${part}"]`) || d.getElementById(part) || d.querySelector(`[data-sec="${part}"]`)) as HTMLElement | null;
+    if (!el || !el.getBoundingClientRect().height) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.animate?.([{ outline: "3px solid rgba(91,124,255,.85)", outlineOffset: "-3px" }, { outline: "3px solid rgba(91,124,255,0)", outlineOffset: "-3px" }], { duration: 1400, easing: "ease-out" });
+  } catch { /* another origin */ } };
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent).detail || {}, part = String(d.part || ""), file = typeof d.file === "string" ? d.file : "";
+      if (file && pageKey(file) !== pageKey(page)) { wantPart.current = part; go(file); return; }
+      wantPart.current = ""; setTimeout(() => showPart(part), 320);
+    };
+    addEventListener("studio:preview-part", on); return () => removeEventListener("studio:preview-part", on);
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-ink-950">

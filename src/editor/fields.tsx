@@ -45,6 +45,8 @@ export const PAMPHLET_EVENT = "studio:pamphlet";
 export const GOOGLE_EVENT = "studio:google-reviews";
 /** Asks the live preview to show a page: detail { file }. */
 export const PREVIEW_PAGE_EVENT = "studio:preview-page";
+/** Brings one part of a page into view in the live preview (detail: { file?, part? }); the page is opened first when it isn't the one shown. */
+export const PREVIEW_PART_EVENT = "studio:preview-part";
 export const Ctx = createContext<EditorCtx>(null as any);
 const useCtx = () => useContext(Ctx);
 

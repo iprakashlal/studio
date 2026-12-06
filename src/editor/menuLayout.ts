@@ -4,7 +4,7 @@
 import type { NavEntry } from "../lib/menus";
 
 type Row = [id: string, group: string, sub?: string, label?: string];
-export type MenuLayout = { groups: string[]; rows: Row[] };
+export type MenuLayout = { groups: string[]; rows: Row[]; /** The headings' whole order (before Publish, Settings and Advanced), when it isn't the usual one. */ order?: string[] };
 /** In the order they are shown inside each heading. */
 const RESTAURANT: Row[] = [
   // Orders & guests: everything that comes in from guests
@@ -34,10 +34,9 @@ const STORE: Row[] = [
   ["products", "Products & stock"], ["categories", "Products & stock"], ["inventory", "Products & stock", undefined, "Stock"],
   // Selling & checkout: how a shopper pays and gets it
   ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"], ["feeds", "Selling & checkout", undefined, "Google & Meta feeds"],
-  // Website pages
-  ["home", "Website pages"], ["shop", "Website pages"], ["portfolio", "Website pages"], ["video", "Website pages"], ["wall", "Website pages"], ["nav", "Website pages"], ["menu", "Website pages"], ["static-pages", "Website pages"], ["custom", "Website pages"],
-  // Contact & policies
-  ["contact", "Contact & policies"], ["social", "Contact & policies"],
+  // Website: "Modify web components" (editor/components.ts) reaches the pages, the header and the footer; what is left is listed here
+  ["home", "Website"], ["shop", "Website"], ["portfolio", "Website"], ["video", "Website"], ["wall", "Website"], ["nav", "Website"], ["menu", "Website"], ["static-pages", "Website"], ["custom", "Website"],
+  ["contact", "Website"], ["social", "Website"],
   // Look & feel
   ["look", "Look & feel"], ["theme", "Look & feel"], ["festival", "Look & feel"],
   // Email & chat
@@ -61,7 +60,9 @@ const PORTFOLIO: Row[] = [
 ];
 export const MENU_LAYOUTS: Record<string, MenuLayout> = {
   restaurant: { groups: ["Orders & guests", "Menu & dishes", "Online ordering", "Website pages", "Hours & contact", "Look & feel", "Email & chat", "Settings"], rows: RESTAURANT },
-  store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Website pages", "Contact & policies", "Look & feel", "Email & chat", "Settings"], rows: STORE },
+  // Shop: what earns first (orders, products, selling), then the design, the website's pages, the numbers, and the account last.
+  store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Email & chat", "Settings"], rows: STORE,
+    order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
   portfolio: { groups: ["Pages & navigation", "Contact & social", "Look & feel", "Email & chat", "Settings"], rows: PORTFOLIO },
 };
 

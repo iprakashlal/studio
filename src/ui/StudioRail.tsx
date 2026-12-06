@@ -16,6 +16,8 @@ const P: Record<string, string> = {
   link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
   out: "M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l-4-4 4-4M6 12h10",
   fold: "M15 6l-6 6 6 6",
+  panelOpen: "M4 5.5A1.5 1.5 0 015.5 4h13A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5zM9.5 4v16M13.5 9.5L16 12l-2.5 2.5",
+  panelClose: "M4 5.5A1.5 1.5 0 015.5 4h13A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5zM9.5 4v16M16 9.5L13.5 12l2.5 2.5",
   menu: "M4 7h16M4 12h16M4 17h16",
   x: "M6 6l12 12M18 6L6 18",
 };
@@ -35,9 +37,13 @@ function Burger({ open }: { open: boolean }) {
   );
 }
 
-export function StudioRail({ brand, badge, items, who, signOut, onSignOut }: {
-  brand: ReactNode; badge?: ReactNode; items: RailItem[]; who: string; signOut: string; onSignOut: () => void;
+export function StudioRail({ mark, name, badge, items, who, signOut, onSignOut }: {
+  mark: ReactNode; name: string; badge?: ReactNode; items: RailItem[]; who: string; signOut: string; onSignOut: () => void;
 }) {
+  const brand = <a href="#/" className="flex min-w-0 items-center gap-2.5 font-extrabold">{mark}<span className="truncate">{name}</span></a>;
+  // Closed, the logo is the button that opens the drawer: pointing at it turns it into the side-panel icon, and once a
+  // session it turns into that icon and back by itself, so it's clear what it does.
+  const [hint] = useState(() => { try { if (sessionStorage.getItem("studio-rail-hint")) return false; sessionStorage.setItem("studio-rail-hint", "1"); return true; } catch { return false; } });
   // Closed: a slim strip of icons on a wide screen (nothing on a phone). Open: the whole drawer, over the page; the page
   // never moves. The menu button (or Ctrl+B) opens and closes it; Esc, a tap outside or picking a page closes it.
   const [open, setOpen] = useState(false);
@@ -84,10 +90,21 @@ export function StudioRail({ brand, badge, items, who, signOut, onSignOut }: {
     <nav ref={panel} aria-label="Studio"
       className={`studio-rail fixed bottom-0 left-0 top-0 z-[56] flex flex-col overflow-hidden border-r border-ink-700/60 bg-ink-950/60 pt-[env(safe-area-inset-top)] backdrop-blur-2xl backdrop-saturate-150 transition-[width,transform,box-shadow] duration-300 ease-[cubic-bezier(.32,.72,0,1)]
         ${open ? "w-[264px] translate-x-0 shadow-[8px_0_40px_-12px_rgb(0_0_0/.45)]" : "w-[264px] -translate-x-full lg:w-[72px] lg:translate-x-0"}`}>
-      <div className={`flex items-center gap-2 py-3 ${mini ? "flex-col px-2" : "px-3"}`}>
-        {burger(mini ? "" : "-ml-0.5")}
-        <div className={`flex min-w-0 items-center gap-2.5 font-extrabold ${mini ? "justify-center [&_.rail-name]:hidden" : ""}`}>{brand}</div>
-      </div>
+      {mini ? (
+        <div className="flex justify-center py-3">
+          <button type="button" onClick={() => setOpen(true)} aria-expanded={false} aria-label="Open the menu" title="Open the menu (Ctrl+B)"
+            className={`rail-logo group relative grid h-11 w-11 place-items-center rounded-xl transition hover:bg-ink-800/70 focus-visible:bg-ink-800/70 ${hint ? "rail-hint" : ""}`}>
+            <span className="rail-logo-mark grid place-items-center transition duration-300 group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0">{mark}</span>
+            <span className="rail-logo-icon absolute inset-0 grid scale-75 place-items-center text-ink-100 opacity-0 transition duration-300 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"><RailIcon k="panelOpen" /></span>
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 py-3 pl-4 pr-2">
+          <div className="flex min-w-0 flex-1 items-center">{brand}</div>
+          <button type="button" onClick={() => setOpen(false)} aria-expanded aria-label="Close the menu" title="Close the menu (Ctrl+B)"
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl text-ink-300 transition hover:bg-ink-800/70 hover:text-ink-100"><RailIcon k="panelClose" /></button>
+        </div>
+      )}
       {badge && !mini && <div className="px-4 pb-2">{badge}</div>}
       <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-3 py-1">{items.map(link)}</div>
       <div className="flex flex-col gap-0.5 border-t border-ink-700/60 px-3 py-3">

@@ -277,7 +277,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
           {!found && !(drawer && !wide) && <button type="button" className="mt-auto hidden rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-ink-500 hover:bg-ink-800 hover:text-ink-200 md:block" onClick={() => { const v = drawer ? "list" : "drawer"; setNavView(v); keep("studio-nav", v); pushPref({ nav: { view: v as "drawer" | "list" } }); }}>{drawer ? "Show the full list instead" : "Show as a drawer with icons"}</button>}
         </nav>
         <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
-          <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex ${extra?.id === "analytics" ? "max-w-[1400px]" : "max-w-5xl"} flex-col gap-4 px-4 py-5 sm:px-6`}>
+          <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
             <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>
               <h2 className="text-lg font-extrabold">{entry?.label}</h2>
               <p className="mt-1 text-sm text-ink-400">{entry?.desc}</p>

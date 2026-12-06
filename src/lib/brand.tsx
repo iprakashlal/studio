@@ -30,6 +30,11 @@ const subs = new Set<(b: Brand) => void>();
 let pageLook: { tint?: string | null; mode?: string; studio?: boolean } | null = null;
 /** The Studio's own light or dark, as its current layout makes it (a dark or light layout wins over the mode). */
 export const studioMode = () => LAYOUT_MODE[layoutOk(cur.layout)] || cur.mode || "dark";
+/** Screens with a fixed shape of their own: a site's editor in the Studio and every site admin are always flat
+ *  (Material-style), whatever layout the Studio wears; the Studio's colours and light / dark still apply. */
+let layoutOverride = "";
+export function setLayoutOverride(l: string | null) { layoutOverride = l || ""; applyDoc(cur); }
+
 export function setPageLook(l: { tint?: string | null; mode?: string; studio?: boolean } | null) {
   const same = JSON.stringify(l) === JSON.stringify(pageLook); pageLook = l;
   if (!same) applyDoc(cur);
@@ -43,7 +48,8 @@ function applyDoc(b: Brand) {
   // Theme → Studio: the Studio's own layout always; a background of the page's own (or a light / dark or accent picked over
   // the Studio) only changes the colours, never the layout.
   applyTint(pageLook?.tint || b.tint || null, ((pageLook?.mode as UiMode) || LAYOUT_MODE[layoutOk(b.layout)] || b.mode) as any);
-  if (layoutOk(b.layout)) document.documentElement.dataset.layout = layoutOk(b.layout); else delete document.documentElement.dataset.layout;
+  const lay = layoutOverride || layoutOk(b.layout);
+  if (lay) document.documentElement.dataset.layout = lay; else delete document.documentElement.dataset.layout;
 }
 applyDoc(cur);
 

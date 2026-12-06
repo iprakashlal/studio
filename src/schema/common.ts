@@ -1014,7 +1014,7 @@ export function adminCategory(): Category {
       { t: "textarea", path: "maintenance.contact", label: "Contact line (optional)", rows: 2, hint: "For example an email address and a phone number; they become clickable." },
       { t: "toggle", path: "maintenance.showLogo", label: "Show the logo or name at the top" },
       { t: "note", text: "Pick “Maintenance page” in the preview's page list to see it before switching it on." },
-    ] }, { title: "Admin page colours", fields: [
+    ] }, { title: "Editor colours", fields: [
       { t: "adminLook" },
     ] }, { title: "Admin page address", fields: [
       { t: "text", path: "cms.adminPage", label: "Admin page name", ph: "studio", show: (v) => `Opens at yoursite/${adminSlug(v)} after you publish (yoursite/admin forwards there). Letters, numbers and dashes; spaces become dashes.` },

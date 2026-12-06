@@ -17,6 +17,9 @@ import { applyMenu, type MenuCfg } from "../lib/menus";
 /** Click-to-edit: the preview asks the editor to show a field ({ path }) or a whole section ({ cat }). */
 export const GOTO_EVENT = "studio:goto";
 /** The menu heading for sign-in people, email, codes, the backend and payments (it used to be "Advanced setup"). */
+import { COMP_TREES, resolveTree, type CompDef, type PageDef } from "./components";
+import { CompTree } from "./CompTree";
+import { PREVIEW_PART_EVENT } from "./fields";
 export const ADV_GROUP = "Advanced configuration";
 const LOOK_GROUP = "Look & feel";
 
@@ -45,6 +48,18 @@ function bigCard(fields: any[]): boolean {
   return walk(fields || []) || n > 6;
 }
 
+/** "Modify web components" in the full list and the phone's list: a row that opens the tree under it (remembered). */
+function TreeFold({ label, on, children }: { label: string; on: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("studio-comp-open") !== "0"; } catch { return true; } });
+  return (<>
+    <button type="button" aria-expanded={open} onClick={() => setOpen((o) => { try { localStorage.setItem("studio-comp-open", o ? "0" : "1"); } catch { /* private window */ } return !o; })}
+      className={`flex w-full flex-none items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-[15px] font-semibold transition md:py-2 md:text-[13.5px] ${on ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
+      <span className="min-w-0 flex-1 truncate">{label}</span><span aria-hidden className={`inline-block text-[9px] transition-transform ${open ? "" : "-rotate-90"}`}>▾</span>
+    </button>
+    {open && <div className="mb-1 border-l border-ink-700 pl-1">{children}</div>}
+  </>);
+}
+
 export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf, noLook = false, full = false }: {
   tpl: TemplateDef;
   draft: any;
@@ -71,6 +86,10 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // Only natural looks: older mesh, blob and floating-shape settings take their nearest natural setting (src/fx/natural.js).
   if (draft?.theme && Natural) Object.assign(draft.theme, Natural.theme(draft.theme));
   const [cat, setCat] = useState(tpl.schema[0].id);
+  // Modify web components: one component open by itself (only its own cards), reached from the tree in the menu.
+  const [only, setOnly] = useState<{ key: string; label: string; where: string; refs: { cat: string; title: string }[] } | null>(null), [selKey, setSelKey] = useState("");
+  /** Opens a section whole (the plain menu, search, a jump from the preview). */
+  const goCat = (id: string) => { setOnly(null); setSelKey(""); setCat(id); };
   // A photo or video element pack fetches its pictures or clips once it is picked (kept in theme.motifMedia, so the site
   // itself never asks for them); until then, and without a photo key, it shows its emoji.
   const packNow = String(draft?.theme?.motif || ""), packKind = Motifs.kindOf?.(packNow) || "";
@@ -111,6 +130,21 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const nav: typeof nav1 = !menu?.items?.length ? nav1.map((e) => (ADV.includes(e.id) ? { ...e, group: ADV_GROUP, sub: undefined } : e.group === "Design" ? { ...e, group: LOOK_GROUP } : e)) : nav1;
   /** The menu entry showing a section (itself, or the one it was combined into). */
   const entryOf = (id: string) => nav.find((e) => e.from.includes(id));
+  const treeDef = COMP_TREES[tpl.id];
+  const allCards = nav.flatMap((e) => e.cards);
+  const tree = treeDef ? resolveTree(treeDef, allCards, new Set(nav.flatMap((e) => e.from)), draft) : null;
+  // The standard menu leaves out the sections the tree reaches in full; a custom admin menu keeps every one of them.
+  const inTree = (e: { from: string[] }) => !!tree && !menu?.items?.length && e.from.every((id) => tree.covered.has(id));
+  const openComp = (pg: PageDef | null, c: CompDef) => {
+    if (!tree) return;
+    const cards = tree.cardsOf(c), key = (pg?.id || "") + "/" + c.id;
+    if (cards.length) { setOnly({ key, label: c.label, where: pg ? `On the ${pg.label} page` : "Shared by every page", refs: cards.map((x) => ({ cat: x.cat, title: x.card.title })) }); setCat(entryOf(cards[0].cat)?.id || cards[0].cat); }
+    else if (c.open && entryOf(c.open)) { setOnly(null); setCat(entryOf(c.open)!.id); }
+    else return;
+    setSelKey(key); setQ(""); setSheet(false); scroller.current?.scrollTo({ top: 0 });
+    setTimeout(() => dispatchEvent(new CustomEvent(PREVIEW_PART_EVENT, { detail: { file: pg?.file, part: c.part } })), 60);
+  };
+  const openMore = (id: string) => { const e = entryOf(id); if (!e) return; setOnly(null); setCat(e.id); setSelKey("more/"); setQ(""); setSheet(false); };
   const scroller = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   useEffect(() => {
@@ -124,12 +158,12 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
       if (d.path) {
         const loc = locateField(tpl.schema, d.path, draft);
         // A place that isn't one field (a line inside a list): its section, when one was given.
-        if (!loc) { if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); } return; }
+        if (!loc) { if (d.cat && entryOf(d.cat)) { goCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); } return; }
         loc.open.forEach(openListItem);
         setFocus({ id: loc.domId || "", n: Date.now() });
         const to = entryOf(loc.cat)?.id || loc.cat;
-        if (to !== curId) { setCat(to); onCategory?.(to); } else onChange();
-      } else if (d.cat && entryOf(d.cat)) { setCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }
+        if (to !== curId || only) { goCat(to); onCategory?.(to); } else onChange();
+      } else if (d.cat && entryOf(d.cat)) { goCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }
     };
     addEventListener(GOTO_EVENT, on);
     return () => removeEventListener(GOTO_EVENT, on);
@@ -156,15 +190,17 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const foldGroup = (g: string) => setFolded((f) => { const n = f.includes(g) ? f.filter((x) => x !== g) : [...f, g]; try { localStorage.setItem("studio-menu-fold", JSON.stringify(n)); } catch { /* private mode */ } pushPref({ nav: { fold: n } }); return n; });
   const groups: { group: string; items: typeof nav }[] = [];
   for (const it of nav) {
+    if (inTree(it)) continue;
     let g = groups.find((x) => x.group === it.group);
     if (!g) groups.push((g = { group: it.group, items: [] }));
     g.items.push(it);
   }
+  if (tree && !groups.some((x) => x.group === tree.def.group)) groups.push({ group: tree.def.group, items: [] });
   // The usual order of the headings (a custom admin menu keeps its own order).
   if (!menu?.items?.length) {
     const base = byOwnerDay ? byOwnerDay.groups : ["Insights", "Design", "Event", "Pages", "Catalogue", "Selling", "Shop", "Forms & records", "Features", "Settings", "Project"];
     const LAST = ["Publish & tools", "Settings", ADV_GROUP];
-    const ORDER = [LOOK_GROUP, "Insights", ...base.filter((g) => g !== LOOK_GROUP && g !== "Design" && g !== "Insights" && !LAST.includes(g))];
+    const ORDER = byOwnerDay?.order || [LOOK_GROUP, "Insights", ...base.filter((g) => g !== LOOK_GROUP && g !== "Design" && g !== "Insights" && !LAST.includes(g))];
     // Anything else keeps its place after the usual headings, but always before the last three.
     const at = (g: string) => { const l = LAST.indexOf(g); if (l >= 0) return 1000 + l; const i = ORDER.indexOf(g); return i < 0 ? ORDER.length : i; };
     groups.sort((a, b) => at(a.group) - at(b.group));
@@ -205,20 +241,21 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const pref = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } }, keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
   const [navView, setNavView] = useState(() => pref("studio-nav", "drawer")), [wide, setWide] = useState(() => pref("studio-nav-wide", "1") === "1"), [landed, setLanded] = useState(0);
   const drawer = navView !== "list";
-  const drawerPick = (id: string) => { setQ(""); setCat(id); onCategory?.(id); scroller.current?.scrollTo({ top: 0 }); setLanded(Date.now()); };
+  const drawerPick = (id: string) => { setQ(""); goCat(id); onCategory?.(id); scroller.current?.scrollTo({ top: 0 }); setLanded(Date.now()); };
   useEffect(() => {
     if (!sheet) return;
     const cur = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]'); cur?.scrollIntoView({ block: "center" });
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(false); }; addEventListener("keydown", esc); return () => removeEventListener("keydown", esc);
   }, [sheet]);
-  const pick = (r: { id: string; path?: string }) => { setQ(""); setSheet(false); if (r.path) dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { path: r.path } })); else { setCat(r.id); onCategory?.(r.id); } };
+  const pick = (r: { id: string; path?: string }) => { setQ(""); setSheet(false); if (r.path) dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { path: r.path } })); else { goCat(r.id); onCategory?.(r.id); } };
   // The site admin's quick tour walks through these sections, opening each one and saying what it is for.
   if (site) tourSections.list = nav.map((n: any) => ({ id: n.id, label: n.label, group: n.group, desc: String(n.desc || ""), cards: (n.cards || []).map((c: any) => String(c?.card?.title || "")).filter(Boolean) }));
   const entry = entryOf(cat) || nav[0];
   const curId = entry?.id;
   const extra = entry?.extra ? extras.find((e) => e.id === entry.id) : undefined;
-  const flat = groups.flatMap((g) => g.items), at = flat.findIndex((x) => x.id === curId), step = (d: number) => { const n = flat[at + d]; if (n) { setCat(n.id); onCategory?.(n.id); } };
+  const flat = groups.flatMap((g) => g.items), at = flat.findIndex((x) => x.id === curId), step = (d: number) => { const n = flat[at + d]; if (n) { goCat(n.id); onCategory?.(n.id); } };
 
+  const treeNode = (done?: () => void) => tree && <CompTree tree={tree} content={draft} sel={selKey} onOpen={(pg, c) => { openComp(pg, c); done?.(); }} onMore={(id) => { openMore(id); done?.(); }} onChange={onChange} />;
   return (
     <Ctx.Provider value={ctx}>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -246,12 +283,13 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               {!found.length && <li className="px-2.5 py-2 text-[13px] text-ink-400">Nothing matches “{q}”.</li>}
             </ul>
           )}
-          {!found && drawer && <div className="hidden md:block"><NavDrawer groups={groups} cur={curId} wide={wide} onWide={(v) => { setWide(v); keep("studio-nav-wide", v ? "1" : "0"); pushPref({ nav: { wide: v } }); }} onPick={drawerPick} /></div>}
+          {!found && drawer && <div className="hidden md:block"><NavDrawer groups={groups} cur={selKey ? "" : curId} tree={tree ? { label: tree.def.label, group: tree.def.group, active: !!selKey, render: treeNode } : undefined} wide={wide} onWide={(v) => { setWide(v); keep("studio-nav-wide", v ? "1" : "0"); pushPref({ nav: { wide: v } }); }} onPick={drawerPick} /></div>}
           {!found && groups.map((g) => { const shut = folded.includes(g.group); return (
             <div key={g.group} className={`flex flex-col gap-1 ${drawer ? "md:hidden" : ""}`}>
               <button type="button" onClick={() => foldGroup(g.group)} aria-expanded={!shut} className="flex items-center px-2.5 pb-1 pt-3 text-left text-[11.5px] font-bold uppercase tracking-widest text-ink-500 hover:text-ink-300 md:text-[10.5px]">
                 <span className="flex-1">{g.group}</span><span aria-hidden className={`inline-block text-[9px] transition-transform ${shut ? "-rotate-90" : ""}`}>▾</span>
               </button>
+              {tree && g.group === tree.def.group && !shut && <TreeFold label={tree.def.label} on={!!selKey}>{treeNode()}</TreeFold>}
               {g.items.filter((it) => !shut || curId === it.id).map((it, i, list) => {
                 // A sub-heading ("Sections") folds its entries away too; the open one stays visible.
                 const key = it.sub ? g.group + "/" + it.sub : "", subShut = !!key && folded.includes(key);
@@ -264,8 +302,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                       </button>
                     )}
                     {(!subShut || curId === it.id) && (
-                      <button type="button" onClick={() => { setCat(it.id); setSheet(false); }} aria-current={curId === it.id ? "page" : undefined}
-                        className={`w-full flex-none rounded-lg px-2.5 py-2.5 text-left text-[15px] font-semibold transition md:whitespace-nowrap md:py-2 md:text-[13.5px] ${it.sub && !shut ? "ml-2.5 w-[calc(100%-10px)] rounded-l-none border-l border-ink-700 pl-3" : ""} ${curId === it.id ? "bg-brand-500/15 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>
+                      <button type="button" onClick={() => { goCat(it.id); setSheet(false); }} aria-current={!selKey && curId === it.id ? "page" : undefined}
+                        className={`w-full flex-none rounded-lg px-2.5 py-2.5 text-left text-[15px] font-semibold transition md:whitespace-nowrap md:py-2 md:text-[13.5px] ${it.sub && !shut ? "ml-2.5 w-[calc(100%-10px)] rounded-l-none border-l border-ink-700 pl-3" : ""} ${!selKey && curId === it.id ? "bg-brand-500/15 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>
                         {it.label}
                       </button>
                     )}
@@ -279,10 +317,10 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
         <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
           <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
             <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>
-              <h2 className="text-lg font-extrabold">{entry?.label}</h2>
-              <p className="mt-1 text-sm text-ink-400">{entry?.desc}</p>
+              <h2 className="text-lg font-extrabold">{only ? only.label : entry?.label}</h2>
+              <p className="mt-1 text-sm text-ink-400">{only ? <>{only.where}. <button type="button" className="font-semibold text-brand-300 hover:underline" onClick={() => goCat(curId || cat)}>Show everything in {entry?.label}</button></> : entry?.desc}</p>
             </div>
-            {!entry?.extra && (() => { const shownPd = new Set<string>(), list = entry?.cards.filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft))) || [];
+            {(only || !entry?.extra) && (() => { const shownPd = new Set<string>(), list = (only ? allCards.filter((x) => only.refs.some((r) => r.cat === x.cat && r.title === x.card.title)) : entry?.cards || []).filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft)));
               // side by side: small cards go in pairs; a big card, or a small one with no partner beside it, takes the whole row
               const span: boolean[] = []; if (full) { let i = 0; while (i < list.length) { if (bigCard(list[i].card.fields) || i + 1 >= list.length || bigCard(list[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
               return list.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); return (
@@ -296,7 +334,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                 }}</DefaultsLock>
               </section>
             ); }); })()}
-            {full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
+            {only ? null : full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
           </div>
         </div>
       </div>

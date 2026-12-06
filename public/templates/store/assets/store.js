@@ -753,18 +753,34 @@ const HXS = {
     const h1 = `<h1>${lines.map((l, i) => `<span class="${i % 2 ? "o" : ""}">${esc(l)}</span>`).join("<br>")}</h1>`;
     return `<section class="hero${storeGfx(H) === "none" ? " hero-solo" : ""} hx hx-stackname"><div class="wrap hxw">${hxArt(H, col)}<div class="htx">${B.eb}${h1}<div class="hx-under">${B.lead}${B.cta}</div></div></div></section>`; },
 };
+/* Modify web components (admin): the order of a page's parts (home.order, portfolio.order) and the ones taken off (….off).
+   Without an order the parts keep their usual places. */
+const HOME_PARTS = ["featured", "categories", "banner", "reviews", "video", "wall"], STORY_PARTS = ["story", "work", "cta"];
+const orderOf = (saved, all) => { const o = (Array.isArray(saved) ? saved : []).filter((k, i, a) => all.includes(k) && a.indexOf(k) === i); return o.concat(all.filter((k) => !o.includes(k))); };
+const homeOrder = () => orderOf(C.home && C.home.order, HOME_PARTS);
+/** Puts the video or the photo wall where the home page's order has it (when an order was saved). */
+function placePart(el, key) {
+  if (!el || PAGE !== "home" || !C.home || !Array.isArray(C.home.order) || !C.home.order.includes(key)) return;
+  const main = el.parentNode, o = homeOrder(), find = (k) => (k === "video" ? document.getElementById("site-video") : k === "wall" ? document.getElementById("site-wall") : main.querySelector(`:scope > section[data-sec="${k}"]`));
+  let next = null; for (const k of o.slice(o.indexOf(key) + 1)) { next = find(k); if (next) break; }
+  if (next) main.insertBefore(el, next);
+  else { let last = null; for (const k of o.slice(0, o.indexOf(key)).reverse()) { last = find(k); if (last) break; } const ref = last || main.querySelector(":scope > section"); if (ref && ref !== el) ref.after(el); }
+}
 const PAGES = {
   home() {
     const H = C.home, feat = C.products.filter((p) => p.featured).slice(0, 8), list = feat.length ? feat : C.products.slice(0, 4);
     const col = C.products.slice(0, 3);
     const hx = HXS[C.theme.layout] ? HXS[C.theme.layout](H, col) : "";
-    return `${hx || `<section class="hero${storeGfx(H) === "none" ? " hero-solo" : ""}">${C.theme.ornament && C.theme.ornament !== "none" ? (moOn() ? `<div class="orn mo" aria-hidden="true">${[["accent2", 0], ["accent", 1], ["sale", 2]].map(([k, i]) => `<span style="color:var(--${k});--mo2:var(--${k === "accent" ? "accent2" : "accent"})">${SiteMotifs.svg(MOTIF, i, 0, true)}</span>`).join("")}</div>` : `<div class="orn" aria-hidden="true"><i></i><i></i><i></i></div>`) : ""}<div class="wrap"><div class="htx"><p class="eyebrow">${ml(H.hero.eyebrow)}</p><h1 class="fit">${ml(H.hero.title)}</h1><p class="lead">${ml(H.hero.text)}</p>
+    const head = `${hx || `<section class="hero${storeGfx(H) === "none" ? " hero-solo" : ""}">${C.theme.ornament && C.theme.ornament !== "none" ? (moOn() ? `<div class="orn mo" aria-hidden="true">${[["accent2", 0], ["accent", 1], ["sale", 2]].map(([k, i]) => `<span style="color:var(--${k});--mo2:var(--${k === "accent" ? "accent2" : "accent"})">${SiteMotifs.svg(MOTIF, i, 0, true)}</span>`).join("")}</div>` : `<div class="orn" aria-hidden="true"><i></i><i></i><i></i></div>`) : ""}<div class="wrap"><div class="htx"><p class="eyebrow">${ml(H.hero.eyebrow)}</p><h1 class="fit">${ml(H.hero.title)}</h1><p class="lead">${ml(H.hero.text)}</p>
       <div class="cta"><a class="btn pri" href="shop.html">${esc(H.hero.cta)} →</a>${C.nav.showPortfolio ? `<a class="btn" href="portfolio.html">${esc(C.nav.portfolio)}</a>` : ""}</div></div>
-      ${storeGfx(H) ? hxArt(H, col) : `<div class="art" data-edit="${H.hero.video ? "home.hero.video" : "home.hero.image"}">${H.hero.video ? heroFilm(H.hero) : H.hero.image ? `<img src="${esc(imgUrl(H.hero.image))}" alt="">` : `<div class="collage">${(col.length ? col : [{ name: "A" }, { name: "B" }, { name: "C" }]).map((p) => `<div style="border-radius:calc(var(--r)*1.1);overflow:hidden">${p.images && p.images[0] ? pimg(p) : ph(p.name)}</div>`).join("")}</div>`}</div>`}</div></section>`}
-    ${list.length ? `<section class="sec" data-sec="featured" style="padding-top:12px"><div class="wrap"><div class="sec-h"><div><h2 class="fit">${ml(H.featuredTitle)}</h2>${H.featuredText ? `<p class="soft" style="margin-top:8px">${ml(H.featuredText)}</p>` : ""}</div><a class="link" href="shop.html">${esc(lab("viewAll", "View all"))}</a></div><div class="grid">${list.map(pcard).join("")}</div></div></section>` : ""}
-    ${H.showCategories && C.categories.length ? `<section class="sec" data-sec="categories" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(H.categoriesTitle)}</h2></div><div class="cats">${C.categories.map((c) => `<a class="cat" href="shop.html?c=${encodeURIComponent(c.id)}">${c.image ? `<img src="${esc(imgUrl(c.image))}" alt="">` : ph(c.name)}<span>${esc(c.name)}<small>${C.products.filter((p) => p.category === c.id).length} products</small></span></a>`).join("")}</div></div></section>` : ""}
-    ${H.banner.show ? `<section class="sec" data-sec="banner" style="padding-top:0"><div class="wrap"><div class="banner"><div class="tx"><h2 class="fit">${ml(H.banner.title)}</h2><p>${ml(H.banner.text)}</p>${C.nav.showPortfolio && H.banner.cta ? `<a class="btn" href="portfolio.html">${esc(H.banner.cta)} →</a>` : ""}</div><div class="im">${H.banner.image ? `<img src="${esc(imgUrl(H.banner.image))}" alt="">` : ph(H.banner.title)}</div></div></div></section>` : ""}
-    ${H.testimonials.length ? `<section class="sec" data-sec="reviews" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(H.testimonialsTitle)}</h2></div>${H.google && H.google.rating && H.testimonials.some((t) => t.source === "google") ? `<p class="g-sum"><a href="${esc(H.google.url || "#")}" target="_blank" rel="noopener"><span class="stars" aria-hidden="true">${starRow(H.google.rating)}</span> <b>${(+H.google.rating).toFixed(1)}</b> from ${esc(String(H.google.count))} reviews on Google</a></p>` : ""}<div class="quotes">${H.testimonials.map((t) => `<figure class="quote" style="margin:0">${t.rating ? `<span class="stars" role="img" aria-label="${+t.rating} out of 5 stars">${starRow(t.rating)}</span>` : ""}<p>“${esc(t.quote)}”</p><span><b>${esc(t.name)}</b>${t.role ? ` · ${esc(t.role)}` : ""}</span></figure>`).join("")}</div></div></section>` : ""}`;
+      ${storeGfx(H) ? hxArt(H, col) : `<div class="art" data-edit="${H.hero.video ? "home.hero.video" : "home.hero.image"}">${H.hero.video ? heroFilm(H.hero) : H.hero.image ? `<img src="${esc(imgUrl(H.hero.image))}" alt="">` : `<div class="collage">${(col.length ? col : [{ name: "A" }, { name: "B" }, { name: "C" }]).map((p) => `<div style="border-radius:calc(var(--r)*1.1);overflow:hidden">${p.images && p.images[0] ? pimg(p) : ph(p.name)}</div>`).join("")}</div>`}</div>`}</div></section>`}`;
+    const parts = {
+      featured: () => (list.length ? `<section class="sec" data-sec="featured" style="padding-top:12px"><div class="wrap"><div class="sec-h"><div><h2 class="fit">${ml(H.featuredTitle)}</h2>${H.featuredText ? `<p class="soft" style="margin-top:8px">${ml(H.featuredText)}</p>` : ""}</div><a class="link" href="shop.html">${esc(lab("viewAll", "View all"))}</a></div><div class="grid">${list.map(pcard).join("")}</div></div></section>` : ""),
+      categories: () => (H.showCategories && C.categories.length ? `<section class="sec" data-sec="categories" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(H.categoriesTitle)}</h2></div><div class="cats">${C.categories.map((c) => `<a class="cat" href="shop.html?c=${encodeURIComponent(c.id)}">${c.image ? `<img src="${esc(imgUrl(c.image))}" alt="">` : ph(c.name)}<span>${esc(c.name)}<small>${C.products.filter((p) => p.category === c.id).length} products</small></span></a>`).join("")}</div></div></section>` : ""),
+      banner: () => (H.banner.show ? `<section class="sec" data-sec="banner" style="padding-top:0"><div class="wrap"><div class="banner"><div class="tx"><h2 class="fit">${ml(H.banner.title)}</h2><p>${ml(H.banner.text)}</p>${C.nav.showPortfolio && H.banner.cta ? `<a class="btn" href="portfolio.html">${esc(H.banner.cta)} →</a>` : ""}</div><div class="im">${H.banner.image ? `<img src="${esc(imgUrl(H.banner.image))}" alt="">` : ph(H.banner.title)}</div></div></div></section>` : ""),
+      reviews: () => (H.testimonials.length ? `<section class="sec" data-sec="reviews" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(H.testimonialsTitle)}</h2></div>${H.google && H.google.rating && H.testimonials.some((t) => t.source === "google") ? `<p class="g-sum"><a href="${esc(H.google.url || "#")}" target="_blank" rel="noopener"><span class="stars" aria-hidden="true">${starRow(H.google.rating)}</span> <b>${(+H.google.rating).toFixed(1)}</b> from ${esc(String(H.google.count))} reviews on Google</a></p>` : ""}<div class="quotes">${H.testimonials.map((t) => `<figure class="quote" style="margin:0">${t.rating ? `<span class="stars" role="img" aria-label="${+t.rating} out of 5 stars">${starRow(t.rating)}</span>` : ""}<p>“${esc(t.quote)}”</p><span><b>${esc(t.name)}</b>${t.role ? ` · ${esc(t.role)}` : ""}</span></figure>`).join("")}</div></div></section>` : ""),
+    };
+    return head + homeOrder().filter((k) => parts[k] && !(H.off || []).includes(k)).map((k) => parts[k]()).join("\n    ");
   },
   shop() {
     const S = C.shop, q = new URLSearchParams(location.search);
@@ -846,11 +862,14 @@ const PAGES = {
   },
   portfolio() {
     const P = C.portfolio;
-    return `<section class="hero pf-hero" data-sec="pfhero"><div class="wrap"><div><p class="eyebrow">${ml(P.eyebrow)}</p><h1 class="fit" style="font-size:clamp(38px,5.6vw,66px);margin-top:14px">${ml(P.title)}</h1><p class="lead">${ml(P.intro)}</p></div><div class="im">${P.image ? `<img src="${esc(imgUrl(P.image))}" alt="">` : ph(P.title)}</div></div></section>
-    <section class="sec" data-sec="portfolio" style="padding-top:12px"><div class="wrap"><div class="story"><h2 class="fit" style="font-size:clamp(28px,4vw,40px)">${ml(P.storyTitle)}</h2><div class="body">${paras(P.story)}</div></div>
-      ${P.stats.length ? `<div class="stats">${P.stats.map((s) => `<div><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>` : ""}</div></section>
-    ${P.work.length ? `<section class="sec" data-sec="portfolio" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(P.workTitle)}</h2></div><div class="work">${P.work.map((w) => `<article class="wcard"><div class="im">${w.image ? `<img src="${esc(imgUrl(w.image))}" alt="" loading="lazy">` : ph(w.title)}</div><div class="bd">${w.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p>${safeUrl(w.link) ? `<a class="link" href="${esc(safeUrl(w.link))}" target="_blank" rel="noopener">View ↗</a>` : ""}</div></article>`).join("")}</div></div></section>` : ""}
-    <section class="sec" data-sec="portfolio" style="padding-top:0"><div class="wrap"><div class="ctaband"><h2 class="fit">${ml(P.ctaTitle)}</h2><p class="soft">${ml(P.ctaText)}</p><a class="btn pri" href="shop.html">${esc(P.ctaButton)} →</a></div></div></section>`;
+    const head = `<section class="hero pf-hero" data-sec="pfhero" data-part="intro"><div class="wrap"><div><p class="eyebrow">${ml(P.eyebrow)}</p><h1 class="fit" style="font-size:clamp(38px,5.6vw,66px);margin-top:14px">${ml(P.title)}</h1><p class="lead">${ml(P.intro)}</p></div><div class="im">${P.image ? `<img src="${esc(imgUrl(P.image))}" alt="">` : ph(P.title)}</div></div></section>`;
+    const parts = {
+      story: () => `<section class="sec" data-sec="portfolio" data-part="story" style="padding-top:12px"><div class="wrap"><div class="story"><h2 class="fit" style="font-size:clamp(28px,4vw,40px)">${ml(P.storyTitle)}</h2><div class="body">${paras(P.story)}</div></div>
+      ${P.stats.length ? `<div class="stats">${P.stats.map((s) => `<div><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>` : ""}</div></section>`,
+      work: () => (P.work.length ? `<section class="sec" data-sec="portfolio" data-part="work" style="padding-top:0"><div class="wrap"><div class="sec-h"><h2 class="fit">${ml(P.workTitle)}</h2></div><div class="work">${P.work.map((w) => `<article class="wcard"><div class="im">${w.image ? `<img src="${esc(imgUrl(w.image))}" alt="" loading="lazy">` : ph(w.title)}</div><div class="bd">${w.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p>${safeUrl(w.link) ? `<a class="link" href="${esc(safeUrl(w.link))}" target="_blank" rel="noopener">View ↗</a>` : ""}</div></article>`).join("")}</div></div></section>` : ""),
+      cta: () => `<section class="sec" data-sec="portfolio" data-part="cta" style="padding-top:0"><div class="wrap"><div class="ctaband"><h2 class="fit">${ml(P.ctaTitle)}</h2><p class="soft">${ml(P.ctaText)}</p><a class="btn pri" href="shop.html">${esc(P.ctaButton)} →</a></div></div></section>`,
+    };
+    return head + orderOf(P.order, STORY_PARTS).filter((k) => !(P.off || []).includes(k)).map((k) => parts[k]()).join("\n    ");
   },
   account() {
     return `<section class="page-h"><div class="wrap"><h1>${esc(C.accountPage.title)}</h1></div></section><div class="wrap" style="padding-bottom:80px"><div id="acct" aria-live="polite"><p class="soft">Loading…</p></div></div>`;
@@ -979,7 +998,7 @@ function wall() {
   const W = C.wall || {};
   if (!W.on && !window.SiteWall) return;
   (wallP ||= new Promise((ok, no) => { if (window.SiteWall) return ok(); const s = document.createElement("script"); s.src = "assets/wall.js"; s.onload = () => ok(); s.onerror = no; document.head.appendChild(s); }))
-    .then(() => window.SiteWall.mount(C, { sections: "#main > section", home: PAGE === "home", imgUrl })).catch(() => {});
+    .then(() => { placePart(window.SiteWall.mount(C, { sections: "#main > section", home: PAGE === "home", imgUrl }), "wall"); if (C.video && C.video.on) placePart(document.getElementById("site-video"), "video"); }).catch(() => {});
 }
 /* The video section (assets/video.js): one video on the home page, placed among its sections. */
 let svP;
@@ -987,7 +1006,7 @@ function video() {
   const V = C.video || {};
   if (!V.on && !window.SiteVideo) return;
   (svP ||= new Promise((ok, no) => { if (window.SiteVideo) return ok(); const s = document.createElement("script"); s.src = "assets/video.js"; s.onload = () => ok(); s.onerror = no; document.head.appendChild(s); }))
-    .then(() => window.SiteVideo.mount(C, { sections: "#main > section", home: PAGE === "home", imgUrl })).catch(() => {});
+    .then(() => { placePart(window.SiteVideo.mount(C, { sections: "#main > section", home: PAGE === "home", imgUrl }), "video"); if (C.wall && C.wall.on) placePart(document.getElementById("site-wall"), "wall"); }).catch(() => {});
 }
 /** The footer's link that reopens the consent choices (while the banner is on). */
 /* Legal & privacy: the privacy policy's address, and the words of the consent tick box on forms (content.privacy). */
@@ -1091,6 +1110,7 @@ function render() {
   if (!PREVIEW && html === lastHtml && $("#app").firstChild) return;
   lastHtml = html; keepWaiting();
   $("#app").innerHTML = html;
+  { const h0 = PAGE === "home" && $("#main > .hero"); if (h0) h0.setAttribute("data-part", "hero"); }
   if (SC && SC.drawn) SC.drawn($("#app"), C);
   bind();
   hxLive();

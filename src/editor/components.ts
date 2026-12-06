@@ -1,0 +1,112 @@
+// "Modify web components": the admin menu's tree of a site's pages and the components on each one. A component opens
+// only its own settings (cards taken from the template's sections); a page's components can be put in another order,
+// taken off and added back. Every setting stays where the schema keeps it: this only arranges how it is reached.
+import type { Card } from "../schema/types";
+
+export type CardRef = { card: Card; cat: string };
+export type CompDef = {
+  id: string; label: string;
+  /** The cards it edits: a section's id and the titles of its cards (no titles: every card not taken by another component). */
+  from?: [cat: string, titles?: string[]][];
+  /** A whole section opened as it is (a panel that isn't made of cards, or as a fallback). */
+  open?: string;
+  /** What the preview scrolls to: an id, a data-sec or a data-part on the page. */
+  part?: string;
+  /** Shown or not on the page. Without it the component is always there and can't be taken off. */
+  flag?: { on: (c: any) => boolean; set: (c: any, on: boolean) => void };
+};
+export type PageDef = {
+  id: string; label: string; file: string;
+  showIf?: (c: any) => boolean;
+  /** Always first, in this order. */
+  fixed?: CompDef[];
+  /** The components that can be moved (when `order` is given), taken off and added. */
+  parts: CompDef[];
+  order?: { get: (c: any) => unknown; set: (c: any, o: string[]) => void };
+};
+export type TreeDef = {
+  /** The menu heading it sits under, and its own name. */
+  group: string; label: string;
+  head: CompDef; foot: CompDef; pages: PageDef[];
+  /** Other pages (made by the owner): opens the section that lists them. */
+  more?: { label: string; add: string; open: string };
+  /** Sections reached through the tree, left out of the plain menu (only when the tree reaches every card of theirs). */
+  covers: string[];
+};
+
+const offList = (o: any): string[] => (Array.isArray(o?.off) ? o.off : []);
+/** Shown unless listed in obj.off; `also` is a switch the section already has. */
+const offFlag = (root: string, key: string, also?: { get: (c: any) => boolean; set: (c: any, v: boolean) => void }) => ({
+  on: (c: any) => !offList(c?.[root]).includes(key) && (also ? also.get(c) : true),
+  set: (c: any, on: boolean) => { c[root] = c[root] || {}; const off = offList(c[root]).filter((k) => k !== key); if (!on && !also) off.push(key); c[root].off = off; if (also) also.set(c, on); },
+});
+const sw = (root: string, key = "on") => ({ on: (c: any) => !!c?.[root]?.[key], set: (c: any, on: boolean) => { c[root] = { ...(c[root] || {}), [key]: on }; } });
+
+const STORE: TreeDef = {
+  group: "Website", label: "Modify web components",
+  head: { id: "header", label: "Header and menu", from: [["nav"], ["menu"], ["theme", ["Announcement bar"]]], part: "nav" },
+  foot: { id: "footer", label: "Footer", from: [["contact", ["Footer", "Footer link names"]], ["social"]], part: "footer" },
+  pages: [
+    { id: "home", label: "Home", file: "index.html",
+      fixed: [{ id: "hero", label: "Hero", from: [["home"]], part: "hero" }],
+      parts: [
+        { id: "featured", label: "Featured products", from: [["home", ["Featured products"]]], part: "featured", flag: offFlag("home", "featured") },
+        { id: "categories", label: "Categories", from: [["home", ["Categories"]]], part: "categories", flag: offFlag("home", "categories", { get: (c) => !!c?.home?.showCategories, set: (c, v) => { c.home.showCategories = v; } }) },
+        { id: "banner", label: "Banner", from: [["home", ["Banner"]]], part: "banner", flag: { on: (c) => !!c?.home?.banner?.show, set: (c, v) => { c.home = c.home || {}; c.home.banner = { ...(c.home.banner || {}), show: v }; } } },
+        { id: "reviews", label: "Customer reviews", from: [["home", ["Reviews from Google", "Customer reviews"]]], part: "reviews", flag: offFlag("home", "reviews") },
+        { id: "video", label: "Video", open: "video", part: "site-video", flag: sw("video") },
+        { id: "wall", label: "Social photo wall", open: "wall", part: "site-wall", flag: sw("wall") },
+      ],
+      order: { get: (c) => c?.home?.order, set: (c, o) => { c.home = c.home || {}; c.home.order = o; } } },
+    { id: "shop", label: "Shop", file: "shop.html", parts: [{ id: "list", label: "Title and product list", from: [["shop"]], part: "main" }] },
+    { id: "product", label: "Product", file: "product.html", parts: [{ id: "reviews", label: "Product reviews", from: [["products", ["Product reviews"]]], part: "main" }] },
+    { id: "story", label: "Our story", file: "portfolio.html", showIf: (c) => c?.nav?.showPortfolio !== false,
+      fixed: [{ id: "intro", label: "Intro", from: [["portfolio"]], part: "intro" }],
+      parts: [
+        { id: "story", label: "Story and numbers", from: [["portfolio", ["Story", "Numbers"]]], part: "story", flag: offFlag("portfolio", "story") },
+        { id: "work", label: "Work", from: [["portfolio", ["Work"]]], part: "work", flag: offFlag("portfolio", "work") },
+        { id: "cta", label: "Call to action", from: [["portfolio", ["Call to action"]]], part: "cta", flag: offFlag("portfolio", "cta") },
+      ],
+      order: { get: (c) => c?.portfolio?.order, set: (c, o) => { c.portfolio = c.portfolio || {}; c.portfolio.order = o; } } },
+    { id: "checkout", label: "Checkout", file: "checkout.html?preview=cart", parts: [
+      { id: "form", label: "Checkout form", from: [["checkout", ["Form"]]], part: "main" },
+      { id: "after", label: "After ordering", from: [["checkout", ["After ordering"]]], part: "main" }] },
+    { id: "policies", label: "Policies and contact", file: "policies.html", parts: [
+      { id: "policies", label: "Policies", from: [["contact", ["Policies"]]], part: "policies" },
+      { id: "contact", label: "Contact details", from: [["contact"]], part: "main" }] },
+  ],
+  more: { label: "Extra pages", add: "+ New page", open: "static-pages" },
+  covers: ["home", "shop", "portfolio", "nav", "menu", "video", "wall", "contact", "social", "static-pages"],
+};
+export const COMP_TREES: Record<string, TreeDef> = { store: STORE };
+
+/** The order a page's movable components are in: the saved one first, then any it doesn't name, in their usual order. */
+export function orderOf(saved: unknown, all: string[]): string[] {
+  const o = (Array.isArray(saved) ? saved : []).filter((k, i, a) => typeof k === "string" && all.includes(k) && a.indexOf(k) === i) as string[];
+  return o.concat(all.filter((k) => !o.includes(k)));
+}
+
+export type Resolved = {
+  def: TreeDef;
+  /** The cards a component opens (none: it opens a whole section, or isn't available here). */
+  cardsOf: (c: CompDef) => CardRef[];
+  /** Whether the component can be opened at all in this editor (its section isn't hidden here). */
+  usable: (c: CompDef) => boolean;
+  pages: PageDef[];
+  /** Sections the plain menu can leave out: every card of theirs is reached through the tree. */
+  covered: Set<string>;
+};
+/** The tree against what this editor actually shows (sections hidden for this site or this view drop out). */
+export function resolveTree(def: TreeDef, all: CardRef[], cats: Set<string>, content: any): Resolved {
+  const every: CompDef[] = [def.head, def.foot, ...def.pages.flatMap((p) => [...(p.fixed || []), ...p.parts])];
+  const claimed = new Set<string>(), rest = new Map<string, CompDef>();
+  for (const c of every) for (const [cat, titles] of c.from || []) { if (titles) titles.forEach((t) => claimed.add(cat + "\n" + t)); else if (!rest.has(cat)) rest.set(cat, c); }
+  const cardsOf = (c: CompDef) => (c.from || []).flatMap(([cat, titles]) => all.filter((x) => x.cat === cat && (titles ? titles.includes(x.card.title) : rest.get(cat) === c && !claimed.has(cat + "\n" + x.card.title))));
+  const usable = (c: CompDef) => cardsOf(c).length > 0 || (!!c.open && cats.has(c.open));
+  const opened = new Set(every.filter((c) => c.open).map((c) => c.open!)); if (def.more && cats.has(def.more.open)) opened.add(def.more.open);
+  const covered = new Set(def.covers.filter((cat) => opened.has(cat) || rest.has(cat) || all.filter((x) => x.cat === cat).every((x) => claimed.has(cat + "\n" + x.card.title))));
+  const pages = def.pages.filter((p) => (!p.showIf || p.showIf(content)) && [...(p.fixed || []), ...p.parts].some(usable));
+  // A page that isn't listed now (switched off) keeps its sections in the plain menu, so nothing becomes unreachable.
+  for (const p of def.pages) if (!pages.includes(p)) for (const c of [...(p.fixed || []), ...p.parts]) { (c.from || []).forEach(([cat]) => covered.delete(cat)); if (c.open) covered.delete(c.open); }
+  return { def, cardsOf, usable, pages, covered };
+}

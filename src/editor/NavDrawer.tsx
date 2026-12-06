@@ -71,11 +71,12 @@ const rowsOf = (items: DrawerItem[]): Row[] => { const out: Row[] = []; for (con
 function Flyout({ at, label, children }: { at: DOMRect; label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null), [pos, setPos] = useState({ left: at.right + 14, top: at.top - 6 });
   useLayoutEffect(() => { const el = ref.current; if (!el) return; const h = el.offsetHeight, w = el.offsetWidth; setPos({ left: Math.max(8, Math.min(at.right + 14, innerWidth - w - 8)), top: Math.max(8, Math.min(at.top - 6, innerHeight - h - 8)) }); }, [at]);
-  return <div ref={ref} role="menu" aria-label={label} data-nav-flyout className="scroll-thin fixed z-[70] flex max-h-[calc(100vh-16px)] w-64 flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-600 bg-ink-900 p-1.5 shadow-2xl" style={pos}>{children}</div>;
+  return <div ref={ref} role="menu" aria-label={label} data-nav-flyout className="scroll-thin fixed z-[70] flex max-h-[calc(100vh-16px)] w-72 flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-600 bg-ink-900 p-1.5 shadow-2xl" style={pos}>{children}</div>;
 }
 const ROW = "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-[13.5px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60";
 
-export function NavDrawer({ groups, cur, wide, onWide, onPick }: { groups: DrawerGroup[]; cur?: string; wide: boolean; onWide: (v: boolean) => void; onPick: (id: string) => void }) {
+export type DrawerTree = { /** Its name, and the heading whose list it opens in. */ label: string; group: string; /** A component of it is open now. */ active: boolean; render: (done: () => void) => ReactNode };
+export function NavDrawer({ groups, cur, wide, onWide, onPick, tree }: { groups: DrawerGroup[]; cur?: string; wide: boolean; onWide: (v: boolean) => void; onPick: (id: string) => void; /** "Modify web components": a tree shown at the top of one heading's list. */ tree?: DrawerTree }) {
   const [open, setOpen] = useState<{ group: string; at: DOMRect } | null>(null), [sub, setSub] = useState<{ name: string; at: DOMRect } | null>(null);
   const shut = () => { setOpen(null); setSub(null); };
   useEffect(() => {
@@ -91,9 +92,9 @@ export function NavDrawer({ groups, cur, wide, onWide, onPick }: { groups: Drawe
       <button type="button" className={`mb-1 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[12px] font-semibold text-ink-400 hover:bg-ink-800 hover:text-ink-100 ${wide ? "" : "justify-center"}`} aria-label={wide ? "Make the menu narrow" : "Make the menu wide"} aria-pressed={wide} title={wide ? "Make the menu narrow" : "Make the menu wide"} onClick={() => { shut(); onWide(!wide); }}>
         <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px] flex-none" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M9 5v14" />{wide ? <path d="m15.5 10-2 2 2 2" /> : <path d="m13.5 10 2 2-2 2" />}</svg>{wide && <span>Collapse</span>}
       </button>
-      {groups.map((x) => { const on = open?.group === x.group, mine = here(x.items), at = x.items.find((i) => i.id === cur);
+      {groups.map((x) => { const hasTree = tree?.group === x.group, on = open?.group === x.group, mine = here(x.items) || (hasTree && tree!.active), at = hasTree && tree!.active ? { label: tree!.label } : x.items.find((i) => i.id === cur);
         // A heading with just one section (Publish & tools, say) opens that section itself: no list of one to pick from.
-        const only = x.items.length === 1 && !x.items[0].sub ? x.items[0] : null; return (
+        const only = !hasTree && x.items.length === 1 && !x.items[0].sub ? x.items[0] : null; return (
         <button key={x.group} type="button" data-nav-group aria-haspopup={only ? undefined : "menu"} aria-expanded={only ? undefined : on} aria-current={only && mine ? "page" : undefined} title={wide ? undefined : x.group} aria-label={wide ? undefined : x.group}
           onClick={(e) => { if (only) { go(only.id); return; } setSub(null); setOpen(on ? null : { group: x.group, at: e.currentTarget.getBoundingClientRect() }); }}
           className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${wide ? "" : "justify-center"} ${on ? "bg-ink-800 text-ink-100" : mine ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
@@ -104,6 +105,10 @@ export function NavDrawer({ groups, cur, wide, onWide, onPick }: { groups: Drawe
       {open && g && (
         <Flyout at={open.at} label={g.group}>
           <div className="px-2.5 pb-1 pt-1.5 text-[10.5px] font-bold uppercase tracking-widest text-ink-500">{g.group}</div>
+          {tree && tree.group === g.group && <div className="mb-1 flex flex-col gap-0.5 border-b border-ink-700 pb-1.5" onMouseEnter={() => setSub(null)}>
+            <div className="flex items-center gap-3 px-2.5 py-1.5 text-[13.5px] font-bold text-ink-100"><NavIcon name="layout" /><span className="min-w-0 flex-1 truncate">{tree.label}</span></div>
+            {tree.render(shut)}
+          </div>}
           {rowsOf(g.items).map((r) => r.kind === "item"
             ? <button key={r.i.id} type="button" role="menuitem" aria-current={r.i.id === cur ? "page" : undefined} onMouseEnter={() => setSub(null)} onClick={() => go(r.i.id)} className={`${ROW} ${r.i.id === cur ? "bg-brand-500/15 text-ink-100" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}><NavIcon name={r.i.label} /><span className="min-w-0 flex-1 truncate">{r.i.label}</span></button>
             : <button key={"sub:" + r.name} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub?.name === r.name} onMouseEnter={(e) => setSub({ name: r.name, at: e.currentTarget.getBoundingClientRect() })} onClick={(e) => setSub({ name: r.name, at: e.currentTarget.getBoundingClientRect() })} className={`${ROW} ${sub?.name === r.name ? "bg-ink-800 text-ink-100" : here(r.items) ? "bg-brand-500/15 text-ink-100" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}><NavIcon name={r.name} /><span className="min-w-0 flex-1 truncate">{r.name}</span><span className="text-[11px] text-ink-500">{r.items.length}</span><Chevron /></button>)}

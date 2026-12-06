@@ -1,10 +1,11 @@
+import { setLayoutOverride } from "../lib/brand";
 import { cfCall as cfCallDb, cfDeployInfo as cfInfoDb, cfSession as cfSess } from "../lib/cfdb";
 import { catRoots } from "../editor/locate";
 import { loadHostConfig as loadStudioHost } from "../lib/studiohost";
 import type { SiteSignin } from "../lib/exporter";
 import { useMyRole } from "../lib/myrole";
 import { studioDirty } from "../lib/studioupdate";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { currentBadge } from "../lib/badge";
 import { EnquiryInboxDialog } from "./EnquiryInboxDialog";
 import { EnquiriesPanel, enquiriesCfg } from "../site-admin/EnquiriesPanel";
@@ -61,6 +62,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const [saving, setSaving] = useState(false);
   const [pane, setPane] = useState<"edit" | "preview">("edit");
   // The live preview is each project's own choice, off until switched on; without it the look settings are left out too.
+  // A site's editor is always flat (Material-style), whatever layout the Studio wears; it goes back on leaving.
+  useLayoutEffect(() => { setLayoutOverride("material"); return () => setLayoutOverride(null); }, []);
   const [pvOn, setPvOn] = useState(!!project.preview);
   const togglePreview = () => { const on = !pvOn; setPvOn(on); if (!on) setPane("edit"); studio.savePreviewOn(project.id, on).then(onIndex).catch(() => toast("Couldn't keep that choice for next time. It applies until you leave.", "bad")); };
   // Click-to-edit from the preview: on small screens, switch to the editor to show the field.

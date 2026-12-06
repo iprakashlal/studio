@@ -195,7 +195,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   const customLabel = (label: string) => (index?.prefs?.links || []).some((l) => l.label.trim().toLowerCase() === label.trim().toLowerCase());
   const header = (<>{updBanner}{!repo.demo && <UpdateDots />}<BusyOverlay studio logo={<BrandMark fallback={<Logo size={20} />} size={40} />} />
     <StudioRail
-      brand={<a href="#/" className="flex min-w-0 items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} /><span className="rail-name truncate">{b.name}</span></a>}
+      mark={<BrandMark fallback={<Logo />} />} name={b.name}
       badge={repo.demo ? <span className="chip border-amber-400/50 text-amber-200">Demo · nothing is saved</span>
         : !isHosted(session) && olderData() ? <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a> : undefined}
       items={[

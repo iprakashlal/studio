@@ -482,3 +482,10 @@ input:autofill{background:transparent}
 /* The Studio's menu drawer (ui/StudioRail.tsx): on a wide screen the page makes room for it. */
 @media (min-width: 1024px) { body { padding-left: var(--rail, 0px); transition: padding-left .2s ease-out; } }
 @media (prefers-reduced-motion: reduce) { body, .studio-rail { transition: none !important; } }
+/* The drawer's logo hints once a session that it opens the menu: logo → side-panel icon → logo, twice. */
+@keyframes rail-mark { 0%, 30%, 100% { opacity: 1; transform: scale(1); } 40%, 85% { opacity: 0; transform: scale(.75); } }
+@keyframes rail-icon { 0%, 30%, 100% { opacity: 0; transform: scale(.75); } 40%, 85% { opacity: 1; transform: scale(1); } }
+.rail-hint .rail-logo-mark { animation: rail-mark 2.2s ease-in-out 1.2s 2; }
+.rail-hint .rail-logo-icon { animation: rail-icon 2.2s ease-in-out 1.2s 2; }
+.rail-hint:hover .rail-logo-mark, .rail-hint:hover .rail-logo-icon { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rail-hint .rail-logo-mark, .rail-hint .rail-logo-icon { animation: none; } }

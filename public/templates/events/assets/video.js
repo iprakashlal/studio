@@ -18,6 +18,7 @@
     ".sv-box{position:relative;width:100%;aspect-ratio:var(--sv-r,16/9);background:#0b0d14;overflow:hidden;border-radius:var(--sv-rad,0px);box-shadow:0 18px 50px rgba(0,0,0,.16)}",
     ".sv-full .sv-box{border-radius:0;box-shadow:none;max-height:92vh}.sv-box[data-r='9:16']{max-width:420px;margin-inline:auto}.sv-box[data-r='1:1']{max-width:720px;margin-inline:auto}",
     ".sv-box video,.sv-box iframe,.sv-box img{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}.sv-box video,.sv-box img{object-fit:cover}",
+    ".sv-box iframe.sv-still{pointer-events:none;transform:scale(1.18);transform-origin:center}",
     ".sv-play{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;background:transparent;cursor:pointer;display:grid;place-items:center;color:#fff}",
     ".sv-play::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08),rgba(0,0,0,.34))}",
     ".sv-play span{position:relative;width:clamp(58px,8vw,84px);height:clamp(58px,8vw,84px);border-radius:50%;background:rgba(255,255,255,.94);display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:transform .2s}",
@@ -42,12 +43,20 @@
   /** What the address points at: { kind: "youtube" | "vimeo" | "file", src }. */
   function source(u) {
     u = String(u || "").trim(); var m;
-    if ((m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/i.exec(u))) return { kind: "youtube", src: "https://www.youtube-nocookie.com/embed/" + m[1] + "?autoplay=1&rel=0&playsinline=1" };
-    if ((m = /vimeo\.com\/(?:video\/)?(\d{6,12})/i.exec(u))) return { kind: "vimeo", src: "https://player.vimeo.com/video/" + m[1] + "?autoplay=1&dnt=1" };
+    if ((m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/i.exec(u))) return { kind: "youtube", id: m[1], src: "https://www.youtube-nocookie.com/embed/" + m[1] + "?autoplay=1&rel=0&playsinline=1" };
+    if ((m = /vimeo\.com\/(?:video\/)?(\d{6,12})/i.exec(u))) return { kind: "vimeo", id: m[1], src: "https://player.vimeo.com/video/" + m[1] + "?autoplay=1&dnt=1" };
     var s = safe(u); return s && !/^(mailto:|tel:)/i.test(s) ? { kind: "file", src: s } : null;
   }
   var PLAY = '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 5 3.5Z"/></svg></span>';
   var RATIO = { "16:9": "16/9", "4:3": "4/3", "1:1": "1/1", "9:16": "9/16" };
+  /** The YouTube or Vimeo player's address for the section's choices: playing by itself (silent, looping) and the controls. */
+  function embed(src, V) {
+    var auto = !!V.auto, ctl = auto ? !!V.controls : V.controls !== false;
+    if (src.kind === "youtube") return "https://www.youtube-nocookie.com/embed/" + src.id + "?autoplay=1&rel=0&playsinline=1&iv_load_policy=3&modestbranding=1&controls=" + (ctl ? 1 : 0) +
+      (ctl ? "" : "&disablekb=1&fs=0") + (auto ? "&mute=1&loop=1&playlist=" + src.id : "");
+    // Vimeo: "background" plays silently on a loop with no controls at all.
+    return "https://player.vimeo.com/video/" + src.id + "?autoplay=1&dnt=1" + (auto ? (ctl ? "&muted=1&loop=1" : "&background=1") : ctl ? "" : "&controls=0");
+  }
   function box(V, src, poster) {
     var r = RATIO[V.ratio] ? V.ratio : "16:9", rad = V.round === false ? 0 : 18;
     var open = '<div class="sv-box" data-r="' + r + '" data-edit="video.url" style="--sv-r:' + RATIO[r] + ";--sv-rad:" + rad + 'px">';
@@ -58,7 +67,11 @@
       return open + '<video src="' + esc(src.src) + '"' + (poster ? ' poster="' + esc(poster) + '" preload="none"' : ' preload="metadata"') + (V.controls === false ? "" : " controls") + " playsinline></video>" +
         (V.controls === false ? '<button type="button" class="sv-play" data-sv="file" aria-label="' + label + '">' + PLAY + "</button>" : "") + "</div>";
     }
-    return open + (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy">' : "") + '<button type="button" class="sv-play" data-sv="' + src.kind + '" data-src="' + esc(src.src) + '" aria-label="' + label + '">' + PLAY + "</button></div>";
+    // Playing by itself: the player is there from the start (silent, looping). Without controls it can't be clicked, so the
+    // YouTube / Vimeo buttons and title never show over it.
+    if (V.auto) return open + (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy">' : "") + '<iframe class="sv-auto' + (V.controls ? "" : " sv-still") + '" src="' + esc(embed(src, V)) + '" title="' + esc(V.title || "Video") +
+      '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"' + (V.controls ? " allowfullscreen" : ' tabindex="-1" aria-hidden="true"') + "></iframe></div>";
+    return open + (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy">' : "") + '<button type="button" class="sv-play" data-sv="' + src.kind + '" data-src="' + esc(embed(src, V)) + '" aria-label="' + label + '">' + PLAY + "</button></div>";
   }
   function text(V) {
     var links = (Array.isArray(V.links) ? V.links : []).map(function (l, i) { var u = safe(l && l.url); return l && l.label && u ? '<a class="sv-a" href="' + esc(u) + '"' + (/^https:/i.test(u) ? ' target="_blank" rel="noopener"' : "") + ' data-edit="video.links.' + i + '.label">' + esc(l.label) + "</a>" : ""; }).join("");

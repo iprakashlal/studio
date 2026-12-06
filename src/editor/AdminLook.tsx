@@ -8,9 +8,16 @@ import { SCHEMES, coloursFromImage, isHex, tintPalette, type UiMode } from "../l
 import { Toggle } from "../ui/kit";
 
 export function AdminLookField() {
-  const { root, bump, img } = useContext(Ctx);
-  const cms = root.cms || {};
-  const set = (k: string, v: unknown) => { root.cms = { ...(root.cms || {}), [k]: v }; bump(); };
+  const { root, bump, img, site } = useContext(Ctx);
+  // Each place keeps its own: set in the Studio, it colours this site's editor in the Studio (cms.studio); set in the
+  // site's own admin page, it colours that admin page (cms.tint…). Neither changes the other.
+  const cms = site ? root.cms || {} : root.cms?.studio || {};
+  const set = (k: string, v: unknown) => {
+    if (site) root.cms = { ...(root.cms || {}), [k]: v };
+    else root.cms = { ...(root.cms || {}), studio: { ...(root.cms?.studio || {}), [k]: v } };
+    bump();
+  };
+  const where = site ? "this admin page" : "this site's editor in the Studio";
   const on = !!cms.tint, color = isHex(cms.tintColor) ? String(cms.tintColor) : "", mode: "" | UiMode = cms.tintMode === "light" || cms.tintMode === "dark" ? cms.tintMode : "";
   const logo = root.brand?.icon || root.brand?.logo;
   const src = logo?.path ? img(logo) : /^(https:|data:image\/)/i.test(String(logo?.url || "")) ? String(logo.url) : "";
@@ -24,14 +31,14 @@ export function AdminLookField() {
   const chip = (active: boolean) => `flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[13px] ${active ? "border-brand-400 bg-ink-700 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`;
   return (
     <div className="flex flex-col gap-3" aria-label="Admin page colours">
-      <Toggle id="cms-tint" label="Give this site's admin page its own colours" checked={on} onChange={(x) => set("tint", x)} />
-      {!on ? <p className="hint">Off: the admin page wears the Studio's look. The site itself never changes with this.</p> : <>
+      <Toggle id="cms-tint" label={site ? "Give this admin page its own colours" : "Give this site's editor in the Studio its own colours"} checked={on} onChange={(x) => set("tint", x)} />
+      {!on ? <p className="hint">{`Off: ${where} wears the Studio's look. ${site ? "The Studio keeps its own colours for this site." : "The site's own admin page has its own colour setting there."} The site itself never changes with this.`}</p> : <>
         <div className="flex flex-col gap-1.5"><span className="label">Look</span>
-          <div className="flex self-start rounded-lg border border-ink-600" role="radiogroup" aria-label="Admin page look">
+          <div className="flex self-start rounded-lg border border-ink-600" role="radiogroup" aria-label="Look">
             {([["", "Same as the Studio"], ["dark", "Dark"], ["light", "Light"]] as const).map(([k, l]) => <button key={k || "same"} type="button" role="radio" aria-checked={mode === k} onClick={() => set("tintMode", k)} className={`btn btn-sm border-0 ${mode === k ? "bg-ink-700" : "bg-transparent"}`}>{l}</button>)}
           </div>
         </div>
-        <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3" role="radiogroup" aria-label="Admin page colour">
+        <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3" role="radiogroup" aria-label="Colour">
           <span className="label">Colour</span>
           <div className="flex flex-wrap items-center gap-2" aria-label="Logo colours">
             <span className="text-[13px] text-ink-400">From the logo:</span>
@@ -61,7 +68,7 @@ export function AdminLookField() {
             </div>
           </div>
         ) : cols !== null && <p className="hint">Pick a colour above to see it here.</p>}
-        <p className="hint">The admin page's buttons and highlights take this colour and its background leans toward it. Open the site's admin page to see it for real: it changes there as soon as this is saved. The site itself doesn't change.</p>
+        <p className="hint">{site ? "This admin page's buttons and highlights take this colour and its background leans toward it, as soon as it's saved. The Studio and the site itself don't change." : "This site's editor in the Studio takes this colour at once (its buttons and highlights, with the background leaning toward it). The site's own admin page and the site itself don't change."}</p>
       </>}
     </div>
   );

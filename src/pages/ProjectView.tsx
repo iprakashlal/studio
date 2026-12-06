@@ -1,4 +1,5 @@
-import { setLayoutOverride } from "../lib/brand";
+import { setLayoutOverride, setPageLook } from "../lib/brand";
+import { accentFromImage, isHex } from "../lib/tint";
 import { cfCall as cfCallDb, cfDeployInfo as cfInfoDb, cfSession as cfSess } from "../lib/cfdb";
 import { catRoots } from "../editor/locate";
 import { loadHostConfig as loadStudioHost } from "../lib/studiohost";
@@ -172,6 +173,20 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     return r;
   }, [studio, project.id, assets.add]);
   const img = useCallback((val: any) => (val?.path ? assets.map[val.path] || "" : ""), [assets.map]);
+  // Admin page → Editor colours, as set here in the Studio (cms.studio): this site's editor in its own colour and
+  // light / dark. The site's own admin page keeps its own (cms.tint…). Leaving the site gives the Studio its look back.
+  const sl = draft?.cms?.studio || {}, slOn = !!sl.tint, slMode = sl.tintMode === "light" || sl.tintMode === "dark" ? sl.tintMode : undefined;
+  const slColor = isHex(sl.tintColor) ? String(sl.tintColor) : "", slLogo = slOn && !slColor ? draft?.brand?.icon || draft?.brand?.logo : null;
+  const slSrc = slLogo?.path ? img(slLogo) : /^(https:|data:image\/)/i.test(String(slLogo?.url || "")) ? String(slLogo.url) : "";
+  const slFall = String([draft?.theme?.c1, draft?.theme?.accent].find(isHex) || "");
+  useEffect(() => {
+    if (!slOn) { setPageLook(null); return; }
+    let live = true;
+    setPageLook({ studio: true, mode: slMode, tint: slColor || slFall || null });
+    if (!slColor && slSrc) accentFromImage(slSrc).then((a) => { if (live && a) setPageLook({ studio: true, mode: slMode, tint: a }); });
+    return () => { live = false; };
+  }, [slOn, slMode, slColor, slSrc, slFall]);
+  useEffect(() => () => setPageLook(null), []);
 
   // This project's preview link (Settings → Publish & tools → Preview link), when the Studio is kept in Cloudflare.
   const [openCat, setOpenCat] = useState("");

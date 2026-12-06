@@ -23,31 +23,44 @@ export const RailIcon = ({ k, className = "" }: { k: string; className?: string 
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}><path d={P[k] || P.link} /></svg>
 );
 
-const KEY = "studio-rail-folded";
+/** The menu button: three lines that turn into a cross while the drawer is open. */
+function Burger({ open }: { open: boolean }) {
+  const bar = "absolute left-0 h-[2px] w-5 rounded-full bg-current transition-all duration-300 ease-[cubic-bezier(.65,0,.35,1)]";
+  return (
+    <span aria-hidden className="relative block h-4 w-5">
+      <span className={`${bar} ${open ? "top-[7px] rotate-45" : "top-0"}`} />
+      <span className={`${bar} top-[7px] ${open ? "scale-x-0 opacity-0" : ""}`} />
+      <span className={`${bar} ${open ? "top-[7px] -rotate-45" : "top-[14px]"}`} />
+    </span>
+  );
+}
 
 export function StudioRail({ brand, badge, items, who, signOut, onSignOut }: {
   brand: ReactNode; badge?: ReactNode; items: RailItem[]; who: string; signOut: string; onSignOut: () => void;
 }) {
-  const [folded, setFolded] = useState(() => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } });
-  const [open, setOpen] = useState(false); // phones and tablets: the drawer over the page
+  // Closed: a slim strip of icons on a wide screen (nothing on a phone). Open: the whole drawer, over the page; the page
+  // never moves. The menu button (or Ctrl+B) opens and closes it; Esc, a tap outside or picking a page closes it.
+  const [open, setOpen] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const fold = () => setFolded((f) => { try { localStorage.setItem(KEY, f ? "0" : "1"); } catch { /* private mode */ } return !f; });
-  // The page makes room for the drawer on a wide screen (html --rail, used by body in index.css); none while it isn't shown.
+  // The page keeps room for the strip of icons only (html --rail, used by body in index.css).
   useEffect(() => {
-    document.documentElement.style.setProperty("--rail", folded ? "72px" : "248px");
+    document.documentElement.style.setProperty("--rail", "72px");
     return () => { document.documentElement.style.removeProperty("--rail"); };
-  }, [folded]);
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && open) setOpen(false);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName || "")) { e.preventDefault(); if (matchMedia("(min-width:1024px)").matches) fold(); else setOpen((o) => !o); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName || "")) { e.preventDefault(); setOpen((o) => !o); }
     };
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
   }, [open]);
-  useEffect(() => { if (open) panel.current?.querySelector<HTMLElement>("a,button")?.focus(); }, [open]);
+  useEffect(() => { if (open) panel.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true }); }, [open]);
   useEffect(() => { const shut = () => setOpen(false); addEventListener("hashchange", shut); return () => removeEventListener("hashchange", shut); }, []);
-  const mini = folded && !open;
-
+  const mini = !open;
+  const burger = (cls = "") => (
+    <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={open ? "Close the menu" : "Open the menu"} title={`${open ? "Close" : "Open"} the menu (Ctrl+B)`}
+      className={`grid h-10 w-10 flex-none place-items-center rounded-xl text-ink-200 transition hover:bg-ink-800/70 hover:text-ink-100 ${cls}`}><Burger open={open} /></button>
+  );
   const link = (it: RailItem) => (
     <a key={it.label + it.href} href={it.href} title={mini ? it.label : undefined} aria-current={it.on ? "page" : undefined}
       {...(it.external ? { target: "_blank", rel: "noopener noreferrer" } : {})} onClick={() => setOpen(false)}
@@ -61,29 +74,26 @@ export function StudioRail({ brand, badge, items, who, signOut, onSignOut }: {
 
   return (<>
     {/* Phones and tablets: a slim bar with the menu button */}
-    <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-ink-700/60 bg-ink-950/70 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
-      <button type="button" className="icon-btn" aria-label="Open the menu" aria-expanded={open} onClick={() => setOpen(true)}><RailIcon k="menu" /></button>
+    <div className="sticky top-0 z-40 flex items-center gap-2 border-b border-ink-700/60 bg-ink-950/70 px-2 py-1.5 pt-[max(6px,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
+      {burger()}
       <div className="flex min-w-0 items-center gap-2.5 font-extrabold">{brand}</div>
       {badge && <div className="ml-auto">{badge}</div>}
     </div>
-    {open && <div className="fixed inset-0 z-[55] bg-black/30 backdrop-blur-sm lg:hidden" aria-hidden onClick={() => setOpen(false)} />}
+    {/* Open: a tap outside closes it (dimmed and blurred on a phone; clear on a wide screen, where the page stays readable) */}
+    {open && <div className="fixed inset-0 z-[55] bg-black/30 backdrop-blur-sm lg:bg-transparent lg:backdrop-blur-0" aria-hidden onClick={() => setOpen(false)} />}
     <nav ref={panel} aria-label="Studio"
-      className={`studio-rail fixed bottom-0 left-0 top-0 z-[56] flex flex-col border-r border-ink-700/60 bg-ink-950/60 pt-[env(safe-area-inset-top)] shadow-[0_0_40px_-20px_rgb(0_0_0/.5)] backdrop-blur-2xl backdrop-saturate-150 transition-[width,transform] duration-200 ease-out
-        ${open ? "w-[280px] translate-x-0" : "w-[280px] -translate-x-full"} lg:translate-x-0 ${folded ? "lg:w-[72px]" : "lg:w-[248px]"}`}>
-      <div className={`flex items-center gap-2.5 py-4 font-extrabold ${mini ? "justify-center px-2" : "px-4"}`}>
-        <div className={`flex min-w-0 items-center gap-2.5 ${mini ? "[&_.rail-name]:hidden" : ""}`}>{brand}</div>
-        {open && <button type="button" className="icon-btn ml-auto lg:hidden" aria-label="Close the menu" onClick={() => setOpen(false)}><RailIcon k="x" /></button>}
+      className={`studio-rail fixed bottom-0 left-0 top-0 z-[56] flex flex-col overflow-hidden border-r border-ink-700/60 bg-ink-950/60 pt-[env(safe-area-inset-top)] backdrop-blur-2xl backdrop-saturate-150 transition-[width,transform,box-shadow] duration-300 ease-[cubic-bezier(.32,.72,0,1)]
+        ${open ? "w-[264px] translate-x-0 shadow-[8px_0_40px_-12px_rgb(0_0_0/.45)]" : "w-[264px] -translate-x-full lg:w-[72px] lg:translate-x-0"}`}>
+      <div className={`flex items-center gap-2 py-3 ${mini ? "flex-col px-2" : "px-3"}`}>
+        {burger(mini ? "" : "-ml-0.5")}
+        <div className={`flex min-w-0 items-center gap-2.5 font-extrabold ${mini ? "justify-center [&_.rail-name]:hidden" : ""}`}>{brand}</div>
       </div>
       {badge && !mini && <div className="px-4 pb-2">{badge}</div>}
-      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-1">{items.map(link)}</div>
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-3 py-1">{items.map(link)}</div>
       <div className="flex flex-col gap-0.5 border-t border-ink-700/60 px-3 py-3">
         {!mini && who && <span className="truncate px-3 pb-1 text-xs text-ink-400" title={who}>{who}</span>}
         <button type="button" onClick={onSignOut} title={mini ? signOut : undefined} className={`group flex items-center gap-3 rounded-xl py-2.5 text-[14px] font-semibold text-ink-300 transition hover:bg-ink-800/70 hover:text-ink-100 ${mini ? "justify-center" : "px-3"}`}>
-          <RailIcon k="out" className="text-ink-400 group-hover:text-ink-200" />{!mini && signOut}
-        </button>
-        <button type="button" onClick={fold} aria-label={folded ? "Show the menu's labels" : "Fold the menu to icons"} title={`${folded ? "Show labels" : "Fold to icons"} (Ctrl+B)`}
-          className={`hidden items-center gap-3 rounded-xl py-2 text-[13px] text-ink-400 transition hover:bg-ink-800/70 hover:text-ink-100 lg:flex ${mini ? "justify-center" : "px-3"}`}>
-          <RailIcon k="fold" className={`transition-transform ${folded ? "rotate-180" : ""}`} />{!mini && "Fold to icons"}
+          <RailIcon k="out" className="text-ink-400 group-hover:text-ink-200" />{!mini && <span className="whitespace-nowrap">{signOut}</span>}
         </button>
       </div>
     </nav>

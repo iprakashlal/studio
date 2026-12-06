@@ -1023,7 +1023,7 @@
   // ---- Moving backgrounds and patterns, drawn here with no library: for a section (sectionBg[key].kind "anim" or
   // "pattern") and for the page or its hero (theme.animBg). They take the theme's colours, pause when out of sight
   // or when the tab is hidden, and stay still for visitors who ask their device for less motion.
-  var ANIMS = { motion: 1, sand: 1, dunes: 1, sandlogo: 1, synth: 1, liquid: 1, terrain: 1, aurora: 1, stars: 1, flow: 1, silk: 1, bubbles: 1, rain: 1, fireflies: 1, ripple: 1, petals: 1, hex: 1, orbit: 1, warp: 1, midnight: 1, blueprint: 1, midnightdraft: 1, fibers: 1, dotwave: 1, wavelines: 1, ribbons: 1 };
+  var ANIMS = { grainorbs: 1, spotgrid: 1, beams: 1, meteors: 1, edgeglow: 1, blob: 1, motion: 1, sand: 1, dunes: 1, sandlogo: 1, synth: 1, liquid: 1, terrain: 1, aurora: 1, stars: 1, flow: 1, silk: 1, bubbles: 1, rain: 1, fireflies: 1, ripple: 1, petals: 1, hex: 1, orbit: 1, warp: 1, midnight: 1, blueprint: 1, midnightdraft: 1, fibers: 1, dotwave: 1, wavelines: 1, ribbons: 1 };
   var PATTERNS = { dots: 1, grid: 1, lines: 1, columns: 1, diagonal: 1, cross: 1, waves: 1, rings: 1, topo: 1, gingham: 1, stripes: 1, mesh: 1, grain: 1, blockprint: 1, madhubani: 1, warli: 1, kolam: 1, paisley: 1, jaali: 1, temple: 1, truckart: 1, bandhani: 1 };
   function rgbOf(str) { var m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?/.exec(String(str || "")); if (!m) return null; var a = m[4] == null ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]; return a < 0.05 ? null : [Math.round(+m[1]), Math.round(+m[2]), Math.round(+m[3])]; }
   /** The colours to draw with: the theme's two accents, and the colour behind `el` (its own, else the nearest one above it). */
@@ -1064,7 +1064,7 @@
   function animMount(host, kind, o) {
     o = o || {};
     var cv = document.createElement("canvas"); cv.setAttribute("aria-hidden", "true"); cv.className = "fx-anim"; cv.setAttribute("data-anim", kind);
-    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block" + (kind === "liquid" ? ";filter:blur(26px) saturate(1.25);transform:scale(1.12)" : kind === "aurora" ? ";filter:blur(14px);transform:scale(1.06)" : "");
+    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block" + (kind === "liquid" ? ";filter:blur(26px) saturate(1.25);transform:scale(1.12)" : kind === "aurora" ? ";filter:blur(14px);transform:scale(1.06)" : kind === "blob" ? ";filter:blur(28px) saturate(1.2)" : kind === "edgeglow" ? ";filter:blur(10px) saturate(1.2)" : "");
     host.insertBefore(cv, host.firstChild);
     var g = cv.getContext("2d"); if (!g) return { stop: function () {} };
     var K = animCols(host, o.bg), c1 = K.c1, c2 = K.c2, bg = K.bg, dark = K.dark, ink = dark ? [255, 255, 255] : [20, 22, 26];
@@ -1352,6 +1352,93 @@
           }
         }
         g.globalCompositeOperation = "source-over";
+      },
+      // ---- Grainy gradient orbs: big soft orbs of the theme's colours drifting and blending, under a fine film grain
+      grainorbs: function (t) {
+        g.clearRect(0, 0, W, H);
+        var pal = PALETTE(c1, c2), i, R = Math.max(W, H);
+        if (!S.grain) { var gc = document.createElement("canvas"); gc.width = gc.height = 128; var gx = gc.getContext("2d"), im = gx.createImageData(128, 128); for (i = 0; i < im.data.length; i += 4) { var v = h2(i, 91) * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } gx.putImageData(im, 0, 0); S.grain = g.createPattern(gc, "repeat"); }
+        g.globalCompositeOperation = dark ? "lighter" : "source-over";
+        for (i = 0; i < 4; i++) {
+          var x = W * (0.5 + Math.sin(t * 0.11 * (1 + i * 0.23) + i * 1.7) * 0.36), y = H * (0.5 + Math.cos(t * 0.09 * (1 + i * 0.31) + i * 2.3) * 0.34), r = R * (0.38 + 0.08 * Math.sin(t * 0.2 + i));
+          var gr = g.createRadialGradient(x, y, 0, x, y, r), col = pal[i % pal.length];
+          gr.addColorStop(0, RGBA(col, dark ? 0.42 : 0.5)); gr.addColorStop(0.55, RGBA(col, dark ? 0.12 : 0.16)); gr.addColorStop(1, RGBA(col, 0));
+          g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        }
+        g.globalCompositeOperation = dark ? "overlay" : "soft-light"; g.globalAlpha = dark ? 0.09 : 0.1;
+        g.save(); g.translate(-(Math.floor(t * 24) % 7) * 9, -(Math.floor(t * 24) % 5) * 11); g.fillStyle = S.grain; g.fillRect(0, 0, W + 128, H + 128); g.restore();
+        g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+      },
+      // ---- Spotlight grid: a fine grid that a soft spotlight sweeps over (it follows the pointer), the lines lit where it falls
+      spotgrid: function (t) {
+        g.clearRect(0, 0, W, H);
+        var step = 44 * D, x, y, sx = M.on ? M.x * W : W * (0.5 + Math.sin(t * 0.23) * 0.32), sy = M.on ? M.y * H : H * (0.45 + Math.cos(t * 0.17) * 0.25), R = Math.max(W, H) * 0.42;
+        S.sx = S.sx == null ? sx : S.sx + (sx - S.sx) * 0.08; S.sy = S.sy == null ? sy : S.sy + (sy - S.sy) * 0.08;
+        g.lineWidth = Math.max(1, D);
+        g.strokeStyle = RGBA(ink, dark ? 0.06 : 0.05); g.beginPath();
+        for (x = (W / 2) % step; x < W; x += step) { g.moveTo(x, 0); g.lineTo(x, H); }
+        for (y = (H / 2) % step; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
+        g.stroke();
+        var lit = g.createRadialGradient(S.sx, S.sy, 0, S.sx, S.sy, R); lit.addColorStop(0, RGBA(c1, dark ? 0.75 : 0.6)); lit.addColorStop(0.5, RGBA(c2, dark ? 0.25 : 0.18)); lit.addColorStop(1, RGBA(c2, 0));
+        g.strokeStyle = lit; g.beginPath();
+        for (x = (W / 2) % step; x < W; x += step) { g.moveTo(x, 0); g.lineTo(x, H); }
+        for (y = (H / 2) % step; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
+        g.stroke();
+        var glow = g.createRadialGradient(S.sx, S.sy, 0, S.sx, S.sy, R * 0.8); glow.addColorStop(0, RGBA(c1, dark ? 0.14 : 0.1)); glow.addColorStop(1, RGBA(c1, 0));
+        g.fillStyle = glow; g.fillRect(0, 0, W, H);
+        // a few crossings light up and fade, one after another
+        for (var k = 0; k < 6; k++) { var ph = (t * 0.35 + k / 6) % 1, cx = Math.floor(h2(k, Math.floor(t * 0.35 + k / 6)) * W / step) * step + (W / 2) % step, cy = Math.floor(h2(k + 9, Math.floor(t * 0.35 + k / 6)) * H / step) * step + (H / 2) % step;
+          g.fillStyle = RGBA(c2, (Math.sin(ph * Math.PI) * (dark ? 0.7 : 0.55)).toFixed(3)); g.fillRect(cx - 2 * D, cy - 2 * D, 4 * D, 4 * D); }
+      },
+      // ---- Light beams: thin beams of light sliding down faint guide lines, each with a soft glowing head
+      beams: function (t) {
+        g.clearRect(0, 0, W, H);
+        var n = Math.max(6, Math.min(14, Math.round(W / (D * 110)))), i;
+        for (i = 0; i < n; i++) {
+          var x = (i + 0.5) / n * W + Math.sin(i * 2.3) * W / n * 0.25;
+          g.fillStyle = RGBA(ink, dark ? 0.05 : 0.045); g.fillRect(x, 0, Math.max(1, D), H);
+          var sp = 0.12 + h2(i, 71) * 0.14, ph = ((t * sp + h2(i, 72)) % 1.4) - 0.2, y = ph * H, len = H * (0.18 + h2(i, 73) * 0.22), col = i % 2 ? c1 : c2;
+          var gr = g.createLinearGradient(0, y - len, 0, y); gr.addColorStop(0, RGBA(col, 0)); gr.addColorStop(1, RGBA(col, dark ? 0.95 : 0.8));
+          g.fillStyle = gr; g.fillRect(x - D, y - len, 3 * D, len);
+          var hd = g.createRadialGradient(x, y, 0, x, y, 26 * D); hd.addColorStop(0, RGBA(col, dark ? 0.55 : 0.4)); hd.addColorStop(1, RGBA(col, 0));
+          g.fillStyle = hd; g.fillRect(x - 26 * D, y - 26 * D, 52 * D, 52 * D);
+        }
+      },
+      // ---- Meteor shower: bright streaks crossing on a slant, each with a fading tail, on a faint field of stars
+      meteors: function (t) {
+        g.clearRect(0, 0, W, H);
+        var i, ns = Math.max(40, Math.min(160, Math.round(W * H / (D * D) / 9000)));
+        for (i = 0; i < ns; i++) { var tw = 0.3 + 0.7 * Math.abs(Math.sin(t * (0.4 + h2(i, 52)) + i)); g.fillStyle = RGBA(ink, ((dark ? 0.35 : 0.22) * tw).toFixed(3)); g.fillRect(h2(i, 50) * W, h2(i, 51) * H, Math.max(1, D * 1.2), Math.max(1, D * 1.2)); }
+        var n = 9, ang = 0.62, dx = Math.cos(ang), dy = Math.sin(ang);
+        g.lineCap = "round";
+        for (i = 0; i < n; i++) {
+          var cyc = 3.2 + h2(i, 61) * 4, ph = ((t + h2(i, 62) * cyc) % cyc) / cyc; if (ph > 0.55) continue;
+          var p = ph / 0.55, sx = (h2(i, 63) * 1.3 - 0.15) * W, sy = -H * 0.1 + h2(i, 64) * H * 0.4, dist = Math.hypot(W, H) * 0.7, x = sx + dx * dist * p, y = sy + dy * dist * p, len = (120 + h2(i, 65) * 160) * D, col = i % 2 ? c1 : c2;
+          var gr = g.createLinearGradient(x - dx * len, y - dy * len, x, y); gr.addColorStop(0, RGBA(col, 0)); gr.addColorStop(1, RGBA(dark ? MIX(col, [255, 255, 255], 0.5) : col, (0.9 * Math.sin(p * Math.PI)).toFixed(3)));
+          g.strokeStyle = gr; g.lineWidth = Math.max(1, D * (dark ? 1.6 : 2.2)); g.beginPath(); g.moveTo(x - dx * len, y - dy * len); g.lineTo(x, y); g.stroke();
+          g.fillStyle = RGBA(dark ? [255, 255, 255] : col, (0.9 * Math.sin(p * Math.PI)).toFixed(3)); g.beginPath(); g.arc(x, y, 1.6 * D, 0, 6.2832); g.fill();
+        }
+      },
+      // ---- Glowing edges: a soft band of colour running round the edges and turning slowly, like a device listening
+      edgeglow: function (t) {
+        g.clearRect(0, 0, W, H);
+        var pal = PALETTE(c1, c2), a = t * 0.5, cx = W / 2, cy = H / 2, gr;
+        if (g.createConicGradient) { gr = g.createConicGradient(a, cx, cy); for (var i = 0; i <= 6; i++) gr.addColorStop(i / 6, RGBA(pal[i % pal.length], 1)); }
+        else { gr = g.createLinearGradient(cx + Math.cos(a) * W, cy + Math.sin(a) * H, cx - Math.cos(a) * W, cy - Math.sin(a) * H); gr.addColorStop(0, RGBA(c1, 1)); gr.addColorStop(0.5, RGBA(c2, 1)); gr.addColorStop(1, RGBA(c1, 1)); }
+        var breathe = 1 + Math.sin(t * 0.9) * 0.18;
+        [[46, 0.22], [22, 0.45], [7, 0.9]].forEach(function (b) { g.strokeStyle = gr; g.globalAlpha = b[1] * (dark ? 1 : 0.8); g.lineWidth = b[0] * D * breathe; var m = b[0] * D * breathe / 2 - 2 * D; g.beginPath(); if (g.roundRect) g.roundRect(m, m, W - 2 * m, H - 2 * m, 28 * D); else g.rect(m, m, W - 2 * m, H - 2 * m); g.stroke(); });
+        g.globalAlpha = 1;
+        var inner = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.6); inner.addColorStop(0, RGBA(c1, dark ? 0.07 : 0.05)); inner.addColorStop(1, RGBA(c1, 0)); g.fillStyle = inner; g.fillRect(0, 0, W, H);
+      },
+      // ---- Morphing blob: one large organic shape that slowly changes form and turns, filled with a shifting gradient
+      blob: function (t) {
+        g.clearRect(0, 0, W, H);
+        var cx = W * (0.62 + Math.sin(t * 0.07) * 0.08), cy = H * (0.5 + Math.cos(t * 0.06) * 0.08), R = Math.min(W, H) * 0.34, N = 96, i, pts = [];
+        for (i = 0; i < N; i++) { var a = i / N * 6.2832, r = R * (0.82 + 0.3 * fbm(Math.cos(a) * 1.3 + t * 0.12, Math.sin(a) * 1.3 + t * 0.09)); pts.push([cx + Math.cos(a + t * 0.05) * r, cy + Math.sin(a + t * 0.05) * r]); }
+        var gr = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R); gr.addColorStop(0, RGBA(c1, dark ? 0.6 : 0.38)); gr.addColorStop(0.5 + Math.sin(t * 0.3) * 0.2, RGBA(SPIN(MIX(c1, c2, 0.5), 40), dark ? 0.5 : 0.3)); gr.addColorStop(1, RGBA(c2, dark ? 0.6 : 0.38));
+        g.beginPath(); for (i = 0; i <= N; i++) { var p0 = pts[i % N], p1 = pts[(i + 1) % N], mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2; if (!i) g.moveTo(mx, my); else g.quadraticCurveTo(p0[0], p0[1], mx, my); }
+        g.closePath(); g.fillStyle = gr; g.fill();
+        
       },
       // sheets of fine lines that roll like silk; they lift toward the pointer
       silk: function (t) {

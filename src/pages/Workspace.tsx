@@ -1,3 +1,4 @@
+import { StudioRail } from "../ui/StudioRail";
 import { AnalyticsPage } from "./AnalyticsPage";
 import { BusyOverlay, LoaderCard } from "../ui/BusyOverlay";
 import { DbManagement } from "./DbManagement";
@@ -193,26 +194,22 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   // A custom link (Settings → General → links) named like a built-in one (Analytics, Themes, Partners) takes its place.
   const customLabel = (label: string) => (index?.prefs?.links || []).some((l) => l.label.trim().toLowerCase() === label.trim().toLowerCase());
   const header = (<>{updBanner}{!repo.demo && <UpdateDots />}<BusyOverlay studio logo={<BrandMark fallback={<Logo size={20} />} size={40} />} />
-    <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/90 pt-[env(safe-area-inset-top)] backdrop-blur">
-      <div className={`mx-auto flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6 ${route.startsWith("settings") ? "max-w-[1680px]" : "max-w-[1400px]"}`}>
-        <a href="#/" className="flex items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} />{b.name}</a>
-        {repo.demo && <span className="chip border-amber-400/50 text-amber-200">Demo · nothing is saved</span>}
-        {!repo.demo && !isHosted(session) && olderData() && <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a>}
-        {/* On a phone or tablet the menu is its own row that scrolls sideways (fading at the edge), so nothing runs off the screen. */}
-        <nav className="studio-nav scroll-thin order-last -mx-4 flex w-[calc(100%+2rem)] flex-nowrap items-center gap-1 overflow-x-auto px-4 pb-0.5 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 xl:order-none xl:mx-0 xl:ml-auto xl:w-auto xl:overflow-visible xl:px-0 xl:pb-0 [&>*]:flex-none [&>*]:whitespace-nowrap" aria-label="Studio">
-          <a href="#/" className={`btn btn-ghost btn-sm ${isHome ? "text-ink-100" : "text-ink-400"}`}>Home</a>
-          <a href="#/projects" className={`btn btn-ghost btn-sm ${route === "projects" || route.startsWith("type/") ? "text-ink-100" : "text-ink-400"}`}>Projects</a>
-          {!repo.demo && role.api && (!role.managed || role.admin || !!role.privs.payments) && <a href="#/insights" className={`btn btn-ghost btn-sm ${route.startsWith("insights") ? "text-ink-100" : "text-ink-400"}`}>Customer Insights</a>}
-          {!hid("analytics") && !customLabel("analytics") && <a href="#/analytics" className={`btn btn-ghost btn-sm ${route.startsWith("analytics") ? "text-ink-100" : "text-ink-400"}`}>Analytics</a>}
-          {!hid("themes") && !customLabel((gal.link || "Themes")) && <a href={gal.domain ? `https://${gal.domain}/` : "#/themes"} className="btn btn-ghost btn-sm text-ink-400">{gal.link || "Themes"}</a>}
-          {(index?.prefs?.links || []).filter((l, i, all) => { const k = l.label.trim().toLowerCase(); return !["projects", "settings"].includes(k) && all.findIndex((x) => x.label.trim().toLowerCase() === k) === i; }).map((l) => <a key={l.label + l.url} href={l.url} {...(l.url.startsWith("https://") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="btn btn-ghost btn-sm text-ink-400">{l.label}</a>)}
-          {!repo.demo && client === false && !customLabel("partners") && <a href="#/partners" className={`btn btn-ghost btn-sm ${route.startsWith("partners") ? "text-ink-100" : "text-ink-400"}`}>Partners</a>}
-          {!repo.demo && <a href="#/settings" className={`btn btn-ghost btn-sm ${route.startsWith("settings") ? "text-ink-100" : "text-ink-400"}`}>Settings</a>}
-          <span className="hidden max-w-[14rem] truncate px-2 text-sm text-ink-400 sm:inline" title={role.name ? session.username : undefined}>{role.name || session.username}</span>
-          <button type="button" className="btn btn-sm" onClick={onSignOut}>{repo.demo ? "Exit demo" : "Sign out"}</button>
-        </nav>
-      </div>
-    </header></>
+    <StudioRail
+      brand={<a href="#/" className="flex min-w-0 items-center gap-2.5 font-extrabold"><BrandMark fallback={<Logo />} /><span className="rail-name truncate">{b.name}</span></a>}
+      badge={repo.demo ? <span className="chip border-amber-400/50 text-amber-200">Demo · nothing is saved</span>
+        : !isHosted(session) && olderData() ? <a href="?data=shared" className="chip border-amber-400/50 text-amber-200" title="This tab shows the GitHub data from before the Studio moved. Press to go back to the shared projects.">Older GitHub data · switch back</a> : undefined}
+      items={[
+        { href: "#/", label: "Home", icon: "home", on: isHome },
+        { href: "#/projects", label: "Projects", icon: "projects", on: route === "projects" || route.startsWith("type/") },
+        ...(!repo.demo && role.api && (!role.managed || role.admin || !!role.privs.payments) ? [{ href: "#/insights", label: "Customer Insights", icon: "insights", on: route.startsWith("insights") }] : []),
+        ...(!hid("analytics") && !customLabel("analytics") ? [{ href: "#/analytics", label: "Analytics", icon: "analytics", on: route.startsWith("analytics") }] : []),
+        ...(!hid("themes") && !customLabel(gal.link || "Themes") ? [{ href: gal.domain ? `https://${gal.domain}/` : "#/themes", label: gal.link || "Themes", icon: "themes", external: !!gal.domain }] : []),
+        ...(index?.prefs?.links || []).filter((l, i, all) => { const k = l.label.trim().toLowerCase(); return !["projects", "settings"].includes(k) && all.findIndex((x) => x.label.trim().toLowerCase() === k) === i; })
+          .map((l) => ({ href: l.url, label: l.label, icon: /analytics/i.test(l.label) ? "analytics" : /theme/i.test(l.label) ? "themes" : /partner/i.test(l.label) ? "partners" : "link", external: l.url.startsWith("https://") })),
+        ...(!repo.demo && client === false && !customLabel("partners") ? [{ href: "#/partners", label: "Partners", icon: "partners", on: route.startsWith("partners") }] : []),
+        ...(!repo.demo ? [{ href: "#/settings", label: "Settings", icon: "settings", on: route.startsWith("settings") }] : []),
+      ]}
+      who={role.name || session.username} signOut={repo.demo ? "Exit demo" : "Sign out"} onSignOut={onSignOut} /></>
   );
 
   if (err) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Couldn't load your projects</h1><p className="text-sm text-ink-300">{err}</p><button className="btn btn-pri self-start" onClick={load}>Try again</button></div></main></>;
@@ -262,7 +259,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
      *  and the chosen section using the rest of the width. */
     const shell = (body: ReactNode) => <>{header}
       <main className="mx-auto w-full max-w-[1680px] px-4 pb-20 pt-8 sm:px-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <aside className="flex flex-col gap-4 lg:card lg:sticky lg:top-20 lg:p-4">
+        <aside className="flex flex-col gap-4 lg:card lg:sticky lg:top-6 lg:p-4">
           <h1 className="font-display text-3xl font-extrabold lg:px-1 lg:text-2xl">Settings</h1>
           {/* Phones: one dropdown, so the tabs never wrap onto a second row. */}
           <label className="flex flex-col gap-1.5 sm:hidden"><span className="label">Settings section</span>

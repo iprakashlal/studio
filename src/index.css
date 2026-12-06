@@ -478,3 +478,7 @@ input:autofill{background:transparent}
 :root[data-layout="material"] .label { text-transform: none; letter-spacing: .01em; font-size: 12.5px; font-weight: 600; }
 :root[data-layout="material"] header { box-shadow: 0 1px 0 rgb(var(--ink-700, 40 48 64) / .6); border-bottom-color: transparent; }
 :root[data-layout="material"] .diy-field { box-shadow: none; }
+
+/* The Studio's menu drawer (ui/StudioRail.tsx): on a wide screen the page makes room for it. */
+@media (min-width: 1024px) { body { padding-left: var(--rail, 0px); transition: padding-left .2s ease-out; } }
+@media (prefers-reduced-motion: reduce) { body, .studio-rail { transition: none !important; } }

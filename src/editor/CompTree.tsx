@@ -30,14 +30,15 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
       {tree.pages.map((p) => {
         const open = openPage === p.id, fixed = (p.fixed || []).filter(tree.usable), parts = p.parts.filter(tree.usable);
         const ids = parts.map((c) => c.id), order = p.order ? orderOf(p.order.get(content), ids) : ids;
-        const shown = order.map((id) => parts.find((c) => c.id === id)!).filter((c) => !c.flag || c.flag.on(content)), off = parts.filter((c) => c.flag && !c.flag.on(content));
+        const on = order.map((id) => parts.find((c) => c.id === id)!).filter((c) => !c.flag || c.flag.on(content)), off = parts.filter((c) => c.flag && !c.flag.on(content));
+        const shown = on.filter((c) => !c.still), still = on.filter((c) => c.still);
         const save = (list: string[]) => { p.order?.set(content, list.concat(order.filter((k) => !list.includes(k)))); onChange(); };
         const move = (id: string, to: number) => { const l = shown.map((c) => c.id), at = l.indexOf(id); if (at < 0 || to < 0 || to >= l.length || at === to) return; l.splice(at, 1); l.splice(to, 0, id); save(l); };
         const row = (c: CompDef, i: number, movable: boolean) => { const key = p.id + "/" + c.id, on = sel === key; return (
           <div key={c.id} draggable={movable} onDragStart={(e) => { setDrag(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* some browsers */ } }} onDragEnd={() => { setDrag(null); setOver(null); }}
             onDragOver={(e) => { if (movable && drag && drag !== c.id) { e.preventDefault(); setOver(c.id); } }} onDragLeave={() => setOver((o) => (o === c.id ? null : o))} onDrop={(e) => { e.preventDefault(); if (drag) move(drag, i); setDrag(null); setOver(null); }}
             className={`group/c ml-4 flex items-center rounded-lg ${over === c.id ? "outline-dashed outline-1 outline-brand-400" : ""} ${tone(on)}`}>
-            <span aria-hidden title={movable ? "Drag to move" : "Always first"} className={`flex-none select-none pl-2 text-[11px] leading-none ${movable ? "cursor-grab text-ink-500" : "text-ink-700"}`}>{movable ? "⋮⋮" : "·"}</span>
+            <span aria-hidden title={movable ? "Drag to move" : c.still ? "Placed by its own setting" : "Always first"} className={`flex-none select-none pl-2 text-[11px] leading-none ${movable ? "cursor-grab text-ink-500" : "text-ink-700"}`}>{movable ? "⋮⋮" : "·"}</span>
             <button type="button" onClick={() => onOpen(p, c)} aria-current={on ? "page" : undefined} className={`${ROW} min-w-0 flex-1 px-2 py-2 text-[13.5px] font-medium md:py-1.5 md:text-[12.5px]`}><span className="min-w-0 flex-1 truncate">{c.label}</span></button>
             {(movable || c.flag) && <span className={`flex-none items-center pr-1 ${on ? "flex" : "hidden group-hover/c:flex group-focus-within/c:flex"}`}>
               {movable && <><button type="button" className="rounded px-1 py-0.5 text-[12px] text-ink-400 hover:bg-ink-700 hover:text-ink-100 disabled:opacity-30" aria-label={`Move ${c.label} up`} title="Move up" disabled={i === 0} onClick={() => move(c.id, i - 1)}>↑</button>
@@ -49,11 +50,12 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
         return (
           <div key={p.id} className="flex flex-col gap-0.5">
             <button type="button" onClick={() => page(p.id)} aria-expanded={open} className={`${ROW} py-2 pl-3 pr-2 text-[13.5px] font-semibold md:py-1.5 md:text-[13px] ${selPage === p.id && !open ? "bg-brand-500/15 text-ink-100" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}>
-              <Chev open={open} /><span className="min-w-0 flex-1 truncate">{p.label}</span><span className="text-[11px] font-semibold text-ink-500">{fixed.length + shown.length}</span>
+              <Chev open={open} /><span className="min-w-0 flex-1 truncate">{p.label}</span><span className="text-[11px] font-semibold text-ink-500">{fixed.length + on.length}</span>
             </button>
             {open && <>
               {fixed.map((c) => row(c, -1, false))}
               {shown.map((c, i) => row(c, i, !!p.order && shown.length > 1))}
+              {still.map((c) => row(c, -1, false))}
               {off.length > 0 && <>
                 <button type="button" onClick={() => setLib((v) => !v)} aria-expanded={lib} className={`${ROW} ml-4 w-auto px-3 py-2 text-[13px] font-semibold text-brand-300 hover:bg-ink-800 md:py-1.5 md:text-[12.5px]`}>{lib ? "− Close the list" : "+ Add a component"}</button>
                 {lib && <div className="mb-1 ml-7 flex flex-wrap gap-1.5">{off.map((c) => (

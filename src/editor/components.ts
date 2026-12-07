@@ -14,6 +14,8 @@ export type CompDef = {
   part?: string;
   /** Shown or not on the page. Without it the component is always there and can't be taken off. */
   flag?: { on: (c: any) => boolean; set: (c: any, on: boolean) => void };
+  /** Listed after the page's movable components and not moved from here (it has its own "where on the page" setting). */
+  still?: boolean;
 };
 export type PageDef = {
   id: string; label: string; file: string;
@@ -127,6 +129,9 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
   const listed = secs.filter((x) => entry(x.id)), heroIn = listed.find((x) => x.id === "hero");
   const fixed: CompDef[] = heroIn || entry("hero") ? [{ id: "hero", label: entry("hero")?.label || "Hero", open: "hero", part: "hero" }] : [];
   const parts = listed.filter((x) => x.id !== "hero").map(comp);
+  // Components a site can add that aren't rows of its section list: listed on the page once added, offered under "Add a component" until then.
+  const EXTRA: [string, string, string][] = [["video", "Video", "site-video"], ["wall", "Social photo wall", "site-wall"]];
+  for (const [id, label, part] of EXTRA) if (entry(id) && !secs.some((x) => x.id === id)) parts.push({ id, label, open: id, part, still: true, flag: sw(id) });
   const ids = [...fixed, ...parts].map((c) => c.id);
   return {
     group, label: "Modify web components",

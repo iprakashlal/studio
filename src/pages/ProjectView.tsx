@@ -244,12 +244,21 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     ...(!demo ? [{ id: "write" as Modal, label: "Write text from a site", hint: "Write new, original text for your brand from a site in the same line of business. Or fill the site from your own document: details, hours, and items with descriptions, prices and pictures." }] : []),
   ] as { id: Modal; label: string; hint: string }[]).filter((t) => mayTool(t.id));
   saveRef.current = () => { if (dirty && !saving && !demo) save(); };
-  const pinned = project.pinned ?? index.pinned ?? ["host"];
-  const [pinBusy, setPinBusy] = useState(false);
-  const pin = async (id: string, on: boolean) => {
-    setPinBusy(true);
-    try { onIndex(await studio.savePinned(project.id, on ? [...pinned, id] : pinned.filter((x) => x !== id))); } catch (e: any) { toast(e?.message || "Couldn't save that.", "bad"); }
-    setPinBusy(false);
+  // Pinning switches at once and is saved behind the scenes (one save at a time, always the latest choice); a save that
+  // fails puts the switches back and says so.
+  const [pinLocal, setPinLocal] = useState<string[] | null>(null), pinJob = useRef<{ busy: boolean; next: string[] | null }>({ busy: false, next: null });
+  const pinned = pinLocal ?? project.pinned ?? index.pinned ?? ["host"];
+  const pinBusy = false;
+  const pin = (id: string, on: boolean) => {
+    const list = on ? [...pinned.filter((x) => x !== id), id] : pinned.filter((x) => x !== id);
+    setPinLocal(list); pinJob.current.next = list;
+    if (pinJob.current.busy) return;
+    pinJob.current.busy = true;
+    (async () => {
+      try { while (pinJob.current.next) { const l = pinJob.current.next; pinJob.current.next = null; onIndex(await studio.savePinned(project.id, l)); } setPinLocal(null); }
+      catch (e: any) { pinJob.current.next = null; setPinLocal(null); toast(e?.message || "Couldn't save that. The pins are back as they were.", "bad"); }
+      pinJob.current.busy = false;
+    })();
   };
 
   const extras = useMemo(() => [

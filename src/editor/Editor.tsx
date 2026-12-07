@@ -310,6 +310,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
             {(only || !entry?.extra) && (() => { const shownPd = new Set<string>(), list = (only ? allCards.filter((x) => only.refs.some((r) => r.cat === x.cat && r.title === x.card.title)) : entry?.cards || []).filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft)));
               // side by side: small cards go in pairs; a big card, or a small one with no partner beside it, takes the whole row
               const span: boolean[] = []; if (full) { let i = 0; while (i < list.length) { if (bigCard(list[i].card.fields) || i + 1 >= list.length || bigCard(list[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
+              // Every card here is hidden for now (with the live preview off, the theme and layout settings are): say so instead of a blank page.
+              if (!list.length) return <p className={`rounded-xl border border-ink-700 bg-ink-900/60 px-4 py-3 text-sm text-ink-300 ${full ? "xl:col-span-2" : ""}`}>{noLook ? "The theme and layout settings are shown with the live preview. Choose Show preview at the top to change them." : "Nothing to set here right now."}</p>;
               return list.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); return (
               <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${full && span[ci] ? "xl:col-span-2" : ""}`}>
                 <h3 className="text-[15px] font-extrabold">{card.title}</h3>

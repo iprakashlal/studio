@@ -30,7 +30,8 @@ export function MenusCard({ studio, menus, onIndex }: { studio: Studio; menus: M
       <div className="flex flex-wrap rounded-lg border border-ink-600 self-start" role="tablist" aria-label="Site type">
         {TEMPLATE_LIST.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tid === t.id} onClick={() => setTid(t.id)} className={`btn btn-sm border-0 ${tid === t.id ? "bg-ink-700" : "bg-transparent"}`}>{t.name}{menus[t.id] ? " •" : ""}</button>)}
       </div>
-      <MenuEditor key={tid + JSON.stringify(menus[tid] || null)} tid={tid} saved={menus[tid]} studio={studio} onIndex={onIndex} />
+      {menus[tid]?.v === 2 ? <p className="rounded-lg border border-ink-600 px-3 py-3 text-sm text-ink-300">This type's menus are set in <b className="text-ink-100">Settings → Project defaults → {TEMPLATES[tid].name} → Site Studio Menu</b>, for the Studio and for sites' admin pages.</p>
+        : <MenuEditor key={tid + JSON.stringify(menus[tid] || null)} tid={tid} saved={menus[tid]} studio={studio} onIndex={onIndex} />}
     </section>
   );
 }

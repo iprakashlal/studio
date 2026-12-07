@@ -12,7 +12,7 @@ import { NavDrawer } from "./NavDrawer";
 import { DefaultsLock, Locked } from "./DefaultsLock";
 import { cardSections, following, ownsOf, splitFields } from "../lib/projdefaults";
 import { studioHidden } from "../lib/features";
-import { applyMenu, type MenuCfg } from "../lib/menus";
+import { applyMenu, type MenuCfg, type MenuItem } from "../lib/menus";
 
 /** Click-to-edit: the preview asks the editor to show a field ({ path }) or a whole section ({ cat }). */
 export const GOTO_EVENT = "studio:goto";
@@ -104,32 +104,10 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
     if ((L.attrs.hero === "media" || L.attrs.bg === "video") && th.plMedia?.kit !== kitNow)
       packMedia(L.clip, "video").then((items) => { const v = items[(kitNow.length) % Math.max(1, items.length)]; if (!v || draft.theme?.kit !== kitNow) return; draft.theme.plMedia = { kit: kitNow, url: v.url, poster: v.poster, auto: true, credit: v.credit }; onChange(); });
   }, [kitNow]);
-  // A website type whose menu is fixed (the personal portfolio) looks the same in the Studio and the site's own admin: no saved menu.
-  const menu = MENU_LAYOUTS[tpl.id]?.fixed ? undefined : savedMenu;
-  // The site's own admin page leaves out the sections its Studio unticked for this site (content.cms.hide).
-  const cmsHide: string[] = site && Array.isArray(draft?.cms?.hide) ? draft.cms.hide : [];
-  const cmsAllow: string[] = Array.isArray(draft?.cms?.allow) ? draft.cms.allow : [];
-  // A client Studio whose partner switched the festival overlay off doesn't show it at all.
-  const noFestival = !site && studioHidden().has("festival");
-  const shown = tpl.schema.filter((c) => (!c.showIf || c.showIf(draft)) && !cmsHide.includes(c.id) && !(site && c.siteIf && !cmsAllow.includes(c.siteIf)) && !(c.id === "festival" && noFestival)).map((c) => (site && c.site ? { ...c, label: c.site.label || c.label, group: c.site.group || c.group } : c));
-  // Without the live preview the look isn't edited: the settings that set the theme, layout, colours, fonts or section
-  // backgrounds are left out, and a card or a section left with none goes too.
-  const shownL = noLook ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
-  const nav0 = applyMenu(shownL, extras.filter((e) => !cmsHide.includes(e.id)), menu);
-  const byOwnerDay = !menu?.items?.length ? MENU_LAYOUTS[tpl.id] : undefined;
-  const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0, site) : applyForced(MENU_LAYOUTS[tpl.id], nav0, site);
-  // The admin (in the Studio and on the site) keeps the setup that makes it work (sign-in people, email, codes, payments) together in one place, each once.
-  const ADV = ["people", "connections", "payments"];
-  // Standard menu (no custom one): Look & feel first (the Design heading counts as it), then the content, then
-  // Publish & tools, Settings, and Advanced configuration last.
-  const nav: typeof nav1 = !menu?.items?.length ? nav1.map((e) => (ADV.includes(e.id) ? { ...e, group: ADV_GROUP, sub: undefined } : e.group === "Design" ? { ...e, group: LOOK_GROUP } : e)) : nav1;
+  const { nav, tree, groups, shown, allCards } = buildNav(tpl, draft, { site, extras, menu: savedMenu, noLook, noFestival: !site && studioHidden().has("festival") });
   /** The menu entry showing a section (itself, or the one it was combined into). */
   const entryOf = (id: string) => nav.find((e) => e.from.includes(id));
-  const treeDef = treeFor(tpl.id, draft, nav);
-  const allCards = nav.flatMap((e) => e.cards);
-  const tree = treeDef ? resolveTree(treeDef, allCards, new Set(nav.flatMap((e) => e.from)), draft) : null;
   // The standard menu leaves out the sections the tree reaches in full; a custom admin menu keeps every one of them.
-  const inTree = (e: { from: string[] }) => !!tree && (!menu?.items?.length || !!MENU_LAYOUTS[tpl.id]?.treeAlways) && e.from.every((id) => tree.covered.has(id));
   const openComp = (pg: PageDef | null, c: CompDef) => {
     if (!tree) return;
     const cards = tree.cardsOf(c), key = (pg?.id || "") + "/" + c.id;
@@ -183,24 +161,6 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // Menu headings fold their sections away (the open section stays visible); remembered in this browser.
   const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("studio-menu-fold") || "[]"); } catch { return []; } });
   const foldGroup = (g: string) => setFolded((f) => { const n = f.includes(g) ? f.filter((x) => x !== g) : [...f, g]; try { localStorage.setItem("studio-menu-fold", JSON.stringify(n)); } catch { /* private mode */ } pushPref({ nav: { fold: n } }); return n; });
-  const groups: { group: string; items: typeof nav }[] = [];
-  for (const it of nav) {
-    if (inTree(it)) continue;
-    let g = groups.find((x) => x.group === it.group);
-    if (!g) groups.push((g = { group: it.group, items: [] }));
-    g.items.push(it);
-  }
-  if (tree && !groups.some((x) => x.group === tree.def.group)) groups.push({ group: tree.def.group, items: [] });
-  // The usual order of the headings (a custom admin menu keeps its own order).
-  if (!menu?.items?.length) {
-    const base = byOwnerDay ? byOwnerDay.groups : ["Insights", "Design", "Event", "Pages", "Catalogue", "Selling", "Shop", "Forms & records", "Features", "Settings", "Project"];
-    const LAST = ["Publish & tools", "Settings", ADV_GROUP];
-    const ORDER = byOwnerDay?.order || [LOOK_GROUP, "Insights", ...base.filter((g) => g !== LOOK_GROUP && g !== "Design" && g !== "Insights" && !LAST.includes(g))];
-    // Anything else keeps its place after the usual headings, but always before the last three.
-    const at = (g: string) => { const l = LAST.indexOf(g); if (l >= 0) return 1000 + l; const i = ORDER.indexOf(g); return i < 0 ? ORDER.length : i; };
-    groups.sort((a, b) => at(a.group) - at(b.group));
-    const adv = groups.find((g) => g.group === ADV_GROUP); if (adv) { const r = (id: string) => { const i = ADV.indexOf(id); return i < 0 ? 99 : i; }; adv.items.sort((a: any, b: any) => r(a.id) - r(b.id)); }
-  }
   const ctx = useMemo<EditorCtx>(() => ({ tpl, root: draft, bump: onChange, upload, img, site, cf }), [tpl, draft, onChange, upload, img, version, site, cf?.api, cf?.site]);
   // Search the menu: section names, what each is for, card titles and the labels of the settings inside.
   const [q, setQ] = useState("");
@@ -341,4 +301,63 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
       </div>
     </Ctx.Provider>
   );
+}
+
+/** The editor's menu, as the Studio or a site's own admin page shows it: the template's sections (those shown for this
+ *  content) and the extra panels, arranged by the website type's standard layout or a saved menu, the components tree
+ *  and the headings in order. Used by the editor and by Project defaults → Site Studio Menu (which edits the layer on top). */
+export function buildNav(tpl: TemplateDef, draft: any, o: { site?: boolean; extras: { id: string; label: string; group: string; desc: string }[]; menu?: MenuCfg; noLook?: boolean; noFestival?: boolean }) {
+  const site = !!o.site, extras = o.extras, savedMenu = o.menu, noLook = !!o.noLook, noFestival = !!o.noFestival;
+  // A menu saved in Project defults → Site Studio Menu (v2) is a layer on the standard menu; an older saved menu replaces it.
+  const v2 = savedMenu?.v === 2 ? savedMenu.items : undefined;
+  // A website type whose menu is fixed (the personal portfolio) looks the same in the Studio and the site's own admin: no saved menu.
+  const menu = v2 || MENU_LAYOUTS[tpl.id]?.fixed ? undefined : savedMenu;
+  // The site's own admin page leaves out the sections its Studio unticked for this site (content.cms.hide).
+  const cmsHide: string[] = site && Array.isArray(draft?.cms?.hide) ? draft.cms.hide : [];
+  const cmsAllow: string[] = Array.isArray(draft?.cms?.allow) ? draft.cms.allow : [];
+  const shown = tpl.schema.filter((c) => (!c.showIf || c.showIf(draft)) && !cmsHide.includes(c.id) && !(site && c.siteIf && !cmsAllow.includes(c.siteIf)) && !(c.id === "festival" && noFestival)).map((c) => (site && c.site ? { ...c, label: c.site.label || c.label, group: c.site.group || c.group } : c));
+  // Without the live preview the look isn't edited: the settings that set the theme, layout, colours, fonts or section
+  // backgrounds are left out, and a card or a section left with none goes too.
+  const shownL = noLook ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
+  const nav0 = applyMenu(shownL, extras.filter((e) => !cmsHide.includes(e.id)), menu);
+  const byOwnerDay = !menu?.items?.length ? MENU_LAYOUTS[tpl.id] : undefined;
+  const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0, site) : applyForced(MENU_LAYOUTS[tpl.id], nav0, site);
+  // The admin (in the Studio and on the site) keeps the setup that makes it work (sign-in people, email, codes, payments) together in one place, each once.
+  const ADV = ["people", "connections", "payments"];
+  // Standard menu (no custom one): Look & feel first (the Design heading counts as it), then the content, then
+  // Publish & tools, Settings, and Advanced configuration last.
+  const navStd: typeof nav1 = !menu?.items?.length ? nav1.map((e) => (ADV.includes(e.id) ? { ...e, group: ADV_GROUP, sub: undefined } : e.group === "Design" ? { ...e, group: LOOK_GROUP } : e)) : nav1;
+  const nav = v2 ? layerMenu(navStd, v2) : navStd;
+  const treeDef = treeFor(tpl.id, draft, nav);
+  const allCards = nav.flatMap((e) => e.cards);
+  const tree = treeDef ? resolveTree(treeDef, allCards, new Set(nav.flatMap((e) => e.from)), draft) : null;
+  const inTree = (e: { from: string[] }) => !!tree && (!menu?.items?.length || !!MENU_LAYOUTS[tpl.id]?.treeAlways) && e.from.every((id) => tree.covered.has(id));
+  const groups: { group: string; items: typeof nav }[] = [];
+  for (const it of nav) {
+    // (a saved menu keeps its heading order: the components tree's heading takes its place too)
+    if (inTree(it)) { if (v2 && !groups.some((x) => x.group === it.group)) groups.push({ group: it.group, items: [] }); continue; }
+    let g = groups.find((x) => x.group === it.group);
+    if (!g) groups.push((g = { group: it.group, items: [] }));
+    g.items.push(it);
+  }
+  if (tree && !groups.some((x) => x.group === tree.def.group)) groups.push({ group: tree.def.group, items: [] });
+  // The usual order of the headings (a custom admin menu keeps its own order).
+  if (!menu?.items?.length && !v2) {
+    const base = byOwnerDay ? byOwnerDay.groups : ["Insights", "Design", "Event", "Pages", "Catalogue", "Selling", "Shop", "Forms & records", "Features", "Settings", "Project"];
+    const LAST = ["Publish & tools", "Settings", ADV_GROUP];
+    const ORDER = byOwnerDay?.order || [LOOK_GROUP, "Insights", ...base.filter((g) => g !== LOOK_GROUP && g !== "Design" && g !== "Insights" && !LAST.includes(g))];
+    // Anything else keeps its place after the usual headings, but always before the last three.
+    const at = (g: string) => { const l = LAST.indexOf(g); if (l >= 0) return 1000 + l; const i = ORDER.indexOf(g); return i < 0 ? ORDER.length : i; };
+    groups.sort((a, b) => at(a.group) - at(b.group));
+    const adv = groups.find((g) => g.group === ADV_GROUP); if (adv) { const r = (id: string) => { const i = ADV.indexOf(id); return i < 0 ? 99 : i; }; adv.items.sort((a: any, b: any) => r(a.id) - r(b.id)); }
+  }
+  return { menu: v2 ? ({ items: v2, v: 2 } as MenuCfg) : menu, nav, tree, inTree, groups, byOwnerDay, shown, allCards };
+}
+/** A saved Site Studio Menu on top of the standard one: each listed entry takes its place in the list, its heading and
+ *  (if renamed) its name, or is left out (hidden); anything not listed (newer) keeps its place after the entry before it. */
+function layerMenu<T extends { id: string; label: string; group: string; sub?: string }>(nav: T[], items: MenuItem[]): T[] {
+  const conf = new Map(items.map((x) => [x.id, x])), pos = new Map(items.map((x, i) => [x.id, i]));
+  const listed = nav.filter((e) => pos.has(e.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!), out: T[] = [...listed];
+  for (const e of nav.filter((x) => !pos.has(x.id))) { const i = nav.indexOf(e), prev = nav.slice(0, i).reverse().find((x) => out.includes(x)); out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, e); }
+  return out.filter((e) => !conf.get(e.id)?.hidden).map((e) => { const c = conf.get(e.id); return c ? { ...e, label: c.label || e.label, ...(c.group && c.group !== e.group ? { group: c.group, sub: undefined } : {}) } : e; });
 }

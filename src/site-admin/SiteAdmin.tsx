@@ -8,7 +8,7 @@ import { accentFromImage, applyTint, isHex } from "../lib/tint";
 import { CfAccount, CfGate } from "./CfGate";
 import { CfRepo, cfCall, cfSession, dbGitHub } from "../lib/cfdb";
 import { applyPrefs, cleanPrefs, mergePrefs, prefSync, type SyncedPrefs } from "../lib/prefs";
-import { cleanMenu } from "../lib/menus";
+import { cleanMenu, siteMenu } from "../lib/menus";
 import { EnquiriesPanel, enquiriesCfg } from "./EnquiriesPanel";
 import { CustomerPanel } from "./CustomerPanel";
 import { SiteConnections } from "../pages/Connections";
@@ -515,7 +515,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
       )}
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || wide ? "flex" : "hidden"}`}>
-          <Editor site menu={cleanMenu(info.menu)} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} />
+          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} />
         </div>
         <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />

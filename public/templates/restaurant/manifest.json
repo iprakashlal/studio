@@ -31,7 +31,7 @@
     "assets/video.js",
     "assets/social.js",
     "assets/wall.js",
-    "assets/acct.js",
+    "assets/acct.js", "assets/bill.js",
     "assets/invoice.js",
     "README.md",
     "supabase/enquiries.sql"

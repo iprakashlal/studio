@@ -47,8 +47,8 @@
 .sa-seg button{border:0;background:transparent;color:inherit;opacity:.72;font:inherit;font-size:13.5px;font-weight:600;padding:7px 15px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .18s,color .18s,opacity .18s}
 .sa-seg button[aria-pressed=true]{background:var(--sa-acc);color:var(--sa-on);opacity:1}.sa-seg.sm button{font-size:13px;padding:6px 13px}
 .sa-f{display:grid;gap:6px;min-width:0}.sa-f label{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--soft,#6b665d)}
-.sa-f input,.sa-in input{width:100%;box-sizing:border-box;border:1.5px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:calc(var(--sa-r)*.7 + 2px);padding:13px 15px;font:inherit;font-size:16px;min-height:52px;transition:border-color .15s,box-shadow .15s}
-.sa-f input:focus,.sa-in input:focus{outline:0;border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}.sa-f input[readonly]{opacity:.65}
+.sa-f input,.sa-f select,.sa-in input{width:100%;box-sizing:border-box;border:1.5px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:calc(var(--sa-r)*.7 + 2px);padding:13px 15px;font:inherit;font-size:16px;min-height:52px;transition:border-color .15s,box-shadow .15s}
+.sa-f select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:40px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 21px) 50%,calc(100% - 15px) 50%;background-size:6px 6px;background-repeat:no-repeat}.sa-f select:focus{outline:0;border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}.sa-f input:focus,.sa-in input:focus{outline:0;border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}.sa-f input[readonly]{opacity:.65}
 .sa-in{position:relative}.sa-in input{padding-right:128px}
 .sa-in button{position:absolute;right:7px;top:50%;transform:translateY(-50%);height:38px;padding:0 17px;border:0;border-radius:calc(var(--sa-r)*.55 + 2px);background:var(--sa-bb);color:var(--sa-bf);font:inherit;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;transition:filter .15s,transform .15s}
 .sa-in button:hover,.sa-btn.pri:hover{filter:brightness(1.08)}.sa-in button[disabled],.sa-btn[disabled]{opacity:.5;cursor:default}
@@ -240,8 +240,21 @@
   }
 
   /** A bill for one order: a page of its own that prints (or saves as a PDF) cleanly. */
+  let billP;
+  const billJs = () => (billP ||= new Promise((ok, no) => { if (window.SiteBill) return ok(); const x = document.createElement("script"); x.src = "assets/bill.js"; x.onload = () => ok(); x.onerror = no; document.head.appendChild(x); }));
+  /** A bill for one order, downloaded as a PDF file. (A name or address in a script the PDF's fonts don't have falls back to the printable page.) */
   function bill(o) {
     if (cfg.gstBill && cfg.gstBill(o)) return; // a GST invoice, when the site offers one
+    const B0 = cfg.biz || {}, I0 = B0.inv || {};
+    billJs().then(() => window.SiteBill.pdf({ file: "Bill-" + o.no, title: "Bill", no: String(o.no), date: when(o.at), status: label(o) + (o.paid ? " - Paid" : ""),
+      shop: { name: B0.name || "", lines: [B0.address, B0.phone, B0.email, B0.gstin ? "GSTIN: " + B0.gstin : ""] },
+      to: [o.name || (data && data.name) || "", show(me.key), o.address || ""],
+      rows: (o.items || []).map((x) => ({ name: x.n, qty: String(x.q), amount: "" })), text: (o.items || []).length ? [] : String(o.text || "").split("\n"),
+      total: ["Total" + (o.pay ? " (" + o.pay + ")" : ""), String(o.total)],
+      foot: [I0.terms ? "Terms: " + I0.terms : "", I0.thanks || "", String(I0.footer || "").trim() || "This bill is made from your order as it was placed" + (B0.gstin ? "." : ". It is not a tax invoice.")] }))
+      .then((done) => { if (!done) billPage(o); }).catch(() => billPage(o));
+  }
+  function billPage(o) {
     const B = cfg.biz || {}, rows = (o.items || []).length ? `<table><thead><tr><th>Item</th><th class="r">Qty</th></tr></thead><tbody>${o.items.map((x) => `<tr><td>${esc(x.n)}</td><td class="r">${x.q}</td></tr>`).join("")}</tbody></table>` : "";
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bill ${esc(o.no)}</title><style>
 body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;margin:0;padding:32px;max-width:760px;margin-inline:auto}h1{font-size:22px;margin:0}h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#666;margin:22px 0 6px}
@@ -353,6 +366,15 @@ ${B.inv && B.inv.terms ? `<h2>Terms</h2><p class="note" style="margin-top:4px">$
       prof = { ...(prof || { name: "", phone: "", email: "", addresses: [], dob: "", gender: "" }), favs }; if (data && !data.error) data.favs = favs;
       try { if (!cfg.demo) localStorage.setItem(key() + ":p", JSON.stringify(prof)); } catch (e) { /* private window */ }
       if (!cfg.demo) post("acct/favs", { key: me.key, pass: me.pass, favs }).catch(() => {});
+    },
+    /** The first order's delivery address becomes the account's "Address 1", when the account has none saved yet. */
+    keepAddress(a, name) {
+      if (!me || cfg.demo || !a || !String(a.line1 || "").trim()) return;
+      const P = prof || { name: "", phone: "", email: "", addresses: [], dob: "", gender: "" };
+      if ((P.addresses || []).some((x) => x && String(x.line1 || "").trim())) return;
+      const addr = { ...blankAddr(), ...a }, ask = cfg.ask || {};
+      post("acct/save", { key: me.key, pass: me.pass, name: P.name || name || "", phone: P.phone || "", email: P.email || "", addresses: [addr], ...(ask.dob ? { dob: P.dob || "" } : {}), ...(ask.gender ? { gender: P.gender || "" } : {}) })
+        .then((r) => (r.ok ? r.json() : null)).then((j) => { if (!j || !j.profile) return; prof = { ...P, ...j.profile, favs: P.favs }; if (data && !data.error) { Object.assign(data, j.profile); ui.addrs = null; } try { localStorage.setItem(key() + ":p", JSON.stringify(prof)); } catch (e) { /* private window */ } }).catch(() => {});
     },
     /** The note that no code could be emailed to this address: checkout goes ahead without an account. */
     skipped: () => skip,

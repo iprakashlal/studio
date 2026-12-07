@@ -917,6 +917,20 @@ function orderText(o) {
   if (o.c.notes) L.push("", `Notes: ${o.c.notes}`);
   return L.join("\n");
 }
+/* The order as a PDF bill (assets/bill.js). A name in a script its fonts don't have: the details are copied instead. */
+let billP;
+function orderPdf(id) {
+  const o = store.get("orders", []).find((x) => x.id === id); if (!o) return;
+  const K = C.contact || {}, G = C.gst || {};
+  (billP ||= new Promise((ok, no) => { if (window.SiteBill) return ok(); const s = document.createElement("script"); s.src = "assets/bill.js"; s.onload = () => ok(); s.onerror = no; document.head.appendChild(s); }))
+    .then(() => window.SiteBill.pdf({ file: "Order-" + o.id, title: "Order", no: String(o.id), date: new Date(o.at).toLocaleString(), status: o.paid ? "Paid" : o.methodLabel || "",
+      shop: { name: C.brand.name, lines: [K.address, K.phone, K.email, G.gstin ? "GSTIN: " + G.gstin : ""] },
+      to: [o.c.name, o.c.email, o.c.phone, o.c.address ? `${o.c.address}, ${o.c.city} ${o.c.pin}, ${o.c.state}` : ""],
+      rows: o.items.map((i) => ({ name: i.name + (i.opt ? ` (${i.opt})` : ""), qty: String(i.qty), amount: money(i.price * i.qty) })),
+      totals: [["Subtotal", money(o.t.sub)], ...(o.t.ptsOff ? [[`Points used (${o.t.pts})`, "- " + money(o.t.ptsOff)]] : []), ["Shipping", o.t.ship ? money(o.t.ship) : "Free"], ...(o.t.taxAdd ? [[C.settings.taxLabel || "Tax", money(o.t.taxAdd)]] : [])],
+      total: ["Total", money(o.t.total)], foot: ["Payment: " + (o.methodLabel || ""), o.c.notes ? "Notes: " + o.c.notes : "", "This is your order as it was placed" + (G.gstin ? "." : ". It is not a tax invoice.")] }))
+    .then((done) => { if (!done) copy(orderText(o), "Order details copied"); }).catch(() => copy(orderText(o), "Order details copied"));
+}
 function upiLink(o) {
   const U = C.payments.upi;
   return `upi://pay?pa=${String(U.vpa).trim()}&pn=${encodeURIComponent(U.payeeName || C.brand.name)}&am=${Number(o.t.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent(o.id)}`;
@@ -939,7 +953,8 @@ function orderDone(o) {
     <div class="box"><div class="step"><i>${o.saved ? "✓" : "2"}</i><div><h2 style="font-size:22px">${o.saved ? "We have your order" : "Send us the order"}</h2>${o.saved ? `<p class="note">It is saved with us. You can also send a copy:</p>` : ""}<p>This opens ${viaWa && viaMail ? "WhatsApp or your email app" : viaWa ? "WhatsApp" : "your email app"} with the full order written out. Just press send.</p>
       <div class="buy">${invBtn(o.id)}${viaWa ? `<a class="btn pri" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ""}${viaMail ? `<a class="btn${viaWa ? "" : " pri"}" href="mailto:${esc(mail)}?subject=${encodeURIComponent(`Order ${o.id}`)}&body=${encodeURIComponent(txt)}">Send by email</a>` : ""}</div>
       ${!viaWa && !viaMail ? `<p class="note">Copy the order below and send it to ${esc(C.contact.email || "us")}.</p>` : ""}
-      <pre class="msg" id="msg">${esc(txt)}</pre><button class="btn" type="button" data-copy-msg>Copy order details</button></div></div></div>
+      </div></div></div>
+    <section class="box osum" aria-label="Order details"><h2 style="font-size:22px">Order details</h2><pre class="msg" id="msg">${esc(txt)}</pre><button class="btn" type="button" data-bill-pdf="${esc(o.id)}">Download the order details (PDF)</button></section>
     ${o.saved && shipCan() ? `<div id="shipslot" data-no="${esc(o.id)}"></div><a class="link" href="checkout.html?track=1&order=${encodeURIComponent(o.id)}">Track this order later</a>` : ""}
     <a class="link" href="shop.html">Continue shopping</a></div></div>`;
 }
@@ -1230,7 +1245,7 @@ function bindCheckout() {
   if (done) {
     const qr = $("#qr");
     if (qr) { const o = store.get("orders", []).find((x) => x.id === new URLSearchParams(location.search).get("order")); if (o && window.QRCode) { try { new window.QRCode(qr, { text: upiLink(o), width: 200, height: 200, correctLevel: window.QRCode.CorrectLevel.M }); } catch (e) { qr.outerHTML = `<p class="note">The QR code couldn't load. Use the UPI ID instead.</p>`; } } else if (!window.QRCode) qr.outerHTML = `<p class="note">The QR code couldn't load. Use the UPI ID instead.</p>`; }
-    const cm = $("[data-copy-msg]"); if (cm) cm.onclick = () => copy($("#msg").textContent, "Order details copied");
+    const cm = $("[data-bill-pdf]"); if (cm) cm.onclick = () => orderPdf(cm.dataset.billPdf);
     { const slot = $("#shipslot"), so = slot && store.get("orders", []).find((x) => x.id === slot.dataset.no); if (so) shipInto(slot, { no: so.id, ...(so.k ? { k: so.k } : { contact: so.c.phone || so.c.email }) }); }
     return;
   }
@@ -1295,6 +1310,8 @@ async function placeOrder(o) {
       // Something sold out while the customer was checking out: the order isn't placed, and they are told what to change.
       if (r.status === 409 && !o.rz && !o.pg) { const j = await r.json().catch(() => null), msg = (j && j.error) || "Something in your cart has just sold out. Check your cart and try again."; for (const id of ["#co-err", "#pf-e"]) { const e = $(id); if (e) e.textContent = msg; } $$("#co button[type=submit], #pf-ok").forEach((b) => { b.disabled = false; if (b.id !== "pf-ok") b.textContent = C.checkout.button || "Place order"; }); toast(esc(msg)); stockLoad(); return false; }
       o.saved = r.ok; if (r.ok && o.rz) o.paid = true; } catch (e) { o.saved = false; }
+    // a signed-in customer's first order: its address is kept as their "Address 1" (only when the account has none yet)
+    if (o.saved && window.SiteAcct && SiteAcct.keepAddress && o.c && o.c.address) { try { SiteAcct.keepAddress({ label: "", line1: o.c.address, line2: "", city: o.c.city || "", pin: o.c.pin || "", state: o.c.state || "" }, o.c.name); } catch (e) { /* the order itself is placed */ } }
   }
   store.set("orders", [o, ...store.get("orders", [])].slice(0, 10));
   cart = []; saveCart();

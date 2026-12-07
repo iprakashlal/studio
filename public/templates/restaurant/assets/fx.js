@@ -2013,6 +2013,7 @@
     // colours are read as they end, not halfway through a change of theme or skin (transitions are held off while reading)
     var hold = document.createElement("style"); hold.id = "fx-cg-hold"; hold.textContent = "*,*::before,*::after{transition:none!important}"; document.head.appendChild(hold);
     // what an earlier pass changed is put back first: the colours may have changed since
+    Array.prototype.forEach.call(document.querySelectorAll("[data-fx-cs]"), function (e) { var o = e.getAttribute("data-fx-cs"); if (o === "-") e.style.removeProperty("text-shadow"); else e.style.setProperty("text-shadow", o); e.removeAttribute("data-fx-cs"); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-fx-cf]"), function (e) { var o = e.getAttribute("data-fx-cf"); if (o === "-") e.style.removeProperty("color"); else { var bits = o.split("|"); e.style.setProperty("color", bits[0], bits[1] || ""); } e.removeAttribute("data-fx-cf"); });
     var parse = cssRgb;
     var lum = function (c) { var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
@@ -2043,6 +2044,7 @@
       return blend(parse(getComputedStyle(document.documentElement).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 });
       // see-through layers (a frosted menu bar, a tinted card) laid over the solid colour found under them
       function blend(base) { var c = { r: base.r, g: base.g, b: base.b, a: 1 }; for (var k = see.length - 1; k >= 0; k--) { var t = see[k]; c = { r: t.r * t.a + c.r * (1 - t.a), g: t.g * t.a + c.g * (1 - t.a), b: t.b * t.a + c.b * (1 - t.a), a: 1 }; } return c; } };
+    var strongShadow = function (ts) { var m = ts.match(/rgba?\([^)]+\)/g) || []; for (var q = 0; q < m.length; q++) { var c = parse(m[q]); if (c && c.a >= 0.6) return true; } return false; };
     var probe = document.createElement("i"); probe.style.display = "none";
     var colOf = function (v, where) { if (!v) return null; probe.style.color = ""; probe.style.color = v; if (!probe.style.color) return null; where.appendChild(probe); var c = parse(getComputedStyle(probe).color); probe.remove(); return c; };
     var list = document.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,a,button,label,span,td,th,small,summary,blockquote,figcaption,dt,dd,b,strong,em,i,div");
@@ -2050,11 +2052,12 @@
     for (var i = 0; i < list.length && n < 4000; i++) {
       var el = list[i];
       var own = false; for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && /[\p{L}\p{N}]/u.test(c.nodeValue)) { own = true; break; } if (!own) continue;
-      if (el.closest(".fx-skip,.sbg,#site-consent,#site-code-bar,.hg,[data-no-contrast],[data-ink],svg,[contenteditable=true],html[data-product=overlay] .pcard,.cat")) continue; /* (words laid over a photo keep their own light colour: a photo can't be read as a background) */ /* a colour the owner picked for this text (its A button) is theirs to keep */ /* text hidden from screen readers (a page behind an open cookie window, a ticker's copy) is still seen */
+      if (el.closest(".fx-skip,.sbg,#site-consent,#site-code-bar,.hg-tl-in,[data-no-contrast],[data-ink],svg,[contenteditable=true],html[data-product=overlay] .pcard,.cat")) continue; /* (words laid over a photo keep their own light colour: a photo can't be read as a background) */ /* a colour the owner picked for this text (its A button) is theirs to keep */ /* text hidden from screen readers (a page behind an open cookie window, a ticker's copy) is still seen */
       if (!el.getClientRects().length) continue; n++;
       var cs = getComputedStyle(el); if (cs.visibility === "hidden") continue;
       var fg = parse(cs.color); if (!fg || fg.a < 0.5 || (cs.webkitTextFillColor && /rgba?\([^)]*,\s*0\)|transparent/.test(cs.webkitTextFillColor)) || cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text") continue;
-      if (cs.textShadow && cs.textShadow !== "none" && /\d+px\s+\d+px\s+(1[0-9]|[2-9]\d)px/.test(cs.textShadow)) continue;
+      // A strong glow or shadow keeps light text readable on its own (words over a photo); a faint halo does not.
+      if (cs.textShadow && cs.textShadow !== "none" && /\d+px\s+\d+px\s+(1[0-9]|[2-9]\d)px/.test(cs.textShadow) && strongShadow(cs.textShadow)) continue;
       var bg = behind(el); if (!bg) continue;
       var lf = lum(fg), lb = lum(bg), size = parseFloat(cs.fontSize), big = size >= 24 || (size >= 18.5 && parseInt(cs.fontWeight, 10) >= 700);
       // Buttons, chips and badges must read clearly (3:1, large or small); other text is changed only when it has all but
@@ -2068,7 +2071,9 @@
       fixes.push([el, best]);
     }
     // written all at once, after reading, so the page is laid out only once
-    fixes.forEach(function (f) { var e = f[0], o = e.style.getPropertyValue("color"); e.setAttribute("data-fx-cf", o ? o + "|" + e.style.getPropertyPriority("color") : "-"); e.style.setProperty("color", f[1], "important"); });
+    fixes.forEach(function (f) { var e = f[0], o = e.style.getPropertyValue("color"); e.setAttribute("data-fx-cf", o ? o + "|" + e.style.getPropertyPriority("color") : "-"); e.style.setProperty("color", f[1], "important");
+      // a light-text halo would smudge the new dark text: it goes too, and comes back with the colour
+      if (f[1] === "#14161a" || /^rgb\((\d+),(\d+),(\d+)\)$/.test(f[1]) && lum(parse(f[1])) < 0.2) { if (getComputedStyle(e).textShadow !== "none") { e.setAttribute("data-fx-cs", e.style.getPropertyValue("text-shadow") || "-"); e.style.setProperty("text-shadow", "none", "important"); } } });
     if (fixes.length) void getComputedStyle(fixes[0][0]).color; // the new colours are taken in while transitions are held, so nothing fades or flickers
     hold.remove();
     cg.busy = false;

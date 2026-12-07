@@ -216,6 +216,24 @@
     var els = (root || document).querySelectorAll ? (root || document).querySelectorAll(".hg[data-js]:not([data-on])") : [];
     for (var i = 0; i < els.length; i++) { var el = els[i], k = el.getAttribute("data-js"); el.setAttribute("data-on", ""); try { if (JS[k]) JS[k](el); } catch (e) { /* a still picture */ } }
   }
+  /* Floating words sit straight on whatever is behind the graphic: a word in the same colour as that (an accent-coloured
+     hero) would vanish, so it takes the theme's text colour, or black or white, whichever reads. */
+  function rgbOf(v) { var m = String(v || "").match(/rgba?\(([^)]+)\)/), p; if (m) { p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+    m = String(v || "").match(/color\(srgb ([^)]+)\)/); if (m) { p = m[1].split(/[ \/]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; } return null; }
+  function lumOf(c) { var f = function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+  function ratioOf(a, b) { var x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function inkWords(root) {
+    if (typeof getComputedStyle === "undefined") return;
+    var ws = (root || document).querySelectorAll ? (root || document).querySelectorAll(".hg-words") : [];
+    for (var i = 0; i < ws.length; i++) {
+      var bg = null; for (var e = ws[i].parentElement; e && e.nodeType === 1; e = e.parentElement) { var c = rgbOf(getComputedStyle(e).backgroundColor); if (c && c.a > 0.9) { bg = c; break; } }
+      if (!bg) bg = rgbOf(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
+      var sp = ws[i].children;
+      for (var j = 0; j < sp.length; j++) { var s = sp[j]; s.style.removeProperty("color"); var fg = rgbOf(getComputedStyle(s).color); if (!fg || ratioOf(fg, bg) >= 1.8) continue;
+        var tx = rgbOf(getComputedStyle(ws[i]).getPropertyValue("--hg-tx")) || null, pick = tx && ratioOf(tx, bg) >= 3 ? "var(--hg-tx)" : lumOf(bg) > 0.4 ? "#14161a" : "#ffffff";
+        s.style.setProperty("color", pick); }
+    }
+  }
 
   var CSS = [
     ".hg{--hg-a:var(--c1,var(--accent,#5B7CFF));--hg-b:var(--c2,var(--accent2,var(--c3,#FF6A3D)));--hg-c:var(--c3,var(--sale,var(--c2,#FFC83A)));--hg-tx:var(--text,#111);--hg-sf:var(--surface,#fff);--hg-ln:var(--line,rgba(0,0,0,.12));--hg-sh:0 30px 60px -30px rgba(0,0,0,.45);position:relative;width:100%;aspect-ratio:1;font-family:var(--fb,system-ui,sans-serif);color:var(--hg-tx);user-select:none}",
@@ -330,7 +348,7 @@
   function block(id, data, cls, edit) { return '<div class="' + (cls || "hero-media") + ' hero-gfx" data-edit="' + (edit || "hero.graphic") + '">' + render(id, data) + "</div>"; }
   // Graphics are drawn into the page by the templates (and again on every edit): start the moving ones as they arrive.
   if (typeof document !== "undefined" && "MutationObserver" in G) {
-    var queued = 0, kick = function () { queued = 0; mount(document); };
+    var queued = 0, kick = function () { queued = 0; mount(document); try { inkWords(document); } catch (e) { /* the words keep their colours */ } };
     new MutationObserver(function () { if (!queued) { queued = 1; (G.requestAnimationFrame || setTimeout)(kick); } }).observe(document.documentElement, { childList: true, subtree: true });
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", kick); else kick();
   }

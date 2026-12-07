@@ -1289,7 +1289,7 @@
     ".kxl-show{position:relative;height:100svh;min-height:560px;overflow:hidden;background:var(--deep);color:#fff}",
     ".kxl-slide{position:absolute;inset:0;display:flex;visibility:hidden}",
     ".kxl-slide.on{visibility:visible;z-index:2}.kxl-slide.was{visibility:visible;z-index:1}",
-    ".kxl-strip{flex:1;height:100%;background-color:var(--surface);background-size:calc(100% * var(--n)) 100%;background-position:calc(var(--i) * 100% / (var(--n) - 1)) 50%;transform:translateY(100%);transition:transform .9s cubic-bezier(.7,0,.2,1);transition-delay:calc(var(--i) * 70ms)}",
+    ".kxl-strip{flex:1;height:100%;background-color:var(--deep);background-size:calc(100% * var(--n)) 100%;background-position:calc(var(--i) * 100% / (var(--n) - 1)) 50%;transform:translateY(100%);transition:transform .9s cubic-bezier(.7,0,.2,1);transition-delay:calc(var(--i) * 70ms)}",
     ".kxl-slide.on .kxl-strip{transform:none}.kxl-slide.was .kxl-strip{transform:none}",
     ".kxl-show::after{content:'';position:absolute;inset:0;z-index:3;background:linear-gradient(90deg,rgba(0,0,0,.6),transparent 60%);pointer-events:none}",
     ".kxl-info{position:absolute;z-index:4;left:var(--pad);bottom:clamp(40px,8vw,100px);max-width:min(560px,80vw)}",
@@ -1307,7 +1307,7 @@
     var H = c.hero, P = projectsOf(c), N = 6;
     var sl = [{ t: name(c), b: H.role, img: h.heroPic || h.photo("slices-0", 2000), k: H.eyebrow, h1: 1 }].concat(P.map(function (p, i) { return { t: p.title, b: p.body, img: p.image ? h.imgUrl(p.image) : h.photo(i + 1, 2000), k: (p.tags || []).join(", ") }; }));
     return kxNav(c, h) + '<main id="top"><section class="kxl-show" aria-roledescription="carousel" aria-label="' + h.esc(name(c)) + '">' + sl.map(function (s, i) {
-      var strips = ""; for (var j = 0; j < N; j++) strips += '<span class="kxl-strip" style="--i:' + j + ";--n:" + N + ";background-image:url('" + h.esc(s.img) + "')\"></span>";
+      var strips = ""; for (var j = 0; j < N; j++) strips += '<span class="kxl-strip" style="--i:' + j + ";--n:" + N + (s.img ? ";background-image:url('" + h.esc(s.img) + "')" : "") + '"></span>';
       return '<div class="kxl-slide' + (i ? "" : " on") + '" data-i="' + i + '" aria-hidden="' + (i ? "true" : "false") + '">' + strips + "</div>";
     }).join("") + '<div class="kxl-info" aria-live="polite"></div><div class="kxl-ctl"><button type="button" data-d="-1" aria-label="' + h.esc((h.lab && h.lab("prev", "Previous")) || "Previous") + '">←</button><button type="button" data-d="1" aria-label="' + h.esc((h.lab && h.lab("next", "Next")) || "Next") + '">→</button></div><span class="kxl-bar"></span></section>' + kxBody(c, h, { proj: "alt" }) + "</main>";
   }, function (root, c, h) {

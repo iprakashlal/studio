@@ -54,7 +54,7 @@ export type ProjectMeta = {
   /** A private payment marker and note, shown on the project's card. Never part of the site or of a share. */
   pay?: PayInfo;
   /** Made from a DIY Studio submission: its number (DIY_0001 is num 1). Shown as a "DIY" pill; the customer tracks it by it. */
-  diy?: { num: number; /** "self": the customer edits it (its Cloudflare account and settings are fixed). */ plan?: "self" | "studio" };
+  diy?: { num: number; /** "self": the customer edits it (its Cloudflare account and settings are fixed). */ plan?: "self" | "studio"; /** The add-on package the customer paid for (the site admin's features). */ pkg?: "basic" | "pro" | "ultimate" };
   /** The Cloudflare account chosen for this site before it was first published (the account box starts on it). */
   cfAccount?: string;
   /** How to reach the client (Quick setup → Client). Kept in the Studio only; never part of the site. */

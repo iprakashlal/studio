@@ -11,7 +11,7 @@ import { ghPublish } from "./ghpublish";
 import { adminFile } from "../schema/common";
 import { TEMPLATES } from "../schema";
 import { merge } from "./util";
-import { applyDefaults, pdReady, pdVersion } from "./projdefaults";
+import { applyDefaults, pdReady, pdVersion, diyPkgInto } from "./projdefaults";
 import { jsonB64 } from "./repo";
 import type { ProjectMeta, Studio } from "./studio";
 import { STUDIO_BUILD } from "../build-info";
@@ -81,7 +81,8 @@ export async function pushTarget(t: LiveTarget, o: { studio: Studio; pages: (h: 
   if (!live) throw new Error("The repository has no content.json. Publish it once from the project first.");
   // Settings → Project defaults reach the live content too (not the sections the site's admin switched off).
   await pdReady();
-  applyDefaults(draft, p.template);
+  diyPkgInto(draft, p); applyDefaults(draft, p.template);
+  if (live.data && typeof live.data === "object") diyPkgInto(live.data, p);
   if (live.data && typeof live.data === "object" && applyDefaults(live.data, p.template)) { o.step("Writing the Studio's defaults"); await repo.putFile("content.json", jsonB64(live.data), "Studio defaults", live.sha); }
   o.step("Building pages");
   // A site whose admin page signs in by email keeps doing so.

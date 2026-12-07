@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 180;
+var CFDB_VERSION = 181;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -124,6 +124,18 @@ var DIY_PRICES = {
   studio: { portfolio: 1e3, store: 1500, restaurant: 1500, business: 1500, events: 1e3 }
 };
 var DIY_NOTES_MAX = 3;
+var DIY_PKGS = ["basic", "pro", "ultimate"];
+var DIY_PKG_NAME = { basic: "Basic", pro: "Pro", ultimate: "Ultimate" };
+var DIY_PKG_PRICES = {
+  basic: { portfolio: 0, store: 0, restaurant: 0, business: 0, events: 0 },
+  pro: { portfolio: 300, store: 500, restaurant: 500, business: 500, events: 300 },
+  ultimate: { portfolio: 700, store: 1e3, restaurant: 1e3, business: 1e3, events: 700 }
+};
+var DIY_PKG_THEMES = { basic: 1, pro: 3, ultimate: 7 };
+var pkgThemes = (v, p) => {
+  const n = v?.themes?.[p];
+  return n === 0 || n === 1 || n === 3 || n === 7 ? n : DIY_PKG_THEMES[p];
+};
 var DIY_KINDS = ["portfolio", "store", "restaurant", "business", "events"];
 function cleanDiyPrices(x) {
   if (!x || typeof x !== "object") return void 0;
@@ -132,9 +144,20 @@ function cleanDiyPrices(x) {
     const v = Math.round(+x?.[plan]?.[k]);
     if (Number.isFinite(v) && v >= 1 && v <= 1e6) (o[plan] ||= {})[k] = v;
   }
+  for (const p of DIY_PKGS) for (const k of DIY_KINDS) {
+    const raw = x?.pkg?.[p]?.[k];
+    if (raw === void 0 || raw === null || raw === "") continue;
+    const v = Math.round(+raw);
+    if (Number.isFinite(v) && v >= 0 && v <= 1e6) ((o.pkg ||= {})[p] ||= {})[k] = v;
+  }
   return Object.keys(o).length ? o : void 0;
 }
 var diyPrice = (plan, kind, own) => own?.[plan]?.[kind] || DIY_PRICES[plan]?.[kind] || 0;
+var diyPkgPrice = (p, kind, own) => {
+  const v = own?.pkg?.[p]?.[kind];
+  return typeof v === "number" ? v : DIY_PKG_PRICES[p]?.[kind] ?? 0;
+};
+var isPkg = (x) => x === "basic" || x === "pro" || x === "ultimate";
 
 // src/lib/diylook.ts
 var DIY_WORDS = {
@@ -4351,6 +4374,17 @@ async function diyTrack(env, id, req) {
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? d.url : null,
     prices: { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) },
     gws,
+    // The add-on packages (Settings → DIY payments for the price; Project defaults → Site admin Features for the themes).
+    pkgs: (() => {
+      const af = idx?.pdefs?.[t.kind]?.adminfeat, v = af?.on === false ? null : af?.v;
+      return DIY_PKGS.map((p) => ({ id: p, price: diyPkgPrice(p, t.kind, own), themes: pkgThemes(v, p) }));
+    })(),
+    pkg: d.paidAt && isPkg(d.pkg) ? d.pkg : null,
+    // A paid self-edit website is built by the tracking page: it takes the package's settings with it.
+    ...d.paidAt && d.plan === "self" && isPkg(d.pkg) ? { pkgDef: (() => {
+      const af = idx?.pdefs?.[t.kind]?.adminfeat;
+      return af?.on === false ? null : af?.v || {};
+    })() } : {},
     plan: d.paidAt ? d.plan : null,
     paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
     released: d.releasedAt || null,
@@ -4399,7 +4433,7 @@ async function diyPayStart(env, id, req) {
   if (d.declinedAt) return err(410, "This project has been declined.");
   if (q.gw === "waived") {
     if (!d.payWaived || d.paidAt || q.plan !== "self" && q.plan !== "studio") return err(409, "Choose a plan and pay with one of the ways shown.");
-    await diyStudioPaid(env, id, t, q.plan, "payment received");
+    await diyStudioPaid(env, id, t, q.plan, "payment received", isPkg(q.pkg) ? q.pkg : "basic");
     return json({ ok: true, done: true });
   }
   if (more) {
@@ -4414,7 +4448,8 @@ async function diyPayStart(env, id, req) {
   if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
   if (!pgReady(g, z)) return err(404, "That way to pay isn't set up.");
-  const pr = await diyPrices(env, id), rupees = more ? DIY_MORE.price : up ? diyPrice("studio", t.kind, pr) - diyPrice("self", t.kind, pr) : diyPrice(plan, t.kind, pr);
+  const pkg = isPkg(q.pkg) ? q.pkg : "basic";
+  const pr = await diyPrices(env, id), rupees = more ? DIY_MORE.price : up ? diyPrice("studio", t.kind, pr) - diyPrice("self", t.kind, pr) : diyPrice(plan, t.kind, pr) + diyPkgPrice(pkg, t.kind, pr);
   if (!(rupees > 0)) return err(400, up ? "There's nothing more to pay for Assist." : "There's no price for this website type.");
   if (!PG[g].inr && !PG_CUR.includes("INR")) return err(400, `${PG[g].name} can't take rupees here.`);
   const n = await env.DB.prepare("select count(*) n from payments where site = ? and created_at > ?").bind("diy:" + id, new Date(Date.now() - 36e5).toISOString()).first();
@@ -4439,8 +4474,8 @@ async function diyPayStart(env, id, req) {
   } catch (e) {
     return err(e instanceof PgError && !e.keys && /needs a/.test(e.message) ? 400 : 502, e instanceof PgError ? e.message : `${PG[g].name} couldn't start the payment just now. Please try again.`);
   }
-  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + (more ? "more" : up ? "upgrade" : plan), amount, (/* @__PURE__ */ new Date()).toISOString()).run();
-  return json({ ...made.out, ref: made.ref, amount, currency: "INR", name: sn, plan });
+  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + (more ? "more" : up ? "upgrade" : plan + ":" + pkg), amount, (/* @__PURE__ */ new Date()).toISOString()).run();
+  return json({ ...made.out, ref: made.ref, amount, currency: "INR", name: sn, plan, ...more || up ? {} : { pkg } });
 }
 async function diyPayDone(env, id, req) {
   await ensure(env);
@@ -4452,7 +4487,7 @@ async function diyPayDone(env, id, req) {
     if (d1.paidAt && !(on === diyCode(t.num) + ":upgrade" && d1.plan === "self") && !(on === diyCode(t.num) + ":more" && row?.status !== "paid")) return json({ ok: true, again: true });
   }
   if (!row || !String(row.order_no).startsWith(diyCode(t.num) + ":")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
-  const kindOf = String(row.order_no).split(":")[1], up = kindOf === "upgrade", moreReq = kindOf === "more", d0 = diyData(t);
+  const kindOf = String(row.order_no).split(":")[1], paidPkg = String(row.order_no).split(":")[2], up = kindOf === "upgrade", moreReq = kindOf === "more", d0 = diyData(t);
   if (moreReq ? row.status === "paid" : up ? d0.plan === "studio" : !!d0.paidAt) return json({ ok: true, again: true });
   const plan = up ? "studio" : moreReq ? d0.plan === "self" ? "self" : "studio" : kindOf, g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null);
@@ -4480,7 +4515,7 @@ async function diyPayDone(env, id, req) {
     await diyMail(env, id, await dmail(env, id, "diyMore", { name: String(t.name), code: diyCode(t.num), amount: inr(row.amount / 100), gateway: PG[g].name, count: String(DIY_MORE.requests) }, {}, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }), null);
     return json({ ok: true, plan, more: true });
   }
-  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
+  const at = (/* @__PURE__ */ new Date()).toISOString(), d = await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...d0.paid || {}, amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, ...isPkg(paidPkg) ? { pkg: paidPkg } : {}, paid: { amount: row.amount / 100, gw: g, ref, pid } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {
   });
   await diyMarkProjectPaid(env, id, t.num, d).catch(() => {
@@ -4493,7 +4528,7 @@ async function diyPayDone(env, id, req) {
   await diyMail(
     env,
     id,
-    await dmail(env, id, "diyPaidOwner", { name: String(t.name), code, amount: amt, gateway: PG[g].name, plan: up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist", email: String(t.email), payment: pid || "", result: plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page." }, {}, { subject: `${code} paid: ${amt} (${up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist"})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}) paid <b>${amt}</b> through ${PG[g].name}: ${plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page."}</p><p style="margin:0;color:#555">${hesc(String(t.email))}${pid ? " \xB7 payment " + hesc(pid) : ""}</p>`) }),
+    await dmail(env, id, "diyPaidOwner", { name: String(t.name), code, amount: amt, gateway: PG[g].name, plan: up ? "switched from Self edit to Assist" : (plan === "self" ? "Self edit" : "Assist") + (isPkg(d.pkg) ? `, ${DIY_PKG_NAME[d.pkg]} package` : ""), email: String(t.email), payment: pid || "", result: plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page." }, {}, { subject: `${code} paid: ${amt} (${up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist"})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}) paid <b>${amt}</b> through ${PG[g].name}: ${plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page."}</p><p style="margin:0;color:#555">${hesc(String(t.email))}${pid ? " \xB7 payment " + hesc(pid) : ""}</p>`) }),
     { to: String(t.email), ...await dmail(env, id, "diyPaid", { name: String(t.name), code, amount: amt, what: String(what), studio: sn, admin: plan === "self" && d.admin ? String(d.admin) : "", link: link || "" }, { admin: plan === "self" && d.admin ? dlink(String(d.admin), "Your admin page: " + String(d.admin) + ". Sign in there with this email address.", false) : "", track: dlink(link || "", "Open your tracking page") }, { subject: `Payment received for ${code}: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px">Thank you! We received <b>${amt}</b> for <b>${hesc(t.name)}</b> (${code}). From now on ${what}.</p>${plan === "self" && d.admin ? `<p style="margin:0 0 12px">Your admin page: <a href="${hesc(d.admin)}">${hesc(d.admin)}</a>. Sign in there with this email address.</p>` : ""}${link ? `<p style="margin:0"><a href="${hesc(link)}">Open your tracking page</a></p>` : ""}`) }) }
   );
   return json({ ok: true, plan });
@@ -4622,7 +4657,7 @@ async function diyMarkProjectPaid(env, id, num3, d) {
   const p = idx.projects.find((x) => d.project && x.id === d.project || x?.diy?.num === num3);
   if (!p) return;
   p.pay = diyPayNote(d);
-  p.diy = { ...p.diy || { num: num3 }, plan: d.plan };
+  p.diy = { ...p.diy || { num: num3 }, plan: d.plan, ...isPkg(d.pkg) ? { pkg: d.pkg } : {} };
   p.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
   await writeFile(env, "studio:" + id, "studio.json", new TextEncoder().encode(JSON.stringify(idx, null, 2)));
 }
@@ -5360,9 +5395,9 @@ async function dbManage(env, sid, email, b) {
   }
   return err(400, "Unknown action.");
 }
-async function diyStudioPaid(env, sid, t, plan, by) {
+async function diyStudioPaid(env, sid, t, plan, by, pkg) {
   const d0 = diyData(t), at = (/* @__PURE__ */ new Date()).toISOString();
-  const d = await diySet(env, sid, t.num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, paid: { amount: 0, gw: "studio", by } }) || {};
+  const d = await diySet(env, sid, t.num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, ...pkg ? { pkg } : {}, paid: { amount: 0, gw: "studio", by } }) || {};
   if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {
   });
   await diyMarkProjectPaid(env, sid, t.num, d).catch(() => {

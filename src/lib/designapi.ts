@@ -24,6 +24,9 @@ export type Track = {
   /** The website's address, once it's online. */ url: string | null;
   /** What each plan costs for this website (rupees), and the ways to pay that are set up (while there's a plan to pay for). */
   prices: { self: number; studio: number }; gws: string[];
+  /** The add-on packages for the admin page (price in rupees, added to the plan's; themes: 1 the current one, 0 all), the one
+   *  paid for, and (a paid self-edit website, built by this page) the Studio's package settings for this website type. */
+  pkgs?: { id: "basic" | "pro" | "ultimate"; price: number; themes: number }[]; pkg?: "basic" | "pro" | "ultimate" | null; pkgDef?: any;
   /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
   /** Editing it themselves: their admin page, and their own domain once it's connected. */ admin?: string; domain?: string;
   /** "We edit it": the project's preview link (its key, while it's on), the change requests and replies, and how many requests are left. */
@@ -113,7 +116,7 @@ export async function stockPhotos(h: DesignHost, words: string, n: number): Prom
 export const stockPhotoUsed = (h: DesignHost, dl: string) => { if (dl) cfCall(h.api, "/dq/photo-used/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify({ dl }) }).catch(() => {}); };
 
 /** The customer pays for the plan they chose: starts the payment (what it costs is worked out by the database). */
-export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade" | "more"; gw: string; back: string }) =>
+export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade" | "more"; gw: string; back: string; pkg?: string }) =>
   cfCall<{ ref: string; amount: number; currency: string; name: string; key?: string; order_id?: string; session?: string; mode?: string; go?: string }>(h.api, "/dqp/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Back from paying: the database asks the gateway (or checks Razorpay's signature) and turns the plan on. */
 export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: string; rz_payment?: string; rz_sig?: string }) =>

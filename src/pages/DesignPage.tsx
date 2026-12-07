@@ -1473,6 +1473,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const trackOff = readDesignSettings().track;
   // A listed email typed on the maintenance card lets this tab through.
   const [trackPass, setTrackPass] = useState(() => { try { return sessionStorage.getItem("diy-track-pass") === "1"; } catch { return false; } }), [passMail, setPassMail] = useState(""), [passErr, setPassErr] = useState("");
+  const [pkg, setPkg] = useState<"basic" | "pro" | "ultimate">("basic");
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
   // Self edit, paid: this page puts the website online by itself (see lib/diyauto), showing how far it has got.
   const [autoPct, setAutoPct] = useState(0), [autoStep, setAutoStep] = useState(""), [autoErr, setAutoErr] = useState(""), [autoGo, setAutoGo] = useState(0);
@@ -1494,7 +1495,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     const pl = as || plan;
     if (!host || !t || !pl) return; setPaying(gw); setPayErr("");
     try {
-      const j = await diyPayStart(host, { num: t.num, k: t.k, plan: pl, gw, back: location.origin + location.pathname });
+      const j = await diyPayStart(host, { num: t.num, k: t.k, plan: pl, gw, back: location.origin + location.pathname, ...(as ? {} : { pkg }) });
       // Payment received by the Studio: Proceed starts the plan at once.
       if (gw === "waived") { await look(host, { num: String(t.num), k: t.k }, true); setPaying(""); return; }
       if (gw === "rz") {
@@ -1658,12 +1659,13 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 </button>
               ))}
             </div>
+            {plan && t.pkgs?.length ? <PkgPicker kind={t.kind} pkgs={t.pkgs} value={pkg} onChange={setPkg} /> : null}
             {plan === "studio" && <p className="text-[13px] text-ink-300">We start on your project as soon as the payment is completed.</p>}
             {plan && t.waived ? <div className="flex flex-col gap-2" aria-label="Proceed">
               <p className="text-[13px] text-emerald-300">✓ Your payment has been received by {t.studio || diyName()}.</p>
               <button type="button" className="btn btn-pri self-start" disabled={!!paying} onClick={() => pay("waived")}>{paying === "waived" ? "Starting…" : "Proceed"}</button>
             </div> : plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
-              <span className="label">Pay ₹{(plan === "self" ? t.prices.self : t.prices.studio).toLocaleString("en-IN")} with</span>
+              <span className="label">Pay ₹{((plan === "self" ? t.prices.self : t.prices.studio) + (t.pkgs?.find((x) => x.id === pkg)?.price || 0)).toLocaleString("en-IN")} with</span>
               <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
             </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
           </section>}
@@ -1829,5 +1831,34 @@ function StudioEdits({ t, host, onSent, buy, paying, self }: { /** Self edit: th
         {t.more && (t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => buy(g)}>{paying === g ? "Opening…" : `Get ${t.more!.requests} more · ₹${t.more!.price.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to get more.</p>)}
       </div>}
     </section>
+  );
+}
+
+/** What each add-on package gives the website's own admin page, in a line, by website type. */
+const PKG_BRIEF: Record<string, Record<"basic" | "pro" | "ultimate", string>> = {
+  store: { basic: "Edit your products, categories, prices, pages and contact details.", pro: "Everything in Basic, plus customer accounts, GST invoices, video, photo wall, languages and analytics.", ultimate: "Everything in Pro, plus Google & Meta product feeds, customer data, warranty records and your own chat and widget code." },
+  restaurant: { basic: "Edit your menu, prices, opening hours, photos and contact details.", pro: "Everything in Basic, plus offers & coupons, customer accounts, reviews, video, languages and analytics.", ultimate: "Everything in Pro, plus online ordering, Google & Meta feeds, customer data and your own chat and widget code." },
+  business: { basic: "Edit your services, products, pages, photos and contact details.", pro: "Everything in Basic, plus team, pricing, case studies, enquiries inbox, video, languages and analytics.", ultimate: "Everything in Pro, plus selling online with payments, warranty records and your own chat and widget code." },
+  events: { basic: "Edit your event details, schedule, venue, photos and contact details.", pro: "Everything in Basic, plus line-up, sponsors, online payment, video, languages and analytics.", ultimate: "Everything in Pro, plus past editions, enquiries inbox and your own chat and widget code." },
+  portfolio: { basic: "Edit your profile, work, skills, photos and contact details.", pro: "Everything in Basic, plus LinkedIn import, video, photo wall, languages and analytics.", ultimate: "Everything in Pro, plus your own chat, badges and widget code." },
+};
+const PKG_NAME = { basic: "Basic", pro: "Pro", ultimate: "Ultimate" } as const;
+/** Tracking page, after choosing who edits it: the add-on package for the website's own admin page. */
+function PkgPicker({ kind, pkgs, value, onChange }: { kind: string; pkgs: NonNullable<Track["pkgs"]>; value: "basic" | "pro" | "ultimate"; onChange: (v: "basic" | "pro" | "ultimate") => void }) {
+  const brief = PKG_BRIEF[kind] || PKG_BRIEF.business;
+  const themes = (n: number) => (n === 0 ? "Every theme to choose from" : n === 1 ? "One theme: your website's current look" : `Up to ${n} themes to choose from`);
+  return (
+    <div className="flex flex-col gap-2.5" aria-label="Add-on package">
+      <div><h3 className="text-[15px] font-extrabold">Add-on: your admin page package</h3><p className="mt-0.5 text-[13px] text-ink-300">What you can change yourself in your website's admin page. Pro has everything in Basic; Ultimate has everything in Pro.</p></div>
+      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Package">
+        {pkgs.map((p) => (
+          <button key={p.id} type="button" role="radio" aria-checked={value === p.id} onClick={() => onChange(p.id)} className={`diy-chip flex flex-col gap-1.5 rounded-2xl border-2 p-4 text-left transition ${value === p.id ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>
+            <span className="flex items-baseline gap-2"><b className="flex-1 text-[15px] text-ink-100">{PKG_NAME[p.id]}</b><span className="font-display text-[15px] font-extrabold text-ink-100">{p.price ? `+₹${p.price.toLocaleString("en-IN")}` : "Included"}</span></span>
+            <span className="text-[13px] text-ink-300">{brief[p.id]}</span>
+            <span className="text-[12.5px] font-semibold text-ink-200">{themes(p.themes)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

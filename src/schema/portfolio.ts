@@ -314,6 +314,16 @@ for (const cat of schema) {
     card.showIf = (c) => { const k = kitOf(c); return k === "classic" ? !(cat.id === "hero" && VELOCITY_OWN.includes(card.title) && c?.theme?.layout === "velocity") : kits.includes(k); };
   }
 }
+// Social links: one card, "Custom Social links", with the links in it; no small heading and no site-wide badge graphic
+// (each link still picks its own). The page leaves both out too.
+{
+  const soc = schema.find((c) => c.id === "social");
+  if (soc && soc.cards.length > 1) {
+    const [main, links] = soc.cards;
+    const drop = (fs: any[]): any[] => fs.filter((f) => f?.path !== "social.title" && f?.path !== "social.graphics").map((f) => (f?.fields ? { ...f, fields: drop(f.fields) } : f)).filter((f) => !(f?.t === "grid" && !f.fields.length));
+    soc.cards = [{ ...main, title: "Custom Social links", fields: [...drop(main.fields as any[]), ...(links.fields as any[])] }, ...soc.cards.slice(2)];
+  }
+}
 // And each card in USES only with a page layout that draws its part (on top of the rule above).
 for (const cat of schema) {
   const u = USES[cat.id]; if (!u) continue;

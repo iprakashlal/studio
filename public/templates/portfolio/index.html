@@ -1714,7 +1714,8 @@ let ssP;
 function social(c){
   const S=c.social||{};if(!S.on&&!window.SiteSocial)return;
   (ssP||(ssP=new Promise((ok,no)=>{if(window.SiteSocial)return ok();const s=document.createElement("script");s.src="assets/social.js";s.onload=()=>ok();s.onerror=no;document.head.appendChild(s)})))
-    .then(()=>SiteSocial.mount(/^(kinetic-noir|gallery|velvet-cinema)$/.test(KIT)?{}:c,{footer:"footer",imgUrl})).catch(()=>{})}
+    // no small heading and no site-wide badge graphic on a portfolio (each link keeps its own graphic)
+    .then(()=>SiteSocial.mount(/^(kinetic-noir|gallery|velvet-cinema)$/.test(KIT)?{}:{...c,social:{...S,title:"",graphics:"icons"}},{footer:"footer",imgUrl})).catch(()=>{})}
 /* the video section (assets/video.js): one video placed among the page's sections (not in the four layouts that
    have no ordinary page: Horizontal reel, Terminal, Drag canvas, Cinema scenes) */
 let svP;

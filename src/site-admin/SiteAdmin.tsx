@@ -427,6 +427,10 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
     setSaving(false);
   };
 
+  // Your domain: only for a website whose own domain can be connected from here (a paid Self edit plan); asked once signed in.
+  const [domOk, setDomOk] = useState<boolean | null>(null);
+  const domCf = info.diy && hosted && "api" in hosted ? (hosted as { api: string; site: string }) : null;
+  useEffect(() => { if (!domCf || !cfSession.load(domCf.api)) return; let live = true; cfCall<{ eligible: boolean }>(domCf.api, "/dqd?scope=" + encodeURIComponent("site:" + domCf.site)).then((r) => { if (live) setDomOk(!!r?.eligible); }).catch(() => {}); return () => { live = false; }; }, [domCf?.api, domCf?.site]);
   const extrasAll = useMemo(() => [
     // Analytics: this site's visits, what visitors did and what it led to, with reports to download (built-in, no cookies).
     { id: "analytics", label: "Analytics", group: "Insights", desc: tpl.id === "store" ? "Visits, time on the site, products seen and added to the cart, orders, revenue and conversion; with reports to download." : tpl.id === "restaurant" ? "Visits, dishes seen, orders, revenue, calls and WhatsApp; with reports to download." : tpl.id === "events" ? "Visits, registrations and where visitors come from; with reports to download." : tpl.id === "portfolio" ? "Who looks at your work, for how long, and who gets in touch; with reports to download." : "Visits, leads (enquiries, calls, WhatsApp), products viewed and where visitors come from; with reports to download.",
@@ -453,12 +457,13 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
       { id: "warranty-records", label: "Warranty records", group: "Forms & records", desc: "Products' numbers, warranty and service status, for the site's warranty & status check.", render: () => <WarrantyPanel repo={repo} cfg={draft?.warranty} /> },
     ] : []),
     // A DIY "Self edit" website: its customer connects their own domain here.
-    ...(info.diy && hosted && "api" in hosted ? [{ id: "domain", label: "Your domain", group: "Settings", desc: "Put your website on your own domain (like yourname.com), with step-by-step help for your domain company.", render: () => <DiyDomainPanel cf={hosted as { api: string; site: string }} /> }] : []),
+    ...(info.diy && hosted && "api" in hosted && domOk !== false ? [{ id: "domain", label: "Your domain", group: "Settings", desc: "Put your website on your own domain (like yourname.com), with step-by-step help for your domain company.", render: () => <DiyDomainPanel cf={hosted as { api: string; site: string }} /> }] : []),
     ...((hosted && "api" in hosted) || people ? [{ id: "people", label: "Role Management", group: "Settings", desc: "Who can sign in to this admin page, each person's role, and what each role may do.", render: () => <PeoplePanel cf={(hosted && "api" in hosted ? hosted : people)!} /> }] : []),
-    { id: "backup", label: "Backup & reset", group: "Settings", desc: "Copy, restore or reset the site's content.", render: () => <BackupPanel draft={draft} onReplace={(c) => { setDraft(clone(c)); bump(); }} loadDefaults={async () => clone(saved)} hosted={!!hosted} /> },
+    // A personal portfolio's backup and reset stay with the Studio.
+    ...(tpl.id === "portfolio" ? [] : [{ id: "backup", label: "Backup & reset", group: "Settings", desc: "Copy, restore or reset the site's content.", render: () => <BackupPanel draft={draft} onReplace={(c) => { setDraft(clone(c)); bump(); }} loadDefaults={async () => clone(saved)} hosted={!!hosted} /> }]),
     { id: "help", label: "Help", group: "Settings", desc: "A quick tour of the admin, and how to turn it on or off.", render: () => <HelpPanel /> },
     { id: "account", label: "Account", group: "Settings", desc: "Your login on this device.", render: () => account },
-  ], [draft, saved, account, tpl.id, hosted, ghToken, repo, people, info.name]);
+  ], [draft, saved, account, tpl.id, hosted, ghToken, repo, people, info.name, domOk]);
 
   // Role Management: what this person's role may do on this site (a site on the Cloudflare database; otherwise everything, as before).
   const [sitePrivs, setSitePrivs] = useState<Record<string, boolean> | null>(null);

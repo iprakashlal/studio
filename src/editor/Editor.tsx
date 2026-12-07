@@ -115,7 +115,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const shownL = noLook ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
   const nav0 = applyMenu(shownL, extras.filter((e) => !cmsHide.includes(e.id)), menu);
   const byOwnerDay = !menu?.items?.length ? MENU_LAYOUTS[tpl.id] : undefined;
-  const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0) : applyForced(MENU_LAYOUTS[tpl.id], nav0);
+  const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0, site) : applyForced(MENU_LAYOUTS[tpl.id], nav0, site);
   // The admin (in the Studio and on the site) keeps the setup that makes it work (sign-in people, email, codes, payments) together in one place, each once.
   const ADV = ["people", "connections", "payments"];
   // Standard menu (no custom one): Look & feel first (the Design heading counts as it), then the content, then

@@ -86,8 +86,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
           className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${kind === "studio" ? "bg-brand-500/20 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>Studio</button>
       </div>
         <span className="flex-1" />
-        {/* Site Studio Menu has its own Save menu button: this one saves the other sections only, so it is not shown beside the menu. */}
-        {kind !== "studio" && kind !== "diy" && !(menuOn && menuEdit) && <>
+        {kind !== "studio" && kind !== "diy" && <>
         <span className="text-[12.5px] text-ink-400" aria-live="polite">{demo ? "Not saved in the demo." : dirty ? "Unsaved changes" : "All changes saved"}</span>
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save project defaults"}</button>
         </>}

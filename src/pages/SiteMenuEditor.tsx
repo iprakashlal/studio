@@ -139,10 +139,8 @@ function SideEditor({ kind, side, draft, saved, studio, onIndex, demo }: { kind:
         <p className="px-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">Not in the menu</p>
         <ul className="flex flex-wrap gap-1.5">{hidden.map((r) => <li key={r.id}><button type="button" className="btn btn-sm" onClick={() => set(r.id, { hidden: false })}>{r.label || r.std} · bring back</button></li>)}</ul>
       </div>}
-      {/* Always in view at the bottom of the screen while the menu is edited, so the change is saved here (not with Save project defaults). */}
-      <div className="sticky bottom-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-ink-700 bg-ink-950/95 px-3 py-2.5 shadow-lg backdrop-blur">
+      <div className="flex flex-wrap items-center gap-2 border-t border-ink-700 pt-3">
         <button type="button" className="btn btn-pri" disabled={busy || !dirty} onClick={() => save()}>{busy ? "Saving…" : "Save menu"}</button>
-        <span className={`text-[12.5px] font-semibold ${dirty ? "text-amber-300" : "text-ink-400"}`} aria-live="polite">{demo ? "Not saved in the demo." : dirty ? "Unsaved changes" : "All changes saved"}</span>
         <button type="button" className="btn" disabled={busy || !mine?.length} onClick={() => save(true)}>Reset to the standard menu</button>
         <span className="text-[12.5px] text-ink-400">{site ? "Applies to every site of this type at its next publish or Push updates. Panels a site doesn't have (its own domain, say) simply don't show there." : "Applies to this type's projects in the Studio."}</span>
       </div>

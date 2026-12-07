@@ -17,7 +17,7 @@ import { applyMenu, type MenuCfg } from "../lib/menus";
 /** Click-to-edit: the preview asks the editor to show a field ({ path }) or a whole section ({ cat }). */
 export const GOTO_EVENT = "studio:goto";
 /** The menu heading for sign-in people, email, codes, the backend and payments (it used to be "Advanced setup"). */
-import { COMP_TREES, resolveTree, type CompDef, type PageDef } from "./components";
+import { treeFor, resolveTree, type CompDef, type PageDef } from "./components";
 import { CompTree } from "./CompTree";
 import { PREVIEW_PART_EVENT } from "./fields";
 export const ADV_GROUP = "Advanced configuration";
@@ -46,18 +46,6 @@ function bigCard(fields: any[]): boolean {
   const walk = (fs: any[]): boolean => fs.some((f) => { if (!f) return false; if (f.t === "grid") return walk(f.fields || []); if (f.t !== "note") n++;
     return ["list", "mailtpl", "connection", "images", "strings", "themes", "adminThemes", "adminSections", "code", "codeTemplate", "legalPages", "translations", "siteWords", "feedLinks", "previewPages", "googleReviews", "presets", "a11yCheck", "adminLook", "themeStyle"].includes(f.t) || (f.t === "textarea" && (f.rich || f.code || (f.rows || 0) > 5)); });
   return walk(fields || []) || n > 6;
-}
-
-/** "Modify web components" in the full list and the phone's list: a row that opens the tree under it (remembered). */
-function TreeFold({ label, on, children }: { label: string; on: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem("studio-comp-open") !== "0"; } catch { return true; } });
-  return (<>
-    <button type="button" aria-expanded={open} onClick={() => setOpen((o) => { try { localStorage.setItem("studio-comp-open", o ? "0" : "1"); } catch { /* private window */ } return !o; })}
-      className={`flex w-full flex-none items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-[15px] font-semibold transition md:py-2 md:text-[13.5px] ${on ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
-      <span className="min-w-0 flex-1 truncate">{label}</span><span aria-hidden className={`inline-block text-[9px] transition-transform ${open ? "" : "-rotate-90"}`}>▾</span>
-    </button>
-    {open && <div className="mb-1 border-l border-ink-700 pl-1">{children}</div>}
-  </>);
 }
 
 export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf, noLook = false, full = false }: {
@@ -130,7 +118,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const nav: typeof nav1 = !menu?.items?.length ? nav1.map((e) => (ADV.includes(e.id) ? { ...e, group: ADV_GROUP, sub: undefined } : e.group === "Design" ? { ...e, group: LOOK_GROUP } : e)) : nav1;
   /** The menu entry showing a section (itself, or the one it was combined into). */
   const entryOf = (id: string) => nav.find((e) => e.from.includes(id));
-  const treeDef = COMP_TREES[tpl.id];
+  const treeDef = treeFor(tpl.id, draft, nav);
   const allCards = nav.flatMap((e) => e.cards);
   const tree = treeDef ? resolveTree(treeDef, allCards, new Set(nav.flatMap((e) => e.from)), draft) : null;
   // The standard menu leaves out the sections the tree reaches in full; a custom admin menu keeps every one of them.
@@ -289,7 +277,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               <button type="button" onClick={() => foldGroup(g.group)} aria-expanded={!shut} className="flex items-center px-2.5 pb-1 pt-3 text-left text-[11.5px] font-bold uppercase tracking-widest text-ink-500 hover:text-ink-300 md:text-[10.5px]">
                 <span className="flex-1">{g.group}</span><span aria-hidden className={`inline-block text-[9px] transition-transform ${shut ? "-rotate-90" : ""}`}>▾</span>
               </button>
-              {tree && g.group === tree.def.group && !shut && <TreeFold label={tree.def.label} on={!!selKey}>{treeNode()}</TreeFold>}
+              {tree && g.group === tree.def.group && !shut && treeNode()}
               {g.items.filter((it) => !shut || curId === it.id).map((it, i, list) => {
                 // A sub-heading ("Sections") folds its entries away too; the open one stays visible.
                 const key = it.sub ? g.group + "/" + it.sub : "", subShut = !!key && folded.includes(key);

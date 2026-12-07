@@ -1,4 +1,5 @@
 import { setLayoutOverride, setPageLook } from "../lib/brand";
+import { BusyOverlay, ProjectMark } from "../ui/BusyOverlay";
 import { accentFromImage, isHex } from "../lib/tint";
 import { cfCall as cfCallDb, cfDeployInfo as cfInfoDb, cfSession as cfSess } from "../lib/cfdb";
 import { catRoots } from "../editor/locate";
@@ -325,8 +326,11 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
 
   const cat = index.categories.find((c) => c.id === project.category);
 
+  // While a button is still working (Save, Publish, an export…), the project's own logo turns on a dark, blurred page.
+  const pm = draft?.brand?.icon || draft?.brand?.logo, pmSrc = pm?.path ? img(pm) : /^(https:|data:image\/)/i.test(String(pm?.url || "")) ? String(pm.url) : "";
   return (
     <div className="flex h-[100dvh] flex-col">
+      <BusyOverlay logo={<ProjectMark src={pmSrc} name={project.name} />} />
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <a href="#/projects" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
         <div className="flex min-w-0 flex-col gap-0.5 pl-1">
@@ -347,7 +351,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
           </div>}
           {project.template === "business" && !studio.repo.demo && <button type="button" className="btn btn-sm" onClick={() => setModal("inbox")} title="Save the enquiry form's enquiries as JSON files in a private GitHub repository (no email)">{project.inbox ? "Enquiry inbox ✓" : "Enquiry inbox"}</button>}
           <div data-tour="tools" className="flex flex-wrap gap-1.5">{tools.filter((t) => pinned.includes(t.id)).map((t) => <button key={t.id} type="button" className="btn btn-sm" onClick={() => setModal(t.id)} title={t.hint}>{t.label}</button>)}</div>
-          <button type="button" className="btn btn-pri btn-sm" data-tour="save" disabled={!dirty || saving} onClick={() => save()}>Save</button>
+          <button type="button" className="btn btn-pri btn-sm" data-tour="save" disabled={!dirty || saving} aria-busy={saving} data-busy-label="Saving…" onClick={() => save()}>Save</button>
         </div>
       </header>
       {conflict && (

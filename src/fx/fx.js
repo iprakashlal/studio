@@ -2428,7 +2428,11 @@
       el.style.setProperty("--fx-fs", big.toFixed(3) + "em"); el.style.setProperty("--fx-fs-t", tab.toFixed(3) + "em"); el.style.setProperty("--fx-fs-m", mob.toFixed(3) + "em");
       el.style.setProperty("font-size", "var(--fx-fs-now,var(--fx-fs))", "important");
       if (!document.getElementById("fx-fs-css")) { var fs = document.createElement("style"); fs.id = "fx-fs-css";
-        fs.textContent = "@media (max-width:900px){[data-fx-size]{--fx-fs-now:var(--fx-fs-t)}}@media (max-width:600px){[data-fx-size]{--fx-fs-now:min(var(--fx-fs-m),13vw);overflow-wrap:break-word;max-width:100%}}";
+        // the size slides smoothly between its phone size and its full size with the screen (--fx-k: 0 on a small phone, 1 on a
+        // desktop; a short, wide screen counts as small too), so it suits every width and shape, not three fixed steps
+        fs.textContent = "[data-fx-size]{--fx-fs-now:calc(var(--fx-fs-m) + (var(--fx-fs) - var(--fx-fs-m)) * var(--fx-k,1));overflow-wrap:break-word;max-width:100%}@media (max-width:600px){[data-fx-size]{--fx-fs-now:min(calc(var(--fx-fs-m) + (var(--fx-fs) - var(--fx-fs-m)) * var(--fx-k,0)),13vw)}}";
+        var fxK = function () { var w = Math.max(0, Math.min(1, (innerWidth - 380) / 900)), h = Math.max(0, Math.min(1, (innerHeight - 420) / 380)); document.documentElement.style.setProperty("--fx-k", Math.min(w, h).toFixed(3)); };
+        fxK(); addEventListener("resize", fxK);
         (document.head || document.documentElement).appendChild(fs); }
     }
     el.setAttribute("data-fx", f);

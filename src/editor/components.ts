@@ -110,3 +110,34 @@ export function resolveTree(def: TreeDef, all: CardRef[], cats: Set<string>, con
   for (const p of def.pages) if (!pages.includes(p)) for (const c of [...(p.fixed || []), ...p.parts]) { (c.from || []).forEach(([cat]) => covered.delete(cat)); if (c.open) covered.delete(c.open); }
   return { def, cardsOf, usable, pages, covered };
 }
+
+type NavLike = { id: string; from: string[]; group: string; label: string };
+/** The tree for a template: the shop's own, or one made from the site's list of sections (business, restaurant, event,
+ *  portfolio: one home page whose sections are the components, in the order and with the switches that list already keeps). */
+export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | null {
+  if (COMP_TREES[tplId]) return COMP_TREES[tplId];
+  const secs: any[] = Array.isArray(content?.sections) ? content.sections.filter((x: any) => x && typeof x.id === "string") : [];
+  const entry = (id: string) => nav.find((e) => e.from.includes(id));
+  if (!secs.some((x) => entry(x.id))) return null;
+  const key = secs.some((x) => "visible" in x) ? "visible" : "show";
+  const group = (entry("hero") || entry(secs.find((x) => entry(x.id))!.id))!.group;
+  const row = (c: any, id: string) => (Array.isArray(c?.sections) ? c.sections.find((x: any) => x?.id === id) : null);
+  const comp = (x: any): CompDef => { const e = entry(x.id)!; return { id: x.id, label: e.from.length === 1 ? e.label : x.label || x.navLabel || e.label, open: x.id, part: x.id,
+    flag: { on: (c) => { const r = row(c, x.id); return !!r && r[key] !== false; }, set: (c, on) => { const r = row(c, x.id); if (r) r[key] = on; } } }; };
+  const listed = secs.filter((x) => entry(x.id)), heroIn = listed.find((x) => x.id === "hero");
+  const fixed: CompDef[] = heroIn || entry("hero") ? [{ id: "hero", label: entry("hero")?.label || "Hero", open: "hero", part: "hero" }] : [];
+  const parts = listed.filter((x) => x.id !== "hero").map(comp);
+  const ids = [...fixed, ...parts].map((c) => c.id);
+  return {
+    group, label: "Modify web components",
+    head: { id: "header", label: "Header and menu", from: [["menu"]], part: "nav" },
+    foot: { id: "footer", label: "Footer", open: "footer", part: "footer" },
+    pages: [{ id: "home", label: "Home", file: "index.html", fixed, parts,
+      order: { get: (c) => (Array.isArray(c?.sections) ? c.sections.map((x: any) => x?.id) : []),
+        // the listed sections take the new order in the places they already hold; any other row of the list stays where it is
+        set: (c, o) => { if (!Array.isArray(c?.sections)) return; const want = o.filter((id) => c.sections.some((x: any) => x?.id === id)), rows = want.map((id) => c.sections.find((x: any) => x?.id === id)); let k = 0; c.sections = c.sections.map((x: any) => (want.includes(x?.id) ? rows[k++] : x)); } } }],
+    more: { label: "Extra pages", add: "+ New page", open: "static-pages" },
+    // only what sits under the same heading leaves the plain menu; a section kept elsewhere (the dishes, the event's schedule) stays there too
+    covers: [...ids, "menu", "footer", "static-pages"].filter((id) => entry(id)?.group === group),
+  };
+}

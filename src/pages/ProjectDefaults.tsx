@@ -23,7 +23,7 @@ const TYPE_NAME: Record<string, string> = { portfolio: "Portfolio", business: "B
 const KEY = "site-studio:pd-tab";
 const read = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 
-export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, pages }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; demo?: boolean; /** The Studio's own data (its emails are kept there). */ repo: Repo; /** The Studio tab's “Powered by” badge and pages cards. */ badge?: ReactNode; pages?: ReactNode }) {
+export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, pages, menuEdit = true }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; demo?: boolean; /** Site Studio Menu shown (a client Studio can have it switched off). */ menuEdit?: boolean; /** The Studio's own data (its emails are kept there). */ repo: Repo; /** The Studio tab's “Powered by” badge and pages cards. */ badge?: ReactNode; pages?: ReactNode }) {
   const toast = useToast();
   const saved = useMemo(() => cleanPdefs(index.pdefs || {}), [index.pdefs]);
   const [pd, setPd] = useState<ProjectDefaults>(() => clone(saved));
@@ -100,13 +100,13 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
               <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${on ? "bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/60" : "bg-ink-600"}`} />
               <span className="flex-1 whitespace-nowrap">{m.label}</span><span className="sr-only">{on ? "(on)" : "(off)"}</span>
             </button>); })}
-          <button type="button" aria-current={menuOn ? "true" : undefined} onClick={() => setMenuOn(true)}
+          {menuEdit && <button type="button" aria-current={menuOn ? "true" : undefined} onClick={() => setMenuOn(true)}
             className={`flex flex-none items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold transition lg:mt-1 lg:border-t lg:border-ink-700 lg:pt-3 ${menuOn ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-800/60"}`}>
             <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${index.menus?.[kind] ? "bg-brand-400" : "bg-ink-600"}`} />
             <span className="flex-1 whitespace-nowrap">Site Studio Menu</span>
-          </button>
+          </button>}
         </nav>
-        {menuOn ? <section className="card flex min-w-0 flex-col gap-4 p-5" aria-label={`Site Studio Menu for ${TYPE_NAME[kind]}`}>
+        {menuOn && menuEdit ? <section className="card flex min-w-0 flex-col gap-4 p-5" aria-label={`Site Studio Menu for ${TYPE_NAME[kind]}`}>
           <div><h3 className="text-[16px] font-extrabold">Site Studio Menu <span className="font-semibold text-ink-400">· {TYPE_NAME[kind]}</span></h3><p className="mt-0.5 text-sm text-ink-400">The menu of the editor, in the Studio and in sites' own admin pages: names, headings and order.</p></div>
           <SiteMenuEditor kind={kind} typeName={TYPE_NAME[kind]} menus={index.menus || {}} studio={studio} onIndex={onIndex} demo={demo} />
         </section> :

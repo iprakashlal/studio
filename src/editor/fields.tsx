@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ADMIN_EXTRAS, PKGS, adminFeatures, applyPackage, capThemes, defaultPkg, siteThemeCap, sitePkg, themeCap } from "../lib/projdefaults";
+import { ADMIN_EXTRAS, PKGS, adminFeatures, applyPackage, capThemes, defaultPkg, pkgThemeList, siteThemeCap, sitePkg, themeCap } from "../lib/projdefaults";
 import { ThemeDrawer, ThemeGallery, ThemeSwatch } from "../themes/ThemeGallery";
 import { ThemeFromRef } from "./ThemeFromRef";
 import { BulkPhotos } from "./BulkPhotos";
@@ -942,7 +942,10 @@ function AdminThemesField() {
   const which = PV ? sitePkg(root) : "custom", pkgName = which === "default" ? defaultPkg(PV) : which, capPkg = PV && which !== "custom" ? themeCap(PV, pkgName as any) : 0;
   const cap = siteThemeCap(root, PV), free = root.cms.themesFree === true;
   const shown = new Set([...list, ...(cur ? [cur.id] : [])]).size;
-  const set = (o: any) => { root.cms.themes = { mode, list, ...o }; bump(); };
+  // Themes chosen for the package in Project defaults: this site follows them until the Studio picks its own here.
+  const central = PV && which !== "custom" && !free ? pkgThemeList(PV, pkgName as any) : undefined, own = root.cms.themesOwn === true;
+  const set = (o: any) => { if (central) root.cms.themesOwn = true; root.cms.themes = { mode, list, ...o }; bump(); };
+  const useCentral = () => { delete root.cms.themesOwn; applyPackage(root, tpl.id, PV); bump(); };
   const opts: [typeof mode, string, string][] = [
     ["current", "Only the current theme", cur ? `${themeCode(cur)} · ${cur.name}. The admin can still change colours, fonts and layout settings.` : "The template's own look. The admin can still change colours, fonts and layout settings."],
     ["some", "Themes I choose", "Pick a shortlist below. The current theme is always included."],
@@ -955,6 +958,9 @@ function AdminThemesField() {
       {PV && which !== "custom" && capPkg !== 0 && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-brand-400/40 bg-brand-500/10 p-3">
           <p className="text-[13px] text-ink-200"><b className="text-ink-100">{PKGS.find((x) => x.id === pkgName)?.label} package:</b> {capPkg === 1 ? "the current theme only" : `up to ${capPkg} themes, the current one included`} (Settings › Project defaults › Site admin Features).</p>
+          {central && (own
+            ? <p className="text-[12.5px] text-ink-300">This site uses its own themes below. <button type="button" className="font-semibold text-brand-300 underline" onClick={useCentral}>Use the package's themes</button> ({central.length} chosen in Project defaults).</p>
+            : <p className="text-[12.5px] text-ink-300">The themes below come from the package ({central.length} chosen in Project defaults) and follow it when it changes. Change anything to give this site its own.</p>)}
           <label className="flex items-start gap-2 text-[13px] text-ink-300"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={free} onChange={() => { if (free) { delete root.cms.themesFree; capThemes(root, siteThemeCap(root, PV)); } else root.cms.themesFree = true; bump(); }} />
             <span>No theme limit for this site <span className="block text-[12.5px] text-ink-400">This project only. The package's other features stay as they are.</span></span></label>
         </div>

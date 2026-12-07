@@ -4,8 +4,12 @@
 // site on it that follows them. Each site's own admin page can switch a section off and keep its own.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TEMPLATES } from "../schema";
+import { ThemeDrawer, ThemeGallery } from "../themes/ThemeGallery";
+import { THEMES } from "../themes/catalog";
+import { limitThemes } from "../themes/limit";
+import { themeCode } from "../themes/codes";
 import { Ctx, FieldView, type EditorCtx } from "../editor/fields";
-import { ADMIN_ALLOW, PKGS, stdTier, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { ADMIN_ALLOW, PKGS, pkgThemeList, stdTier, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
@@ -202,13 +206,16 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
         <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">Themes in the admin page</legend>
         <p className="pb-1 text-[12.5px] text-ink-400">How many themes each package lets the site's owner switch between under Theme. The current theme counts as one. Which themes they are is chosen in each project (Settings › Admin page › Themes in the admin page), up to this number.</p>
         {PKGS.map((p) => { const n = themeCap(v, p.id); return (
-          <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-ink-800 py-2 first:border-t-0">
+          <div key={p.id} className="border-t border-ink-800 py-2 first:border-t-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="min-w-[10rem] flex-1 text-[13px] font-semibold text-ink-100">{p.label}</span>
             <span className="flex flex-none rounded-lg border border-ink-600 p-0.5" role="radiogroup" aria-label={`${p.label}: themes`}>
               {THEME_CAPS.map(([c, name]) => (
                 <label key={c} className={`cursor-pointer rounded-md px-2.5 py-1 text-[12.5px] font-semibold transition focus-within:ring-2 focus-within:ring-brand-400 ${n === c ? "bg-brand-500 text-white" : "text-ink-400 hover:text-ink-100"}`}>
-                  <input type="radio" className="sr-only" name={`cap-${kind}-${p.id}`} checked={n === c} onChange={() => { v.themes = { ...(v.themes || {}), [p.id]: c }; bump(); }} />{name}</label>))}
+                  <input type="radio" className="sr-only" name={`cap-${kind}-${p.id}`} checked={n === c} onChange={() => { v.themes = { ...(v.themes || {}), [p.id]: c }; if (c > 1) { const l = pkgThemeList(v, p.id); if (l && l.length > c) v.themeList = { ...v.themeList, [p.id]: l.slice(0, c) }; } bump(); }} />{name}</label>))}
             </span>
+          </div>
+          {n > 1 && <PkgThemes kind={kind} cap={n} list={pkgThemeList(v, p.id)} label={p.label} onChange={(l) => { v.themeList = { ...(v.themeList || {}), [p.id]: l }; if (!l) delete v.themeList[p.id]; bump(); }} />}
           </div>); })}
       </fieldset>
       <p className="text-[13px] text-ink-300">Each feature starts in its standard package (the essentials in Basic, features that grow a site in Pro, advanced selling, data and code in Ultimate). Change any of them: choose the smallest package it comes with. A feature in Basic is also in Pro and Ultimate; one in Pro is also in Ultimate. “None” keeps it out of every package: only the Studio sees it, unless you tick it for one project by hand.</p>
@@ -225,6 +232,22 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
         <button type="button" className="btn btn-sm" onClick={() => { v.tier = {}; bump(); }}>Reset to the standard packages</button>
         <span className="text-ink-400">The Studio always shows everything. Anything already set up on a site keeps working when its section is hidden.</span>
       </div>
+    </div>
+  );
+}
+
+/** Site admin Features → Themes: the themes a package's sites can switch between (up to its limit). None chosen: each
+ *  project picks its own in its editor. A site's current theme takes one of the places when it isn't in the list. */
+function PkgThemes({ kind, cap, list, label, onChange }: { kind: string; cap: number; list?: string[]; label: string; onChange: (l: string[] | undefined) => void }) {
+  const toast = useToast();
+  const all = useMemo(() => limitThemes(TEMPLATES[kind]?.themes || THEMES, undefined, kind), [kind]);
+  const ids = list || [], names = ids.map((id) => all.find((t) => t.id === id)).filter(Boolean).map((t) => `${themeCode(t!)} ${t!.name}`);
+  return (
+    <div className="mt-2 flex flex-col gap-1.5 pl-1">
+      <p className="text-[12.5px] text-ink-400">{ids.length ? <><b className="text-ink-200">{ids.length} of {cap}</b> chosen for {label}: {names.join(", ")}. <button type="button" className="text-brand-300 underline" onClick={() => onChange(undefined)}>Clear</button></> : `No themes chosen for ${label}: each project picks up to ${cap} in its own editor (Settings › Admin page › Themes in the admin page).`}</p>
+      <ThemeDrawer label={`Choose ${label} themes`} summary={<>Up to {cap}. A site's current theme takes one of the places when it isn't one of these.</>}>
+        <ThemeGallery dense chosen={ids} themes={all} tags={TEMPLATES[kind]?.themeTags} onPick={(t) => { if (ids.includes(t.id)) return onChange(ids.filter((x) => x !== t.id)); if (ids.length >= cap) return toast(`${label} allows ${cap} themes. Untick one first, or raise the limit.`); onChange([...ids, t.id]); }} />
+      </ThemeDrawer>
     </div>
   );
 }

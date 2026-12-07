@@ -211,8 +211,9 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
     }
     case "grid":
       return (
-        <div className={`grid gap-3.5 ${f.cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : f.cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-          {f.fields.map((x, i) => <FieldView key={i} f={x} obj={obj} base={base} />)}
+        // A switch beside a labelled box lines up with the box itself (below the label's line), not stretched to the row's height.
+        <div className={`grid gap-3.5 ${f.fields.some((x) => x.t === "toggle") && f.fields.some((x) => x.t !== "toggle") ? "items-start" : ""} ${f.cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : f.cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          {f.fields.map((x, i) => x.t === "toggle" && f.fields.some((y) => y.t !== "toggle") ? <div key={i} className="min-w-0 sm:pt-[26px] [&>label]:min-h-[46px]"><FieldView f={x} obj={obj} base={base} /></div> : <FieldView key={i} f={x} obj={obj} base={base} />)}
         </div>
       );
     case "translations":

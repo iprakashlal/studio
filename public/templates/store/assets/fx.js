@@ -2050,7 +2050,7 @@
     for (var i = 0; i < list.length && n < 4000; i++) {
       var el = list[i];
       var own = false; for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && /[\p{L}\p{N}]/u.test(c.nodeValue)) { own = true; break; } if (!own) continue;
-      if (el.closest(".fx-skip,.sbg,#site-consent,#site-code-bar,.hg,[data-no-contrast],[data-ink],svg,[contenteditable=true]")) continue; /* a colour the owner picked for this text (its A button) is theirs to keep */ /* text hidden from screen readers (a page behind an open cookie window, a ticker's copy) is still seen */
+      if (el.closest(".fx-skip,.sbg,#site-consent,#site-code-bar,.hg,[data-no-contrast],[data-ink],svg,[contenteditable=true],html[data-product=overlay] .pcard,.cat")) continue; /* (words laid over a photo keep their own light colour: a photo can't be read as a background) */ /* a colour the owner picked for this text (its A button) is theirs to keep */ /* text hidden from screen readers (a page behind an open cookie window, a ticker's copy) is still seen */
       if (!el.getClientRects().length) continue; n++;
       var cs = getComputedStyle(el); if (cs.visibility === "hidden") continue;
       var fg = parse(cs.color); if (!fg || fg.a < 0.5 || (cs.webkitTextFillColor && /rgba?\([^)]*,\s*0\)|transparent/.test(cs.webkitTextFillColor)) || cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text") continue;

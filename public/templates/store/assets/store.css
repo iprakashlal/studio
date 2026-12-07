@@ -217,7 +217,8 @@ html[data-menu=hide].menu-away .hdr{transform:translateY(-110%)}
 .copyrow{display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 12px;background:var(--surface)}
 .copyrow code{font-family:var(--fm);font-size:13px;word-break:break-all}
 .copyrow button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:var(--text);flex:none}
-pre.msg{white-space:pre-wrap;font-family:var(--fm);font-size:12.5px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0;max-height:260px;overflow:auto}
+pre.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--fb);font-size:14.5px;line-height:1.65;margin:0}
+.osum{display:grid;gap:14px}.osum .btn{justify-self:start}
 
 /* portfolio page */
 .pf-hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:center}
@@ -316,6 +317,9 @@ html[data-product=overlay] .pcard{position:relative;gap:0}
 html[data-product=overlay] .pcard .im{aspect-ratio:3/4}
 html[data-product=overlay] .pcard .im::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.72));pointer-events:none}
 html[data-product=overlay] .pcard>div:nth-child(2){position:absolute;left:14px;right:14px;bottom:44px;z-index:3;color:#fff}
+/* words over a photo are always light (with a soft shadow), whatever "All text" colour the site picked */
+html[data-product=overlay] .pcard>div:nth-child(2) :is(h2,h3,h4,a,b,.title),html[data-product=overlay] .pcard .price,html[data-product=overlay] .pcard .price :is(b,span){color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.cat span,.cat small{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
 html[data-product=overlay] .pcard .s{color:rgba(255,255,255,.82)}
 html[data-product=overlay] .pcard .price{position:absolute;left:14px;bottom:14px;z-index:3;color:#fff}
 html[data-product=overlay] .pcard .price s{color:rgba(255,255,255,.7)}

@@ -227,8 +227,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // On a computer the menu is a drawer: a row with an icon for each main group, which opens a list beside it. It can be
   // narrow (icons only) or wide, or swapped for the full list; both choices are remembered on this device.
   const pref = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } }, keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
-  const [navView, setNavView] = useState(() => pref("studio-nav", "drawer")), [wide, setWide] = useState(() => pref("studio-nav-wide", "1") === "1"), [landed, setLanded] = useState(0);
-  const drawer = navView !== "list";
+  const [wide, setWide] = useState(() => pref("studio-nav-wide", "1") === "1"), [landed, setLanded] = useState(0);
+  const drawer = true; // one menu for everyone: the drawer (the old "full list" view is gone; phones keep their own list)
   const drawerPick = (id: string) => { setQ(""); goCat(id); onCategory?.(id); scroller.current?.scrollTo({ top: 0 }); setLanded(Date.now()); };
   useEffect(() => {
     if (!sheet) return;
@@ -300,7 +300,6 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               })}
             </div>
           ); })}
-          {!found && !(drawer && !wide) && <button type="button" className="mt-auto hidden rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-ink-500 hover:bg-ink-800 hover:text-ink-200 md:block" onClick={() => { const v = drawer ? "list" : "drawer"; setNavView(v); keep("studio-nav", v); pushPref({ nav: { view: v as "drawer" | "list" } }); }}>{drawer ? "Show the full list instead" : "Show as a drawer with icons"}</button>}
         </nav>
         <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
           <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>

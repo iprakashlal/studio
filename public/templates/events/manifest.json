@@ -12,7 +12,7 @@
     "admin.html",
     "assets/evt.css",
     "assets/evt.js",
-    "assets/fx.js",
+    "assets/fx.js", "assets/bill.js",
     "assets/natural.js",
     "assets/herogfx.js",
     "assets/looks.js",

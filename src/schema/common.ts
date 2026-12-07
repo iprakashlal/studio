@@ -321,6 +321,8 @@ export function videoCategory(group = "Pages", sub?: string, extra = ""): Catego
           { t: "select", path: "video.ratio", label: "Shape", options: [{ value: "16:9", label: "Widescreen (16:9)" }, { value: "4:3", label: "Classic (4:3)" }, { value: "1:1", label: "Square" }, { value: "9:16", label: "Upright, for phone videos (9:16)" }] },
           { t: "toggle", path: "video.round", label: "Rounded corners" }),
         g2({ t: "toggle", path: "video.auto", label: "Play by itself, silently, on a loop" }, { t: "toggle", path: "video.controls", label: "Show the player's controls" }),
+        { t: "toggle", path: "video.soundBtn", label: "Show a sound on / off button on the video" },
+        { t: "note", text: "A small speaker button in the video's top right corner. The video starts silent; a visitor presses it to hear the sound, and again to mute it." },
         { t: "note", text: "Playing by itself starts the video silently and loops it, for a video file and for a YouTube or Vimeo link. With the controls hidden, nothing can be clicked on it. YouTube may still show its logo for a moment as it starts, and some phones in power-saving mode don't play videos by themselves until they are tapped." },
       ] },
       { title: "Text and buttons", fields: [

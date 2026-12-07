@@ -15,7 +15,7 @@ if (SC) SC.track();
    ============================================================ */
 const DEFAULT = {
   theme: {"cursor": "none", "loader": "fade", "textfx": "words", "hoverfx": "shine", "scrollfx": "smooth", "overlay": "vignette", "herofx": "breathe", "loaderOn": "both", "introTitle": "", "introFont": "display", "introCase": "upper", "logoRadius": 22, "scrollEase": "light", "lineBreaks": "typed", "bg": "#F1F3F8", "surface": "#FFFFFF", "deep": "#121B30", "text": "#101728", "soft": "#555C6D", "line": "#D7DBE5", "c1": "#1F47A3", "c2": "#4C2C8C", "c3": "#E2D828", "fontDisplay": "Manrope", "fontBody": "Inter", "radius": 6, "preset": "evt-conference-04", "layout": "center", "heroArt": "coupon", "nav": "island", "cards": "glass", "buttons": "pill", "heading": "serif", "shead": "line", "pattern": "lines", "bands": "stripe", "motionStyle": "rise", "width": "xwide", "motif": "studio", "introBg": "#121B30", "introFg": "#FFFFFF", "sched": "cards", "lineup": "tilt", "tix": "band", "count": "inline", "dateBadge": "stamp", "reg": "accent", "flow": "programme", "high": "list", "stat": "top", "about": "centre", "faq": "two", "cta": "centre", "quote": "bubble", "regKind": "delegate"},
-  cms: { adminPage: "admin" },
+  cms: { adminPage: "studio" },
   poweredBy: { show: true },
   settings: { currency: "INR" },
   brand: { name: "Horizon Summit", tagline: "Two days of ideas for people who build what's next", logo: null, showName: true },

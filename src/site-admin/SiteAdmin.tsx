@@ -26,7 +26,7 @@ import { GitHubRepo, explain, ghRoute, jsonB64, bytesB64, type Repo } from "../l
 import { SupabaseRepo, assetBase, cfAssetBase, type CfSiteCfg, type SbCfg } from "../lib/supa";
 import { SbGate, SbAccount, sbSignOut } from "./SbGate";
 import { blobToBytes, clone, safeFileName, textToB64 } from "../lib/util";
-import { adminFile, adminForward, adminHeaders } from "../schema/common";
+import { adminFile, adminHeaders } from "../schema/common";
 import { feedFiles } from "../lib/feeds";
 import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel, siteBase } from "../lib/head";
@@ -55,7 +55,7 @@ async function moveHostedAdmin(cf: CfSiteCfg, info: SiteInfo, oldAdmin: string, 
   const files: { path: string; data: Uint8Array }[] = [];
   let n = 0;
   for (const p of info.files) {
-    if (p === "cms/site.json") continue;
+    if (p === "cms/site.json" || (p === "admin.html" && oldAdmin !== p)) continue;   // the page that once forwarded from /admin is not kept
     if (++n % 10 === 0) step(`Moving the admin page: reading the site (${n} of ${info.files.length})`);
     if (p === "content.json") { files.push({ path: p, data: new TextEncoder().encode(JSON.stringify(content, null, 2)) }); continue; }
     if (p === "_headers") { files.push({ path: p, data: new TextEncoder().encode(adminHeaders(newAdmin)) }); continue; }   // not served, so made again
@@ -64,9 +64,7 @@ async function moveHostedAdmin(cf: CfSiteCfg, info: SiteInfo, oldAdmin: string, 
     files.push({ path: p === oldAdmin ? newAdmin : p, data: new Uint8Array(await r.arrayBuffer()) });
   }
   if (!files.some((f) => f.path === newAdmin)) throw new Error(`Couldn't find ${oldAdmin} on the live site. Publish the site from Site Studio to apply the new address.`);
-  const list = info.files.map((p) => (p === oldAdmin ? newAdmin : p));
-  // The old standard address (yoursite/admin) keeps working: a small page there forwards to the new one.
-  if (oldAdmin === "admin.html") { files.push({ path: "admin.html", data: new TextEncoder().encode(adminForward(newAdmin)) }); list.push("admin.html"); }
+  const list = info.files.filter((p) => p !== "admin.html" || oldAdmin === p).map((p) => (p === oldAdmin ? newAdmin : p));
   files.push({ path: "cms/site.json", data: new TextEncoder().encode(JSON.stringify({ ...info, admin: newAdmin, files: list }, null, 2)) });
   step("Moving the admin page: publishing");
   await pages.deploy(info.worker, files, `Move the admin page to ${newAdmin}`);
@@ -390,8 +388,8 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
           if (!page) throw new Error(`Couldn't find ${oldAdmin} in the repository to move it. Change the admin page name back, or publish again from Site Studio.`);
           files.push({ path: newAdmin, base64: textToB64(page.text) });
           files.push({ path: "cms/site.json", base64: jsonB64({ ...info, admin: newAdmin }) });
-          // The old standard address keeps working as a page that forwards to the new one; a name of the owner's own is removed.
-          if (oldAdmin === "admin.html") files.push({ path: "admin.html", base64: textToB64(adminForward(newAdmin)) }); else remove.push(oldAdmin);
+          // The old page is removed: the admin page has one address only (nothing forwards from the old one).
+          remove.push(oldAdmin);
         }
         await repo.pushFiles(files, oldAdmin !== newAdmin ? `Update site content; move the Picaffectz Web Studio to ${newAdmin}` : bake ? "Update site content, titles and metadata" : "Update site content", remove);
         const f = await repo.getJSON("content.json").catch(() => null);

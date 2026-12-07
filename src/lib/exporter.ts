@@ -14,7 +14,7 @@ import { TEMPLATES } from "../schema";
 import type { Repo } from "./repo";
 import { bytesB64 } from "./repo";
 import { blobToBytes, collectAssetPaths, getP, textToBytes } from "./util";
-import { adminFile, adminForward, adminHeaders } from "../schema/common";
+import { adminFile, adminHeaders } from "../schema/common";
 import { siteBase, bakeHead, pageLabel } from "./head";
 import { assetBase, cfAssetBase, cleanUrl, type CfSiteCfg, type SbCfg } from "./supa";
 
@@ -76,7 +76,7 @@ export function siteFiles(template: TemplateDef, c: any, base: string, admin: st
     if (template.id === "store") for (const p of (Array.isArray(c?.products) ? c.products : [])) { const slug = p && p.hidden !== true ? p.slug || slugify(p.name) || p.id : ""; if (slug) urls.push(base + "product.html?p=" + encodeURIComponent(slug)); }
   }
   const day = new Date().toISOString().slice(0, 10), list = [...new Set(urls)].slice(0, 5000);
-  // The admin page (and the old /admin that forwards to it) are not blocked here on purpose: a search engine that may not
+  // The admin page is not blocked here on purpose: a search engine that may not
   // read a page can't see its "noindex", and keeps an address it found elsewhere listed. They say noindex themselves
   // (in the page, and as a header on hosts that read _headers), so they are dropped from search results instead.
   const robots = ["User-agent: *", hidden ? "Disallow: /" : "Allow: /", ...(hidden ? [] : ["Disallow: /cms/"]), ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
@@ -134,8 +134,6 @@ export async function buildSite(opts: {
     if (f.endsWith(".md") && admin !== "admin.html") data = textToBytes(new TextDecoder().decode(data).replace(/\badmin\.html\b/g, admin));
     files.push({ path: f === "admin.html" ? admin : f, data });
   }
-  // The old address (yoursite/admin) keeps working: it forwards to the admin page, with any sign-in link's ?… and #….
-  if (admin !== "admin.html" && !files.some((x) => x.path === "admin.html")) files.push({ path: "admin.html", data: textToBytes(adminForward(admin)) });
   try {
     files.push({ path: "cms/admin.js", data: await fetchBytes("runtime/admin.js") });
     files.push({ path: "cms/admin.css", data: await fetchBytes("runtime/admin.css") });
@@ -242,7 +240,8 @@ export function downloadBlob(blob: Blob, filename: string) {
 export async function publishSite(target: Repo, files: SiteFile[], message: string, admin = "admin.html") {
   const prev = await target.getJSON<{ admin?: string }>("cms/site.json").catch(() => null);
   const old = prev ? prev.data?.admin || "admin.html" : "";
-  const remove = old && old !== admin && /^[a-z0-9-]+\.html$/.test(old) && !files.some((f) => f.path === old) ? [old] : [];
+  // The page that once forwarded yoursite/admin to the admin page goes too: the admin page has one address only.
+  const remove = [...new Set([...(old && old !== admin && /^[a-z0-9-]+\.html$/.test(old) ? [old] : []), ...(prev ? ["admin.html"] : [])])].filter((p) => p !== admin && !files.some((f) => f.path === p));
   await target.pushFiles(files.map((f) => ({ path: f.path, base64: bytesB64(f.data) })), message, remove);
 }
 

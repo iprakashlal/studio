@@ -1849,7 +1849,7 @@ function PkgPicker({ kind, pkgs, value, onChange }: { kind: string; pkgs: NonNul
   const themes = (n: number) => (n === 0 ? "Every theme to choose from" : n === 1 ? "One theme: your website's current look" : `Up to ${n} themes to choose from`);
   return (
     <div className="flex flex-col gap-2.5" aria-label="Add-on package">
-      <div><h3 className="text-[15px] font-extrabold">Add-on: your admin page package</h3><p className="mt-0.5 text-[13px] text-ink-300">What you can change yourself in your website's admin page. Pro has everything in Basic; Ultimate has everything in Pro.</p></div>
+      <div><h3 className="text-[15px] font-extrabold">Add-on: your studio (configuration control panel) page package</h3><p className="mt-0.5 text-[13px] text-ink-300">What you can change yourself in your website’s studio page (its configuration control panel). Pro has everything in Basic; Ultimate has everything in Pro.</p></div>
       <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Package">
         {pkgs.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={value === p.id} onClick={() => onChange(p.id)} className={`diy-chip flex flex-col gap-1.5 rounded-2xl border-2 p-4 text-left transition ${value === p.id ? "border-brand-400 bg-brand-500/10" : "border-ink-700 hover:border-ink-500"}`}>

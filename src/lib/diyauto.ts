@@ -2,6 +2,7 @@
 // the website from their design (the same build the Studio's Publish runs) and the Studio's database publishes it on the
 // self-edit websites' Cloudflare account (normally Client Shared Picaffectz) with the token it keeps for it. The page reports how far it has got (the percentage on the tracking
 // page), and at the end the website becomes a project in the Studio, linked to the live site.
+import { applyPackage } from "./projdefaults";
 import { buildDesign, type Answers } from "./designer";
 import { cfSession, dbCloudflare, relays } from "./cfdb";
 import { cloudflarePages } from "./pages";
@@ -53,6 +54,8 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
     const d = await buildDesign(t.design.answers as Answers, t.design.copy, { ...(t.design.logo ? { logo: t.design.logo } : {}), ...(t.design.pics ? { pics: t.design.pics } : {}) });
     if (!d) throw new Error("Your design couldn't be rebuilt.");
     const tpl = TEMPLATES[d.kind]; if (!tpl) throw new Error("Unknown website type.");
+    // The add-on package the customer paid for: the features and themes their admin page offers.
+    if (t.pkg) { d.content.cms = { ...(d.content.cms || {}), pkg: t.pkg }; if (t.pkgDef) applyPackage(d.content, d.kind, t.pkgDef); }
     const cf = dbCloudflare(s.api, "site:" + s.site), pages = cloudflarePages(cf, s.account);
     await pages.init();
     const site = await pages.create(s.worker);

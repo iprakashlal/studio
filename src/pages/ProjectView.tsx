@@ -13,7 +13,7 @@ import { EnquiryInboxDialog } from "./EnquiryInboxDialog";
 import { EnquiriesPanel, enquiriesCfg } from "../site-admin/EnquiriesPanel";
 import { CustomerPanel } from "../site-admin/CustomerPanel";
 import { SiteConnections } from "./Connections";
-import { applyDefaults, pdReady } from "../lib/projdefaults";
+import { diyPkgInto, applyDefaults, pdReady } from "../lib/projdefaults";
 import { InventoryPanel } from "../site-admin/InventoryPanel";
 import { RecoveryPanel } from "../site-admin/RecoveryPanel";
 import { ReviewsPanel } from "../site-admin/ReviewsPanel";
@@ -93,7 +93,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         const c = await studio.loadContent(project.id);
         setOpenAt(2);
         await pdReady();
-        if (live) { const d = merge(defaults.current, c || {}); applyDefaults(d, project.template); setDraft(d); }
+        if (live) { const d = merge(defaults.current, c || {}); diyPkgInto(d, project); applyDefaults(d, project.template); setDraft(d); }
         // Came from the card's client-feedback strip: open the review link's comments.
         try { if (live && sessionStorage.getItem("site-studio:open-approve") === project.id) { sessionStorage.removeItem("site-studio:open-approve"); setModal("approve"); } } catch { /* private mode */ }
       } catch (e) {
@@ -109,7 +109,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
           const r = await studio.importFromSite(project.id, site);
           if (!live) return;
           onIndex(r.index);
-          { const d = merge(defaults.current, clone(r.content)); applyDefaults(d, project.template); setDraft(d); }
+          { const d = merge(defaults.current, clone(r.content)); diyPkgInto(d, project); applyDefaults(d, project.template); setDraft(d); }
           setV(0); setSavedV(0);
           toast(`Updated from the live site: edits made in its own Picaffectz Web Studio${st.siteAt ? " " + timeAgo(st.siteAt) : ""}.${r.missing.length ? ` ${r.missing.length} image(s) weren't found.` : ""}`);
         } else if (st.kind === "conflict") setConflict({ siteAt: st.siteAt });

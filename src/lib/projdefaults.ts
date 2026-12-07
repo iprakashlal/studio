@@ -336,3 +336,9 @@ export function applyPackage(c: any, kind: string, v: any): void {
   if (allow.length) c.cms.allow = allow; else if (c.cms.allow) delete c.cms.allow;
   c.cms.pkg = which;
 }
+
+/** A DIY project: the add-on package its customer paid for becomes the site's package, unless the Studio already chose one. */
+export function diyPkgInto(c: any, p: { diy?: { pkg?: string } } | null | undefined): void {
+  const k = p?.diy?.pkg; if (!(k === "basic" || k === "pro" || k === "ultimate") || !c || typeof c !== "object" || c.cms?.pkg) return;
+  c.cms = { ...(c.cms && typeof c.cms === "object" ? c.cms : {}), pkg: k };
+}

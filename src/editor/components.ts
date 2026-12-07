@@ -31,7 +31,7 @@ export type TreeDef = {
   group: string; label: string;
   head: CompDef; foot: CompDef; pages: PageDef[];
   /** Other pages (made by the owner): opens the section that lists them. */
-  more?: { label: string; add: string; open: string };
+  more?: { label: string; /** the "+ New page" button (none: no button) */ add?: string; open: string };
   /** Sections reached through the tree, left out of the plain menu (only when the tree reaches every card of theirs). */
   covers: string[];
 };
@@ -119,18 +119,20 @@ type NavLike = { id: string; from: string[]; group: string; label: string };
 export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | null {
   if (COMP_TREES[tplId]) return COMP_TREES[tplId];
   const secs: any[] = Array.isArray(content?.sections) ? content.sections.filter((x: any) => x && typeof x.id === "string") : [];
-  const entry = (id: string) => nav.find((e) => e.from.includes(id));
+  // Rows of the section list edited on another page: a personal portfolio's kind words and message form (its Query Form page).
+  const ALIAS: Record<string, [string, string]> = tplId === "portfolio" ? { testimonials: ["extras", "Testimonials"], message: ["extras", "Query Form"] } : {};
+  const entry = (id: string) => nav.find((e) => e.from.includes(ALIAS[id]?.[0] || id));
   if (!secs.some((x) => entry(x.id))) return null;
   const key = secs.some((x) => "visible" in x) ? "visible" : "show";
   const group = (entry("hero") || entry(secs.find((x) => entry(x.id))!.id))!.group;
   const row = (c: any, id: string) => (Array.isArray(c?.sections) ? c.sections.find((x: any) => x?.id === id) : null);
-  const comp = (x: any): CompDef => { const e = entry(x.id)!; return { id: x.id, label: e.from.length === 1 ? e.label : x.label || x.navLabel || e.label, open: x.id, part: x.id,
+  const comp = (x: any): CompDef => { const e = entry(x.id)!; return { id: x.id, label: ALIAS[x.id]?.[1] || (e.from.length === 1 ? e.label : x.label || x.navLabel || e.label), open: ALIAS[x.id]?.[0] || x.id, part: x.id,
     flag: { on: (c) => { const r = row(c, x.id); return !!r && r[key] !== false; }, set: (c, on) => { const r = row(c, x.id); if (r) r[key] = on; } } }; };
   const listed = secs.filter((x) => entry(x.id)), heroIn = listed.find((x) => x.id === "hero");
   const fixed: CompDef[] = heroIn || entry("hero") ? [{ id: "hero", label: entry("hero")?.label || "Hero", open: "hero", part: "hero" }] : [];
   const parts = listed.filter((x) => x.id !== "hero").map(comp);
   // Components a site can add that aren't rows of its section list: listed on the page once added, offered under "Add a component" until then.
-  const EXTRA: [string, string, string][] = [["video", "Video", "site-video"], ["wall", "Social photo wall", "site-wall"]];
+  const EXTRA: [string, string, string][] = [["video", "Video", "site-video"], ["wall", "Social photo wall", "site-wall"], ...(tplId === "portfolio" ? [["social", "Social links", "footer"] as [string, string, string]] : [])];
   for (const [id, label, part] of EXTRA) if (entry(id) && !secs.some((x) => x.id === id)) parts.push({ id, label, open: id, part, still: true, flag: sw(id) });
   const ids = [...fixed, ...parts].map((c) => c.id);
   return {
@@ -141,8 +143,9 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
       order: { get: (c) => (Array.isArray(c?.sections) ? c.sections.map((x: any) => x?.id) : []),
         // the listed sections take the new order in the places they already hold; any other row of the list stays where it is
         set: (c, o) => { if (!Array.isArray(c?.sections)) return; const want = o.filter((id) => c.sections.some((x: any) => x?.id === id)), rows = want.map((id) => c.sections.find((x: any) => x?.id === id)); let k = 0; c.sections = c.sections.map((x: any) => (want.includes(x?.id) ? rows[k++] : x)); } } }],
-    more: { label: "Extra pages", add: "+ New page", open: "static-pages" },
+    // A personal portfolio's own pages: named as such, and added from inside that entry (no separate button).
+    more: tplId === "portfolio" ? { label: "Additional Custom Webpage", open: "static-pages" } : { label: "Extra pages", add: "+ New page", open: "static-pages" },
     // only what sits under the same heading leaves the plain menu; a section kept elsewhere (the dishes, the event's schedule) stays there too
-    covers: [...ids, "menu", "footer", "static-pages"].filter((id) => entry(id)?.group === group),
+    covers: [...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "footer", "static-pages"].filter((id) => entry(id)?.group === group),
   };
 }

@@ -68,7 +68,7 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
       })}
       {tree.def.more && onMore && <>
         <button type="button" onClick={() => onMore(tree.def.more!.open)} aria-current={sel === "more/" ? "page" : undefined} className={`${ROW} py-2 pl-3 pr-2 text-[13.5px] font-semibold md:py-1.5 md:text-[13px] ${tone(sel === "more/")}`}><Chev open={false} /><span className="min-w-0 flex-1 truncate">{tree.def.more.label}</span></button>
-        <button type="button" onClick={() => onMore(tree.def.more!.open)} className={`${ROW} py-2 pl-3 pr-2 text-[13px] font-semibold text-brand-300 hover:bg-ink-800 md:py-1.5 md:text-[12.5px]`}>{tree.def.more.add}</button>
+        {tree.def.more.add &&         <button type="button" onClick={() => onMore(tree.def.more!.open)} className={`${ROW} py-2 pl-3 pr-2 text-[13px] font-semibold text-brand-300 hover:bg-ink-800 md:py-1.5 md:text-[12.5px]`}>{tree.def.more.add}</button>}
       </>}
       {shared(tree.def.foot)}
     </div>

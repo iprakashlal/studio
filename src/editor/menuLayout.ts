@@ -61,8 +61,8 @@ const PORTFOLIO: Row[] = [
   ["layout", "Pages & navigation", undefined, "Sections & order"], ["menu", "Pages & navigation"],
   ["hero", "Pages & navigation", "Pages"], ["about", "Pages & navigation", "Pages"], ["skills", "Pages & navigation", "Pages"], ["work", "Pages & navigation", "Pages"], ["projects", "Pages & navigation", "Pages"], ["learning", "Pages & navigation", "Pages"], ["extras", "Pages & navigation", "Pages", "Query Form"], ["video", "Pages & navigation", "Pages"], ["wall", "Pages & navigation", "Pages"],
   ["static-pages", "Pages & navigation"],
-  // Contact & social
-  ["contact", "Contact & social"], ["social", "Contact & social"],
+  // Contact & footer and Social links: components of the Home page (the tree shows them), not a heading of their own
+  ["contact", "Pages & navigation", "Pages"], ["social", "Pages & navigation"],
   // Look & feel
   ["look", "Look & feel"], ["velocity", "Look & feel"], ["theme", "Look & feel"],
   // Features: festival greetings and languages (in the site's own admin: languages; the festival overlay stays under Look & feel)
@@ -84,8 +84,8 @@ export const MENU_LAYOUTS: Record<string, MenuLayout> = {
   // Shop: what earns first (orders, products, selling), then the design, the website's pages, the numbers, and the account last.
   store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Email & chat", "Settings"], rows: STORE,
     order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
-  portfolio: { groups: ["Pages & navigation", "Contact & social", "Look & feel", "Email & chat", "Analytics", "Legal content", "Features", "Settings"], rows: PORTFOLIO,
-    order: ["Look & feel", "Pages & navigation", "Contact & social", "Email & chat", "Analytics", "Legal content", "Features"],
+  portfolio: { groups: ["Pages & navigation", "Look & feel", "Email & chat", "Analytics", "Legal content", "Features", "Settings"], rows: PORTFOLIO,
+    order: ["Look & feel", "Pages & navigation", "Email & chat", "Analytics", "Legal content", "Features"],
     treeAlways: true,
     force: { layout: "name", analytics: "move", seo: "move", consent: "move", legal: "move", domain: "move", emails: "move", linkedin: "move", languages: "move", cms: "name", people: "name", code: "name" },
     studio: { festival: "move", features: "move", custom: "move" } },

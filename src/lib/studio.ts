@@ -357,7 +357,8 @@ export class Studio {
   async saveMenu(template: string, m: MenuCfg | null): Promise<StudioIndex> {
     return this.updateIndex((i) => {
       const all = cleanMenus(i.menus); const c = m && cleanMenu(m);
-      if (c && c.items.length) all[template] = c; else delete all[template];
+      // A Site Studio Menu may hold only the Studio tab's list (studioItems) and no list for sites' own admin pages.
+      if (c && (c.items.length || c.studioItems?.length)) all[template] = c; else delete all[template];
       if (Object.keys(all).length) i.menus = all; else delete i.menus;
     }, "Update the admin menu");
   }

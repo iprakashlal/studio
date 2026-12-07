@@ -4,7 +4,13 @@
 import type { NavEntry } from "../lib/menus";
 
 type Row = [id: string, group: string, sub?: string, label?: string];
-export type MenuLayout = { groups: string[]; rows: Row[]; /** The headings' whole order (before Publish, Settings and Advanced), when it isn't the usual one. */ order?: string[] };
+export type MenuLayout = { groups: string[]; rows: Row[]; /** The headings' whole order (before Publish, Settings and Advanced), when it isn't the usual one. */ order?: string[];
+  /** Sections whose heading (and name) come from these rows even when the Studio saved its own admin menu for this type. */ force?: string[] };
+/** A saved admin menu, with the sections the layout always places (force) moved to their headings. */
+export function applyForced(L: MenuLayout | undefined, nav: NavEntry[]): NavEntry[] {
+  if (!L?.force?.length) return nav;
+  return nav.map((e) => { if (!L.force!.includes(e.id)) return e; const r = L.rows.find((x) => x[0] === e.id); return r ? { ...e, group: r[1], sub: r[2], label: r[3] || e.label } : e; });
+}
 /** In the order they are shown inside each heading. */
 const RESTAURANT: Row[] = [
   // Orders & guests: everything that comes in from guests
@@ -70,7 +76,8 @@ export const MENU_LAYOUTS: Record<string, MenuLayout> = {
   store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Email & chat", "Settings"], rows: STORE,
     order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
   portfolio: { groups: ["Pages & navigation", "Contact & social", "Look & feel", "Email & chat", "Analytics", "Legal content", "Settings"], rows: PORTFOLIO,
-    order: ["Look & feel", "Pages & navigation", "Contact & social", "Email & chat", "Analytics", "Legal content"] },
+    order: ["Look & feel", "Pages & navigation", "Contact & social", "Email & chat", "Analytics", "Legal content"],
+    force: ["analytics", "seo", "consent", "legal", "domain", "emails", "linkedin"] },
 };
 
 /** The entries regrouped and ordered by a template's layout; anything not placed keeps its own heading after the known ones. */

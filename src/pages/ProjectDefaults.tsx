@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TEMPLATES } from "../schema";
 import { Ctx, FieldView, type EditorCtx } from "../editor/fields";
-import { ADMIN_ALLOW, PKGS, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { ADMIN_ALLOW, PKGS, stdTier, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
@@ -174,12 +174,12 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
   v.tier = v.tier && typeof v.tier === "object" ? v.tier : {};
   const rows = adminFeatures(kind), groups = [...new Set(rows.map((r) => r[2]))], def = defaultPkg(v);
   const all = [...rows.map((r) => r[0]), ...ADMIN_ALLOW.map((a) => a[0])];
-  const count = (p: Pkg) => all.filter((id) => inPackage(v, id, p)).length;
+  const count = (p: Pkg) => all.filter((id) => inPackage(v, id, p, kind)).length;
   const setTier = (id: string, t: string) => { v.tier = { ...v.tier, [id]: t }; bump(); };
   const OPTS: [string, string][] = [...PKGS.map((p) => [p.id, p.label] as [string, string]), ["off", "None"]];
-  const row = (id: string, label: string, hint?: string) => { const t = tierOf(v, id); return (
+  const row = (id: string, label: string, hint?: string) => { const t = tierOf(v, id, kind); const std = stdTier(kind, id); return (
     <div key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-ink-800 py-2 first:border-t-0">
-      <span className="min-w-[10rem] flex-1 text-[13px] font-semibold text-ink-100">{label}{hint && <span className="block font-normal text-ink-400">{hint}</span>}</span>
+      <span className="min-w-[10rem] flex-1 text-[13px] font-semibold text-ink-100">{label}{t !== std && <span className="ml-2 text-[11.5px] font-normal text-brand-300">changed · standard is {std === "off" ? "None" : PKGS.find((x) => x.id === std)?.label}</span>}{hint && <span className="block font-normal text-ink-400">{hint}</span>}</span>
       <span className="flex flex-none rounded-lg border border-ink-600 p-0.5" role="radiogroup" aria-label={`${label}: comes with`}>
         {OPTS.map(([o, name]) => (
           <label key={o} className={`cursor-pointer rounded-md px-2.5 py-1 text-[12.5px] font-semibold transition focus-within:ring-2 focus-within:ring-brand-400 ${t === o ? (o === "off" ? "bg-ink-700 text-ink-100" : "bg-brand-500 text-white") : "text-ink-400 hover:text-ink-100"}`}>
@@ -211,7 +211,7 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
             </span>
           </div>); })}
       </fieldset>
-      <p className="text-[13px] text-ink-300">For each feature, choose the smallest package it comes with. A feature in Basic is also in Pro and Ultimate; one in Pro is also in Ultimate. “None” keeps it out of every package: only the Studio sees it, unless you tick it for one project by hand.</p>
+      <p className="text-[13px] text-ink-300">Each feature starts in its standard package (the essentials in Basic, features that grow a site in Pro, advanced selling, data and code in Ultimate). Change any of them: choose the smallest package it comes with. A feature in Basic is also in Pro and Ultimate; one in Pro is also in Ultimate. “None” keeps it out of every package: only the Studio sees it, unless you tick it for one project by hand.</p>
       {groups.map((g) => (
         <fieldset key={g} className="rounded-lg border border-ink-700 px-3 pb-1 pt-2">
           <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">{g}</legend>
@@ -222,7 +222,7 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
         {ADMIN_ALLOW.map(([id, label, hint]) => row(id, label, hint))}
       </fieldset>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <button type="button" className="btn btn-sm" onClick={() => { v.tier = {}; bump(); }}>Reset (everything in Basic, extras in None)</button>
+        <button type="button" className="btn btn-sm" onClick={() => { v.tier = {}; bump(); }}>Reset to the standard packages</button>
         <span className="text-ink-400">The Studio always shows everything. Anything already set up on a site keeps working when its section is hidden.</span>
       </div>
     </div>

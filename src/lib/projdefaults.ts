@@ -288,8 +288,19 @@ export function adminFeatures(kind: string, root?: any): [string, string, string
     ...ADMIN_EXTRAS.filter(([id]) => (id === "customer-data" ? kind === "store" || kind === "restaurant" : id === "orders" || id === "customers" ? kind === "store" : id === "enquiries" ? kind === "business" || kind === "restaurant" || kind === "events" : id === "warranty-records" ? kind !== "portfolio" && kind !== "restaurant" && kind !== "events" : kind !== "portfolio"))];
 }
 /** The smallest package a feature comes with ("off": in none). Menu sections start in Basic; the extras start in none. */
-export const tierOf = (v: any, id: string): Pkg | "off" => { const t = v?.tier?.[id]; return t === "basic" || t === "pro" || t === "ultimate" || t === "off" ? t : ADMIN_ALLOW.some((a) => a[0] === id) ? "off" : "basic"; };
-export const inPackage = (v: any, id: string, pkg: Pkg) => { const t = tierOf(v, id); return t !== "off" && RANK[t] <= RANK[pkg]; };
+/** The standard package of each feature, until the Studio chooses (Settings › Project defaults › Site admin Features):
+ *  the essentials in Basic, features that grow a site in Pro, advanced selling, data and code in Ultimate. */
+const STD_PRO = new Set(["menu", "video", "wall", "static-pages", "languages", "analytics", "festival", "enquiries", "linkedin", "gst", "coupons", "users", "warranty", "customers", "testimonials", "offers", "press", "clients", "work", "process", "pricing", "team", "stats", "chef", "events"]);
+const STD_ULT = new Set(["feeds", "features", "customer-data", "warranty-records", "ordering", "selling", "customEngine"]);
+export function stdTier(kind: string, id: string): Pkg | "off" {
+  if (id === "code") return "off";
+  if (id === "payments") return kind === "business" ? "ultimate" : kind === "events" ? "pro" : "basic";
+  if (id === "pricing" && kind !== "business") return "basic";   // a shop's prices & tax are essential
+  return STD_ULT.has(id) ? "ultimate" : STD_PRO.has(id) ? "pro" : "basic";
+}
+/** The smallest package a feature comes with ("off": in none): the Studio's choice, else the standard one. */
+export const tierOf = (v: any, id: string, kind: string): Pkg | "off" => { const t = v?.tier?.[id]; return t === "basic" || t === "pro" || t === "ultimate" || t === "off" ? t : stdTier(kind, id); };
+export const inPackage = (v: any, id: string, pkg: Pkg, kind: string) => { const t = tierOf(v, id, kind); return t !== "off" && RANK[t] <= RANK[pkg]; };
 export const defaultPkg = (v: any): Pkg => (RANK[v?.def] ? v.def : "ultimate");
 /** How many themes the site's own admin page may offer with each package (1: only the current theme; 0: every theme). */
 export const THEME_CAPS: [number, string][] = [[1, "Current only"], [3, "Up to 3"], [7, "Up to 7"], [0, "All"]];
@@ -325,9 +336,9 @@ export function applyPackage(c: any, kind: string, v: any): void {
   const which = sitePkg(c); if (which === "custom") return;
   const pkg = which === "default" ? defaultPkg(v) : which;
   if (c?.cms?.themesFree !== true) { const n = themeCap(v, pkg); capThemes(c, n === 0 ? null : n); }
-  const hide = adminFeatures(kind).map((r) => r[0]).filter((id) => !inPackage(v, id, pkg));
+  const hide = adminFeatures(kind).map((r) => r[0]).filter((id) => !inPackage(v, id, pkg, kind));
   const old: string[] = Array.isArray(c?.cms?.allow) ? c.cms.allow : [], managed = ADMIN_ALLOW.map((a) => a[0]);
-  const allow = [...old.filter((a) => !managed.includes(a)), ...managed.filter((a) => inPackage(v, a, pkg))];
+  const allow = [...old.filter((a) => !managed.includes(a)), ...managed.filter((a) => inPackage(v, a, pkg, kind))];
   const cur: string[] = Array.isArray(c?.cms?.hide) ? c.cms.hide : [];
   const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
   if (same(cur, hide) && same(old, allow) && (c?.cms?.pkg || which === "default" && !hide.length)) return;

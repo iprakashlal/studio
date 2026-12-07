@@ -480,6 +480,14 @@ html[data-layout=poster] .h1{font-size:clamp(40px,8.2vw,128px);line-height:.95;m
 @media (min-width:981px){
   html[data-layout=poster] .hero-text{margin-top:calc(-1 * clamp(70px,9.4vw,160px));padding-inline:clamp(18px,3.4vw,52px)}
   html[data-layout=poster] .h1{margin-top:0;mix-blend-mode:difference;color:#fff;-webkit-text-stroke:0}
+  /* the blend needs something to mix with: the hero is its own group over the page colour (its picture under the text) */
+  html[data-layout=poster] .hero{isolation:isolate}
+  html[data-layout=poster] .hero:not([style*=background]){background-color:var(--bg)}
+  html[data-layout=poster] .hero-text{z-index:auto}
+  html[data-layout=poster] .hero-media{position:relative;z-index:-1}
+  /* no picture: the info cards sit in a short band above the headline instead of a tall box under it */
+  html[data-layout=poster] .hero-media.none{aspect-ratio:21/6;height:auto}
+  html[data-layout=poster] .hero-in:has(>.hero-media.none) .hero-text{margin-top:28px}
   html[data-layout=poster] .h1 em{color:#fff}
   html[data-layout=poster] .hero-lede{max-width:60ch}
   /* diagonal: the picture runs off the right edge, cut on a slant */

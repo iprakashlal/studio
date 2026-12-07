@@ -9,17 +9,13 @@ const RESERVED = ["index", "404", "shop", "product", "cart", "checkout", "portfo
 
 /** The address every site's own admin page has unless the owner names it otherwise: yoursite/studio. */
 export const ADMIN_DEFAULT = "studio";
-/** The admin page's earlier standard address. Sites still on it moved to /studio; a small page there forwards to it. */
+/** The admin page's earlier standard address. Sites still on it moved to /studio; nothing is left at /admin (a page once forwarded from it, and is removed at the next publish). */
 export const ADMIN_OLD = "admin";
 /** "My Admin!" → "my-admin". Empty or unusable names, and the old standard "admin", become "studio". */
 export function adminSlug(raw: unknown): string {
   const s = String(raw ?? "").trim().toLowerCase().replace(/\.html?$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   return s.length >= 2 && s !== ADMIN_OLD && !RESERVED.includes(s) ? s : ADMIN_DEFAULT;
 }
-/** A page left at the old address (admin.html) that sends people on to the admin page, keeping ?… and #… (sign-in links). */
-export const adminForward = (to: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moved</title>
-<script>location.replace(${JSON.stringify(to)} + location.search + location.hash);</script>
-<meta http-equiv="refresh" content="0;url=${to}"></head><body style="font:15px system-ui,sans-serif;padding:2rem">This page has moved to <a href="${to}">${to.replace(/\.html$/, "")}</a>.</body></html>`;
 /** A _headers file for hosts that read one (Cloudflare, Netlify): "noindex" with the admin page, its old address and the CMS files. */
 export const adminHeaders = (admin: string) => { const n = admin.replace(/\.html$/, ""), paths = [...new Set([n, ADMIN_OLD, ADMIN_DEFAULT])].flatMap((x) => ["/" + x, "/" + x + ".html", "/" + x + "/"]);
   return [...paths, "/cms/*"].map((p) => `${p}\n  X-Robots-Tag: noindex, nofollow`).join("\n") + "\n"; };
@@ -1019,7 +1015,7 @@ export function adminCategory(): Category {
     ] }, { title: "Editor colours", fields: [
       { t: "adminLook" },
     ] }, { title: "Admin page address", fields: [
-      { t: "text", path: "cms.adminPage", label: "Admin page name", ph: "studio", show: (v) => `Opens at yoursite/${adminSlug(v)} after you publish (yoursite/admin forwards there). Letters, numbers and dashes; spaces become dashes.` },
+      { t: "text", path: "cms.adminPage", label: "Admin page name", ph: "studio", show: (v) => `Opens at yoursite/${adminSlug(v)} after you publish. Letters, numbers and dashes; spaces become dashes.` },
       { t: "note", text: "A less obvious name keeps casual visitors away from the sign-in screen. It isn't a password: the editor still needs your GitHub token. After you publish a new name, the old address stops working, so bookmark the new one." },
       { t: "note", text: "Names the site already uses (index, shop, cart, checkout, portfolio, account…) aren't allowed and fall back to admin.", tone: "warn" },
     ] },

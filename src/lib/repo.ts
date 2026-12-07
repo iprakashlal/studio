@@ -155,9 +155,10 @@ export class GitHubRepo implements Repo {
     const commit = await this.api(`/git/commits/${head}`);
     const entries: any[] = [];
     // Files already on the branch with the same contents (same git blob id) aren't uploaded again.
-    const have = new Map<string, string>();
+    const have = new Map<string, string>(); let known = false;
     try {
       const t = await this.api(`/git/trees/${commit.tree.sha}?recursive=1`);
+      if (!t.truncated) known = true;
       if (!t.truncated) for (const e of t.tree as any[]) if (e.type === "blob") have.set(e.path, e.sha);
     } catch { /* fall back to uploading everything */ }
     const queue: FileIn[] = [];
@@ -174,7 +175,7 @@ export class GitHubRepo implements Repo {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
-    for (const p of remove) entries.push({ path: p, mode: "100644", type: "blob", sha: null });
+    for (const p of remove) if (!known || have.has(p)) entries.push({ path: p, mode: "100644", type: "blob", sha: null });
     if (!entries.length) return;
     const tree = await this.api(`/git/trees`, { method: "POST", body: JSON.stringify({ base_tree: commit.tree.sha, tree: entries }) });
     const next = await this.api(`/git/commits`, { method: "POST", body: JSON.stringify({ message, tree: tree.sha, parents: [head] }) });

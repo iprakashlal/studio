@@ -41,7 +41,6 @@ import { accentFromImage, applyTint, SCHEMES, tintPalette } from "../lib/tint";
 import { setCurrentMenus } from "../lib/menus";
 import { setCurrentPdefs } from "../lib/projdefaults";
 import { ProjectDefaultsTab } from "./ProjectDefaults";
-import { MenusCard } from "./MenusCard";
 import { MigrationTab } from "./MigrationTab";
 import { PartnersTab } from "./PartnersTab";
 import { BADGE_DEFAULT, cleanBadge, resolveBadge, setCurrentBadge, studioLook, type BadgeCfg } from "../lib/badge";
@@ -243,8 +242,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     if (!client) return <>{header}<main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-extrabold">Studio Partners</h1><p className="text-sm text-ink-300">Client Studios you set up and look after: what each one shows, its limits, sharing sites with it, and updating or moving it.</p><FoldAll /><FoldCards scope="partners"><PartnersTab studio={studio} index={index} session={session} onIndex={setIndex} /></FoldCards></main></>;
   }
   if (route.startsWith("settings") && !repo.demo) {
-    // Customize: the Studio's name, badge, pages and admin menus. Hostings: accounts and where each site is hosted.
-    const showCustomize = ["brand", "badge", "pages", "menus"].some((k) => !hid(k)), showHostings = !hid("hosting");
+    // Customize: the Studio's name, badge and pages (admin menus: Project defaults → Site Studio Menu). Hostings: accounts and where each site is hosted.
+    const showCustomize = ["brand", "badge", "pages"].some((k) => !hid(k)), showHostings = !hid("hosting");
     const want = route.split("/")[1] || "general";
     const sharedOk = !role.managed || role.admin || !!role.privs.shared;
     const showDesign = !hid("design") && (sharedOk || !!role.privs.diyset), showThemes = !hid("themes") && sharedOk;
@@ -297,7 +296,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // Customer Insights: every customer's payment, with notes, taking finished ones off the list, and refunds.
     if (here === "roles") return shell(<div className="flex max-w-5xl flex-col gap-4"><p className="text-sm text-ink-300">Who can sign in to this Studio, the role each person has, and what each role is allowed to do. Each person has their own projects and their own choices; Administrators see everyone's.</p><RoleManagement api={role.api} scopeName={role.scope} where="studio" onView={(email) => { lookAt(email); location.hash = "#/projects"; }} />{role.admin && <SiteRolesCard projects={index?.projects || []} />}<PinCard api={role.api} /></div>);
     if (tab === "design") return shell(<DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} lead={<><DesignPageCard /><DiyPaymentsCard /></>} />);
-    if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
+    if (tab === "pdefs") return shell(<ProjectDefaultsTab studio={studio} index={index} onIndex={setIndex} demo={repo.demo} menuEdit={!hid("menus")} repo={repo} badge={hid("badge") ? undefined : <BadgeCard studio={studio} saved={index.badge} onIndex={setIndex} />} pages={hid("pages") ? undefined : <StudioPagesCard repo={repo} />} />);
     if (tab === "themes") return shell(<ThemesSettingsTab session={session} studio={studio} index={index} onIndex={setIndex} />);
     if (tab === "help") return shell(<div className="max-w-3xl"><StudioHelp /></div>);
     // Updates: this Studio build onto live sites, and (a hosted Studio) the Studio's own update.
@@ -307,11 +306,10 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
           <FoldAll />
           <FoldCards scope={tab === "customize" || tab === "hostings" ? tab : "general"} className="set-cols">
           {tab === "customize" ? <>
-            <p className="text-sm text-ink-300">How your Studio and its sites' admin pages look: the Studio's name and logo, the Explorer helper and the admin menus. The “Powered by” badge and the Studio's own pages are in Project defaults → Studio.</p>
+            <p className="text-sm text-ink-300">How your Studio looks: its name and logo, and the Explorer helper. The “Powered by” badge and the Studio's own pages are in Project defaults → Studio, and the admin menus in Project defaults → Site Studio Menu.</p>
             {!hid("brand") && <BrandCard studio={studio} onIndex={setIndex} />}
             <ExplorerCard />
             <LoaderCard />
-            {!hid("menus") && <MenusCard studio={studio} menus={index.menus || {}} onIndex={setIndex} />}
             <ProjectViewCard studio={studio} index={index} onIndex={setIndex} />
           </> : tab === "hostings" ? <>
             <section className="card flex flex-col gap-3 p-5" aria-label="Hosting accounts">
@@ -431,7 +429,7 @@ const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = 
   ["login", "Sign in with a PIN", "pin code digits login"],
   ["login", "Who can sign in to this Studio", "owners members team people access"],
   ["customize", "Picaffectz Explorer", "helper assistant search ctrl k", "Explorer"],
-  ["customize", "Admin menus", "site admin menu sections rename order headings"],
+  ["pdefs", "Site Studio Menu", "admin menu site admin menu sections rename order headings"],
   ["hostings", "Hosting accounts", "github netlify cloudflare token publishing pages"],
   ["hostings", "Sites and hosting accounts", "database domain worker sites d1 update"],
   ["design", "DIY Studio: its own web address", "diy domain address", "web address"],

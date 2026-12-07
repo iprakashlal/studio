@@ -21,7 +21,7 @@ export const CLIENT_FEATURES: { key: string; label: string; hint?: string }[] = 
   { key: "brand", label: "Studio name and logo", hint: "Settings" },
   { key: "badge", label: "“Powered by” badge", hint: "Settings" },
   { key: "pages", label: "The Studio's additional pages", hint: "Settings" },
-  { key: "menus", label: "Admin menus", hint: "Settings" },
+  { key: "menus", label: "Site Studio Menu", hint: "Project defaults" },
   { key: "hosting", label: "Hosting accounts and sites' hosting", hint: "Settings" },
 ];
 export type ClientFeatures = { hide: string[]; /** How many themes of each template they can choose from (0 or missing: all). Older setups; themeList replaces it. */ themes?: number; /** The themes they can choose from, for each type of site (a type left out, or empty: all). */ themeList?: Record<string, string[]>; /** The most sites of each template they can have (missing: no limit). */ max?: Record<string, number> };

@@ -1,11 +1,11 @@
 // Admin menus: the Studio can rename, reorder, regroup and combine the sections of each template's editor
-// (Settings → Customize → Admin menus). Sites' admin pages get the setting in cms/site.json; the Studio's own editor uses
+// (Settings → Project defaults → Site Studio Menu). Sites' admin pages get the setting in cms/site.json; the Studio's own editor uses
 // it too when "Use in the Studio" is on.
 import type { Card, Category } from "../schema/types";
 
 export type MenuItem = { id: string; label?: string; group?: string; into?: string; /** left out of the menu (v2) */ hidden?: boolean };
 /** v2 (Project defaults → Site Studio Menu): a layer on the standard menu, items for the site's own admin page and
- *  studioItems for the Studio's editor. Without v: the older replacement menu (Settings → Customize → Admin menus). */
+ *  studioItems for the Studio's editor. Without v: the older replacement menu (from the former Settings → Customize → Admin menus). */
 export type MenuCfg = { items: MenuItem[]; studio?: boolean; v?: 2; studioItems?: MenuItem[] };
 export type Menus = Record<string, MenuCfg>;
 

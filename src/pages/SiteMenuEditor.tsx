@@ -30,7 +30,7 @@ export function SiteMenuEditor({ kind, typeName, menus, studio, onIndex, demo }:
         </div>
         <p className="min-w-[14rem] flex-1 text-[12.5px] text-ink-400">{side === "studio" ? `The menu of a ${typeName} project's editor in the Studio.` : `The menu of every ${typeName} site's own admin page, from its next publish or Push updates.`}</p>
       </div>
-      {legacy && <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-100">This type has a menu saved in Settings → Customize → Admin menus. Saving here replaces it.</p>}
+      {legacy && <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-100">This type has a menu saved in an older version of the Studio. Saving here replaces it.</p>}
       {!draft ? <p className="text-sm text-ink-400">Loading the menu…</p>
         : <SideEditor key={kind + side + JSON.stringify(saved || null)} kind={kind} side={side} draft={draft} saved={saved} studio={studio} onIndex={onIndex} demo={demo} />}
     </div>

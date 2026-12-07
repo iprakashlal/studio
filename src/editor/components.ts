@@ -32,6 +32,8 @@ export type TreeDef = {
   head: CompDef; foot: CompDef; pages: PageDef[];
   /** Other pages (made by the owner): opens the section that lists them. */
   more?: { label: string; /** the "+ New page" button (none: no button) */ add?: string; open: string };
+  /** A section shown right under the shared header (a personal portfolio's Sections & order). */
+  afterHead?: { label: string; open: string };
   /** Sections reached through the tree, left out of the plain menu (only when the tree reaches every card of theirs). */
   covers: string[];
 };
@@ -105,7 +107,7 @@ export function resolveTree(def: TreeDef, all: CardRef[], cats: Set<string>, con
   for (const c of every) for (const [cat, titles] of c.from || []) { if (titles) titles.forEach((t) => claimed.add(cat + "\n" + t)); else if (!rest.has(cat)) rest.set(cat, c); }
   const cardsOf = (c: CompDef) => (c.from || []).flatMap(([cat, titles]) => all.filter((x) => x.cat === cat && (titles ? titles.includes(x.card.title) : rest.get(cat) === c && !claimed.has(cat + "\n" + x.card.title))));
   const usable = (c: CompDef) => cardsOf(c).length > 0 || (!!c.open && cats.has(c.open));
-  const opened = new Set(every.filter((c) => c.open).map((c) => c.open!)); if (def.more && cats.has(def.more.open)) opened.add(def.more.open);
+  const opened = new Set(every.filter((c) => c.open).map((c) => c.open!)); if (def.more && cats.has(def.more.open)) opened.add(def.more.open); if (def.afterHead && cats.has(def.afterHead.open)) opened.add(def.afterHead.open);
   const covered = new Set(def.covers.filter((cat) => opened.has(cat) || rest.has(cat) || all.filter((x) => x.cat === cat).every((x) => claimed.has(cat + "\n" + x.card.title))));
   const pages = def.pages.filter((p) => (!p.showIf || p.showIf(content)) && [...(p.fixed || []), ...p.parts].some(usable));
   // A page that isn't listed now (switched off) keeps its sections in the plain menu, so nothing becomes unreachable.
@@ -144,8 +146,9 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
         // the listed sections take the new order in the places they already hold; any other row of the list stays where it is
         set: (c, o) => { if (!Array.isArray(c?.sections)) return; const want = o.filter((id) => c.sections.some((x: any) => x?.id === id)), rows = want.map((id) => c.sections.find((x: any) => x?.id === id)); let k = 0; c.sections = c.sections.map((x: any) => (want.includes(x?.id) ? rows[k++] : x)); } } }],
     // A personal portfolio's own pages: named as such, and added from inside that entry (no separate button).
+    ...(tplId === "portfolio" && entry("layout") ? { afterHead: { label: entry("layout")!.label, open: "layout" } } : {}),
     more: tplId === "portfolio" ? { label: "Additional Custom Webpage", open: "static-pages" } : { label: "Extra pages", add: "+ New page", open: "static-pages" },
     // only what sits under the same heading leaves the plain menu; a section kept elsewhere (the dishes, the event's schedule) stays there too
-    covers: [...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "footer", "static-pages"].filter((id) => entry(id)?.group === group),
+    covers: [...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "footer", "static-pages", ...(tplId === "portfolio" ? ["layout"] : [])].filter((id) => entry(id)?.group === group),
   };
 }

@@ -19,6 +19,17 @@ export function applyForced(L: MenuLayout | undefined, nav: NavEntry[], site?: b
     return h === "name" ? { ...e, label: label || e.label } : { ...e, group, sub, label: label || e.label }; });
 }
 /** In the order they are shown inside each heading. */
+/** Every type ends its menu the same way (as the personal portfolio): insights and search, legal, features, then the
+ *  settings and the advanced configuration, with the same names in the Studio and the site's own admin. */
+const TAIL: Row[] = [
+  ["analytics", "Analytics", undefined, "Insights"], ["seo", "Analytics"],
+  ["consent", "Legal content"], ["legal", "Legal content"],
+  ["festival", "Features", undefined, "Festival Greeting"], ["languages", "Features"],
+  ["cms", "Settings", undefined, "Site studio", { label: "Publish & Handling" }], ["people", "Settings", undefined, "Access Management"], ["backup", "Settings"], ["help", "Settings"], ["account", "Settings"],
+  ["code", "Settings", undefined, "Raw code"],
+  ["domain", "Advanced configuration"], ["emails", "Advanced configuration"], ["linkedin", "Advanced configuration", undefined, "Import from LinkedIn"], ["features", "Advanced configuration"], ["custom", "Advanced configuration"],
+];
+const TAIL_GROUPS = ["Analytics", "Legal content", "Features", "Settings"];
 const RESTAURANT: Row[] = [
   // Orders & guests: everything that comes in from guests
   ["purchased", "Orders & guests"], ["enquiries", "Orders & guests", undefined, "Table bookings & enquiries"], ["recovery", "Orders & guests"], ["customer-data", "Orders & guests"], ["reviews", "Orders & guests", undefined, "Guest reviews"],
@@ -26,18 +37,15 @@ const RESTAURANT: Row[] = [
   ["food", "Menu & dishes", undefined, "Food & drinks menu"], ["specials", "Menu & dishes"], ["offers", "Menu & dishes", undefined, "Offers & set menus"], ["inventory", "Menu & dishes", undefined, "Dish stock"],
   // Online ordering: how a guest orders and pays
   ["ordering", "Online ordering"], ["delivery", "Online ordering"], ["checkout", "Online ordering"], ["payments", "Online ordering"], ["coupons", "Online ordering"], ["users", "Online ordering"], ["orderdelivery", "Online ordering"], ["feeds", "Online ordering", undefined, "Google & Meta feeds"],
-  // Website pages: the home page and its sections
-  ["pages", "Website pages"], ["menu", "Website pages"],
-  ["hero", "Website pages", "Sections"], ["highlights", "Website pages", "Sections"], ["about", "Website pages", "Sections"], ["gallery", "Website pages", "Sections"], ["chef", "Website pages", "Sections"], ["events", "Website pages", "Sections"], ["press", "Website pages", "Sections"], ["testimonials", "Website pages", "Sections", "Guest quotes & dish reviews"], ["video", "Website pages", "Sections"], ["wall", "Website pages", "Sections"], ["order", "Website pages", "Sections", "Order links"], ["faq", "Website pages", "Sections"], ["cta", "Website pages", "Sections"],
-  ["static-pages", "Website pages"], ["custom", "Website pages"],
   // Hours & contact: what guests look for first
-  ["hours", "Hours & contact"], ["contact", "Hours & contact"], ["forms", "Hours & contact"], ["social", "Hours & contact"], ["footer", "Hours & contact"],
+  ["hours", "Hours & contact"], ["contact", "Hours & contact"], ["forms", "Hours & contact"], ["footer", "Hours & contact"],
   // Look & feel
-  ["look", "Look & feel"], ["brand", "Look & feel"], ["festival", "Look & feel"],
-  // Email & chat
-  ["emails", "Email & chat"], ["features", "Email & chat"],
-  // Settings
-  ["languages", "Settings"], ["seo", "Settings"], ["consent", "Settings"], ["legal", "Settings"], ["cms", "Settings"], ["people", "Settings"], ["connections", "Settings"], ["backup", "Settings"], ["account", "Settings"], ["code", "Settings"],
+  ["look", "Look & feel"], ["brand", "Look & feel"],
+  // Pages & navigation: the components tree (header, Sections & order, the home page and its sections, the site's own pages)
+  ["pages", "Pages & navigation"], ["menu", "Pages & navigation"],
+  ["hero", "Pages & navigation", "Sections"], ["highlights", "Pages & navigation", "Sections"], ["about", "Pages & navigation", "Sections"], ["gallery", "Pages & navigation", "Sections"], ["chef", "Pages & navigation", "Sections"], ["events", "Pages & navigation", "Sections"], ["press", "Pages & navigation", "Sections"], ["testimonials", "Pages & navigation", "Sections", "Guest quotes & dish reviews"], ["video", "Pages & navigation", "Sections"], ["wall", "Pages & navigation", "Sections"], ["order", "Pages & navigation", "Sections", "Order links"], ["faq", "Pages & navigation", "Sections"], ["cta", "Pages & navigation", "Sections"],
+  ["static-pages", "Pages & navigation"], ["social", "Pages & navigation"],
+  ...TAIL,
 ];
 
 const STORE: Row[] = [
@@ -47,15 +55,12 @@ const STORE: Row[] = [
   ["products", "Products & stock"], ["categories", "Products & stock"], ["inventory", "Products & stock", undefined, "Stock"],
   // Selling & checkout: how a shopper pays and gets it
   ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"], ["feeds", "Selling & checkout", undefined, "Google & Meta feeds"],
-  // Website: "Modify web components" (editor/components.ts) reaches the pages, the header and the footer; what is left is listed here
-  ["home", "Website"], ["shop", "Website"], ["portfolio", "Website"], ["video", "Website"], ["wall", "Website"], ["nav", "Website"], ["menu", "Website"], ["static-pages", "Website"], ["custom", "Website"],
-  ["contact", "Website"], ["social", "Website"],
   // Look & feel
-  ["look", "Look & feel"], ["theme", "Look & feel"], ["festival", "Look & feel"],
-  // Email & chat
-  ["emails", "Email & chat"], ["features", "Email & chat"],
-  // Settings
-  ["languages", "Settings"], ["seo", "Settings"], ["consent", "Settings"], ["legal", "Settings"], ["cms", "Settings"], ["people", "Settings"], ["backup", "Settings"], ["account", "Settings"], ["code", "Settings"],
+  ["look", "Look & feel"], ["theme", "Look & feel"],
+  // Pages & navigation: "Modify web components" (editor/components.ts) reaches the pages, the header and the footer
+  ["home", "Pages & navigation"], ["shop", "Pages & navigation"], ["portfolio", "Pages & navigation"], ["video", "Pages & navigation"], ["wall", "Pages & navigation"], ["nav", "Pages & navigation"], ["menu", "Pages & navigation"], ["static-pages", "Pages & navigation"],
+  ["contact", "Pages & navigation"], ["social", "Pages & navigation"],
+  ...TAIL,
 ];
 const PORTFOLIO: Row[] = [
   // Pages & navigation: the order and the menu first, then every page (section) in the order it is on the site
@@ -80,11 +85,36 @@ const PORTFOLIO: Row[] = [
   // Chat, badges & code and Custom site & code blocks too
   ["features", "Advanced configuration"], ["custom", "Advanced configuration"],
 ];
+
+/** Business portfolio: what it sells and what comes in first, then the shared tail. */
+const PAGES_TREE = (ids: string[]): Row[] => [["pages", "Pages & navigation"], ["menu", "Pages & navigation"], ...ids.map((id) => [id, "Pages & navigation", "Sections"] as Row), ["static-pages", "Pages & navigation"], ["social", "Pages & navigation"]];
+const BUSINESS: Row[] = [
+  ["selling", "Selling"],
+  ["enquiries", "Forms & records"], ["forms", "Forms & records"], ["warranty-records", "Forms & records"], ["warranty", "Forms & records"],
+  ["look", "Look & feel"], ["brand", "Look & feel"],
+  ...PAGES_TREE(["hero", "products", "clients", "services", "stats", "work", "about", "process", "team", "testimonials", "pricing", "faq", "cta", "video", "wall", "contact", "footer"]),
+  ...TAIL,
+];
+/** Event: the event itself and the registrations first, then the shared tail. */
+const EVENTS: Row[] = [
+  ["event", "Event"], ["schedule", "Event"], ["team", "Event"], ["register", "Event"], ["venue", "Event"], ["gallery", "Event"],
+  ["enquiries", "Forms & records"], ["forms", "Forms & records"],
+  ["look", "Look & feel"], ["brand", "Look & feel"],
+  ...PAGES_TREE(["hero", "about", "services", "stats", "clients", "work", "process", "testimonials", "faq", "cta", "video", "wall", "contact", "footer"]),
+  ...TAIL,
+];
 export const MENU_LAYOUTS: Record<string, MenuLayout> = {
-  restaurant: { groups: ["Orders & guests", "Menu & dishes", "Online ordering", "Website pages", "Hours & contact", "Look & feel", "Email & chat", "Settings"], rows: RESTAURANT },
+  // The essentials of each type first, then the shared order: Look & feel, Pages & navigation, Analytics, Legal content, Features
+  // (then Publish & tools, Settings and Advanced configuration, always last). The same in the Studio and the site's own admin.
+  restaurant: { groups: ["Orders & guests", "Menu & dishes", "Online ordering", "Hours & contact", "Look & feel", "Pages & navigation", ...TAIL_GROUPS], rows: RESTAURANT,
+    order: ["Orders & guests", "Menu & dishes", "Online ordering", "Hours & contact", "Look & feel", "Pages & navigation", "Analytics", "Legal content", "Features"], fixed: true },
   // Shop: what earns first (orders, products, selling), then the design, the website's pages, the numbers, and the account last.
-  store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Email & chat", "Settings"], rows: STORE,
-    order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
+  store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Pages & navigation", ...TAIL_GROUPS], rows: STORE,
+    order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Pages & navigation", "Analytics", "Legal content", "Features"], fixed: true },
+  business: { groups: ["Selling", "Forms & records", "Look & feel", "Pages & navigation", ...TAIL_GROUPS], rows: BUSINESS,
+    order: ["Selling", "Forms & records", "Look & feel", "Pages & navigation", "Analytics", "Legal content", "Features"], fixed: true },
+  events: { groups: ["Event", "Forms & records", "Look & feel", "Pages & navigation", ...TAIL_GROUPS], rows: EVENTS,
+    order: ["Event", "Forms & records", "Look & feel", "Pages & navigation", "Analytics", "Legal content", "Features"], fixed: true },
   portfolio: { groups: ["Pages & navigation", "Look & feel", "Email & chat", "Analytics", "Legal content", "Features", "Settings"], rows: PORTFOLIO,
     order: ["Look & feel", "Pages & navigation", "Email & chat", "Analytics", "Legal content", "Features"],
     treeAlways: true, fixed: true,

@@ -47,7 +47,7 @@ const offFlag = (root: string, key: string, also?: { get: (c: any) => boolean; s
 const sw = (root: string, key = "on") => ({ on: (c: any) => !!c?.[root]?.[key], set: (c: any, on: boolean) => { c[root] = { ...(c[root] || {}), [key]: on }; } });
 
 const STORE: TreeDef = {
-  group: "Website", label: "Modify web components",
+  group: "Pages & navigation", label: "Modify web components",
   head: { id: "header", label: "Header and menu", from: [["nav"], ["menu"], ["theme", ["Announcement bar"]]], part: "nav" },
   foot: { id: "footer", label: "Footer", from: [["contact", ["Footer", "Footer link names"]], ["social"]], part: "footer" },
   pages: [
@@ -79,7 +79,7 @@ const STORE: TreeDef = {
       { id: "policies", label: "Policies", from: [["contact", ["Policies"]]], part: "policies" },
       { id: "contact", label: "Contact details", from: [["contact"]], part: "main" }] },
   ],
-  more: { label: "Extra pages", add: "+ New page", open: "static-pages" },
+  more: { label: "Additional Custom Webpage", open: "static-pages" },
   covers: ["home", "shop", "portfolio", "nav", "menu", "video", "wall", "contact", "social", "static-pages"],
 };
 export const COMP_TREES: Record<string, TreeDef> = { store: STORE };
@@ -122,6 +122,8 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
   if (COMP_TREES[tplId]) return COMP_TREES[tplId];
   const secs: any[] = Array.isArray(content?.sections) ? content.sections.filter((x: any) => x && typeof x.id === "string") : [];
   // Rows of the section list edited on another page: a personal portfolio's kind words and message form (its Query Form page).
+  // The entry that orders the sections: "Sections & order".
+  const ORDER_ID = tplId === "portfolio" ? "layout" : "pages";
   const ALIAS: Record<string, [string, string]> = tplId === "portfolio" ? { testimonials: ["extras", "Testimonials"], message: ["extras", "Query Form"] } : {};
   const entry = (id: string) => nav.find((e) => e.from.includes(ALIAS[id]?.[0] || id));
   if (!secs.some((x) => entry(x.id))) return null;
@@ -134,7 +136,7 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
   const fixed: CompDef[] = heroIn || entry("hero") ? [{ id: "hero", label: entry("hero")?.label || "Hero", open: "hero", part: "hero" }] : [];
   const parts = listed.filter((x) => x.id !== "hero").map(comp);
   // Components a site can add that aren't rows of its section list: listed on the page once added, offered under "Add a component" until then.
-  const EXTRA: [string, string, string][] = [["video", "Video", "site-video"], ["wall", "Social photo wall", "site-wall"], ...(tplId === "portfolio" ? [["social", "Social links", "footer"] as [string, string, string]] : [])];
+  const EXTRA: [string, string, string][] = [["video", "Video", "site-video"], ["wall", "Social photo wall", "site-wall"], ["social", "Social links", "footer"]];
   for (const [id, label, part] of EXTRA) if (entry(id) && !secs.some((x) => x.id === id)) parts.push({ id, label, open: id, part, still: true, flag: sw(id) });
   const ids = [...fixed, ...parts].map((c) => c.id);
   return {
@@ -145,10 +147,10 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
       order: { get: (c) => (Array.isArray(c?.sections) ? c.sections.map((x: any) => x?.id) : []),
         // the listed sections take the new order in the places they already hold; any other row of the list stays where it is
         set: (c, o) => { if (!Array.isArray(c?.sections)) return; const want = o.filter((id) => c.sections.some((x: any) => x?.id === id)), rows = want.map((id) => c.sections.find((x: any) => x?.id === id)); let k = 0; c.sections = c.sections.map((x: any) => (want.includes(x?.id) ? rows[k++] : x)); } } }],
-    // A personal portfolio's own pages: named as such, and added from inside that entry (no separate button).
-    ...(tplId === "portfolio" && entry("layout") ? { afterHead: { label: entry("layout")!.label, open: "layout" } } : {}),
-    more: tplId === "portfolio" ? { label: "Additional Custom Webpage", open: "static-pages" } : { label: "Extra pages", add: "+ New page", open: "static-pages" },
+    // Sections & order right under the header; the site's own pages named as such and added from inside that entry.
+    ...(entry(ORDER_ID) ? { afterHead: { label: entry(ORDER_ID)!.label, open: ORDER_ID } } : {}),
+    more: { label: "Additional Custom Webpage", open: "static-pages" },
     // only what sits under the same heading leaves the plain menu; a section kept elsewhere (the dishes, the event's schedule) stays there too
-    covers: [...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "footer", "static-pages", ...(tplId === "portfolio" ? ["layout"] : [])].filter((id) => entry(id)?.group === group),
+    covers: [...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "footer", "static-pages", ORDER_ID].filter((id) => entry(id)?.group === group),
   };
 }

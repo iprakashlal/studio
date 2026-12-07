@@ -154,10 +154,10 @@ export function ThemesPage({ signedIn }: { signedIn: boolean }) {
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{gal.title || "Pick a look for your site"}</h1>
             <p className="mt-2 text-ink-300">{gal.intro || <>{kind === "events" ? `${EVT_THEMES.length} event themes: 20 for each of ${EVT_TYPES.length} kinds of event, from conferences and concerts to weddings, marathons and markets. No two alike, and each comes with the registration that suits it.` : kind === "restaurant" ? `${REST_THEMES.length} restaurant themes for restaurants, cafés, bakeries and bars: half classic, half modern, no two alike.` : kind === "business" ? `${BIZ_THEMES.length} business themes for companies, firms, agencies and practices.` : `${THEMES.length} themes for personal portfolios and shops.`} Hover a theme to preview it, or click it to open a bigger preview. When you've chosen, send the <b className="text-ink-100">theme ID</b> (like <code className="rounded bg-ink-800 px-1.5 py-0.5 text-brand-300">{kind === "events" ? "E-0007" : kind === "restaurant" ? "R-007" : kind === "business" ? "B-07" : "T-07"}</code>), or star a few and share your shortlist.</>}</p>
           </div>
-          <div className="flex rounded-xl border border-ink-600 p-1" role="group" aria-label="Preview as">
+          <div className="scroll-thin flex max-w-full overflow-x-auto rounded-xl border border-ink-600 p-1" role="group" aria-label="Preview as">
             {shownKinds.map((k) => (
               <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => switchKind(k.id)}
-                className={`rounded-lg px-4 py-2 text-sm font-bold ${kind === k.id ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{k.label}</button>
+                className={`flex-none whitespace-nowrap rounded-lg px-4 py-2 text-sm font-bold ${kind === k.id ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{k.label}</button>
             ))}
           </div>
         </div>
@@ -237,9 +237,9 @@ function HoverPreview({ kind, sample, theme, rect, onEnter, onLeave }: { kind: K
     addEventListener("message", on); return () => removeEventListener("message", on);
   }, [send]);
   useEffect(send, [theme.id, sample, send]);
-  const W = 520, H = 340, scale = W / 1280;
+  const W = Math.min(520, innerWidth - 24), H = Math.round(W * 340 / 520), scale = W / 1280;
   const right = rect.right + 16 + W < innerWidth;
-  const left = right ? rect.right + 16 : Math.max(12, rect.left - 16 - W);
+  const left = Math.max(12, Math.min(right ? rect.right + 16 : rect.left - 16 - W, innerWidth - W - 12));
   const top = Math.min(Math.max(12, rect.top + rect.height / 2 - H / 2), innerHeight - H - 12);
   return (
     <div className="fixed z-40 overflow-hidden rounded-2xl border border-ink-500 bg-ink-900 shadow-2xl" style={{ left, top, width: W }} onMouseEnter={onEnter} onMouseLeave={onLeave}>

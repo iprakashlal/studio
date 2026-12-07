@@ -894,12 +894,12 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           <span className="text-ink-600 max-sm:hidden" aria-hidden>|</span><span className="truncate font-semibold text-ink-300 max-sm:hidden">{readDesignSettings().ui?.tag || "DIY your web"}</span>
         </div>
         {showSteps && <DiySteps a={a} cur={cur} finished={finished} />}
-        <span className="diy-hr ml-auto flex shrink-0 items-center gap-2">
-          {cur && chatStarted && !needMail && !focusOn && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
+        <span className="diy-hr ml-auto flex shrink-0 items-center gap-2 max-sm:gap-1 max-sm:[&_.btn]:px-2">
+          {cur && chatStarted && !needMail && !focusOn && <span data-tour="diy-progress" className="mr-1 text-xs tabular-nums text-ink-500 max-[420px]:hidden" aria-label={`Step ${Math.min(answered.length + 1, total)} of ${total}`}>{Math.min(answered.length + 1, total)} / {total}</span>}
           {design && a.name && <button type="button" className="btn btn-sm" disabled={editingNow || updating} title={editingNow ? "Finish changing your answer first." : updating ? "Your preview is being updated." : undefined} onClick={() => setShowPreview(true)}>{word("previewBtn")}</button>}
           {chatStarted && <button type="button" className="btn btn-ghost btn-sm" onClick={restart}>{word("restartBtn")}</button>}
           {<a className="btn btn-ghost btn-sm" href={TRACK_HASH} title="Already sent us a design? See where it has got to.">Track my web</a>}
-          {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" onClick={() => setHelp(true)}><HelpIcon />Help</button>}
+          {helpOn() && <button type="button" data-tour="diy-help" className="btn btn-ghost btn-sm gap-1" aria-label="Help" onClick={() => setHelp(true)}><HelpIcon /><span className="max-sm:hidden">Help</span></button>}
         </span>
         <div className="absolute inset-x-0 bottom-0 h-0.5 bg-ink-900" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered.length}><div className="h-full bg-brand-500 transition-all duration-500" style={{ width: `${chatStarted && !needMail ? Math.round((answered.length / total) * 100) : 0}%` }} /></div>
       </header>

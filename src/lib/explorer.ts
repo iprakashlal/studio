@@ -169,7 +169,7 @@ export function search(ix: ExplorerIndex, q: string, o: { tpl?: string; /** With
     if (d.t.length && d.t.every((w) => use.includes(w))) s *= d.e.kind === "section" ? 1.5 : 1.25; // the whole name was asked for
     if (d.e.kind === "section" && use.length > 1 && use.every((w) => d.t.includes(w))) s *= 1.35;   // a card named by all the words asked
     // The same card sits in every section: it only leads when a background or a section was asked about.
-    if (/^Background & text|^Alignment|^Advanced section/.test(d.e.kind === "section" ? d.e.title : d.e.trail[d.e.trail.length - 1] || "") && !use.some((w) => ["background", "section", "align", "alignment", "anim", "animat", "pattern", "animated"].includes(w))) s *= 0.5;
+    if (/^Background & text|^Alignment/.test(d.e.kind === "section" ? d.e.title : d.e.trail[d.e.trail.length - 1] || "") && !use.some((w) => ["background", "section", "align", "alignment", "anim", "animat", "pattern", "animated"].includes(w))) s *= 0.5;
     if (o.tpl && d.e.tpl === o.tpl) s *= 1.6; else if (o.tpl && d.e.tpl && d.e.kind !== "project") s *= 0.75;
     else if (!o.tpl && o.prefer && d.e.tpl === o.prefer) s *= 1.15;
     if (d.e.kind === "screen") s *= 1.1;

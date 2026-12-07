@@ -742,8 +742,21 @@ export function sectionLookCard(key: string, title = "Shape, design & colours of
 }
 /** Adds the background card to every section's category (those under "Sections"), and to the ones named in `more`:
  *  category id → [section key, card title][]. */
-export function withSectionBg(schema: Category[], more: Record<string, [string, string?][]> = {}, fonts: string[] = []): Category[] {
+export function withSectionBg(schema: Category[], more: Record<string, [string, string?][]> = {}, fonts: string[] = [], opts: { merge?: boolean } = {}): Category[] {
   const list = [...new Set(fonts)].sort((a, b) => a.localeCompare(b));
+  // merge: one card per section ("Advanced section customization"): its alignment, shape and design, then its background and text.
+  if (opts.merge) {
+    const one = (key: string, title?: string): Card => {
+      const t = title ? title.replace(/^Background & text( of)?:?\s*/, "") : "";
+      const a = sectionAlignCard(key), l = sectionLookCard(key), b = sectionBgCard(key, undefined, list);
+      return { title: "Advanced section customization" + (t ? `: ${t}` : ""), fields: [...a.fields, ...l.fields, ...b.fields] };
+    };
+    for (const c of schema) {
+      if (more[c.id]) for (const [key, title] of more[c.id]) c.cards.push(one(key, title));
+      else if (c.sub === "Sections") c.cards.push(one(c.id));
+    }
+    return schema;
+  }
   for (const c of schema) {
     if (more[c.id]) for (const [key, title] of more[c.id]) c.cards.push(sectionAlignCard(key, title ? title.replace(/^Background & text/, "Alignment") : undefined), sectionLookCard(key, title ? title.replace(/^Background & text/, "Shape, design & colours") : undefined), sectionBgCard(key, title, list));
     else if (c.sub === "Sections") c.cards.push(sectionAlignCard(c.id), sectionLookCard(c.id), sectionBgCard(c.id, undefined, list));

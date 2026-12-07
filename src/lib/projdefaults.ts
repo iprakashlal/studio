@@ -139,7 +139,7 @@ export function fillStandard(kind: string, v: any): boolean {
 /** What the Studio's Settings show first when a section is switched on: the template's own standard values. */
 export function pdSeed(kind: string, sec: PdId, base: any): any {
   if (sec === "privacy" || sec === "terms") return { text: legalTemplate(kind, sec) };
-  if (sec === "adminfeat") return { def: "ultimate", tier: {} };
+  if (sec === "adminfeat") return { def: "ultimate", tier: {}, themes: { ...CAP_STD } };
   const v: any = {};
   for (const p of pdPaths(kind, sec)) { const x = getP(base, p); if (x !== undefined) setP(v, p, clone(x)); }
   if (sec === "emails") fillStandard(kind, v);
@@ -291,17 +291,40 @@ export function adminFeatures(kind: string, root?: any): [string, string, string
 export const tierOf = (v: any, id: string): Pkg | "off" => { const t = v?.tier?.[id]; return t === "basic" || t === "pro" || t === "ultimate" || t === "off" ? t : ADMIN_ALLOW.some((a) => a[0] === id) ? "off" : "basic"; };
 export const inPackage = (v: any, id: string, pkg: Pkg) => { const t = tierOf(v, id); return t !== "off" && RANK[t] <= RANK[pkg]; };
 export const defaultPkg = (v: any): Pkg => (RANK[v?.def] ? v.def : "ultimate");
+/** How many themes the site's own admin page may offer with each package (1: only the current theme; 0: every theme). */
+export const THEME_CAPS: [number, string][] = [[1, "Current only"], [3, "Up to 3"], [7, "Up to 7"], [0, "All"]];
+const CAP_STD: Record<Pkg, number> = { basic: 1, pro: 3, ultimate: 7 };
+export const themeCap = (v: any, pkg: Pkg): number => { const n = v?.themes?.[pkg]; return n === 0 || n === 1 || n === 3 || n === 7 ? n : CAP_STD[pkg]; };
+export const capLabel = (n: number) => (n === 0 ? "All themes" : n === 1 ? "Current theme only" : `Up to ${n} themes`);
+/** The theme limit this site has from its package (null: no limit, for a Custom site or one the Studio freed). */
+export function siteThemeCap(c: any, v: any): number | null {
+  if (!v || c?.cms?.themesFree === true) return null;
+  const which = sitePkg(c); if (which === "custom") return null;
+  const n = themeCap(v, which === "default" ? defaultPkg(v) : which); return n === 0 ? null : n;
+}
+/** Keeps the themes a site's admin page offers within a limit (the current theme counts as one). */
+export function capThemes(c: any, cap: number | null): void {
+  const cfg = c?.cms?.themes; if (!cfg || typeof cfg !== "object" || cap == null) return;
+  const cur = c?.theme?.preset;
+  if (cap <= 1) { if (cfg.mode === "some" || cfg.mode === "all") c.cms.themes = { ...cfg, mode: "current" }; return; }
+  const list: string[] = Array.isArray(cfg.list) ? cfg.list : [];
+  const others = list.filter((id) => id !== cur).slice(0, cap - 1), next = [...(cur && list.includes(cur) ? [cur] : []), ...others];
+  if (cfg.mode === "all" || next.length !== list.length) c.cms.themes = { ...cfg, mode: cfg.mode === "all" ? "some" : cfg.mode, list: next };
+}
 /** What a site's package is: one of the three, "default" (the website type's own), or "custom" (ticked by hand in the project).
  *  A site from before packages counts as custom when it already hides or allows something, so nothing it has changes. */
 export function sitePkg(c: any): Pkg | "default" | "custom" {
   const x = c?.cms?.pkg; if (x === "default" || x === "custom" || RANK[x]) return x;
-  const hide = Array.isArray(c?.cms?.hide) ? c.cms.hide : [], allow = Array.isArray(c?.cms?.allow) ? c.cms.allow : [];
-  return hide.length || allow.some((a: string) => ADMIN_ALLOW.some((y) => y[0] === a)) ? "custom" : "default";
+  const hide = Array.isArray(c?.cms?.hide) ? c.cms.hide : [], allow = Array.isArray(c?.cms?.allow) ? c.cms.allow : [], th = c?.cms?.themes;
+  // A site that already offers every theme, or a long shortlist, keeps it.
+  const wide = th?.mode === "all" || (th?.mode === "some" && Array.isArray(th.list) && th.list.length > 6);
+  return hide.length || allow.some((a: string) => ADMIN_ALLOW.some((y) => y[0] === a)) || wide ? "custom" : "default";
 }
 /** Writes the package's features into a site's content (content.cms.hide and .allow). A custom site is left as it is. */
 export function applyPackage(c: any, kind: string, v: any): void {
   const which = sitePkg(c); if (which === "custom") return;
   const pkg = which === "default" ? defaultPkg(v) : which;
+  if (c?.cms?.themesFree !== true) { const n = themeCap(v, pkg); capThemes(c, n === 0 ? null : n); }
   const hide = adminFeatures(kind).map((r) => r[0]).filter((id) => !inPackage(v, id, pkg));
   const old: string[] = Array.isArray(c?.cms?.allow) ? c.cms.allow : [], managed = ADMIN_ALLOW.map((a) => a[0]);
   const allow = [...old.filter((a) => !managed.includes(a)), ...managed.filter((a) => inPackage(v, a, pkg))];

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TEMPLATES } from "../schema";
 import { Ctx, FieldView, type EditorCtx } from "../editor/fields";
-import { ADMIN_ALLOW, PKGS, adminFeatures, defaultPkg, inPackage, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { ADMIN_ALLOW, PKGS, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
@@ -194,9 +194,22 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
           {PKGS.map((p) => (
             <label key={p.id} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 ${def === p.id ? "border-brand-400 bg-brand-500/20" : "border-ink-600 hover:border-ink-400"}`}>
               <input type="radio" name={`pkg-def-${kind}`} className="mt-1 accent-brand-500" checked={def === p.id} onChange={() => { v.def = p.id; bump(); }} />
-              <span className="min-w-0"><span className="block text-sm font-extrabold text-ink-100">{p.label}</span><span className="block text-[12.5px] text-ink-400">{p.has}</span><span className="mt-1 block text-[12.5px] font-semibold text-ink-200">{count(p.id)} of {all.length} features</span></span>
+              <span className="min-w-0"><span className="block text-sm font-extrabold text-ink-100">{p.label}</span><span className="block text-[12.5px] text-ink-400">{p.has}</span><span className="mt-1 block text-[12.5px] font-semibold text-ink-200">{count(p.id)} of {all.length} features · {capLabel(themeCap(v, p.id))}</span></span>
             </label>))}
         </div>
+      </fieldset>
+      <fieldset className="rounded-lg border border-ink-700 px-3 pb-2 pt-2">
+        <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">Themes in the admin page</legend>
+        <p className="pb-1 text-[12.5px] text-ink-400">How many themes each package lets the site's owner switch between under Theme. The current theme counts as one. Which themes they are is chosen in each project (Settings › Admin page › Themes in the admin page), up to this number.</p>
+        {PKGS.map((p) => { const n = themeCap(v, p.id); return (
+          <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-ink-800 py-2 first:border-t-0">
+            <span className="min-w-[10rem] flex-1 text-[13px] font-semibold text-ink-100">{p.label}</span>
+            <span className="flex flex-none rounded-lg border border-ink-600 p-0.5" role="radiogroup" aria-label={`${p.label}: themes`}>
+              {THEME_CAPS.map(([c, name]) => (
+                <label key={c} className={`cursor-pointer rounded-md px-2.5 py-1 text-[12.5px] font-semibold transition focus-within:ring-2 focus-within:ring-brand-400 ${n === c ? "bg-brand-500 text-white" : "text-ink-400 hover:text-ink-100"}`}>
+                  <input type="radio" className="sr-only" name={`cap-${kind}-${p.id}`} checked={n === c} onChange={() => { v.themes = { ...(v.themes || {}), [p.id]: c }; bump(); }} />{name}</label>))}
+            </span>
+          </div>); })}
       </fieldset>
       <p className="text-[13px] text-ink-300">For each feature, choose the smallest package it comes with. A feature in Basic is also in Pro and Ultimate; one in Pro is also in Ultimate. “None” keeps it out of every package: only the Studio sees it, unless you tick it for one project by hand.</p>
       {groups.map((g) => (

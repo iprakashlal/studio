@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ADMIN_EXTRAS, PKGS, adminFeatures, applyPackage, defaultPkg, sitePkg } from "../lib/projdefaults";
+import { ADMIN_EXTRAS, PKGS, adminFeatures, applyPackage, capThemes, defaultPkg, siteThemeCap, sitePkg, themeCap } from "../lib/projdefaults";
 import { ThemeDrawer, ThemeGallery, ThemeSwatch } from "../themes/ThemeGallery";
 import { ThemeFromRef } from "./ThemeFromRef";
 import { BulkPhotos } from "./BulkPhotos";
@@ -937,28 +937,41 @@ function AdminThemesField() {
   const mode: "current" | "some" | "all" = cfg.mode === "all" || cfg.mode === "some" ? cfg.mode : "current";
   const list: string[] = Array.isArray(cfg.list) ? cfg.list : [];
   const cur = all.find((t) => t.id === root.theme?.preset);
+  // The package's limit (Settings › Project defaults › Site admin Features): how many themes, the current one counted.
+  const PV = Array.isArray(root.studioDefaults?.on) && root.studioDefaults.on.includes("adminfeat") ? root.studioDefaults.v?.adminfeat : null;
+  const which = PV ? sitePkg(root) : "custom", pkgName = which === "default" ? defaultPkg(PV) : which, capPkg = PV && which !== "custom" ? themeCap(PV, pkgName as any) : 0;
+  const cap = siteThemeCap(root, PV), free = root.cms.themesFree === true;
+  const shown = new Set([...list, ...(cur ? [cur.id] : [])]).size;
   const set = (o: any) => { root.cms.themes = { mode, list, ...o }; bump(); };
   const opts: [typeof mode, string, string][] = [
     ["current", "Only the current theme", cur ? `${themeCode(cur)} · ${cur.name}. The admin can still change colours, fonts and layout settings.` : "The template's own look. The admin can still change colours, fonts and layout settings."],
     ["some", "Themes I choose", "Pick a shortlist below. The current theme is always included."],
     ["all", `All ${all.length} themes`, "The admin can switch to any theme."],
   ];
+  const blocked = (v: string) => cap != null && (v === "all" || (v === "some" && cap <= 1));
   return (
     <div className="flex flex-col gap-3">
       <p className="text-[13px] text-ink-300">Which themes the site's own admin page shows under Theme. This setting is only in the Studio; it takes effect when you publish.</p>
+      {PV && which !== "custom" && capPkg !== 0 && (
+        <div className="flex flex-col gap-1.5 rounded-lg border border-brand-400/40 bg-brand-500/10 p-3">
+          <p className="text-[13px] text-ink-200"><b className="text-ink-100">{PKGS.find((x) => x.id === pkgName)?.label} package:</b> {capPkg === 1 ? "the current theme only" : `up to ${capPkg} themes, the current one included`} (Settings › Project defaults › Site admin Features).</p>
+          <label className="flex items-start gap-2 text-[13px] text-ink-300"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={free} onChange={() => { if (free) { delete root.cms.themesFree; capThemes(root, siteThemeCap(root, PV)); } else root.cms.themesFree = true; bump(); }} />
+            <span>No theme limit for this site <span className="block text-[12.5px] text-ink-400">This project only. The package's other features stay as they are.</span></span></label>
+        </div>
+      )}
       <div role="radiogroup" aria-label="Themes in the admin page" className="flex flex-col gap-2">
         {opts.map(([v, label, hint]) => (
-          <label key={v} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 ${mode === v ? "border-brand-500 bg-brand-500/10" : "border-ink-600 hover:border-ink-400"}`}>
-            <input type="radio" name="admin-themes" className="mt-1 accent-brand-400" checked={mode === v} onChange={() => set({ mode: v, ...(v === "some" && cur && !list.includes(cur.id) ? { list: [...list, cur.id] } : {}) })} />
+          <label key={v} className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 ${blocked(v) ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${mode === v ? "border-brand-500 bg-brand-500/10" : "border-ink-600 hover:border-ink-400"}`} title={blocked(v) ? "Not in this site's package" : undefined}>
+            <input type="radio" name="admin-themes" className="mt-1 accent-brand-400" disabled={blocked(v)} checked={mode === v} onChange={() => { if (v === "some" && cap != null) { const keep = [...(cur ? [cur.id] : []), ...list.filter((x) => x !== cur?.id)].slice(0, cap); return set({ mode: v, list: keep }); } set({ mode: v, ...(v === "some" && cur && !list.includes(cur.id) ? { list: [...list, cur.id] } : {}) }); }} />
             <span><b className="block text-sm">{label}</b><span className="block text-[12.5px] text-ink-400">{hint}</span></span>
           </label>
         ))}
       </div>
       {mode === "some" && (
         <div className="flex flex-col gap-2">
-          <p className="text-[13px] text-ink-300"><b className="text-ink-100">{new Set([...list, ...(cur ? [cur.id] : [])]).size}</b> shown in the admin page{list.length ? "" : " (tick themes below)"}.{list.length > 0 && <> <button type="button" className="text-brand-300 underline" onClick={() => set({ list: [] })}>Clear</button></>}</p>
+          <p className="text-[13px] text-ink-300"><b className="text-ink-100">{shown}</b>{cap != null ? ` of ${cap}` : ""} shown in the admin page{list.length ? "" : " (tick themes below)"}.{list.length > 0 && <> <button type="button" className="text-brand-300 underline" onClick={() => set({ list: [] })}>Clear</button></>}</p>
           <ThemeDrawer label="Choose themes" summary={<>{(() => { const ids = [...new Set([...(cur ? [cur.id] : []), ...list])]; const names = ids.map((id) => all.find((t) => t.id === id)).filter(Boolean).map((t) => themeCode(t!)); return names.length ? <>Shown: <b className="text-ink-100">{names.slice(0, 8).join(", ")}{names.length > 8 ? ` +${names.length - 8}` : ""}</b></> : "None chosen yet"; })()}</>}>
-          <ThemeGallery dense chosen={[...list, ...(cur && !list.includes(cur.id) ? [cur.id] : [])]} themes={all} tags={tpl.themeTags} onPick={(t) => { if (t.id === cur?.id) return toast("The current theme is always shown. Pick another theme under Theme & layout first to remove it."); set({ list: list.includes(t.id) ? list.filter((x) => x !== t.id) : [...list, t.id] }); }} />
+          <ThemeGallery dense chosen={[...list, ...(cur && !list.includes(cur.id) ? [cur.id] : [])]} themes={all} tags={tpl.themeTags} onPick={(t) => { if (t.id === cur?.id) return toast("The current theme is always shown. Pick another theme under Theme & layout first to remove it."); if (cap != null && !list.includes(t.id) && shown >= cap) return toast(`This site’s package allows ${cap} themes. Untick one first, or tick “No theme limit for this site”.`); set({ list: list.includes(t.id) ? list.filter((x) => x !== t.id) : [...list, t.id] }); }} />
           </ThemeDrawer>
         </div>
       )}

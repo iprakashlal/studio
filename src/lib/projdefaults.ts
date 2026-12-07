@@ -306,6 +306,8 @@ export const defaultPkg = (v: any): Pkg => (RANK[v?.def] ? v.def : "ultimate");
 export const THEME_CAPS: [number, string][] = [[1, "Current only"], [3, "Up to 3"], [7, "Up to 7"], [0, "All"]];
 const CAP_STD: Record<Pkg, number> = { basic: 1, pro: 3, ultimate: 7 };
 export const themeCap = (v: any, pkg: Pkg): number => { const n = v?.themes?.[pkg]; return n === 0 || n === 1 || n === 3 || n === 7 ? n : CAP_STD[pkg]; };
+/** The themes the Studio chose for a package (Project defaults); undefined: none chosen (each project picks its own). */
+export const pkgThemeList = (v: any, pkg: Pkg): string[] | undefined => (Array.isArray(v?.themeList?.[pkg]) ? v.themeList[pkg].filter((x: unknown) => typeof x === "string") : undefined);
 export const capLabel = (n: number) => (n === 0 ? "All themes" : n === 1 ? "Current theme only" : `Up to ${n} themes`);
 /** The theme limit this site has from its package (null: no limit, for a Custom site or one the Studio freed). */
 export function siteThemeCap(c: any, v: any): number | null {
@@ -335,7 +337,12 @@ export function sitePkg(c: any): Pkg | "default" | "custom" {
 export function applyPackage(c: any, kind: string, v: any): void {
   const which = sitePkg(c); if (which === "custom") return;
   const pkg = which === "default" ? defaultPkg(v) : which;
-  if (c?.cms?.themesFree !== true) { const n = themeCap(v, pkg); capThemes(c, n === 0 ? null : n); }
+  if (c?.cms?.themesFree !== true) {
+    const n = themeCap(v, pkg), list = pkgThemeList(v, pkg);
+    // The package's own themes (Project defaults), unless the Studio chose this site's themes itself.
+    if (c?.cms?.themesOwn !== true && (n === 0 || n === 1 || list)) { c.cms = c.cms || {}; c.cms.themes = n === 0 ? { mode: "all", list: [] } : n === 1 || !list?.length ? { mode: "current", list: [] } : { mode: "some", list: [...list] }; }
+    capThemes(c, n === 0 ? null : n);
+  }
   const hide = adminFeatures(kind).map((r) => r[0]).filter((id) => !inPackage(v, id, pkg, kind));
   const old: string[] = Array.isArray(c?.cms?.allow) ? c.cms.allow : [], managed = ADMIN_ALLOW.map((a) => a[0]);
   const allow = [...old.filter((a) => !managed.includes(a)), ...managed.filter((a) => inPackage(v, a, pkg, kind))];

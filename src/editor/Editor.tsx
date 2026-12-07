@@ -27,7 +27,7 @@ export type ExtraPanel = { id: string; label: string; group: string; desc: strin
 
 /** Category navigation + the cards of the selected category. Mutates `draft` and calls `onChange`. */
 /** Field types that choose a theme or its style. */
-const LOOK_FIELDS = ["themes", "themeStyle", "paletteFrom", "adminThemes"];
+const LOOK_FIELDS = ["themes", "themeStyle", "paletteFrom"];
 /** A card's fields without those that set the site's look (theme pickers, every setting under content.theme and the
  *  sections' own backgrounds); a group left with nothing but notes goes too. */
 function withoutLook(fields: Field[]): Field[] {

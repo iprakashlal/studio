@@ -485,8 +485,8 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
           </div>
         ));
   return (
-    <Modal title={host ? `Hosted on ${PAGES_LABEL[host.kind]}` : "Host to External Services"} desk onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Close</button><button className="btn btn-pri xl:hidden" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button></>}>
+    <Modal title={host ? `Hosted on ${PAGES_LABEL[host.kind]}` : "Host to External Services"} desk onClose={onClose} locked={busy === "publish"}
+      footer={<><button className="btn" disabled={busy === "publish"} title={busy === "publish" ? "Publishing. This can be closed when it is done." : undefined} onClick={onClose}>Close</button><button className="btn btn-pri xl:hidden" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button></>}>
       {/* Wide screens: the setup on the left (hosting and database side by side), and a publish rail on the right that stays in view. */}
       <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">

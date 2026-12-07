@@ -577,7 +577,7 @@ function PublishDialog({ studio, project, tpl, draft, dirty, save, onIndex, getB
     );
   }
   return (
-    <Modal title="Publish to GitHub" desk onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-pri" disabled={busy || demo} onClick={go}>{busy ? "Publishing…" : `Publish v${project.version + 1}`}</button></>}>
+    <Modal title="Publish to GitHub" desk onClose={onClose} locked={busy} footer={<><button className="btn" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn-pri" disabled={busy || demo} onClick={go}>{busy ? "Publishing…" : `Publish v${project.version + 1}`}</button></>}>
       {demo ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Publishing needs a real GitHub login. Exit the demo and connect your repository to use it.</p>
         : <p className="max-w-[80ch] text-sm text-ink-300">Publishes the whole site to a GitHub repository in one go. If the repository doesn't exist yet, the Studio creates it, and it switches on GitHub Pages for you.</p>}
       {/* On a desktop: where it goes and what it sends on the left; who signs in to its admin page, and what to check, on the right. */}

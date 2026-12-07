@@ -37,19 +37,20 @@ export function ToastHost({ children }: { children: ReactNode }) {
 }
 
 // ---------- modal ----------
-export function Modal({ title, onClose, children, wide, footer, xl, desk }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; /** Uses most of the screen's width, and the body lays itself out (its own columns scroll, not the dialog). */ xl?: boolean; /** A working window on a desktop: most of the screen's width, its body laid out in columns by the caller; one column on a phone. */ desk?: boolean }) {
+export function Modal({ title, onClose: close, children, wide, footer, xl, desk, locked }: { title: string; onClose: () => void; /** Something is still working (publishing, say): the dialog can't be closed by ✕, Esc or a click outside until it is done. */ locked?: boolean; children: ReactNode; wide?: boolean; footer?: ReactNode; /** Uses most of the screen's width, and the body lays itself out (its own columns scroll, not the dialog). */ xl?: boolean; /** A working window on a desktop: most of the screen's width, its body laid out in columns by the caller; one column on a phone. */ desk?: boolean }) {
+  const onClose = () => { if (!locked) close(); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
-  }, [onClose]);
+  }, [close, locked]);
   // Drawn on the page itself, not inside the card that opened it: a card with a glass blur would otherwise trap the dialog inside its own box.
   return createPortal(
     <div className="fixed inset-0 z-[200] grid place-items-center bg-black/60 px-4 py-6 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className={`card flex max-h-[calc(100vh-48px)] w-full flex-col overflow-hidden rounded-2xl shadow-2xl ${xl ? "h-[calc(100vh-48px)] max-w-[min(1480px,96vw)]" : desk ? "max-w-[min(1600px,96vw)]" : wide ? "max-w-2xl" : "max-w-md"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-ink-700 px-5 py-3.5">
           <h2 className="text-[15px] font-extrabold">{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
+          <button className="icon-btn disabled:cursor-not-allowed disabled:opacity-40" onClick={onClose} disabled={locked} title={locked ? "Still working. This can be closed when it is done." : undefined} aria-label="Close">✕</button>
         </div>
         {xl ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : <div className={`scroll-thin flex flex-col gap-4 overflow-auto ${desk ? "px-6 py-5" : "px-5 py-4"}`}>{children}</div>}
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-ink-700 px-5 py-3">{footer}</div>}

@@ -127,7 +127,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const allCards = nav.flatMap((e) => e.cards);
   const tree = treeDef ? resolveTree(treeDef, allCards, new Set(nav.flatMap((e) => e.from)), draft) : null;
   // The standard menu leaves out the sections the tree reaches in full; a custom admin menu keeps every one of them.
-  const inTree = (e: { from: string[] }) => !!tree && !menu?.items?.length && e.from.every((id) => tree.covered.has(id));
+  const inTree = (e: { from: string[] }) => !!tree && (!menu?.items?.length || !!MENU_LAYOUTS[tpl.id]?.treeAlways) && e.from.every((id) => tree.covered.has(id));
   const openComp = (pg: PageDef | null, c: CompDef) => {
     if (!tree) return;
     const cards = tree.cardsOf(c), key = (pg?.id || "") + "/" + c.id;

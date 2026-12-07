@@ -9,7 +9,8 @@ type Row = [id: string, group: string, sub?: string, label?: string, site?: { gr
 const rowFor = (r: Row, site?: boolean): [string, string | undefined, string | undefined] => site && r[4] ? [r[4].group || r[1], r[4].group ? undefined : r[2], r[4].label ?? r[3]] : [r[1], r[2], r[3]];
 export type MenuLayout = { groups: string[]; rows: Row[]; /** The headings' whole order (before Publish, Settings and Advanced), when it isn't the usual one. */ order?: string[];
   /** Sections placed by these rows even when the Studio saved its own admin menu for this type: "move" (heading and name)
-   *  or "name" (the name only); studio: the same, in the Studio only. */ force?: Record<string, "move" | "name">; studio?: Record<string, "move" | "name"> };
+   *  or "name" (the name only); studio: the same, in the Studio only. */ force?: Record<string, "move" | "name">; studio?: Record<string, "move" | "name">;
+  /** With a saved admin menu too, leave out the sections the components tree already shows (as the standard menu does). */ treeAlways?: boolean };
 /** A saved admin menu, with the sections the layout always places (force) moved to their headings. */
 export function applyForced(L: MenuLayout | undefined, nav: NavEntry[], site?: boolean): NavEntry[] {
   const how = { ...(L?.force || {}), ...(!site ? L?.studio || {} : {}) };
@@ -85,7 +86,8 @@ export const MENU_LAYOUTS: Record<string, MenuLayout> = {
     order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
   portfolio: { groups: ["Pages & navigation", "Contact & social", "Look & feel", "Email & chat", "Analytics", "Legal content", "Features", "Settings"], rows: PORTFOLIO,
     order: ["Look & feel", "Pages & navigation", "Contact & social", "Email & chat", "Analytics", "Legal content", "Features"],
-    force: { analytics: "move", seo: "move", consent: "move", legal: "move", domain: "move", emails: "move", linkedin: "move", languages: "move", cms: "name", people: "name", code: "name" },
+    treeAlways: true,
+    force: { layout: "name", analytics: "move", seo: "move", consent: "move", legal: "move", domain: "move", emails: "move", linkedin: "move", languages: "move", cms: "name", people: "name", code: "name" },
     studio: { festival: "move", features: "move", custom: "move" } },
 };
 

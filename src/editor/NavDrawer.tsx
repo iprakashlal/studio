@@ -1,8 +1,7 @@
-// The editor's menu as an expandable drawer: one row per main group, each with an icon. A group opens a list beside it
-// (like a right-click menu: an icon and a name per row); a sub-group such as "Sections" opens its own list beside that.
-// Narrow, the drawer is a rail of icons; wide, it also shows the names and where you are.
+// The editor's menu as a drawer: one row per main group, each with an icon. A group opens in place, its sections listed
+// under it (a sub-group such as "Sections" gets a small heading). Narrow, the drawer is a rail of icons.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 export type DrawerItem = { id: string; label: string; sub?: string };
 export type DrawerGroup = { group: string; items: DrawerItem[] };
@@ -62,63 +61,53 @@ export function NavIcon({ name, className = "h-[18px] w-[18px]" }: { name: strin
   const k = (WORDS.find(([re]) => re.test(name)) || [, "page"])[1] as string;
   return <svg aria-hidden viewBox="0 0 24 24" className={`flex-none ${className}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{P[k]}</svg>;
 }
-const Chevron = () => <svg aria-hidden viewBox="0 0 24 24" className="h-[14px] w-[14px] flex-none text-ink-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>;
+const Chevron = ({ open }: { open: boolean }) => <svg aria-hidden viewBox="0 0 24 24" className={`h-[14px] w-[14px] flex-none text-ink-500 transition-transform ${open ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>;
 
 type Row = { kind: "item"; i: DrawerItem } | { kind: "sub"; name: string; items: DrawerItem[] };
 const rowsOf = (items: DrawerItem[]): Row[] => { const out: Row[] = []; for (const i of items) { if (!i.sub) out.push({ kind: "item", i }); else if (!out.some((x) => x.kind === "sub" && x.name === i.sub)) out.push({ kind: "sub", name: i.sub, items: items.filter((x) => x.sub === i.sub) }); } return out; };
 
-/** One opened list, placed beside what opened it and kept inside the window. */
-function Flyout({ at, label, children }: { at: DOMRect; label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null), [pos, setPos] = useState({ left: at.right + 14, top: at.top - 6 });
-  useLayoutEffect(() => { const el = ref.current; if (!el) return; const h = el.offsetHeight, w = el.offsetWidth; setPos({ left: Math.max(8, Math.min(at.right + 14, innerWidth - w - 8)), top: Math.max(8, Math.min(at.top - 6, innerHeight - h - 8)) }); }, [at]);
-  return <div ref={ref} role="menu" aria-label={label} data-nav-flyout className="scroll-thin fixed z-[70] flex max-h-[calc(100vh-16px)] w-72 flex-col gap-0.5 overflow-y-auto rounded-xl border border-ink-600 bg-ink-900 p-1.5 shadow-2xl" style={pos}>{children}</div>;
-}
-const ROW = "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-[13.5px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60";
+const ROW = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60";
 
-export type DrawerTree = { /** Its name, and the heading whose list it opens in. */ label: string; group: string; /** A component of it is open now. */ active: boolean; render: (done: () => void) => ReactNode };
-export function NavDrawer({ groups, cur, wide, onWide, onPick, tree }: { groups: DrawerGroup[]; cur?: string; wide: boolean; onWide: (v: boolean) => void; onPick: (id: string) => void; /** "Modify web components": a tree shown at the top of one heading's list. */ tree?: DrawerTree }) {
-  const [open, setOpen] = useState<{ group: string; at: DOMRect } | null>(null), [sub, setSub] = useState<{ name: string; at: DOMRect } | null>(null);
-  const shut = () => { setOpen(null); setSub(null); };
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => { const t = e.target as HTMLElement; if (!t.closest?.("[data-nav-flyout], [data-nav-group]")) shut(); };
-    const key = (e: KeyboardEvent) => { if (e.key !== "Escape") return; if (sub) setSub(null); else shut(); };
-    addEventListener("mousedown", down); addEventListener("keydown", key); addEventListener("resize", shut); addEventListener("blur", shut); // (blur: a click in the live preview, which is its own frame)
-    return () => { removeEventListener("mousedown", down); removeEventListener("keydown", key); removeEventListener("resize", shut); removeEventListener("blur", shut); };
-  }, [open, sub]);
-  const g = groups.find((x) => x.group === open?.group), here = (items: DrawerItem[]) => items.some((i) => i.id === cur), go = (id: string) => { shut(); onPick(id); };
+export type DrawerTree = { /** Its name, and the heading it sits under. */ label: string; group: string; /** A component of it is open now. */ active: boolean; render: (done: () => void) => ReactNode };
+/** One heading opens at a time, in place: its sections (and the web components tree) are listed under it, never beside it.
+ *  Narrow, the drawer is a rail of icons; pressing one widens the drawer with that heading open. */
+export function NavDrawer({ groups, cur, wide, onWide, onPick, tree }: { groups: DrawerGroup[]; cur?: string; wide: boolean; onWide: (v: boolean) => void; onPick: (id: string) => void; /** "Modify web components": listed first under one heading. */ tree?: DrawerTree }) {
+  const holds = (x: DrawerGroup) => x.items.some((i) => i.id === cur) || (tree?.group === x.group && tree.active);
+  const [open, setOpen] = useState<string>(() => groups.find(holds)?.group || "");
+  // Going somewhere by another way (search, the preview) opens the heading it is under.
+  const at = groups.find(holds)?.group || "";
+  useEffect(() => { if (at) setOpen(at); }, [at]);
+  const item = (i: DrawerItem, inset = false) => (
+    <button key={i.id} type="button" aria-current={i.id === cur ? "page" : undefined} onClick={() => onPick(i.id)} className={`${ROW} ${inset ? "pl-5" : ""} ${i.id === cur ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
+      <NavIcon name={i.label} className="h-4 w-4" /><span className="min-w-0 flex-1 truncate">{i.label}</span>
+    </button>
+  );
   return (
     <div className="flex flex-col gap-1" aria-label="Settings drawer">
-      <button type="button" className={`mb-1 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[12px] font-semibold text-ink-400 hover:bg-ink-800 hover:text-ink-100 ${wide ? "" : "justify-center"}`} aria-label={wide ? "Make the menu narrow" : "Make the menu wide"} aria-pressed={wide} title={wide ? "Make the menu narrow" : "Make the menu wide"} onClick={() => { shut(); onWide(!wide); }}>
+      <button type="button" className={`mb-1 flex items-center gap-3 rounded-lg px-2.5 py-2 text-[12px] font-semibold text-ink-400 hover:bg-ink-800 hover:text-ink-100 ${wide ? "" : "justify-center"}`} aria-label={wide ? "Make the menu narrow" : "Make the menu wide"} aria-pressed={wide} title={wide ? "Make the menu narrow" : "Make the menu wide"} onClick={() => onWide(!wide)}>
         <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px] flex-none" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M9 5v14" />{wide ? <path d="m15.5 10-2 2 2 2" /> : <path d="m13.5 10 2 2-2 2" />}</svg>{wide && <span>Collapse</span>}
       </button>
-      {groups.map((x) => { const hasTree = tree?.group === x.group, on = open?.group === x.group, mine = here(x.items) || (hasTree && tree!.active), at = hasTree && tree!.active ? { label: tree!.label } : x.items.find((i) => i.id === cur);
+      {groups.map((x) => { const hasTree = tree?.group === x.group, on = wide && open === x.group, mine = holds(x), here = hasTree && tree!.active ? { label: tree!.label } : x.items.find((i) => i.id === cur);
         // A heading with just one section (Publish & tools, say) opens that section itself: no list of one to pick from.
         const only = !hasTree && x.items.length === 1 && !x.items[0].sub ? x.items[0] : null; return (
-        <button key={x.group} type="button" data-nav-group aria-haspopup={only ? undefined : "menu"} aria-expanded={only ? undefined : on} aria-current={only && mine ? "page" : undefined} title={wide ? undefined : x.group} aria-label={wide ? undefined : x.group}
-          onClick={(e) => { if (only) { go(only.id); return; } setSub(null); setOpen(on ? null : { group: x.group, at: e.currentTarget.getBoundingClientRect() }); }}
-          className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${wide ? "" : "justify-center"} ${on ? "bg-ink-800 text-ink-100" : mine ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
-          <NavIcon name={x.group} className="h-5 w-5" />
-          {wide && <><span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-bold">{x.group}</span>{at && !(only && at.label === x.group) && <span className="block truncate text-[11.5px] font-medium text-ink-400">{at.label}</span>}</span>{!only && <Chevron />}</>}
-        </button>
-      ); })}
-      {open && g && (
-        <Flyout at={open.at} label={g.group}>
-          <div className="px-2.5 pb-1 pt-1.5 text-[10.5px] font-bold uppercase tracking-widest text-ink-500">{g.group}</div>
-          {tree && tree.group === g.group && <div className="mb-1 flex flex-col gap-0.5 border-b border-ink-700 pb-1.5" onMouseEnter={() => setSub(null)}>
-            <div className="flex items-center gap-3 px-2.5 py-1.5 text-[13.5px] font-bold text-ink-100"><NavIcon name="layout" /><span className="min-w-0 flex-1 truncate">{tree.label}</span></div>
-            {tree.render(shut)}
+        <div key={x.group} className="flex flex-col gap-0.5">
+          <button type="button" data-nav-group aria-expanded={only ? undefined : on} aria-current={only && mine ? "page" : undefined} title={wide ? undefined : x.group} aria-label={wide ? undefined : x.group}
+            onClick={() => { if (only) { onPick(only.id); return; } if (!wide) { onWide(true); setOpen(x.group); return; } setOpen(on ? "" : x.group); }}
+            className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${wide ? "" : "justify-center"} ${mine && !on ? "bg-brand-500/15 text-ink-100" : on ? "text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
+            <NavIcon name={x.group} className="h-5 w-5" />
+            {wide && <><span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-bold">{x.group}</span>{!on && here && !(only && here.label === x.group) && <span className="block truncate text-[11.5px] font-medium text-ink-400">{here.label}</span>}</span>{!only && <Chevron open={on} />}</>}
+          </button>
+          {on && !only && <div data-nav-open className="mb-1 ml-[19px] flex flex-col gap-0.5 border-l border-ink-700 pl-1.5">
+            {hasTree && tree!.render(() => {})}
+            {rowsOf(x.items).map((r) => r.kind === "item" ? item(r.i) : (
+              <div key={"sub:" + r.name} className="flex flex-col gap-0.5">
+                <div className="px-2.5 pb-0.5 pt-2 text-[10.5px] font-bold uppercase tracking-widest text-ink-500">{r.name}</div>
+                {r.items.map((i) => item(i, true))}
+              </div>
+            ))}
           </div>}
-          {rowsOf(g.items).map((r) => r.kind === "item"
-            ? <button key={r.i.id} type="button" role="menuitem" aria-current={r.i.id === cur ? "page" : undefined} onMouseEnter={() => setSub(null)} onClick={() => go(r.i.id)} className={`${ROW} ${r.i.id === cur ? "bg-brand-500/15 text-ink-100" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}><NavIcon name={r.i.label} /><span className="min-w-0 flex-1 truncate">{r.i.label}</span></button>
-            : <button key={"sub:" + r.name} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub?.name === r.name} onMouseEnter={(e) => setSub({ name: r.name, at: e.currentTarget.getBoundingClientRect() })} onClick={(e) => setSub({ name: r.name, at: e.currentTarget.getBoundingClientRect() })} className={`${ROW} ${sub?.name === r.name ? "bg-ink-800 text-ink-100" : here(r.items) ? "bg-brand-500/15 text-ink-100" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}><NavIcon name={r.name} /><span className="min-w-0 flex-1 truncate">{r.name}</span><span className="text-[11px] text-ink-500">{r.items.length}</span><Chevron /></button>)}
-        </Flyout>
-      )}
-      {open && g && sub && (
-        <Flyout at={sub.at} label={g.group + " › " + sub.name}>
-          {g.items.filter((i) => i.sub === sub.name).map((i) => <button key={i.id} type="button" role="menuitem" aria-current={i.id === cur ? "page" : undefined} onClick={() => go(i.id)} className={`${ROW} ${i.id === cur ? "bg-brand-500/15 text-ink-100" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}><NavIcon name={i.label} /><span className="min-w-0 flex-1 truncate">{i.label}</span></button>)}
-        </Flyout>
-      )}
+        </div>
+      ); })}
     </div>
   );
 }

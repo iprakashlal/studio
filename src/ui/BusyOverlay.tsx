@@ -18,7 +18,7 @@ export function useLogoLoader(): boolean {
 }
 
 const busyOf = (b: HTMLElement) => b.getAttribute("aria-busy") === "true" || /…\s*$/.test((b.textContent || "").trim());
-const labelOf = (b: HTMLElement) => (b.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Working…";
+const labelOf = (b: HTMLElement) => b.getAttribute("data-busy-label") || (b.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Working…";
 
 export function BusyOverlay({ logo, studio }: { /** The mark shown inside the ring. */ logo: ReactNode; /** In the Studio: switched off with the logo loader (its pages have skeletons). */ studio?: boolean }) {
   const [label, setLabel] = useState(""), [secs, setSecs] = useState(0), [hidden, setHidden] = useState(false);
@@ -43,16 +43,16 @@ export function BusyOverlay({ logo, studio }: { /** The mark shown inside the ri
   }, []);
   if (!label || hidden || (studio && !logoOn)) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[95] grid place-items-center bg-ink-950/60 backdrop-blur-md" role="status" aria-live="polite" aria-label={label} style={{ animation: "busyIn .2s ease" }}>
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-ink-600 bg-ink-900/90 px-8 py-7 shadow-2xl">
-        <span className="relative grid h-20 w-20 place-items-center">
-          <span className="absolute inset-0 rounded-full border-[3px] border-ink-700" />
+    <div className="fixed inset-0 z-[95] grid place-items-center bg-black/70 backdrop-blur-lg" role="status" aria-live="polite" aria-label={label} style={{ animation: "busyIn .2s ease" }}>
+      <div className="flex flex-col items-center gap-4 px-8 py-7 text-white">
+        <span className="relative grid h-24 w-24 place-items-center">
+          <span className="absolute inset-0 rounded-full border-[3px] border-white/15" />
           <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-brand-400 border-r-brand-400/60" style={{ animationDuration: ".9s" }} />
           {logoOn && <span className="grid place-items-center" style={{ animation: "busyPulse 1.6s ease-in-out infinite" }}>{logo}</span>}
         </span>
-        <b className="max-w-[18rem] text-center text-[15px] text-ink-100">{label}</b>
-        <span className="text-[12.5px] text-ink-400">{secs >= 3 ? `${secs}s · this can take a minute` : "Please wait"}</span>
-        <button type="button" data-no-busy className="text-[12.5px] text-ink-400 underline hover:text-ink-100" onClick={() => setHidden(true)}>Hide (it keeps working)</button>
+        <b className="max-w-[18rem] text-center text-[15px] text-white">{label}</b>
+        <span className="text-[12.5px] text-white/65">{secs >= 3 ? `${secs}s · this can take a minute` : "Please wait"}</span>
+        <button type="button" data-no-busy className="text-[12.5px] text-white/65 underline hover:text-white" onClick={() => setHidden(true)}>Hide (it keeps working)</button>
       </div>
     </div>, document.body);
 }
@@ -68,4 +68,10 @@ export function LoaderCard() {
       <p className="text-[12.5px] text-ink-400">{on ? "On: the logo loader shows while the Studio starts and while a button is still working." : "Off: no logo opening on the Projects page; the Studio shows its page outlines (skeletons) while it loads, and buttons just say what they're doing (Saving…, Publishing…). Site admin pages keep their own loader."}</p>
     </section>
   );
+}
+
+/** A project's own logo for the loader: its icon or logo picture, or its initials on a soft disc. */
+export function ProjectMark({ src, name }: { src?: string; name: string }) {
+  return src ? <img src={src} alt="" className="h-14 w-14 rounded-full bg-white object-contain p-1" />
+    : <span className="grid h-14 w-14 place-items-center rounded-full bg-white/15 text-[17px] font-extrabold text-white">{name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("") || "•"}</span>;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BusyOverlay } from "../ui/BusyOverlay";
+import { BusyOverlay, ProjectMark } from "../ui/BusyOverlay";
 import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
 import { TourHost, type TourStep } from "../ui/Tour";
@@ -475,7 +475,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
 
   return (
     <div className="flex h-[100dvh] flex-col">
-      <BusyOverlay logo={<Logo size={20} />} />
+      <BusyOverlay logo={(() => { const m = draft?.brand?.icon || draft?.brand?.logo, src = m?.path ? img(m) : /^(https:|data:image\/)/i.test(String(m?.url || "")) ? String(m.url) : ""; return src || info.name ? <ProjectMark src={src} name={info.name || ""} /> : <Logo size={20} />; })()} />
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}{info.diy && <DiyPill code={info.diy} />}</span>
         <span className="text-xs text-ink-400">{tpl.name} · Picaffectz Web Studio</span>
@@ -490,9 +490,9 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
           <button type="button" role="switch" aria-checked={!!draft.maintenance?.on} className={`btn btn-sm ${draft.maintenance?.on ? "border-amber-400/60 text-amber-200" : ""}`} title="Shows a maintenance page to visitors instead of the site. Takes effect when you publish. Its text is under Publish & admin." onClick={() => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); }}>Maintenance: {draft.maintenance?.on ? "On" : "Off"}</button>
           {dirty || !draftSha
             ? <button type="button" className="btn btn-sm" disabled={!dirty} onClick={async () => { if (await confirm("Discard unsaved changes?", draftSha ? "The editor goes back to your last saved draft." : "Your edits since the last save will be lost.", "Discard", true)) { setDraft(clone(base)); setV(0); setSavedV(0); } }}>Discard</button>
-            : <button type="button" className="btn btn-sm" disabled={saving} onClick={dropDraft}>Delete draft</button>}
-          <button type="button" className="btn btn-sm" data-tour="save" disabled={!dirty || saving} onClick={saveDraft} title="Saves a draft in the site's repository. The live site doesn't change.">Save</button>
-          <button type="button" className="btn btn-pri btn-sm" data-tour="publish" disabled={(!dirty && !draftSha) || saving || !mayEdit} onClick={save} title={mayEdit ? "Makes your changes live." : "Your role can't save changes to this site. Ask its Administrator (Role Management)."}>Save &amp; publish</button>
+            : <button type="button" className="btn btn-sm" disabled={saving} aria-busy={saving} data-busy-label="Deleting the draft…" onClick={dropDraft}>Delete draft</button>}
+          <button type="button" className="btn btn-sm" data-tour="save" disabled={!dirty || saving} aria-busy={saving} data-busy-label="Saving the draft…" onClick={saveDraft} title="Saves a draft in the site's repository. The live site doesn't change.">Save</button>
+          <button type="button" className="btn btn-pri btn-sm" data-tour="publish" disabled={(!dirty && !draftSha) || saving || !mayEdit} aria-busy={saving} data-busy-label="Saving and publishing…" onClick={save} title={mayEdit ? "Makes your changes live." : "Your role can't save changes to this site. Ask its Administrator (Role Management)."}>Save &amp; publish</button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={async () => { if (dirty && !(await confirm("Sign out with unsaved changes?", "Your edits since the last save will be lost.", "Sign out", true))) return; toast("Signed out"); onSignOut(); }} title="Sign out of this site's admin on this device">Sign out</button>
         </div>
       </header>

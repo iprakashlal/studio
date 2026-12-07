@@ -421,7 +421,7 @@
     "contact": "Contact"
   },
   "cms": {
-    "adminPage": "admin"
+    "adminPage": "studio"
   },
   "poweredBy": {
     "show": true

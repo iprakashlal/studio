@@ -75,6 +75,11 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   if (draft?.theme && Natural) Object.assign(draft.theme, Natural.theme(draft.theme));
   const [cat, setCat] = useState(tpl.schema[0].id);
   // Modify web components: one component open by itself (only its own cards), reached from the tree in the menu.
+  // The old standard admin page name reads as what it is now: studio.
+  if (draft?.cms && /^\s*admin(\.html?)?\s*$/i.test(String(draft.cms.adminPage ?? ""))) draft.cms.adminPage = "studio";
+  // Cards fold away on their title; what is folded is remembered on this device.
+  const [shut, setShut] = useState<Record<string, true>>(() => { try { return JSON.parse(localStorage.getItem("editor-cards-shut") || "{}") || {}; } catch { return {}; } });
+  const fold = (k: string) => setShut((m) => { const n = { ...m }; if (n[k]) delete n[k]; else n[k] = true; try { localStorage.setItem("editor-cards-shut", JSON.stringify(n)); } catch { /* private mode */ } return n; });
   const [only, setOnly] = useState<{ key: string; label: string; where: string; refs: { cat: string; title: string }[] } | null>(null), [selKey, setSelKey] = useState("");
   /** Opens a section whole (the plain menu, search, a jump from the preview). */
   const goCat = (id: string) => { setOnly(null); setSelKey(""); setCat(id); };
@@ -312,15 +317,20 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               const span: boolean[] = []; if (full) { let i = 0; while (i < list.length) { if (bigCard(list[i].card.fields) || i + 1 >= list.length || bigCard(list[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
               // Every card here is hidden for now (with the live preview off, the theme and layout settings are): say so instead of a blank page.
               if (!list.length) return <p className={`rounded-xl border border-ink-700 bg-ink-900/60 px-4 py-3 text-sm text-ink-300 ${full ? "xl:col-span-2" : ""}`}>{noLook ? "The theme and layout settings are shown with the live preview. Choose Show preview at the top to change them." : "Nothing to set here right now."}</p>;
-              return list.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); return (
-              <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${full && span[ci] ? "xl:col-span-2" : ""}`}>
-                <h3 className="text-[15px] font-extrabold">{card.title}</h3>
+              return list.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !!shut[ck] && !only; return (
+              <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${full && span[ci] ? "xl:col-span-2" : ""} ${closed ? "self-start" : ""}`}>
+                <h3 className="text-[15px] font-extrabold"><button type="button" className="-m-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left hover:bg-ink-800/60" aria-expanded={!closed} onClick={() => fold(ck)}>
+                  <span className="min-w-0 flex-1">{card.title}</span>
+                  <svg viewBox="0 0 24 24" className={`h-4 w-4 flex-none text-ink-400 transition-transform ${closed ? "" : "rotate-180"}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+                </button></h3>
+                <div className={closed ? "hidden" : "flex min-w-0 flex-col gap-4"}>
                 <DefaultsLock root={draft} secs={secs} quiet={quiet} onChange={onChange} site={site}>{(use) => {
                   if (!use) return card.fields.map((f, i) => <FieldView key={i} f={f} obj={draft} base={from} />);
                   // The fields the Studio's default sets are shown locked; the rest of the card stays this site's own.
                   const owns = ownsOf(draft.studioDefaults.kind, following(draft).filter((x) => secs.includes(x)), from);
                   return splitFields(card.fields, owns).map(({ f, own }, i) => own ? <Locked key={i}><FieldView f={f} obj={draft} base={from} /></Locked> : <FieldView key={i} f={f} obj={draft} base={from} />);
                 }}</DefaultsLock>
+                </div>
               </section>
             ); }); })()}
             {only ? null : full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}

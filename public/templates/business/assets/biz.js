@@ -20,7 +20,7 @@ const DEFAULT = {
     cursor: "none", loader: "none", textfx: "none", hoverfx: "none", scrollfx: "none", overlay: "none", herofx: "none", loaderOn: "both",
     introBg: "", introFg: "", introTitle: "", introFont: "display", introCase: "upper", logoRadius: 22, scrollEase: "light", lineBreaks: "typed",
   },
-  cms: { adminPage: "admin" },
+  cms: { adminPage: "studio" },
   poweredBy: { show: true },
   brand: { name: "Picaffectz", tagline: "Strategy, design and engineering for growing companies", logo: null, showName: true },
   site: { multiPage: false, crumbs: true, pageLabels: { home: "Home", services: "Services", products: "Products", work: "Work", about: "About", contact: "Contact" } },

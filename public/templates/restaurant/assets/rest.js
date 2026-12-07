@@ -22,7 +22,7 @@ const DEFAULT = {
     cursor: "none", loader: "none", textfx: "none", hoverfx: "none", scrollfx: "none", overlay: "none", herofx: "none", loaderOn: "both",
     introBg: "", introFg: "", introTitle: "", introFont: "display", introCase: "upper", logoRadius: 50, scrollEase: "light", lineBreaks: "typed",
   },
-  cms: { adminPage: "admin" },
+  cms: { adminPage: "studio" },
   poweredBy: { show: true },
   brand: { name: "Picaffectz", tagline: "Slow-cooked food, served warm", logo: null, showName: true },
   site: { multiPage: false, crumbs: true, mobileBar: true, pageLabels: { home: "Home", menu: "Menu", about: "Our story", gallery: "Gallery", contact: "Visit & book" } },

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TEMPLATES } from "../schema";
 import { Ctx, FieldView, type EditorCtx } from "../editor/fields";
-import { LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { ADMIN_ALLOW, PKGS, adminFeatures, defaultPkg, inPackage, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
@@ -98,7 +98,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
             <div className="min-w-0 flex-1"><h3 className="text-[16px] font-extrabold">{meta.label} <span className="font-semibold text-ink-400">· {TYPE_NAME[kind]}</span></h3><p className="mt-0.5 text-sm text-ink-400">{meta.desc}</p></div>
           </div>
           <Toggle id={`pd-${kind}-${sec}`} checked={secOn(S)} onChange={turn} label={`Give this to every ${TYPE_NAME[kind]} project`} />
-          {secOn(S) && <p className="-mt-2 text-[12.5px] text-ink-400">{sec === "mail" ? `Every ${TYPE_NAME[kind]} site uses the Studio's Resend (Project defaults → Studio → Email (Resend)). Choose Custom below only if ${TYPE_NAME[kind]} sites should send from another Resend; a site that chose its own Custom keeps it.` : sec === "msg"
+          {secOn(S) && <p className="-mt-2 text-[12.5px] text-ink-400">{sec === "adminfeat" ? `Every ${TYPE_NAME[kind]} project gets the package chosen below at its next publish or Push updates. In a project's editor (Settings → Admin page → Features in this site's admin page) you can give that one site another package, or tick its features by hand. A project that already hides or allows something of its own stays as it is until you choose a package for it.` : sec === "mail" ? `Every ${TYPE_NAME[kind]} site uses the Studio's Resend (Project defaults → Studio → Email (Resend)). Choose Custom below only if ${TYPE_NAME[kind]} sites should send from another Resend; a site that chose its own Custom keeps it.` : sec === "msg"
             ? `Every ${TYPE_NAME[kind]} site on the Studio's database that follows this section uses the account below instead of its own. To let one site use its own, switch “Use the Studio's default” off in that project's editor.`
             : `At the next publish or Push updates this replaces that part of every ${TYPE_NAME[kind]} site, except projects where you switched “Use the Studio's default” off (in that project's editor). Site owners see it locked in their admin page.`}{sec === "pay" ? ` Gateway keys saved below are used by the ${TYPE_NAME[kind]} sites on the Studio's database that follow this section, so their payments go to those accounts: check them before you save.` : ""}</p>}
           {!secOn(S) ? <p className="rounded-lg border border-dashed border-ink-600 px-3 py-3 text-sm text-ink-400">Switched off: each site keeps its own {meta.label.toLowerCase()}.</p>
@@ -115,6 +115,7 @@ function Body({ kind, sec, S, where, bump, demo }: { kind: string; sec: PdId; S:
   if ((sec === "mail" || sec === "msg") && where === null) return noDb;
   if (sec === "mail") return <MailForm where={where} studio bare type={TYPE_NAME[kind]} />;
   if (sec === "msg") return <div className="flex flex-col gap-4"><WhatsAppForm where={where} kind="site" /><SmsForm where={where} kind="site" /></div>;
+  if (sec === "adminfeat") return <Packages kind={kind} v={(S.v ||= { def: "ultimate", tier: {} })} bump={bump} />;
   if (sec === "privacy" || sec === "terms") {
     const v = (S.v ||= { text: "" });
     return (
@@ -163,6 +164,54 @@ function StudioTab({ repo, demo, badge, pages, where }: { repo: Repo; demo?: boo
       {here === "emails" && <StudioEmails key="studio" repo={repo} demo={demo} group="studio" />}
       {here === "pages" && <div className="max-w-5xl">{pages}</div>}
       {here === "badge" && <div className="max-w-5xl">{badge}</div>}
+    </div>
+  );
+}
+
+/** Site admin Features: for one website type, the package every project starts with, and the smallest package each
+ *  feature of a site's own admin page comes with (Pro has everything in Basic; Ultimate has everything in Pro). */
+function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void }) {
+  v.tier = v.tier && typeof v.tier === "object" ? v.tier : {};
+  const rows = adminFeatures(kind), groups = [...new Set(rows.map((r) => r[2]))], def = defaultPkg(v);
+  const all = [...rows.map((r) => r[0]), ...ADMIN_ALLOW.map((a) => a[0])];
+  const count = (p: Pkg) => all.filter((id) => inPackage(v, id, p)).length;
+  const setTier = (id: string, t: string) => { v.tier = { ...v.tier, [id]: t }; bump(); };
+  const OPTS: [string, string][] = [...PKGS.map((p) => [p.id, p.label] as [string, string]), ["off", "None"]];
+  const row = (id: string, label: string, hint?: string) => { const t = tierOf(v, id); return (
+    <div key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-ink-800 py-2 first:border-t-0">
+      <span className="min-w-[10rem] flex-1 text-[13px] font-semibold text-ink-100">{label}{hint && <span className="block font-normal text-ink-400">{hint}</span>}</span>
+      <span className="flex flex-none rounded-lg border border-ink-600 p-0.5" role="radiogroup" aria-label={`${label}: comes with`}>
+        {OPTS.map(([o, name]) => (
+          <label key={o} className={`cursor-pointer rounded-md px-2.5 py-1 text-[12.5px] font-semibold transition focus-within:ring-2 focus-within:ring-brand-400 ${t === o ? (o === "off" ? "bg-ink-700 text-ink-100" : "bg-brand-500 text-white") : "text-ink-400 hover:text-ink-100"}`}>
+            <input type="radio" className="sr-only" name={`pkg-${kind}-${id}`} checked={t === o} onChange={() => setTier(id, o)} />{name}</label>))}
+      </span>
+    </div>); };
+  return (
+    <div className="flex flex-col gap-4">
+      <fieldset className="rounded-xl border border-brand-400/40 bg-brand-500/10 p-3">
+        <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-300">Package every {TYPE_NAME[kind]} project gets</legend>
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Default package">
+          {PKGS.map((p) => (
+            <label key={p.id} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 ${def === p.id ? "border-brand-400 bg-brand-500/20" : "border-ink-600 hover:border-ink-400"}`}>
+              <input type="radio" name={`pkg-def-${kind}`} className="mt-1 accent-brand-500" checked={def === p.id} onChange={() => { v.def = p.id; bump(); }} />
+              <span className="min-w-0"><span className="block text-sm font-extrabold text-ink-100">{p.label}</span><span className="block text-[12.5px] text-ink-400">{p.has}</span><span className="mt-1 block text-[12.5px] font-semibold text-ink-200">{count(p.id)} of {all.length} features</span></span>
+            </label>))}
+        </div>
+      </fieldset>
+      <p className="text-[13px] text-ink-300">For each feature, choose the smallest package it comes with. A feature in Basic is also in Pro and Ultimate; one in Pro is also in Ultimate. “None” keeps it out of every package: only the Studio sees it, unless you tick it for one project by hand.</p>
+      {groups.map((g) => (
+        <fieldset key={g} className="rounded-lg border border-ink-700 px-3 pb-1 pt-2">
+          <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">{g}</legend>
+          {rows.filter((r) => r[2] === g).map(([id, label]) => row(id, label))}
+        </fieldset>))}
+      <fieldset className="rounded-lg border border-ink-700 px-3 pb-1 pt-2">
+        <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">Extras</legend>
+        {ADMIN_ALLOW.map(([id, label, hint]) => row(id, label, hint))}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <button type="button" className="btn btn-sm" onClick={() => { v.tier = {}; bump(); }}>Reset (everything in Basic, extras in None)</button>
+        <span className="text-ink-400">The Studio always shows everything. Anything already set up on a site keeps working when its section is hidden.</span>
+      </div>
     </div>
   );
 }

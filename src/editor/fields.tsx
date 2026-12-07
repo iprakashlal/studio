@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ADMIN_EXTRAS, PKGS, adminFeatures, applyPackage, defaultPkg, sitePkg } from "../lib/projdefaults";
 import { ThemeDrawer, ThemeGallery, ThemeSwatch } from "../themes/ThemeGallery";
 import { ThemeFromRef } from "./ThemeFromRef";
 import { BulkPhotos } from "./BulkPhotos";
@@ -1218,20 +1219,32 @@ function CodeTemplateField() {
 
 /** Studio only: tick the sections this site's own admin page shows. Unticked ones are listed in content.cms.hide and
  *  left out of that admin page's menu (the Studio always shows everything). */
-export const ADMIN_EXTRAS: [string, string, string][] = [["analytics", "Analytics", "Insights"], ["enquiries", "Enquiries", "Forms & records"], ["warranty-records", "Warranty records", "Forms & records"], ["orders", "Orders", "Shop"], ["customers", "Customers", "Shop"], ["customer-data", "Customer Data", "Forms & records"]];
+export { ADMIN_EXTRAS };
 function AdminSectionsField() {
   const { tpl, root, bump } = useCtx();
   root.cms = root.cms || {};
   const hide: string[] = Array.isArray(root.cms.hide) ? root.cms.hide : [];
   const allow: string[] = Array.isArray(root.cms.allow) ? root.cms.allow : [];
-  const rows: [string, string, string][] = [...tpl.schema.filter((c) => (!c.showIf || c.showIf(root)) && !c.siteIf).map((c) => [c.id, c.site?.label || c.label, c.site?.group || c.group] as [string, string, string]),
-    ...ADMIN_EXTRAS.filter(([id]) => (id === "customer-data" ? tpl.id === "store" || tpl.id === "restaurant" : id === "orders" || id === "customers" ? tpl.id === "store" : id === "enquiries" ? tpl.id === "business" || tpl.id === "restaurant" || tpl.id === "events" : id === "warranty-records" ? tpl.id !== "portfolio" && tpl.id !== "restaurant" && tpl.id !== "events" : tpl.id !== "portfolio"))];
+  const rows = adminFeatures(tpl.id, root);
+  // Packages (Settings → Project defaults → Site admin Features): this site takes one, or is ticked by hand.
+  const PV = Array.isArray(root.studioDefaults?.on) && root.studioDefaults.on.includes("adminfeat") ? root.studioDefaults.v?.adminfeat : null, pkg = PV ? sitePkg(root) : "custom";
+  const pick = (v: string) => { root.cms.pkg = v; if (v !== "custom") applyPackage(root, tpl.id, PV); bump(); };
+  const byHand = () => { if (PV) root.cms.pkg = "custom"; };
   const groups = [...new Set(rows.map((r) => r[2]))];
-  const set = (next: string[]) => { root.cms.hide = next; bump(); };
+  const set = (next: string[]) => { byHand(); root.cms.hide = next; bump(); };
   const toggle = (id: string) => set(hide.includes(id) ? hide.filter((x) => x !== id) : [...hide, id]);
   return (
     <div className="flex flex-col gap-3" aria-label="Features in this site's admin page">
       <p className="text-[13px] text-ink-300">Untick what this site's owner shouldn't see in their admin page. It applies to this site only, the next time you publish. The Studio keeps showing everything, and anything already set up keeps working on the site.</p>
+      {PV && <fieldset className="rounded-lg border border-brand-400/40 bg-brand-500/10 p-3" aria-label="Package">
+        <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-300">Package</legend>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Package for this site">
+          {([["default", `${tpl.name || "Type"} default (${PKGS.find((x) => x.id === defaultPkg(PV))!.label})`], ...PKGS.map((x) => [x.id, x.label]), ["custom", "Custom"]] as [string, string][]).map(([id, label]) => (
+            <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${pkg === id ? "border-brand-400 bg-brand-500/20 text-ink-100" : "border-ink-600 text-ink-300 hover:text-ink-100"}`}>
+              <input type="radio" name="site-admin-pkg" className="accent-brand-500" checked={pkg === id} onChange={() => pick(id)} />{label}</label>))}
+        </div>
+        <p className="mt-2 text-[12.5px] text-ink-400">{pkg === "custom" ? "This site's features are ticked by hand below and stay as they are when the packages change. Choose a package to go back to it." : "The ticks below come from the package (Settings → Project defaults → Site admin Features) and follow it when it changes. Tick or untick anything to make this site Custom."}</p>
+      </fieldset>}
       {groups.map((g) => (
         <fieldset key={g} className="rounded-lg border border-ink-700 p-3">
           <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">{g}</legend>
@@ -1254,9 +1267,9 @@ function AdminSectionsField() {
       </fieldset>
       <fieldset className="rounded-lg border border-ink-700 p-3" aria-label="Extras for this site's admin page">
         <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">Extras (off unless ticked)</legend>
-        <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={allow.includes("customEngine")} onChange={() => { root.cms.allow = allow.includes("customEngine") ? allow.filter((x) => x !== "customEngine") : [...allow, "customEngine"]; bump(); }} />
+        <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={allow.includes("customEngine")} onChange={() => { byHand(); root.cms.allow = allow.includes("customEngine") ? allow.filter((x) => x !== "customEngine") : [...allow, "customEngine"]; bump(); }} />
           <span>Custom engine for translations<span className="block text-ink-400">Lets this site's owner choose “Custom engine” under Languages → Translate with. Without it their admin page offers Cloudflare AI and the Picaffectz system only.</span></span></label>
-        <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={allow.includes("code")} onChange={() => { root.cms.allow = allow.includes("code") ? allow.filter((x) => x !== "code") : [...allow, "code"]; bump(); }} />
+        <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={allow.includes("code")} onChange={() => { byHand(); root.cms.allow = allow.includes("code") ? allow.filter((x) => x !== "code") : [...allow, "code"]; bump(); }} />
           <span>Code Update<span className="block text-ink-400">Shows the “Code Update” section in this site's admin page, so its owner can edit and run their own copy of the site's code. Without it only the Studio can change that code; what is already saved keeps working either way.</span></span></label>
       </fieldset>
       <div className="flex flex-wrap items-center gap-2 text-[13px]"><button type="button" className="btn btn-sm" disabled={!hide.length} onClick={() => set([])}>Show everything</button><span className="text-ink-400">{hide.length ? `${hide.length} hidden` : "Everything is shown"}</span></div>

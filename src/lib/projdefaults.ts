@@ -14,7 +14,7 @@ import { LEGAL_PAGES, identity, privacyText, termsText, type LegalKind } from ".
 import { staticPageDefault } from "../schema/common";
 import { clone, getP, setP } from "./util";
 
-export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout";
+export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat";
 export type PdSec = { on?: boolean; /** Content sections: the values (a part of a site's content; privacy/terms: { text }). */ v?: any };
 export type PdKind = Partial<Record<PdId, PdSec>>;
 export type ProjectDefaults = Record<string, PdKind>;
@@ -32,6 +32,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "formprivacy", label: "Form consent & spam", desc: "The tick box on forms and checkout, what waits for consent (Google Fonts and Maps), and spam protection." },
   { id: "footer", label: "Footer credit", desc: "The legal or credit line at the bottom of every page, and whether the “Powered by” badge shows. {name} becomes the site's name; {year} the current year." },
   { id: "gst", label: "GST invoices & tax", desc: "Tax on prices, GST invoice settings, and the invoice's look and wording. Each business's own GSTIN, name, address, PAN, logo, signature and bank details stay its own." },
+  { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
 ];
 export const PD_LABEL = Object.fromEntries(PD_SECTIONS.map((s) => [s.id, s.label])) as Record<PdId, string>;
@@ -66,7 +67,7 @@ export function pdSections(kind: string): PdId[] {
   return PD_SECTIONS.map((s) => s.id).filter((id) => {
     if (id === "privacy" || id === "terms") return has("legal");
     if (id === "msg") return kind !== "portfolio";
-    if (id === "mail") return true;
+    if (id === "mail" || id === "adminfeat") return true;
     return pdPaths(kind, id).length > 0;
   });
 }
@@ -138,6 +139,7 @@ export function fillStandard(kind: string, v: any): boolean {
 /** What the Studio's Settings show first when a section is switched on: the template's own standard values. */
 export function pdSeed(kind: string, sec: PdId, base: any): any {
   if (sec === "privacy" || sec === "terms") return { text: legalTemplate(kind, sec) };
+  if (sec === "adminfeat") return { def: "ultimate", tier: {} };
   const v: any = {};
   for (const p of pdPaths(kind, sec)) { const x = getP(base, p); if (x !== undefined) setP(v, p, clone(x)); }
   if (sec === "emails") fillStandard(kind, v);
@@ -220,6 +222,7 @@ export const followsSec = (c: any, s: PdId) => following(c).includes(s);
 export function applySection(c: any, sec: PdId): void {
   const D = c?.studioDefaults, kind = D?.kind, v = D?.v?.[sec];
   if (!kind || v == null) return;
+  if (sec === "adminfeat") { applyPackage(c, kind, v); return; }
   if (sec === "privacy" || sec === "terms") {
     if (!String(v.text || "").trim()) return;
     const meta = LEGAL_PAGES[sec];
@@ -261,4 +264,52 @@ export function cardSections(c: any, catId: string, card: Card): PdId[] {
   const f: PdId[] = Array.isArray(c?.studioDefaults?.on) ? c.studioDefaults.on : []; if (!f.length) return [];
   const kind = c.studioDefaults.kind;
   return f.filter((s) => splitFields(card.fields, ownsOf(kind, [s], catId)).some((x) => x.own));
+}
+
+// ---- Site admin Features: packages of what a site's own admin page shows
+export type Pkg = "basic" | "pro" | "ultimate";
+export const PKGS: { id: Pkg; label: string; has: string }[] = [
+  { id: "basic", label: "Basic", has: "The essentials" },
+  { id: "pro", label: "Pro", has: "Everything in Basic, and more" },
+  { id: "ultimate", label: "Ultimate", has: "Everything in Pro, and more" },
+];
+const RANK: Record<string, number> = { basic: 1, pro: 2, ultimate: 3 };
+/** Sections that aren't in a template's own list but have a place in the admin page's menu: [id, label, group]. */
+export const ADMIN_EXTRAS: [string, string, string][] = [["analytics", "Analytics", "Insights"], ["enquiries", "Enquiries", "Forms & records"], ["warranty-records", "Warranty records", "Forms & records"], ["orders", "Orders", "Shop"], ["customers", "Customers", "Shop"], ["customer-data", "Customer Data", "Forms & records"]];
+/** What is off unless given (content.cms.allow): [id, label, what it does]. */
+export const ADMIN_ALLOW: [string, string, string][] = [
+  ["customEngine", "Custom engine for translations", "Lets the site's owner choose “Custom engine” under Languages → Translate with."],
+  ["code", "Code Update", "Shows the “Code Update” section, so the owner can edit and run their own copy of the site's code."],
+];
+/** The features a site's admin page can show for a website type: [id, label, group]. With a site's content, the ones that site has. */
+export function adminFeatures(kind: string, root?: any): [string, string, string][] {
+  const S = TEMPLATES[kind]?.schema || [];
+  return [...S.filter((c) => (!root || !c.showIf || c.showIf(root)) && !c.siteIf).map((c) => [c.id, c.site?.label || c.label, c.site?.group || c.group] as [string, string, string]),
+    ...ADMIN_EXTRAS.filter(([id]) => (id === "customer-data" ? kind === "store" || kind === "restaurant" : id === "orders" || id === "customers" ? kind === "store" : id === "enquiries" ? kind === "business" || kind === "restaurant" || kind === "events" : id === "warranty-records" ? kind !== "portfolio" && kind !== "restaurant" && kind !== "events" : kind !== "portfolio"))];
+}
+/** The smallest package a feature comes with ("off": in none). Menu sections start in Basic; the extras start in none. */
+export const tierOf = (v: any, id: string): Pkg | "off" => { const t = v?.tier?.[id]; return t === "basic" || t === "pro" || t === "ultimate" || t === "off" ? t : ADMIN_ALLOW.some((a) => a[0] === id) ? "off" : "basic"; };
+export const inPackage = (v: any, id: string, pkg: Pkg) => { const t = tierOf(v, id); return t !== "off" && RANK[t] <= RANK[pkg]; };
+export const defaultPkg = (v: any): Pkg => (RANK[v?.def] ? v.def : "ultimate");
+/** What a site's package is: one of the three, "default" (the website type's own), or "custom" (ticked by hand in the project).
+ *  A site from before packages counts as custom when it already hides or allows something, so nothing it has changes. */
+export function sitePkg(c: any): Pkg | "default" | "custom" {
+  const x = c?.cms?.pkg; if (x === "default" || x === "custom" || RANK[x]) return x;
+  const hide = Array.isArray(c?.cms?.hide) ? c.cms.hide : [], allow = Array.isArray(c?.cms?.allow) ? c.cms.allow : [];
+  return hide.length || allow.some((a: string) => ADMIN_ALLOW.some((y) => y[0] === a)) ? "custom" : "default";
+}
+/** Writes the package's features into a site's content (content.cms.hide and .allow). A custom site is left as it is. */
+export function applyPackage(c: any, kind: string, v: any): void {
+  const which = sitePkg(c); if (which === "custom") return;
+  const pkg = which === "default" ? defaultPkg(v) : which;
+  const hide = adminFeatures(kind).map((r) => r[0]).filter((id) => !inPackage(v, id, pkg));
+  const old: string[] = Array.isArray(c?.cms?.allow) ? c.cms.allow : [], managed = ADMIN_ALLOW.map((a) => a[0]);
+  const allow = [...old.filter((a) => !managed.includes(a)), ...managed.filter((a) => inPackage(v, a, pkg))];
+  const cur: string[] = Array.isArray(c?.cms?.hide) ? c.cms.hide : [];
+  const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
+  if (same(cur, hide) && same(old, allow) && (c?.cms?.pkg || which === "default" && !hide.length)) return;
+  c.cms = c.cms || {};
+  if (hide.length) c.cms.hide = hide; else if (c.cms.hide) c.cms.hide = [];
+  if (allow.length) c.cms.allow = allow; else if (c.cms.allow) delete c.cms.allow;
+  c.cms.pkg = which;
 }

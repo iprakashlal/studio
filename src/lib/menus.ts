@@ -3,23 +3,31 @@
 // it too when "Use in the Studio" is on.
 import type { Card, Category } from "../schema/types";
 
-export type MenuItem = { id: string; label?: string; group?: string; into?: string };
-export type MenuCfg = { items: MenuItem[]; studio?: boolean };
+export type MenuItem = { id: string; label?: string; group?: string; into?: string; /** left out of the menu (v2) */ hidden?: boolean };
+/** v2 (Project defaults → Site Studio Menu): a layer on the standard menu, items for the site's own admin page and
+ *  studioItems for the Studio's editor. Without v: the older replacement menu (Settings → Customize → Admin menus). */
+export type MenuCfg = { items: MenuItem[]; studio?: boolean; v?: 2; studioItems?: MenuItem[] };
 export type Menus = Record<string, MenuCfg>;
 
 const txt = (v: unknown, n = 40) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 export function cleanMenu(m: any): MenuCfg | undefined {
   if (!m || !Array.isArray(m.items)) return undefined;
-  const seen = new Set<string>();
-  const items = m.items.map((x: any) => ({ id: txt(x?.id, 60), ...(txt(x?.label) ? { label: txt(x.label) } : {}), ...(txt(x?.group, 30) ? { group: txt(x.group, 30) } : {}), ...(txt(x?.into, 60) ? { into: txt(x.into, 60) } : {}) }))
-    .filter((x: MenuItem) => /^[\w-]+$/.test(x.id) && !seen.has(x.id) && seen.add(x.id));
+  const list = (a: any): MenuItem[] => { const seen = new Set<string>(); return (Array.isArray(a) ? a : []).map((x: any) => ({ id: txt(x?.id, 60), ...(txt(x?.label) ? { label: txt(x.label) } : {}), ...(txt(x?.group, 30) ? { group: txt(x.group, 30) } : {}), ...(txt(x?.into, 60) ? { into: txt(x.into, 60) } : {}), ...(x?.hidden === true ? { hidden: true } : {}) }))
+    .filter((x: MenuItem) => /^[\w-]+$/.test(x.id) && !seen.has(x.id) && seen.add(x.id)); };
+  const items = list(m.items);
+  if (m.v === 2) return { v: 2, items, ...(Array.isArray(m.studioItems) ? { studioItems: list(m.studioItems) } : {}) };
   return { items, ...(m.studio ? { studio: true } : {}) };
 }
 export function cleanMenus(m: any): Menus {
   const out: Menus = {};
-  for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {})) { const c = cleanMenu(v); if (/^[\w-]+$/.test(k) && c && c.items.length) out[k] = c; }
+  for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {})) { const c = cleanMenu(v); if (/^[\w-]+$/.test(k) && c && (c.items.length || c.studioItems?.length)) out[k] = c; }
   return out;
 }
+
+/** The menu the Studio's editor uses for a type: its v2 Studio list, or an older menu switched on for the Studio. */
+export const studioMenu = (c?: MenuCfg): MenuCfg | undefined => (c?.v === 2 ? (c.studioItems?.length ? { v: 2, items: c.studioItems } : undefined) : c?.studio ? c : undefined);
+/** The menu a site's own admin page uses: its v2 list for sites, or the older menu. */
+export const siteMenu = (c?: MenuCfg): MenuCfg | undefined => (c?.v === 2 ? (c.items.length ? { v: 2, items: c.items } : undefined) : c);
 
 let current: Menus = {};
 export const currentMenus = () => current;

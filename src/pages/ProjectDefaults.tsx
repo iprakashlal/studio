@@ -4,6 +4,7 @@
 // site on it that follows them. Each site's own admin page can switch a section off and keep its own.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TEMPLATES } from "../schema";
+import { SiteMenuEditor } from "./SiteMenuEditor";
 import { ThemeDrawer, ThemeGallery } from "../themes/ThemeGallery";
 import { THEMES } from "../themes/catalog";
 import { limitThemes } from "../themes/limit";
@@ -28,7 +29,10 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
   const [pd, setPd] = useState<ProjectDefaults>(() => clone(saved));
   const [kind, setKind0] = useState(() => { const k = read(KEY, "business"); return (PD_KINDS as readonly string[]).includes(k) || k === "studio" || k === "diy" ? k : "business"; });
   const secs = pdSections(kind);
-  const [sec, setSec] = useState<PdId>(secs[0]);
+  const [sec, setSec0] = useState<PdId>(secs[0]);
+  // Site Studio Menu: not one of the defaults given to projects, but listed with them.
+  const [menuOn, setMenuOn] = useState(false);
+  const setSec = (s: PdId) => { setMenuOn(false); setSec0(s); };
   const [, setN] = useState(0), bump = () => setN((n) => n + 1);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setPd(clone(saved)); }, [saved]);
@@ -96,7 +100,16 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
               <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${on ? "bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/60" : "bg-ink-600"}`} />
               <span className="flex-1 whitespace-nowrap">{m.label}</span><span className="sr-only">{on ? "(on)" : "(off)"}</span>
             </button>); })}
+          <button type="button" aria-current={menuOn ? "true" : undefined} onClick={() => setMenuOn(true)}
+            className={`flex flex-none items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold transition lg:mt-1 lg:border-t lg:border-ink-700 lg:pt-3 ${menuOn ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-800/60"}`}>
+            <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${index.menus?.[kind] ? "bg-brand-400" : "bg-ink-600"}`} />
+            <span className="flex-1 whitespace-nowrap">Site Studio Menu</span>
+          </button>
         </nav>
+        {menuOn ? <section className="card flex min-w-0 flex-col gap-4 p-5" aria-label={`Site Studio Menu for ${TYPE_NAME[kind]}`}>
+          <div><h3 className="text-[16px] font-extrabold">Site Studio Menu <span className="font-semibold text-ink-400">· {TYPE_NAME[kind]}</span></h3><p className="mt-0.5 text-sm text-ink-400">The menu of the editor, in the Studio and in sites' own admin pages: names, headings and order.</p></div>
+          <SiteMenuEditor kind={kind} typeName={TYPE_NAME[kind]} menus={index.menus || {}} studio={studio} onIndex={onIndex} demo={demo} />
+        </section> :
         <section className="card flex min-w-0 flex-col gap-4 p-5" aria-label={`${meta.label} for ${TYPE_NAME[kind]}`}>
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-1"><h3 className="text-[16px] font-extrabold">{meta.label} <span className="font-semibold text-ink-400">· {TYPE_NAME[kind]}</span></h3><p className="mt-0.5 text-sm text-ink-400">{meta.desc}</p></div>
@@ -107,7 +120,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
             : `At the next publish or Push updates this replaces that part of every ${TYPE_NAME[kind]} site, except projects where you switched “Use the Studio's default” off (in that project's editor). Site owners see it locked in their admin page.`}{sec === "pay" ? ` Gateway keys saved below are used by the ${TYPE_NAME[kind]} sites on the Studio's database that follow this section, so their payments go to those accounts: check them before you save.` : ""}</p>}
           {!secOn(S) ? <p className="rounded-lg border border-dashed border-ink-600 px-3 py-3 text-sm text-ink-400">Switched off: each site keeps its own {meta.label.toLowerCase()}.</p>
             : S.v == null && !(PD_CONN[sec] && sec !== "pay") ? <p className="text-sm text-ink-400">{seeding ? "Loading the standard wording…" : "The standard wording could not be loaded. Reload the page to try again."}</p> : <Body kind={kind} sec={sec} S={S} where={where} bump={bump} demo={demo} />}
-        </section>
+        </section>}
       </div>}
     </div>
   );

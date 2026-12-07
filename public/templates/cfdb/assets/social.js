@@ -94,7 +94,9 @@
    *  has no room of its own. Without a footer it goes at the end of the page. */
   function mount(C, o) {
     o = o || {}; Array.prototype.forEach.call(document.querySelectorAll("#site-social"), function (n) { n.remove(); });
-    var S = (C && C.social) || {}; if (!S.on) return null;
+    var S = (C && C.social) || {};
+    // Shown when switched on, or (never switched either way) as soon as it has a link: adding links is asking for them.
+    if (S.on === false || (!S.on && !(Array.isArray(S.items) && S.items.some(function (x) { return x && String(x.url || "").trim(); })))) return null;
     var html = row(S, o); if (!html) return null;
     css();
     var d = document.createElement("div"); d.id = "site-social"; d.className = "ss"; d.setAttribute("data-style", /^(badges|labels|both)$/.test(S.style) ? S.style : "badges");

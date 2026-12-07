@@ -792,7 +792,7 @@ function festival() {
 let ssP;
 function social() {
   const S = C.social || {};
-  if (!S.on && !window.SiteSocial) return;
+  if (!S.on && !(S.on !== false && Array.isArray(S.items) && S.items.some((x) => x && String(x.url || "").trim())) && !window.SiteSocial) return;
   (ssP ||= new Promise((ok, no) => { if (window.SiteSocial) return ok(); const s = document.createElement("script"); s.src = "assets/social.js"; s.onload = () => ok(); s.onerror = no; document.head.appendChild(s); }))
     .then(() => window.SiteSocial.mount(C, { footer: "footer.foot", before: ".foot-legal", imgUrl })).catch(() => {});
 }

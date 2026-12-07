@@ -314,8 +314,6 @@ for (const cat of schema) {
     card.showIf = (c) => { const k = kitOf(c); return k === "classic" ? !(cat.id === "hero" && VELOCITY_OWN.includes(card.title) && c?.theme?.layout === "velocity") : kits.includes(k); };
   }
 }
-// The footer links switch reads on until switched off: links show as soon as one is added (the page does the same).
-for (const cat of schema) for (const card of cat.cards) for (const f of card.fields as any[]) if (f && f.t === "toggle" && f.path === "social.on") f.def = true;
 // And each card in USES only with a page layout that draws its part (on top of the rule above).
 for (const cat of schema) {
   const u = USES[cat.id]; if (!u) continue;

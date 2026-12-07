@@ -197,7 +197,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
     // Anything else keeps its place after the usual headings, but always before the last three.
     const at = (g: string) => { const l = LAST.indexOf(g); if (l >= 0) return 1000 + l; const i = ORDER.indexOf(g); return i < 0 ? ORDER.length : i; };
     groups.sort((a, b) => at(a.group) - at(b.group));
-    const adv = groups.find((g) => g.group === ADV_GROUP); if (adv) { const r = (id: string) => { const i = ADV.indexOf(id); return i < 0 ? 99 : i; }; adv.items.sort((a: any, b: any) => r(a.id) - r(b.id)); }
+    const adv = groups.find((g) => g.group === ADV_GROUP); if (adv) adv.items.sort((a: any, b: any) => ADV.indexOf(a.id) - ADV.indexOf(b.id));
   }
   const ctx = useMemo<EditorCtx>(() => ({ tpl, root: draft, bump: onChange, upload, img, site, cf }), [tpl, draft, onChange, upload, img, version, site, cf?.api, cf?.site]);
   // Search the menu: section names, what each is for, card titles and the labels of the settings inside.

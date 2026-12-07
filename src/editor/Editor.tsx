@@ -48,7 +48,7 @@ function bigCard(fields: any[]): boolean {
   return walk(fields || []) || n > 6;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu, cf, noLook = false, full = false }: {
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false }: {
   tpl: TemplateDef;
   draft: any;
   version: number;
@@ -104,6 +104,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
     if ((L.attrs.hero === "media" || L.attrs.bg === "video") && th.plMedia?.kit !== kitNow)
       packMedia(L.clip, "video").then((items) => { const v = items[(kitNow.length) % Math.max(1, items.length)]; if (!v || draft.theme?.kit !== kitNow) return; draft.theme.plMedia = { kit: kitNow, url: v.url, poster: v.poster, auto: true, credit: v.credit }; onChange(); });
   }, [kitNow]);
+  // A website type whose menu is fixed (the personal portfolio) looks the same in the Studio and the site's own admin: no saved menu.
+  const menu = MENU_LAYOUTS[tpl.id]?.fixed ? undefined : savedMenu;
   // The site's own admin page leaves out the sections its Studio unticked for this site (content.cms.hide).
   const cmsHide: string[] = site && Array.isArray(draft?.cms?.hide) ? draft.cms.hide : [];
   const cmsAllow: string[] = Array.isArray(draft?.cms?.allow) ? draft.cms.allow : [];
@@ -137,7 +139,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
     setSelKey(key); setQ(""); setSheet(false); scroller.current?.scrollTo({ top: 0 });
     setTimeout(() => dispatchEvent(new CustomEvent(PREVIEW_PART_EVENT, { detail: { file: pg?.file, part: c.part } })), 60);
   };
-  const openMore = (id: string) => { const e = entryOf(id); if (!e) return; setOnly(null); setCat(e.id); setSelKey("more/"); setQ(""); setSheet(false); };
+  const openMore = (id: string) => { const e = entryOf(id); if (!e) return; setOnly(null); setCat(e.id); setSelKey("more/" + id); setQ(""); setSheet(false); };
   const scroller = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   useEffect(() => {

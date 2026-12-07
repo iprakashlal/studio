@@ -27,6 +27,12 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
   return (
     <div className="flex flex-col gap-0.5" aria-label={tree.def.label}>
       {shared(tree.def.head)}
+      {tree.def.afterHead && onMore && (
+        <button type="button" onClick={() => onMore(tree.def.afterHead!.open)} aria-current={sel === "more/" + tree.def.afterHead.open ? "page" : undefined} className={`${ROW} py-2 pl-3 pr-2 text-[13.5px] font-semibold md:py-1.5 md:text-[13px] ${tone(sel === "more/" + tree.def.afterHead.open)}`}>
+          <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5 flex-none text-ink-500" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="5" width="16" height="5.5" rx="1.5" /><rect x="4" y="13.5" width="16" height="5.5" rx="1.5" /></svg>
+          <span className="min-w-0 flex-1 truncate">{tree.def.afterHead.label}</span>
+        </button>
+      )}
       {tree.pages.map((p) => {
         const open = openPage === p.id, fixed = (p.fixed || []).filter(tree.usable), parts = p.parts.filter(tree.usable);
         const ids = parts.map((c) => c.id), order = p.order ? orderOf(p.order.get(content), ids) : ids;
@@ -67,7 +73,7 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
         );
       })}
       {tree.def.more && onMore && <>
-        <button type="button" onClick={() => onMore(tree.def.more!.open)} aria-current={sel === "more/" ? "page" : undefined} className={`${ROW} py-2 pl-3 pr-2 text-[13.5px] font-semibold md:py-1.5 md:text-[13px] ${tone(sel === "more/")}`}><Chev open={false} /><span className="min-w-0 flex-1 truncate">{tree.def.more.label}</span></button>
+        <button type="button" onClick={() => onMore(tree.def.more!.open)} aria-current={sel === "more/" + tree.def.more.open ? "page" : undefined} className={`${ROW} py-2 pl-3 pr-2 text-[13.5px] font-semibold md:py-1.5 md:text-[13px] ${tone(sel === "more/")}`}><Chev open={false} /><span className="min-w-0 flex-1 truncate">{tree.def.more.label}</span></button>
         {tree.def.more.add &&         <button type="button" onClick={() => onMore(tree.def.more!.open)} className={`${ROW} py-2 pl-3 pr-2 text-[13px] font-semibold text-brand-300 hover:bg-ink-800 md:py-1.5 md:text-[12.5px]`}>{tree.def.more.add}</button>}
       </>}
       {shared(tree.def.foot)}

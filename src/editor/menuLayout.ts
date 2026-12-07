@@ -10,7 +10,8 @@ const rowFor = (r: Row, site?: boolean): [string, string | undefined, string | u
 export type MenuLayout = { groups: string[]; rows: Row[]; /** The headings' whole order (before Publish, Settings and Advanced), when it isn't the usual one. */ order?: string[];
   /** Sections placed by these rows even when the Studio saved its own admin menu for this type: "move" (heading and name)
    *  or "name" (the name only); studio: the same, in the Studio only. */ force?: Record<string, "move" | "name">; studio?: Record<string, "move" | "name">;
-  /** With a saved admin menu too, leave out the sections the components tree already shows (as the standard menu does). */ treeAlways?: boolean };
+  /** With a saved admin menu too, leave out the sections the components tree already shows (as the standard menu does). */ treeAlways?: boolean;
+  /** Always this menu, in the Studio and the site's own admin alike: a saved admin menu doesn't change it. */ fixed?: boolean };
 /** A saved admin menu, with the sections the layout always places (force) moved to their headings. */
 export function applyForced(L: MenuLayout | undefined, nav: NavEntry[], site?: boolean): NavEntry[] {
   const how = { ...(L?.force || {}), ...(!site ? L?.studio || {} : {}) };
@@ -65,19 +66,19 @@ const PORTFOLIO: Row[] = [
   ["contact", "Pages & navigation", "Pages"], ["social", "Pages & navigation"],
   // Look & feel
   ["look", "Look & feel"], ["velocity", "Look & feel"], ["theme", "Look & feel"],
-  // Features: festival greetings and languages (in the site's own admin: languages; the festival overlay stays under Look & feel)
-  ["festival", "Features", undefined, "Festival Greeting", { group: "Look & feel", label: "" }], ["languages", "Features"],
+  // Features: festival greetings and languages
+  ["festival", "Features", undefined, "Festival Greeting"], ["languages", "Features"],
   // Analytics: how the site is doing and how it shows in search and when shared
   ["analytics", "Analytics", undefined, "Insights"], ["seo", "Analytics"],
   // Legal content
   ["consent", "Legal content"], ["legal", "Legal content"],
   // Settings
-  ["cms", "Settings", undefined, "Site studio", { label: "Publish & Handling" }], ["people", "Settings", undefined, undefined, { label: "Access Management" }], ["backup", "Settings"], ["account", "Settings"],
-  ["code", "Settings", undefined, "Raw code", { label: "" }],
+  ["cms", "Settings", undefined, "Site studio", { label: "Publish & Handling" }], ["people", "Settings", undefined, "Access Management"], ["backup", "Settings"], ["account", "Settings"],
+  ["code", "Settings", undefined, "Raw code"],
   // Advanced configuration (with the sign-in people, email and payment setup the editor adds there)
   ["domain", "Advanced configuration"], ["emails", "Advanced configuration"], ["linkedin", "Advanced configuration", undefined, "Import from LinkedIn"],
-  // In the Studio, Chat, badges & code and Custom site & code blocks too (the site's own admin keeps them where they were)
-  ["features", "Advanced configuration", undefined, undefined, { group: "Email & chat" }], ["custom", "Advanced configuration", undefined, undefined, { group: "Pages & navigation" }],
+  // Chat, badges & code and Custom site & code blocks too
+  ["features", "Advanced configuration"], ["custom", "Advanced configuration"],
 ];
 export const MENU_LAYOUTS: Record<string, MenuLayout> = {
   restaurant: { groups: ["Orders & guests", "Menu & dishes", "Online ordering", "Website pages", "Hours & contact", "Look & feel", "Email & chat", "Settings"], rows: RESTAURANT },
@@ -86,7 +87,7 @@ export const MENU_LAYOUTS: Record<string, MenuLayout> = {
     order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
   portfolio: { groups: ["Pages & navigation", "Look & feel", "Email & chat", "Analytics", "Legal content", "Features", "Settings"], rows: PORTFOLIO,
     order: ["Look & feel", "Pages & navigation", "Email & chat", "Analytics", "Legal content", "Features"],
-    treeAlways: true,
+    treeAlways: true, fixed: true,
     force: { layout: "name", analytics: "move", seo: "move", consent: "move", legal: "move", domain: "move", emails: "move", linkedin: "move", languages: "move", cms: "name", people: "name", code: "name" },
     studio: { festival: "move", features: "move", custom: "move" } },
 };

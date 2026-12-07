@@ -17,7 +17,8 @@
     ".sv-center .sv-in{max-width:900px}.sv-wide .sv-in{max-width:1400px}.sv-full{padding:0}.sv-full .sv-in{max-width:none;padding:0}",
     ".sv-box{position:relative;width:100%;aspect-ratio:var(--sv-r,16/9);background:#0b0d14;overflow:hidden;border-radius:var(--sv-rad,0px);box-shadow:0 18px 50px rgba(0,0,0,.16)}",
     ".sv-full .sv-box{border-radius:0;box-shadow:none;max-height:92vh}.sv-box[data-r='9:16']{max-width:420px;margin-inline:auto}.sv-box[data-r='1:1']{max-width:720px;margin-inline:auto}",
-    ".sv-box video,.sv-box iframe,.sv-box img{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}.sv-box video,.sv-box img{object-fit:cover}",
+    /* a pixel past each edge: where the box's size isn't a whole number of pixels, its dark backing showed as a hairline along one side */
+    ".sv-box video,.sv-box iframe,.sv-box img{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);max-width:none;border:0;display:block}.sv-box video,.sv-box img{object-fit:cover}",
     ".sv-box iframe.sv-still{pointer-events:none;transform:scale(1.18);transform-origin:center}",
     ".sv-snd{position:absolute;top:12px;right:12px;z-index:4;width:42px;height:42px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:rgba(15,17,22,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.3);transition:transform .15s,background .15s}.sv-snd:hover{transform:scale(1.06);background:rgba(15,17,22,.8)}.sv-snd:focus-visible{outline:2px solid #fff;outline-offset:2px}.sv-snd[hidden]{display:none}",
     ".sv-play{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;background:transparent;cursor:pointer;display:grid;place-items:center;color:#fff}",

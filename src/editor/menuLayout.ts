@@ -47,23 +47,30 @@ const STORE: Row[] = [
 const PORTFOLIO: Row[] = [
   // Pages & navigation: the order and the menu first, then every page (section) in the order it is on the site
   ["layout", "Pages & navigation", undefined, "Sections & order"], ["menu", "Pages & navigation"],
-  ["linkedin", "Pages & navigation", "Pages", "Import from LinkedIn"], ["hero", "Pages & navigation", "Pages"], ["about", "Pages & navigation", "Pages"], ["skills", "Pages & navigation", "Pages"], ["work", "Pages & navigation", "Pages"], ["projects", "Pages & navigation", "Pages"], ["learning", "Pages & navigation", "Pages"], ["extras", "Pages & navigation", "Pages", "Query Form"], ["video", "Pages & navigation", "Pages"], ["wall", "Pages & navigation", "Pages"],
+  ["hero", "Pages & navigation", "Pages"], ["about", "Pages & navigation", "Pages"], ["skills", "Pages & navigation", "Pages"], ["work", "Pages & navigation", "Pages"], ["projects", "Pages & navigation", "Pages"], ["learning", "Pages & navigation", "Pages"], ["extras", "Pages & navigation", "Pages", "Query Form"], ["video", "Pages & navigation", "Pages"], ["wall", "Pages & navigation", "Pages"],
   ["static-pages", "Pages & navigation"], ["custom", "Pages & navigation"],
   // Contact & social
   ["contact", "Contact & social"], ["social", "Contact & social"],
   // Look & feel
   ["look", "Look & feel"], ["velocity", "Look & feel"], ["theme", "Look & feel"], ["festival", "Look & feel"],
-  // Email & chat
-  ["emails", "Email & chat"], ["features", "Email & chat"],
+  // Chat, badges & code
+  ["features", "Email & chat"],
+  // Analytics: how the site is doing and how it shows in search and when shared
+  ["analytics", "Analytics", undefined, "Insights"], ["seo", "Analytics"],
+  // Legal content
+  ["consent", "Legal content"], ["legal", "Legal content"],
   // Settings
-  ["languages", "Settings"], ["seo", "Settings"], ["consent", "Settings"], ["legal", "Settings"], ["cms", "Settings"], ["people", "Settings"], ["backup", "Settings"], ["account", "Settings"], ["code", "Settings"],
+  ["languages", "Settings"], ["cms", "Settings"], ["people", "Settings"], ["backup", "Settings"], ["account", "Settings"], ["code", "Settings"],
+  // Advanced configuration (with the sign-in people, email and payment setup the editor adds there)
+  ["domain", "Advanced configuration"], ["emails", "Advanced configuration"], ["linkedin", "Advanced configuration", undefined, "Import from LinkedIn"],
 ];
 export const MENU_LAYOUTS: Record<string, MenuLayout> = {
   restaurant: { groups: ["Orders & guests", "Menu & dishes", "Online ordering", "Website pages", "Hours & contact", "Look & feel", "Email & chat", "Settings"], rows: RESTAURANT },
   // Shop: what earns first (orders, products, selling), then the design, the website's pages, the numbers, and the account last.
   store: { groups: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Email & chat", "Settings"], rows: STORE,
     order: ["Orders & customers", "Products & stock", "Selling & checkout", "Look & feel", "Website", "Insights", "Email & chat"] },
-  portfolio: { groups: ["Pages & navigation", "Contact & social", "Look & feel", "Email & chat", "Settings"], rows: PORTFOLIO },
+  portfolio: { groups: ["Pages & navigation", "Contact & social", "Look & feel", "Email & chat", "Analytics", "Legal content", "Settings"], rows: PORTFOLIO,
+    order: ["Look & feel", "Pages & navigation", "Contact & social", "Email & chat", "Analytics", "Legal content"] },
 };
 
 /** The entries regrouped and ordered by a template's layout; anything not placed keeps its own heading after the known ones. */

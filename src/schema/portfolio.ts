@@ -1,4 +1,5 @@
 import { legalChecks } from "../lib/legal";
+import { PF_KNOWN, PF_MISSING } from "./portfolioUse";
 import { HERO_GFX } from "./herogfx";
 import type { Category, Field, TemplateDef } from "./types";
 import { AXES, BODY_FONTS, DISPLAY_FONTS, KIT_AXIS, LINE_BREAKS_AXIS, PORTFOLIO_AXES, THEMES, onColor, portfolioThemeValues } from "../themes/catalog";
@@ -215,7 +216,8 @@ const schema: Category[] = [
       { title: "Panel", fields: [{ t: "text", path: "contact.eyebrow", label: "Small label", ml: true }, { t: "text", path: "contact.title", label: "Title", hint: "Use *asterisks* to highlight. Press Enter to break the line.", ml: true }, { t: "textarea", path: "contact.body", label: "Message" },
         g2({ t: "text", path: "contact.email", label: "Email shown", check: "email" }, { t: "text", path: "contact.copyLabel", label: "Copy button label" })] },
       { title: "Links", fields: [{ t: "list", path: "contact.links", add: () => ({ label: "New link", url: "https://" }), max: 8, title: (it) => it.label, item: [g2({ t: "text", path: "label", label: "Label" }, { t: "text", path: "url", label: "URL" })] }] },
-      { title: "Footer", fields: [g2({ t: "text", path: "contact.footerLeft", label: "Left" }, { t: "text", path: "contact.footerRight", label: "Right" }), { t: "toggle", path: "footer.photoCredit", label: "Show the photo credit under the footer (“Photos by … on Unsplash”)", def: true }, { t: "note", text: "Shown only when the site uses free stock photos picked by the Studio. Unsplash and Pexels ask for this credit, so keep it on unless the photos are replaced with your own." }] },
+      { title: "Footer", fields: [g2({ t: "text", path: "contact.footerLeft", label: "Left" }, { t: "text", path: "contact.footerRight", label: "Right" }) ] },
+      { title: "Photo credit", studio: true, fields: [{ t: "toggle", path: "footer.photoCredit", label: "Show the photo credit under the footer (“Photos by … on Unsplash”)", def: false }, { t: "note", text: "Off unless you switch it on. Shown only when the site uses free stock photos picked by the Studio. Unsplash and Pexels ask for this credit, so switch it on while their photos are on the site. Only the Studio sees this setting." }] },
     ],
   },
   staticPagesCategory("portfolio"),
@@ -290,6 +292,21 @@ const KX_CARDS: [string, Field[]][] = [
 ];
 schema.find((c) => c.id === "hero")!.cards.splice(1, 0, ...KX_CARDS.map(([id, fields]) => ({ title: "This layout's hero", showIf: kxIs(id), fields })));
 const VELOCITY_OWN = ["Hero graphic", "Hero elements", "Background slides"];
+/** The page layout a site shows ("kit", or "kit|hero layout" for the classic and pl- kits), as portfolioUse.ts names it. */
+export function layoutKey(c: any): string {
+  const t = c?.theme || {}, k = kitOf(c), kit = typeof t.kit === "string" ? t.kit : "";
+  return (kit && kit !== "classic" ? kit : k) + (k === "classic" && !kit.startsWith("kx-") ? "|" + (t.layout || "") : "");
+}
+/** Whether the site's page layout draws this part (a layout not measured draws everything). */
+const draws = (part: string) => (c: any) => { const k = layoutKey(c); return !PF_KNOWN.has(k) || !PF_MISSING[part]?.has(k); };
+/** Cards shown only with the layouts that draw their part. */
+const USES: Record<string, Record<string, (c: any) => boolean>> = {
+  hero: { "Highlights under the buttons": draws("hero.meta"), "Buttons": draws("hero.buttons"), "Hero graphic": draws("gfx"),
+    "Scrolling skills band": (c) => c?.theme?.showTicker !== false && draws("ticker")(c) },
+  about: { "Motto tile": draws("about.quote"), "Quick facts": draws("about.facts"), "Number tiles": draws("about.stats"), "Story tile": draws("about.story") },
+  learning: { "Languages": draws("learning.languages") },
+  contact: { "Links": draws("contact.links"), "Footer": draws("contact.footerLeft") },
+};
 for (const cat of schema) {
   const m = KIT_CARDS[cat.id]; if (!m) continue;
   for (const card of cat.cards) {
@@ -297,7 +314,14 @@ for (const cat of schema) {
     card.showIf = (c) => { const k = kitOf(c); return k === "classic" ? !(cat.id === "hero" && VELOCITY_OWN.includes(card.title) && c?.theme?.layout === "velocity") : kits.includes(k); };
   }
 }
-withSectionBg(schema, { contact: [["contact"], ["footer", "Background & text: footer"]], extras: [["testimonials", "Background & text: kind words"], ["message", "Background & text: message form"]] }, [...FONTS_D, ...FONTS_B]);
+// The footer links switch reads on until switched off: links show as soon as one is added (the page does the same).
+for (const cat of schema) for (const card of cat.cards) for (const f of card.fields as any[]) if (f && f.t === "toggle" && f.path === "social.on") f.def = true;
+// And each card in USES only with a page layout that draws its part (on top of the rule above).
+for (const cat of schema) {
+  const u = USES[cat.id]; if (!u) continue;
+  for (const card of cat.cards) { const f = u[card.title]; if (!f) continue; const before = card.showIf; card.showIf = (c) => (!before || before(c)) && f(c); }
+}
+withSectionBg(schema, { contact: [["contact"], ["footer", "Background & text: footer"]], extras: [["testimonials", "Background & text: kind words"], ["message", "Background & text: message form"]] }, [...FONTS_D, ...FONTS_B], { merge: true });
 
 /** Words the Motion layouts show (src/fx/layouts.js reads content.labels with these as fallbacks). */
 export const PORTFOLIO_LABELS = {
@@ -323,6 +347,9 @@ export const portfolioTemplate: TemplateDef = {
     if (c.hero && typeof c.hero === "object" && /^(|elements|orb|rings|dots|blob|lines)$/.test(String(c.hero.graphic || ""))) c.hero.graphic = "theme"; // a different graphic for each theme, not the same monogram everywhere
     if (c.hero && typeof c.hero === "object") prepareSlides(c.hero, "#000000");
     prepareMaintenance(c);
+    // The photo credit under the footer is off unless the Studio switches it on.
+    if (!c.footer || typeof c.footer !== "object") c.footer = {};
+    if (typeof c.footer.photoCredit !== "boolean") c.footer.photoCredit = false;
     prepareI18n(c, () => schema);
     // The social photo wall is one of the sections (older content gets its row, before Contact; on if the wall was switched on).
     // Kind words and the message form are rows too: before and after Contact, as they were placed before; the form is on if it was on.

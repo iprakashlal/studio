@@ -455,7 +455,8 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
     // A DIY "Self edit" website: its customer connects their own domain here.
     ...(info.diy && hosted && "api" in hosted ? [{ id: "domain", label: "Your domain", group: "Settings", desc: "Put your website on your own domain (like yourname.com), with step-by-step help for your domain company.", render: () => <DiyDomainPanel cf={hosted as { api: string; site: string }} /> }] : []),
     ...((hosted && "api" in hosted) || people ? [{ id: "people", label: "Role Management", group: "Settings", desc: "Who can sign in to this admin page, each person's role, and what each role may do.", render: () => <PeoplePanel cf={(hosted && "api" in hosted ? hosted : people)!} /> }] : []),
-    { id: "backup", label: "Backup & reset", group: "Settings", desc: "Copy, restore or reset the site's content.", render: () => <BackupPanel draft={draft} onReplace={(c) => { setDraft(clone(c)); bump(); }} loadDefaults={async () => clone(saved)} hosted={!!hosted} /> },
+    // A personal portfolio's backup and reset stay with the Studio.
+    ...(tpl.id === "portfolio" ? [] : [{ id: "backup", label: "Backup & reset", group: "Settings", desc: "Copy, restore or reset the site's content.", render: () => <BackupPanel draft={draft} onReplace={(c) => { setDraft(clone(c)); bump(); }} loadDefaults={async () => clone(saved)} hosted={!!hosted} /> }]),
     { id: "help", label: "Help", group: "Settings", desc: "A quick tour of the admin, and how to turn it on or off.", render: () => <HelpPanel /> },
     { id: "account", label: "Account", group: "Settings", desc: "Your login on this device.", render: () => account },
   ], [draft, saved, account, tpl.id, hosted, ghToken, repo, people, info.name]);

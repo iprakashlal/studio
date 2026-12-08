@@ -1638,7 +1638,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 <p className="mt-1.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {!!t.purchases?.length && <button type="button" className="btn diy-out" onClick={() => setBill(true)}>Purchase details</button>}
+                {!!t.purchases?.length && <button type="button" className="btn" onClick={() => setBill(true)}>Purchase details</button>}
                 {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
               </div>
               {bill && !!t.purchases?.length && <PurchaseDetails t={t} onClose={() => setBill(false)} />}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEqualButtons } from "../lib/equalButtons";
 import { BusyOverlay, ProjectMark } from "../ui/BusyOverlay";
 import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
@@ -222,6 +223,7 @@ function CfWorkspace({ info, onInfo, cf, onSignOut }: { info: SiteInfo; onInfo: 
 
 /** hosted: the site is on Cloudflare or Netlify with content and photos in Supabase or the Cloudflare database (pages change only when the Studio publishes). */
 function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, people }: { info: SiteInfo; onInfo: (i: SiteInfo) => void; repo: Repo; account: React.ReactNode; onSignOut: () => void; hosted?: SbCfg | CfSiteCfg; ghToken?: string; /** A GitHub Pages site signed in by email: where its people and roles are kept. */ people?: CfSiteCfg }) {
+  const barRef = useEqualButtons<HTMLDivElement>();
   const toast = useToast();
   const confirm = useConfirm();
   const tpl = TEMPLATES[info.template];
@@ -479,7 +481,8 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
         <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}{info.diy && <DiyPill code={info.diy} />}</span>
         <span className="text-xs text-ink-400">{tpl.name} · Picaffectz Web Studio</span>
         <span className={`ml-1 flex items-center gap-1.5 text-xs ${dirty ? "text-amber-300" : draftSha ? "text-sky-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : draftSha ? "bg-sky-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : draftSha ? "Draft saved, not published" : "Published, all saved"}</span>
-        <div className="ml-auto flex flex-wrap gap-1.5">
+        {/* The top bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
+        <div ref={barRef} className="ml-auto flex flex-wrap justify-end gap-1.5">
           <div className={`flex rounded-lg border border-ink-600 lg:hidden ${wide ? "hidden" : ""}`} role="group" aria-label="Show">
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>

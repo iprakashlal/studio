@@ -19,6 +19,24 @@ export function cleanBg(x: any): StudioBg | undefined {
   if (Number.isFinite(+x.dim)) o.dim = Math.max(0, Math.min(80, Math.round(+x.dim)));
   return o;
 }
+/** How bright a background is: "dark" or "light" (a picture: its average colour, after the darkening). */
+const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const toneOf = (l: number): "dark" | "light" => (l > 0.36 ? "light" : "dark");
+const toneCache = new Map<string, "dark" | "light">();
+export function bgTone(b?: StudioBg): Promise<"dark" | "light" | ""> {
+  if (!b) return Promise.resolve("");
+  if (b.t === "solid") return Promise.resolve(b.c1 ? toneOf(lum(b.c1)) : "");
+  if (b.t === "gradient") return Promise.resolve(b.c1 && b.c2 ? toneOf((lum(b.c1) + lum(b.c2)) / 2) : "");
+  if (!b.img?.startsWith("data:")) return Promise.resolve("");
+  const key = b.img.length + ":" + b.img.slice(-64) + ":" + (b.dim ?? 30);
+  if (toneCache.has(key)) return Promise.resolve(toneCache.get(key)!);
+  return new Promise((ok) => {
+    const im = new Image();
+    im.onload = () => { try { const c = document.createElement("canvas"); c.width = c.height = 16; const x = c.getContext("2d")!; x.drawImage(im, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; } const n = d.length / 4, k = 1 - (b.dim ?? 30) / 100, h = (v: number) => Math.round((v / n) * k).toString(16).padStart(2, "0"); const t = toneOf(lum("#" + h(r) + h(g) + h(bl))); toneCache.set(key, t); ok(t); } catch { ok(""); } };
+    im.onerror = () => ok(""); im.src = b.img!;
+  });
+}
+
 /** The CSS background for a StudioBg, or "" (nothing to paint). */
 export function bgCss(b?: StudioBg): string {
   if (!b) return "";
@@ -70,6 +88,8 @@ function applyDoc(b: Brand) {
   const root = document.documentElement, css = pageLook && !pageLook.studio ? "" : bgCss(b.bg);
   // The Studio's own background, over whatever the layout paints (a page with a look of its own keeps its own).
   if (css) { root.dataset.studioBg = ""; root.style.setProperty("--studio-bg", css); } else { delete root.dataset.studioBg; root.style.removeProperty("--studio-bg"); }
+  // Text sitting straight on that background reads light on a dark one and dark on a light one.
+  bgTone(css ? b.bg : undefined).then((t) => { if (bgCss(cur.bg) !== css) return; if (t) root.dataset.bgTone = t; else delete root.dataset.bgTone; });
   if (pageLook && !pageLook.studio) { applyTint(pageLook.tint || null, (pageLook.mode || studioMode()) as any); delete document.documentElement.dataset.layout; return; }
   // Theme → Studio: the Studio's own layout always; a background of the page's own (or a light / dark or accent picked over
   // the Studio) only changes the colours, never the layout.

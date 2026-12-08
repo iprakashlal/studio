@@ -16,11 +16,13 @@ const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - +n
 const STATUS: Record<string, { label: string; cls: string }> = { new: { label: "New", cls: "border-emerald-400/60 text-emerald-200" }, read: { label: "Seen", cls: "border-ink-500 text-ink-300" }, done: { label: "Done", cls: "border-brand-400/50 text-brand-200" } };
 
 /** How many requests are new (shown on the tab). It loads by itself and never blocks the page. */
-export function useNewQueries(): number | null {
+/** DIY numbers of Self edit orders that are already projects: looked after from Projects, so left out of DIY Studio. */
+const selfProjects = (index?: StudioIndex) => new Set((index?.projects || []).filter((p) => p.diy?.plan === "self").map((p) => p.diy!.num));
+export function useNewQueries(index?: StudioIndex): number | null {
   const [n, setN] = useState<number | null>(null);
   useEffect(() => {
     let live = true, t: ReturnType<typeof setTimeout>;
-    const run = async () => { const h = await designHost(); if (h) { try { const l = await listQueries(h); if (live) setN(l.filter((q) => q.status === "new").length); } catch { /* not signed in, or an older database */ } } if (live) t = setTimeout(run, 90_000); };
+    const run = async () => { const h = await designHost(); if (h) { try { const l = await listQueries(h); if (live) { const skip = selfProjects(index); setN(l.filter((q) => q.status === "new" && !(q.num && skip.has(q.num))).length); } } catch { /* not signed in, or an older database */ } } if (live) t = setTimeout(run, 90_000); };
     run(); return () => { live = false; clearTimeout(t); };
   }, []);
   return n;
@@ -40,7 +42,8 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
 
   const load = useCallback(async (h: DesignHost, quiet = false) => {
     if (!quiet) setLoading(true);
-    try { const l = await listQueries(h); if (mine.current) { setRows(l); setErr(""); } }
+    // A Self edit order that's already a project (built and online) is looked after from Projects, not from here.
+    try { const l = await listQueries(h), selfDone = selfProjects(index); if (mine.current) { setRows(l.filter((q) => !(q.num && selfDone.has(q.num)))); setErr(""); } }
     catch (e: any) { if (mine.current) setErr(e?.status === 404 || e?.status === 403 || e?.status === 401 ? (e?.status === 401 ? "Sign in to the Studio again to see the requests." : "The database doesn't have this yet. Update it once from Settings → Hosting accounts, then come back.") : explain(e)); }
     if (mine.current) setLoading(false);
   }, []);

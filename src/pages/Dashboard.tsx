@@ -185,7 +185,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
   const [sort, setSort] = useState("updated");
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState(false);
-  const newQ = useNewQueries(), draftsN = useDrafts().list.filter((d) => d.kind).length;
+  const newQ = useNewQueries(index), draftsN = useDrafts().list.filter((d) => d.kind).length;
   const [busy, setBusy] = useState("");
   /** Deleting a project that has a live site: what it runs on is removed first (see lib/teardown). */
   const [tearDel, setTearDel] = useState<ProjectMeta | null>(null);

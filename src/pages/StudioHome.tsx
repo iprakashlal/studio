@@ -110,7 +110,7 @@ function VisitsCard({ ps }: { ps: ProjectMeta[] }) {
 }
 
 export function StudioHome({ studio, index, user, canNew = true }: { studio: Studio; index: StudioIndex; user: string; canNew?: boolean }) {
-  const brand = useBrand(), newQ = useNewQueries();
+  const brand = useBrand(), newQ = useNewQueries(index);
   const ps = index.projects;
   const d = useMemo(() => {
     const now = Date.now(), online = ps.filter((p) => p.host || p.publish), diy = ps.filter((p) => p.diy);

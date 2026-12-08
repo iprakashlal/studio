@@ -64,8 +64,8 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
               {still.map((c) => row(c, -1, false))}
               {off.length > 0 && <>
                 <button type="button" onClick={() => setLib((v) => !v)} aria-expanded={lib} className={`${ROW} ml-4 w-auto px-3 py-2 text-[13px] font-semibold text-brand-300 hover:bg-ink-800 md:py-1.5 md:text-[12.5px]`}>{lib ? "− Close the list" : "+ Add a component"}</button>
-                {lib && <div className="mb-1 ml-7 flex flex-wrap gap-1.5">{off.map((c) => (
-                  <button key={c.id} type="button" className="rounded-md border border-ink-600 px-2 py-1 text-[12px] font-medium text-ink-200 hover:border-brand-400 hover:text-ink-100" onClick={() => { c.flag!.set(content, true); if (p.order) p.order.set(content, shown.map((x) => x.id).concat(c.id, order.filter((k) => k !== c.id && !shown.some((x) => x.id === k)))); setLib(false); onChange(); onOpen(p, c); }}>{c.label}</button>
+                {lib && <div className="mb-1 ml-7 mr-1 flex flex-col gap-1.5">{off.map((c) => (
+                  <button key={c.id} type="button" className="w-full rounded-md border border-ink-600 px-2.5 py-1.5 text-left text-[12px] font-medium text-ink-200 hover:border-brand-400 hover:text-ink-100" onClick={() => { c.flag!.set(content, true); if (p.order) p.order.set(content, shown.map((x) => x.id).concat(c.id, order.filter((k) => k !== c.id && !shown.some((x) => x.id === k)))); setLib(false); onChange(); onOpen(p, c); }}>{c.label}</button>
                 ))}</div>}
               </>}
             </>}

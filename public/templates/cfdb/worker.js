@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 189;
+var CFDB_VERSION = 190;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4443,6 +4443,7 @@ async function diyTrack(env, id, req) {
     released: d.releasedAt || null,
     declined: d.declinedAt || null,
     waived: !!d.payWaived && !d.paidAt,
+    ...d.payWaived && !d.paidAt && isPkg(d.payWaived.pkg) ? { waivedPkg: d.payWaived.pkg } : {},
     brief: briefOut(d),
     choiceAt: d.choiceAt || null,
     upgradedAt: d.upgradedAt || null,
@@ -4486,7 +4487,7 @@ async function diyPayStart(env, id, req) {
   if (d.declinedAt) return err(410, "This project has been declined.");
   if (q.gw === "waived") {
     if (!d.payWaived || d.paidAt || q.plan !== "self" && q.plan !== "studio") return err(409, "Choose a plan and pay with one of the ways shown.");
-    await diyStudioPaid(env, id, t, q.plan, "payment received", isPkg(q.pkg) ? q.pkg : "basic");
+    await diyStudioPaid(env, id, t, q.plan, "payment received", isPkg(d.payWaived?.pkg) ? d.payWaived.pkg : isPkg(q.pkg) ? q.pkg : "basic");
     return json({ ok: true, done: true });
   }
   if (more) {
@@ -8216,7 +8217,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           const t = num3 ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
           if (!t) return err(404, "Not found.");
           if (diyData(t).paidAt) return err(409, "It's already paid.");
-          await diyStudioPaid(env, sid, t, plan, email);
+          await diyStudioPaid(env, sid, t, plan, email, isPkg(b2.pkg) ? b2.pkg : void 0);
           return json({ ok: true, plan });
         }
         if (p === "/dq/waive" || p === "/dq/decline") {
@@ -8239,7 +8240,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             await env.DB.prepare("update diy_track set qid = 0, data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify({ declinedAt: (/* @__PURE__ */ new Date()).toISOString() }), (/* @__PURE__ */ new Date()).toISOString(), sid, num3).run();
             return json({ ok: true, on, deleted: true });
           }
-          await diySet(env, sid, num3, p === "/dq/waive" ? { payWaived: on ? { at: (/* @__PURE__ */ new Date()).toISOString(), by: email } : null } : { declinedAt: on ? (/* @__PURE__ */ new Date()).toISOString() : null });
+          await diySet(env, sid, num3, p === "/dq/waive" ? { payWaived: on ? { at: (/* @__PURE__ */ new Date()).toISOString(), by: email, ...isPkg(b2.pkg) ? { pkg: b2.pkg } : {} } : null } : { declinedAt: on ? (/* @__PURE__ */ new Date()).toISOString() : null });
           return json({ ok: true, on });
         }
         if (p === "/dq/list") {

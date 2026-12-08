@@ -46,7 +46,7 @@ import { PartnersTab } from "./PartnersTab";
 import { BADGE_DEFAULT, cleanBadge, resolveBadge, setCurrentBadge, studioLook, type BadgeCfg } from "../lib/badge";
 import { MARK_URI } from "../ui/logo";
 import { FoldAll, FoldCards } from "../ui/fold";
-import { LOGO_ANIMS, UI_LAYOUTS, LAYOUT_MODE, BrandMark, DEFAULT_NAME, brand as currentBrand, setBrand, shrinkImage, useBrand } from "../lib/brand";
+import { LOGO_ANIMS, UI_LAYOUTS, LAYOUT_MODE, BrandMark, DEFAULT_NAME, brand as currentBrand, setBrand, shrinkImage, useBrand, bgCss, type StudioBg } from "../lib/brand";
 import { PushUpdatesCard, PushUpdatesHost, UpdateAllCard, openPushUpdates } from "./PushUpdates";
 import { Dashboard } from "./Dashboard";
 import { DesignPage } from "./DesignPage";
@@ -174,7 +174,10 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     (async () => {
       let logo = "";
       if (sb.logo) { const blob = await repo.getRaw(sb.logo).catch(() => null); if (blob) logo = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result || "")); r.onerror = () => ok(""); r.readAsDataURL(new Blob([blob], { type: "image/png" })); }); }
-      setBrand({ name: sb.name, logo, v: sb.v, tint: sb.tint || "", mode: sb.mode === "light" ? "light" : "dark", anim: sb.anim || "", layout: sb.layout || "" });
+      // The background picture is a file in the Studio's data: read here like the logo.
+      let bg = sb.bg;
+      if (bg?.t === "image" && bg.img && !bg.img.startsWith("data:")) { const blob = await repo.getRaw(bg.img).catch(() => null); bg = blob ? { ...bg, img: await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result || "")); r.onerror = () => ok(""); r.readAsDataURL(new Blob([blob], { type: "image/jpeg" })); }) } : undefined; }
+      setBrand({ name: sb.name, logo, v: sb.v, tint: sb.tint || "", mode: sb.mode === "light" ? "light" : "dark", anim: sb.anim || "", layout: sb.layout || "", bg });
     })();
   }, [index?.brand?.v]);
 
@@ -575,6 +578,51 @@ function ProjectViewCard({ studio, index, onIndex }: { studio: Studio; index: St
 /** Settings → the Studio's own name and logo (saved in studio.json, so every device shows them). */
 /** A small three-stripe swatch per Studio layout: its background, its card and its accent. */
 const LAYOUT_SWATCH: Record<string, string[]> = { classic: ["#0b0f17", "#18202d", "#5b7cff"], glass: ["#1b2340", "#3a4a7a", "#a5b4fc"], soft: ["#131a25", "#222c3b", "#7c8cff"], sharp: ["#0b0f17", "#2e3a4c", "#5b7cff"], neu: ["#1a2230", "#222c3b", "#8b9bff"], spatial: ["#101626", "#2a3554", "#c4b5fd"], obsidian: ["#070a0f", "#1e293b", "#a5d8ff"], midnight: ["#09090b", "#1c1c21", "#fafafa"], aurora: ["#7c3aed", "#3b82f6", "#14b8a6"], paper: ["#f6f3ec", "#fffdf8", "#16140f"], clay: ["#1d2535", "#2a3547", "#9aa8ff"], brutal: ["#111111", "#facc15", "#ffffff"] };
+/** Settings → Customize → Studio layout → Background: the layout's own, one colour, a gradient of two at an angle, or a
+ *  picture (made smaller and dimmed so text stays readable). */
+function BgPicker({ bg, onChange }: { bg?: StudioBg; onChange: (b: StudioBg | undefined) => void }) {
+  const toast = useToast();
+  const t = bg?.t || "none", c1 = bg?.c1 || "#1e293b", c2 = bg?.c2 || "#6d28d9", a = bg?.a ?? 135, dim = bg?.dim ?? 30;
+  const set = (p: Partial<StudioBg>) => onChange({ t: (bg?.t || "solid") as StudioBg["t"], ...(bg || {}), ...p });
+  const pickImg = async (f?: File) => {
+    if (!f) return; if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) return toast("Please choose a JPG, PNG or WebP picture.", "bad");
+    try { onChange({ ...(bg || {}), t: "image", img: await fitImage(f, 1920), dim }); } catch (e: any) { toast(e?.message || "Couldn't read that picture.", "bad"); }
+  };
+  const TABS: [string, string][] = [["none", "Layout's own"], ["solid", "Solid colour"], ["gradient", "Gradient"], ["image", "Picture"]];
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-ink-700 p-3">
+      <span className="label">Background</span>
+      <div className="grid grid-cols-2 gap-1 rounded-lg border border-ink-600 p-1 sm:grid-cols-4" role="radiogroup" aria-label="Studio background">
+        {TABS.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={t === k} onClick={() => k === "none" ? onChange(undefined) : onChange({ ...(bg || {}), t: k as StudioBg["t"], c1, ...(k === "gradient" ? { c2, a } : {}), ...(k === "image" ? { dim } : {}) })}
+          className={`btn btn-sm justify-center border-0 ${t === k ? "bg-ink-700" : "bg-transparent"}`}>{l}</button>)}
+      </div>
+      {t !== "none" && <div className="flex flex-wrap items-center gap-4">
+        <span aria-hidden className="h-16 w-28 flex-none rounded-lg border border-white/15" style={{ background: bgCss(bg) || (t === "image" ? "repeating-linear-gradient(45deg,#1a2030 0 8px,#151a26 8px 16px)" : c1) }} />
+        {(t === "solid" || t === "gradient") && <label className="flex items-center gap-2 text-[13px]">{t === "gradient" ? "From" : "Colour"}<input type="color" className="h-9 w-12 cursor-pointer rounded border border-ink-600 bg-transparent" value={c1} onChange={(e) => set({ c1: e.target.value })} /></label>}
+        {t === "gradient" && <>
+          <label className="flex items-center gap-2 text-[13px]">To<input type="color" className="h-9 w-12 cursor-pointer rounded border border-ink-600 bg-transparent" value={c2} onChange={(e) => set({ c2: e.target.value })} /></label>
+          <label className="flex min-w-[12rem] flex-1 items-center gap-2 text-[13px]">Angle<input type="range" min={0} max={360} step={15} className="flex-1" value={a} onChange={(e) => set({ a: +e.target.value })} /><span className="w-10 text-right tabular-nums text-ink-400">{a}°</span></label>
+        </>}
+        {t === "image" && <>
+          <label className="btn btn-sm relative cursor-pointer">{bg?.img ? "Replace picture" : "Upload picture"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; pickImg(f); }} /></label>
+          <label className="flex min-w-[12rem] flex-1 items-center gap-2 text-[13px]">Darken<input type="range" min={0} max={80} step={5} className="flex-1" value={dim} onChange={(e) => set({ dim: +e.target.value })} /><span className="w-10 text-right tabular-nums text-ink-400">{dim}%</span></label>
+        </>}
+      </div>}
+      <span className="hint">{t === "none" ? "The chosen layout paints its own background." : t === "image" ? "A wide picture works best (it's made 1920px wide). Darken it so the Studio's text stays easy to read." : "Shown behind every Studio screen, on every device you sign in on."} Shown live here; Save to keep it.</span>
+    </div>
+  );
+}
+
+/** A picture made at most `px` wide, as a JPEG data URL (for the Studio's background). */
+function fitImage(file: Blob, px: number): Promise<string> {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const s = Math.min(1, px / im.width), c = document.createElement("canvas"); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext("2d")!.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.82)); };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error("That file isn't a picture this browser can read.")); };
+    im.src = url;
+  });
+}
+
 // Ready-made colour schemes for the Studio. Each is one accent colour; the buttons, links and backgrounds follow it.
 function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast();
@@ -597,13 +645,18 @@ function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioInd
   const pal = chosen ? tintPalette(chosen, mode) : null;
   const [anim, setAnim] = useState(b.anim || "");
   const [layout, setLayout] = useState(b.layout || "classic");
-  const same = tint.toLowerCase() === (b.tint || "").toLowerCase() && mode === (b.mode || "dark") && anim === (b.anim || "") && (layout === "classic" ? "" : layout) === (b.layout || "");
+  // The Studio's own background: the layout's (none), one colour, a gradient or a picture. Shown live; Save keeps it.
+  const [bg, setBgS] = useState<StudioBg | undefined>(b.bg), bgShown = useRef(b.bg);
+  const setBg = (n: StudioBg | undefined) => { setBgS(n); setBrand({ bg: n }); };
+  useEffect(() => () => { setBrand({ bg: bgShown.current }); }, []); // leaving without saving: the saved one again
+  const same = tint.toLowerCase() === (b.tint || "").toLowerCase() && mode === (b.mode || "dark") && anim === (b.anim || "") && (layout === "classic" ? "" : layout) === (b.layout || "") && JSON.stringify(bg || null) === JSON.stringify(bgShown.current || null);
   const save = async () => {
     setBusy(true);
     try {
-      const i = await studio.saveBrand(name.trim() || DEFAULT_NAME, logo, tint, mode, anim, layout === "classic" ? "" : layout);
+      const i = await studio.saveBrand(name.trim() || DEFAULT_NAME, logo, tint, mode, anim, layout === "classic" ? "" : layout, bg || null);
+      bgShown.current = bg;
       onIndex(i);
-      setBrand({ name: name.trim() || DEFAULT_NAME, logo: shown, v: i.brand?.v, tint, mode, anim, layout: layout === "classic" ? "" : layout });
+      setBrand({ name: name.trim() || DEFAULT_NAME, logo: shown, v: i.brand?.v, tint, mode, anim, layout: layout === "classic" ? "" : layout, bg });
       setLogo(null);
       toast(tint ? `Saved. The Studio now wears ${pick === "logo" ? "the logo's colours" : "the new colours"}${mode === "light" ? " in light mode" : ""} on every device you sign in on.` : "Saved. Every device you sign in on shows the new name and logo.");
     } catch (e) { toast(explain(e), "bad"); }
@@ -635,6 +688,7 @@ function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioInd
         </div>
         <span className="hint">Changes how every Studio screen looks, on every device you sign in on. Shown live here; Save to keep it.</span>
       </div>
+      <BgPicker bg={bg} onChange={setBg} />
       <div className="flex flex-col gap-3 rounded-xl border border-ink-700 p-3" role="radiogroup" aria-label="Studio colours">
         <span className="label">Studio colours</span>
         <div className="flex flex-wrap gap-2">

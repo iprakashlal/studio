@@ -16,6 +16,7 @@ import { jsonB64, bytesB64 } from "./repo";
 import { blobToBytes, collectAssetPaths, safeFileName, uid } from "./util";
 import { TEMPLATES } from "../schema";
 import type { HostCfg } from "./supa";
+import { cleanBg } from "./brand";
 
 export type ExportRec = { version: number; at: string; kind: "zip" | "github" | "netlify" | "cloudflare"; note: string; target?: string };
 export type PublishTarget = { owner: string; repo: string; branch: string };
@@ -79,7 +80,7 @@ export type ProjectView = "cards" | "bento" | "table";
 export const PROJECT_VIEWS: string[] = ["cards", "bento", "table"];
 export type CategoryRec = { id: string; name: string; color: string };
 /** The Studio's own name and logo (logo: a file in the data repository). */
-export type StudioBrand = { name: string; logo?: string; v?: number; /** Colour the Studio from the logo: the logo's main colour (#rrggbb). */ tint?: string; /** Light or dark Studio (dark when unset). */ mode?: "light" | "dark"; /** The logo's movement ("" or unset: still). */ anim?: string; /** The Studio's layout (unset: classic). */ layout?: string };
+export type StudioBrand = { name: string; logo?: string; v?: number; /** Colour the Studio from the logo: the logo's main colour (#rrggbb). */ tint?: string; /** Light or dark Studio (dark when unset). */ mode?: "light" | "dark"; /** The logo's movement ("" or unset: still). */ anim?: string; /** The Studio's layout (unset: classic). */ layout?: string ; /** Settings → Customize → Studio layout → Background (img: the picture's path). */ bg?: import("./brand").StudioBg};
 export type StudioIndex = { version: 1; /** Choices every device shares (lib/prefs.ts). */ prefs?: import("./prefs").SyncedPrefs; categories: CategoryRec[]; projects: ProjectMeta[]; /** The engine behind the AI helpers (lib/ai.ts); Cloudflare AI when not set. */ ai?: { engine: "system" | "cloudflare" | "custom" }; /** A client Studio: what its partner hid (see lib/features.ts). */ clientFeatures?: { hide: string[]; themes?: number; themeList?: Record<string, string[]>; max?: Record<string, number> }; /** Which numbers the dashboard shows (lib/dashstats.ts). */ dash?: { stats?: string[]; /** How the Projects page lists projects (Settings → Customize → Project view style). */ view?: ProjectView }; brand?: StudioBrand; /** The "Powered by" badge every site shows (its look; each site only turns it on or off). */ badge?: import("./badge").BadgeCfg; /** Admin menus per template: renamed, reordered, combined sections. */ menus?: import("./menus").Menus; /** Settings → Project defaults, per website type (lib/projdefaults.ts). */ pdefs?: import("./projdefaults").ProjectDefaults; /** Where this Studio was moved (Netlify + Supabase). */ hosted?: import("./studiohost").HostedStudio; /** Client Studios (Studio Partners). */ partners?: import("./partners").PartnerRec[]; /** Project tools shown in the project's top bar (the rest are in Settings → Publish & tools). */ pinned?: string[]; /** Previews made on the "DIY Studio" page (lib/designs.ts). */ designs?: import("./designs").DesignRec[] };
 
 export const CATEGORY_COLORS = ["#5B7CFF", "#3FB97A", "#F2A541", "#F06A6A", "#B57BFF", "#34C3D9", "#E86FB0", "#9AA6BC"];
@@ -333,11 +334,14 @@ export class Studio {
 
   /** Saves the Studio's name and logo (a PNG data URL, "" to remove it) for every device. tint: the logo's colour to
    *  theme the Studio with, "" for the standard colours, undefined to leave it as it is. mode: light or dark (undefined: unchanged). */
-  async saveBrand(name: string, logo: string | null, tint?: string, mode?: "light" | "dark", anim?: string, layout?: string): Promise<StudioIndex> {
+  /** bg: undefined keeps the background as it is, null removes it; a picture given as a data URL is saved as studio-assets/studio-bg.jpg. */
+  async saveBrand(name: string, logo: string | null, tint?: string, mode?: "light" | "dark", anim?: string, layout?: string, bg?: import("./brand").StudioBg | null): Promise<StudioIndex> {
     const files: { path: string; base64: string }[] = [];
     if (logo) files.push({ path: "studio-assets/logo.png", base64: logo.split(",")[1] });
+    let bgRec: import("./brand").StudioBg | undefined;
+    if (bg) { bgRec = { ...bg }; if (bg.t === "image" && bg.img?.startsWith("data:")) { files.push({ path: "studio-assets/studio-bg.jpg", base64: bg.img.split(",")[1] }); bgRec.img = "studio-assets/studio-bg.jpg"; } if (bg.t !== "image") delete bgRec.img; }
     return this.updateIndex((i) => {
-      i.brand = { name: name.trim(), v: Date.now(), ...(logo ? { logo: "studio-assets/logo.png" } : logo === "" ? {} : i.brand?.logo ? { logo: i.brand.logo } : {}), ...((tint === undefined ? i.brand?.tint : tint) ? { tint: tint === undefined ? i.brand!.tint : tint } : {}), ...((mode ?? i.brand?.mode) === "light" ? { mode: "light" as const } : {}), ...((anim ?? i.brand?.anim) ? { anim: anim ?? i.brand!.anim } : {}), ...((layout ?? i.brand?.layout) ? { layout: layout ?? i.brand!.layout } : {}) };
+      i.brand = { name: name.trim(), v: Date.now(), ...(logo ? { logo: "studio-assets/logo.png" } : logo === "" ? {} : i.brand?.logo ? { logo: i.brand.logo } : {}), ...((tint === undefined ? i.brand?.tint : tint) ? { tint: tint === undefined ? i.brand!.tint : tint } : {}), ...((mode ?? i.brand?.mode) === "light" ? { mode: "light" as const } : {}), ...((anim ?? i.brand?.anim) ? { anim: anim ?? i.brand!.anim } : {}), ...((layout ?? i.brand?.layout) ? { layout: layout ?? i.brand!.layout } : {}), ...(bg === undefined ? (i.brand?.bg ? { bg: i.brand.bg } : {}) : bgRec ? { bg: bgRec } : {}) };
     }, "Update the Studio's name and logo", files);
   }
 
@@ -411,7 +415,7 @@ export class Studio {
 function normalise(i: any): StudioIndex {
   return {
     version: 1,
-    ...(i?.brand && typeof i.brand.name === "string" ? { brand: { name: i.brand.name, ...(typeof i.brand.logo === "string" ? { logo: i.brand.logo } : {}), ...(typeof i.brand.v === "number" ? { v: i.brand.v } : {}), ...(typeof i.brand.tint === "string" && /^#[0-9a-f]{6}$/i.test(i.brand.tint) ? { tint: i.brand.tint } : {}), ...(i.brand.mode === "light" ? { mode: "light" as const } : {}), ...(typeof i.brand.anim === "string" && /^[a-z0-9-]{1,20}$/.test(i.brand.anim) ? { anim: i.brand.anim } : {}), ...(typeof i.brand.layout === "string" && /^[a-z0-9-]{1,20}$/.test(i.brand.layout) ? { layout: i.brand.layout } : {}) } } : {}),
+    ...(i?.brand && typeof i.brand.name === "string" ? { brand: { name: i.brand.name, ...(typeof i.brand.logo === "string" ? { logo: i.brand.logo } : {}), ...(typeof i.brand.v === "number" ? { v: i.brand.v } : {}), ...(typeof i.brand.tint === "string" && /^#[0-9a-f]{6}$/i.test(i.brand.tint) ? { tint: i.brand.tint } : {}), ...(i.brand.mode === "light" ? { mode: "light" as const } : {}), ...(typeof i.brand.anim === "string" && /^[a-z0-9-]{1,20}$/.test(i.brand.anim) ? { anim: i.brand.anim } : {}), ...(typeof i.brand.layout === "string" && /^[a-z0-9-]{1,20}$/.test(i.brand.layout) ? { layout: i.brand.layout } : {}), ...(cleanBg(i.brand.bg) ? { bg: cleanBg(i.brand.bg) } : {}) } } : {}),
     ...(i?.prefs && typeof i.prefs === "object" && Object.keys(cleanPrefs(i.prefs)).length ? { prefs: cleanPrefs(i.prefs) } : {}),
     ...(i?.badge && typeof i.badge === "object" ? { badge: cleanBadge(i.badge) } : {}),
     ...(i?.menus && Object.keys(cleanMenus(i.menus)).length ? { menus: cleanMenus(i.menus) } : {}),

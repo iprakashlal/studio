@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { fieldApplies, optionApplies } from "../themes/applies";
 import { ADMIN_EXTRAS, PKGS, adminFeatures, applyPackage, capThemes, defaultPkg, pkgThemeList, siteThemeCap, sitePkg, themeCap } from "../lib/projdefaults";
 import { ThemeDrawer, ThemeGallery, ThemeSwatch } from "../themes/ThemeGallery";
 import { ThemeFromRef } from "./ThemeFromRef";
@@ -275,13 +276,17 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
           <input id={id} type="number" className="input tabular-nums" min={f.min} step={f.step ?? "any"} value={val ?? 0} onChange={(e) => set(e.target.value === "" ? 0 : Number(e.target.value))} />
         </Field>
       );
-    case "select":
+    case "select": {
+      // Theme & layout: a dropdown that does nothing on this theme's page style is left out, and so is a choice that does nothing (the one picked always shows).
+      const tk = /^theme\./.test(f.path) ? f.path.slice(6) : "";
+      if (tk && !fieldApplies(tpl.id, root?.theme, tk)) return null;
       return (
         <Field label={f.label} htmlFor={id}>
           {(() => {
             // Choices kept for the Studio's editor stay out of a site's own admin page, unless the Studio allowed them for this site.
             const allow: string[] = Array.isArray(ctx.root?.cms?.allow) ? ctx.root.cms.allow : [];
-            const opts = f.options.filter((o) => typeof o === "string" || !ctx.site || !o.studio || (!!o.siteIf && allow.includes(o.siteIf)));
+            const opts = f.options.filter((o) => typeof o === "string" || !ctx.site || !o.studio || (!!o.siteIf && allow.includes(o.siteIf)))
+              .filter((o) => { const v = typeof o === "string" ? o : o.value; return !tk || v === (val ?? "") || optionApplies(tpl.id, root?.theme, tk, v); });
             const cur = val ?? "", shown = opts.some((o) => (typeof o === "string" ? o : o.value) === cur) ? cur : opts.length ? (typeof opts[0] === "string" ? opts[0] : opts[0].value) : cur;
             return <select id={id} className="input" value={shown} onChange={(e) => { for (const a of f.also ? ([] as { path: string; value: any }[]).concat(f.also) : []) setP(obj, a.path, a.value); set(e.target.value); }}>
               {opts.map((o) => (typeof o === "string" ? <option key={o} value={o}>{o[0].toUpperCase() + o.slice(1)}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
@@ -289,6 +294,7 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
           })()}
         </Field>
       );
+    }
     case "ref": {
       const list: any[] = getP(root, f.source) || [];
       return (

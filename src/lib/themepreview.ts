@@ -1,6 +1,6 @@
 // The content a theme is previewed with (Themes gallery, hover preview, theme audit): the sample rewritten for what the
 // theme's card names, the theme's values, and photos of that category (else a calm stand-in in the theme's colours).
-import { portfolioThemeValues, storeThemeValues, type Theme } from "../themes/catalog";
+import { Natural, portfolioThemeValues, storeThemeValues, type Theme } from "../themes/catalog";
 import { businessThemeValues } from "../themes/business";
 import { restaurantThemeValues } from "../themes/restaurant";
 import { eventThemeValues, type EvtTheme } from "../themes/events";
@@ -16,7 +16,12 @@ export const withTheme = (sample: any, k: Kind, t: Theme) => {
   if (k === "events") sample = eventSample(sample, (t as Partial<EvtTheme>).evt?.type || "", (t as Partial<EvtTheme>).evt?.regKind);
   // The card names a business, cuisine, profession or kind of shop: the preview says the same.
   else sample = sampleFor(k, sample, t);
-  const out = { ...sample, theme: { ...(sample.theme || {}), ...values(k, t) } };
+  // The theme as picking it gives it (editor applyTheme): no Theme style left over, natural settings, and a portfolio's
+  // hero graphic following the theme, so the card shows what the site will look like.
+  const th: any = { ...(sample.theme || {}), ...values(k, t), preset: t.id }; for (const x of ["skin", "genre", "genreAt"]) delete th[x];
+  if (Natural) Object.assign(th, Natural.theme(th));
+  const out: any = { ...sample, theme: th };
+  if (k === "portfolio" && sample.hero && typeof sample.hero === "object" && /^(|monogram|cards)$/.test(String(sample.hero.graphic || ""))) out.hero = { ...sample.hero, graphic: "theme" };
   // Real photos of what the card names (a pharmacy, an Italian kitchen, a wedding…), else of the kind of website, from the
   // Studio's photo key; else a calm stand-in in the theme's colours.
   const kp = themePhotosNow(k, t as any), pick = () => themePhoto(k, t as any);

@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 185;
+var CFDB_VERSION = 186;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4350,6 +4350,20 @@ async function diyGrant(env, d) {
   const val = JSON.stringify({ ok, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
   const q = "insert into settings (scope, name, value, updated_at) values (?, 'diy', ?, ?) on conflict (scope, name) do update set value = json_set(excluded.value, '$.domain', json(json_extract(settings.value, '$.domain'))), updated_at = excluded.updated_at";
   await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, (/* @__PURE__ */ new Date()).toISOString()] }) });
+  if (ok && acct !== env.CF_ACCOUNT) {
+    const sec = "CFX_" + acct.replace(/-/g, "_"), base = `https://api.cloudflare.com/client/v4/accounts/${acct}/workers/scripts/${CFDB_WORKER_NAME}/secrets`, H = { Authorization: "Bearer " + token };
+    const have = await fetch(base, { headers: H }).then((r) => r.json()).catch(() => null);
+    if (have?.success && !(have.result || []).some((x) => x?.name === sec)) {
+      const n = (() => {
+        try {
+          return String(JSON.parse(env[sec] || "null")?.n || "");
+        } catch {
+          return "";
+        }
+      })();
+      await fetch(base, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ name: sec, text: JSON.stringify({ t: token, n }), type: "secret_text" }) });
+    }
+  }
 }
 var diyLink = (origin, num3, k) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num3).padStart(4, "0")}&k=${k}`;
 var httpsOrigin = (req) => {

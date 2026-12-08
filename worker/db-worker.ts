@@ -2099,7 +2099,22 @@ async function diySet(env: Env, id: string, num: number, patch: Record<string, u
   const r: any = await env.DB.prepare("select data from diy_track where studio = ? and num = ?").bind(id, num).first(); if (!r) return null;
   const d = { ...diyData(r), ...patch }; for (const k of Object.keys(d)) if (d[k] === null) delete d[k];
   await env.DB.prepare("update diy_track set data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify(d), new Date().toISOString(), id, num).run();
+  // What decides "Your domain" changed: the website's own database is told (its admin page can't see this database).
+  if (["site", "plan", "paidAt", "approvedAt", "declinedAt", "service", "account", "url", "auto"].some((k) => k in patch)) await diyGrant(env, d).catch(() => {});
   return d;
+}
+/** A self-edit website with a database of its own: its admin page reads that database only, not the Studio's where the
+ *  orders are. So the Studio writes a small note there (settings "diy"): whether it may connect its own domain (a paid
+ *  Self edit, or Approved; not declined), and the Worker serving it. The domain's own progress is kept in the same note,
+ *  by the website (the site never writes to the Studio's database). */
+async function diyGrant(env: Env, d: any) {
+  const site = String(d.site || ""), db = String(d.auto?.ownDb || ""), acct = String(d.account || "");
+  if (!site || !db || !acct) return;
+  const token = otherToken(env, acct) || (acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : ""); if (!token) return;
+  const ok = !d.declinedAt && ((d.plan === "self" && !!d.paidAt) || !!d.approvedAt);
+  const val = JSON.stringify({ ok, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
+  const q = "insert into settings (scope, name, value, updated_at) values (?, 'diy', ?, ?) on conflict (scope, name) do update set value = json_set(excluded.value, '$.domain', json(json_extract(settings.value, '$.domain'))), updated_at = excluded.updated_at";
+  await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, new Date().toISOString()] }) });
 }
 /** The tracking page's address for a customer: the DIY page they used, opened on their submission. */
 const diyLink = (origin: string, num: number, k: string) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num).padStart(4, "0")}&k=${k}`;
@@ -3008,6 +3023,16 @@ async function diyDomain(env: Env, site: string, p: string, req: Request): Promi
   // The customer connects a domain themselves once their order is a paid Self edit, or once the Studio has Approved it
   // (DIY settings → Approved), whatever the plan; never while it's declined.
   const t: any = await env.DB.prepare("select * from diy_track where json_extract(data, '$.site') = ? and json_extract(data, '$.declinedAt') is null and ((json_extract(data, '$.plan') = 'self' and json_extract(data, '$.paidAt') is not null) or json_extract(data, '$.approvedAt') is not null) order by num desc limit 1").bind(site).first().catch(() => null);
+  // A website with a database of its own: the note the Studio keeps there (see diyGrant).
+  const note: any = t ? null : await env.DB.prepare("select value from settings where scope = ? and name = 'diy'").bind("site:" + site).first().catch(() => null);
+  let nd: any = null; try { nd = note ? JSON.parse(String(note.value || "{}")) : null; } catch { nd = null; }
+  if (!t && nd?.ok) return diyDomainOn(env, site, p, req, { ...nd, domain: nd.domain || null }, async (v) => {
+    const cur: any = await env.DB.prepare("select value from settings where scope = ? and name = 'diy'").bind("site:" + site).first().catch(() => null);
+    let o: any = {}; try { o = JSON.parse(String(cur?.value || "{}")); } catch { o = {}; }
+    if (v) o.domain = v; else delete o.domain;
+    await env.DB.prepare("update settings set value = ?, updated_at = ? where scope = ? and name = 'diy'").bind(JSON.stringify(o), new Date().toISOString(), "site:" + site).run();
+  });
+  if (!t && nd && !nd.ok) return json({ eligible: false, why: "assist" });
   if (!t) {
     // Why not, for the panel to say: the site tells its DIY number (DIY_0017 → 17); its order is looked at only to explain.
     const n = Math.floor(+(new URL(req.url).searchParams.get("num") || 0)); let why = "none";
@@ -3018,12 +3043,16 @@ async function diyDomain(env: Env, site: string, p: string, req: Request): Promi
     }
     return json({ eligible: false, why });
   }
-  const d = diyData(t), acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  return diyDomainOn(env, site, p, req, diyData(t), async (v) => { await diySet(env, t.studio, t.num, { domain: v }); });
+}
+/** Your domain, once allowed: d has the Worker serving the site (service), its account and the domain so far; keep saves it. */
+async function diyDomainOn(env: Env, _site: string, p: string, req: Request, d: any, keep: (v: any) => Promise<void>): Promise<Response> {
+  const acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
   const dom = d.domain && typeof d.domain === "object" ? d.domain : null;
   const say = (x: any = dom) => json({ eligible: true, ready: !!token && !!d.service, domain: x || null, url: d.url || "" });
   if (p === "/dqd" && req.method === "GET") return say();
   if (!token || !d.service) return err(409, "Connecting a domain isn't available for this website yet. Ask us to switch it on.");
-  const set = async (v: any) => { await diySet(env, t.studio, t.num, { domain: v }); return say(v); };
+  const set = async (v: any) => { await keep(v); return say(v); };
   const attach = async (name: string, zoneId: string) => {
     for (const hn of [name, "www." + name]) await cfApi(token, "PUT", `/accounts/${acct}/workers/domains`, { environment: "production", hostname: hn, service: d.service, zone_id: zoneId });
     return set({ name, zoneId, status: "connected", at: new Date().toISOString() });

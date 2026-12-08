@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 184;
+var CFDB_VERSION = 185;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4337,7 +4337,19 @@ async function diySet(env, id, num3, patch) {
   const d = { ...diyData(r), ...patch };
   for (const k of Object.keys(d)) if (d[k] === null) delete d[k];
   await env.DB.prepare("update diy_track set data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify(d), (/* @__PURE__ */ new Date()).toISOString(), id, num3).run();
+  if (["site", "plan", "paidAt", "approvedAt", "declinedAt", "service", "account", "url", "auto"].some((k) => k in patch)) await diyGrant(env, d).catch(() => {
+  });
   return d;
+}
+async function diyGrant(env, d) {
+  const site = String(d.site || ""), db = String(d.auto?.ownDb || ""), acct = String(d.account || "");
+  if (!site || !db || !acct) return;
+  const token = otherToken(env, acct) || (acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  if (!token) return;
+  const ok = !d.declinedAt && (d.plan === "self" && !!d.paidAt || !!d.approvedAt);
+  const val = JSON.stringify({ ok, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
+  const q = "insert into settings (scope, name, value, updated_at) values (?, 'diy', ?, ?) on conflict (scope, name) do update set value = json_set(excluded.value, '$.domain', json(json_extract(settings.value, '$.domain'))), updated_at = excluded.updated_at";
+  await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, (/* @__PURE__ */ new Date()).toISOString()] }) });
 }
 var diyLink = (origin, num3, k) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num3).padStart(4, "0")}&k=${k}`;
 var httpsOrigin = (req) => {
@@ -5455,6 +5467,26 @@ async function cfApi(token, method, path, body) {
 async function diyDomain(env, site, p, req) {
   await ensure(env);
   const t = await env.DB.prepare("select * from diy_track where json_extract(data, '$.site') = ? and json_extract(data, '$.declinedAt') is null and ((json_extract(data, '$.plan') = 'self' and json_extract(data, '$.paidAt') is not null) or json_extract(data, '$.approvedAt') is not null) order by num desc limit 1").bind(site).first().catch(() => null);
+  const note = t ? null : await env.DB.prepare("select value from settings where scope = ? and name = 'diy'").bind("site:" + site).first().catch(() => null);
+  let nd = null;
+  try {
+    nd = note ? JSON.parse(String(note.value || "{}")) : null;
+  } catch {
+    nd = null;
+  }
+  if (!t && nd?.ok) return diyDomainOn(env, site, p, req, { ...nd, domain: nd.domain || null }, async (v) => {
+    const cur = await env.DB.prepare("select value from settings where scope = ? and name = 'diy'").bind("site:" + site).first().catch(() => null);
+    let o = {};
+    try {
+      o = JSON.parse(String(cur?.value || "{}"));
+    } catch {
+      o = {};
+    }
+    if (v) o.domain = v;
+    else delete o.domain;
+    await env.DB.prepare("update settings set value = ?, updated_at = ? where scope = ? and name = 'diy'").bind(JSON.stringify(o), (/* @__PURE__ */ new Date()).toISOString(), "site:" + site).run();
+  });
+  if (!t && nd && !nd.ok) return json({ eligible: false, why: "assist" });
   if (!t) {
     const n = Math.floor(+(new URL(req.url).searchParams.get("num") || 0));
     let why = "none";
@@ -5465,13 +5497,18 @@ async function diyDomain(env, site, p, req) {
     }
     return json({ eligible: false, why });
   }
-  const d = diyData(t), acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  return diyDomainOn(env, site, p, req, diyData(t), async (v) => {
+    await diySet(env, t.studio, t.num, { domain: v });
+  });
+}
+async function diyDomainOn(env, _site, p, req, d, keep) {
+  const acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
   const dom = d.domain && typeof d.domain === "object" ? d.domain : null;
   const say = (x = dom) => json({ eligible: true, ready: !!token && !!d.service, domain: x || null, url: d.url || "" });
   if (p === "/dqd" && req.method === "GET") return say();
   if (!token || !d.service) return err(409, "Connecting a domain isn't available for this website yet. Ask us to switch it on.");
   const set = async (v) => {
-    await diySet(env, t.studio, t.num, { domain: v });
+    await keep(v);
     return say(v);
   };
   const attach = async (name, zoneId) => {

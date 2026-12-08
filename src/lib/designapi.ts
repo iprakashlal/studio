@@ -123,7 +123,7 @@ export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: stri
   cfCall<{ ok: true; plan?: string; again?: boolean }>(h.api, "/dqp/" + encodeURIComponent(h.studio) + "/done", { method: "POST", auth: false, body: JSON.stringify(b) });
 
 /** DIY settings (the Studio's side of a project made from a submission). */
-export type DiyState = { code: string; num: number; email: string; name: string; kind: string; at: string; /** Who sent it: their name, phone and city. */ person?: string; phone?: string; city?: string; prices: { self: number; studio: number };
+export type DiyState = { /** Opening DIY settings: whether the customer's Your domain works, or why not. */ domainCheck?: { ok: boolean; msg: string }; code: string; num: number; email: string; name: string; kind: string; at: string; /** Who sent it: their name, phone and city. */ person?: string; phone?: string; city?: string; prices: { self: number; studio: number };
   data: { project?: string; confirmedAt?: string; deployedAt?: string; approvedAt?: string; url?: string; admin?: string; site?: string; plan?: "self" | "studio"; paidAt?: string; paid?: { amount: number; gw: string; ref: string; pid?: string }; origin?: string; domain?: any };
   notes: { id: number; who: string; body: string; at: string; files?: DiyFile[] }[] };
 /** Where the website is (sent with Approved, and after each publish to Cloudflare). */

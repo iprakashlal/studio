@@ -65,6 +65,12 @@ export async function pushTarget(t: LiveTarget, o: { studio: Studio; pages: (h: 
     for (let attempt = 0; ; attempt++) {
       try {
         await publishHosted({ pages, host: p.host!, tpl, draft, name: p.name, version: p.version, withContent: false, getBlob, note, step: (i, d) => o.step(`${steps[i] || ""}${d ? " · " + d : ""}`) });
+        // Made from a DIY submission: its order is linked to this website again (as publishing does), so the customer's
+        // own admin knows its plan (Your domain) and the tracking page where it is.
+        if (p.diy?.num && p.host?.kind === "cloudflare" && p.host.cf?.site) {
+          const [{ designHost, diySync }, { diySite }] = await Promise.all([import("./designapi"), import("../pages/DiySettingsDialog")]);
+          await designHost().then((dh) => dh && diySync(dh, p.diy!.num, diySite(p.host, draft))).catch(() => {});
+        }
         return;
       } catch (e) {
         // Netlify allows 3 deploys a minute: wait and try again.

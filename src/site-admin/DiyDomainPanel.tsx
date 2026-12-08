@@ -8,14 +8,22 @@ import { DOMAIN_PROVIDERS, providerOf } from "../lib/domainhelp";
 import { SkelLines, useToast } from "../ui/kit";
 
 type Dom = { name: string; status: "pending" | "connected"; ns?: string[]; registrar?: string; was?: string[]; at?: string; checked?: string };
-type State = { eligible: boolean; ready?: boolean; domain?: Dom | null; url?: string };
+type State = { eligible: boolean; ready?: boolean; domain?: Dom | null; url?: string; /** Not eligible: why (see WHY). */ why?: string };
 
-export function DiyDomainPanel({ cf }: { cf: { api: string; site: string } }) {
+/** Why this website can't connect a domain itself, in the customer's words. */
+const WHY: Record<string, React.ReactNode> = {
+  assist: <>Your website is on the <b className="text-ink-100">Picaffectz-assisted</b> plan, so we connect your domain for you. Send us the domain you'd like and we'll set it up.</>,
+  unpaid: <>Connecting your own domain from here opens once your <b className="text-ink-100">Self edit</b> plan is paid. You can pay on your tracking page.</>,
+  unlinked: <>Your <b className="text-ink-100">Self edit</b> plan is paid, but this website isn't linked to it yet. Message us and we'll link it, then you can connect your domain here.</>,
+  other: <>Your <b className="text-ink-100">Self edit</b> plan is linked to another website address. Message us and we'll link it to this one.</>,
+};
+
+export function DiyDomainPanel({ cf, diy }: { cf: { api: string; site: string }; /** Its DIY number (DIY_0017): only to explain why, when it can't. */ diy?: string }) {
   const toast = useToast(), signed = useSiteDbSigned(cf);
   const [st, setSt] = useState<State | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(""), [d, setD] = useState(""), [open, setOpen] = useState("");
-  const q = "?scope=" + encodeURIComponent("site:" + cf.site);
+  const q = "?scope=" + encodeURIComponent("site:" + cf.site), num = Number(String(diy || "").replace(/\D/g, "")) || 0;
   const run = async (what: string, f: () => Promise<State>) => { setBusy(what); setErr(""); try { setSt(await f()); } catch (e: any) { setErr(e?.message || "That didn't work. Try again."); } setBusy(""); };
-  useEffect(() => { if (signed) run("load", () => cfCall<State>(cf.api, "/dqd" + q)); }, [signed]);
+  useEffect(() => { if (signed) run("load", () => cfCall<State>(cf.api, "/dqd" + q + (num ? "&num=" + num : ""))); }, [signed]);
   const dom = st?.domain || null, pending = dom?.status === "pending";
   // While waiting for the nameservers: check every minute (Cloudflare usually sees the change within an hour).
   useEffect(() => { if (!pending) return; const i = setInterval(() => cfCall<State>(cf.api, "/dqd/check" + q, { method: "POST", body: "{}" }).then(setSt).catch(() => {}), 60_000); return () => clearInterval(i); }, [pending]);
@@ -25,7 +33,7 @@ export function DiyDomainPanel({ cf }: { cf: { api: string; site: string } }) {
   const shell = (body: React.ReactNode) => <section className="card flex max-w-3xl flex-col gap-4 p-5" aria-label="Your domain"><h3 className="text-[15px] font-extrabold">Your domain</h3>{body}</section>;
   if (!signed) return shell(<SiteDbSignIn cf={cf} what="connect your domain" />);
   if (!st) return shell(err ? <p role="alert" className="text-sm text-red-300">{err}</p> : <SkelLines n={3} />);
-  if (!st.eligible) return shell(<p className="text-sm text-ink-300">Connecting your own domain from here comes with the <b className="text-ink-100">Self edit</b> plan. Ask us to connect a domain for you.</p>);
+  if (!st.eligible) return shell(<p className="text-sm text-ink-300">{WHY[st.why || ""] || <>Connecting your own domain from here comes with the <b className="text-ink-100">Self edit</b> plan. Ask us to connect a domain for you.</>}</p>);
   if (!st.ready) return shell(<p className="text-sm text-ink-300">Connecting a domain isn't switched on for this website yet. Ask us and we'll turn it on.</p>);
   return shell(<>
     {err && <p role="alert" className="rounded-lg border border-red-400/40 bg-red-400/5 px-3 py-2 text-[13px] text-red-200">{err}</p>}

@@ -143,7 +143,7 @@ export function StudioHome({ studio, index, user, canNew = true }: { studio: Stu
           <p className="mt-1 text-sm text-ink-400">{n ? `${n} ${n === 1 ? "project" : "projects"}, ${d.edited7} edited in the last 7 days.` : "No projects yet. Start your first website."}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="#/design-queries" className="btn rounded-full">DIY Submissions{newQ ? <span className="ml-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-200">{newQ} new</span> : null}</a>
+          <a href="#/design-queries" className="btn rounded-full">DIY Studio{newQ ? <span className="ml-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-200">{newQ} new</span> : null}</a>
           {canNew && <a href="#/projects" className="btn btn-pri">Go to Projects →</a>}
         </div>
       </div>

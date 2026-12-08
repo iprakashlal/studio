@@ -47,7 +47,7 @@ export function DesignsTab({ studio, index, onIndex }: { studio: Studio; index: 
     <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the preview “${r.name}”?`, "This only removes the preview. Projects made from it are not affected.", "Delete", true)) act("rm" + r.id, async () => { if (r.email && dr.host) { await deleteDraft(dr.host, r.id); dr.reload(); } else onIndex(await studio.updateIndex((x) => { x.designs = (x.designs || []).filter((d) => d.id !== r.id); }, "Delete a design preview")); toast("Preview deleted"); }); }}>Delete</button>
   </>;
   const table = index.dash?.view === "table";
-  if (!list.length) return <Empty title="No design previews yet" body="When someone confirms their email and answers the questions on the DIY Studio page, their progress is kept here as a card. Once they send it, it moves to DIY Submissions. Open the page from the Themes gallery." action={<a className="btn btn-pri" href="#/design">Open DIY Studio</a>} />;
+  if (!list.length) return <Empty title="No design previews yet" body="When someone confirms their email and answers the questions on the DIY Studio page, their progress is kept here as a card. Once they send it, it moves to DIY Studio. Open the page from the Themes gallery." action={<a className="btn btn-pri" href="#/design">Open DIY Studio</a>} />;
   return (
     <>
       <p className="text-sm text-ink-400">Websites designed by answering simple questions. They are previews: nothing is published. Turn one into a real project when you take it forward.</p>

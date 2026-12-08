@@ -64,7 +64,8 @@ export async function pushTarget(t: LiveTarget, o: { studio: Studio; pages: (h: 
     const steps = ["Checking photos", "Checking content", "Uploading pages", "Done"];
     for (let attempt = 0; ; attempt++) {
       try {
-        await publishHosted({ pages, host: p.host!, tpl, draft, name: p.name, version: p.version, withContent: false, getBlob, note, step: (i, d) => o.step(`${steps[i] || ""}${d ? " · " + d : ""}`) });
+        // A DIY site keeps its DIY number (its admin page shows the DIY badge and Your domain from it), as publishing does.
+        await publishHosted({ ...(p.diy ? { diy: "DIY_" + String(p.diy.num).padStart(4, "0") } : {}), pages, host: p.host!, tpl, draft, name: p.name, version: p.version, withContent: false, getBlob, note, step: (i, d) => o.step(`${steps[i] || ""}${d ? " · " + d : ""}`) });
         // Made from a DIY submission: its order is linked to this website again (as publishing does), so the customer's
         // own admin knows its plan (Your domain) and the tracking page where it is.
         if (p.diy?.num && p.host?.kind === "cloudflare" && p.host.cf?.site) {

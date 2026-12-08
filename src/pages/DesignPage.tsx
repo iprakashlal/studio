@@ -1036,7 +1036,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
           </div>
         </div>
       )}
-      {connect && <ConnectPopup from={connectFrom} pass={pass} draft={savedId} a={a} design={design} copy={copy} files={files} host={host} sent={sent} onSent={() => { setSent(true); if (!studio) diyStep("sent"); }} onClose={() => setConnect(false)} />}
+      {connect && <ConnectPopup member={!!studio} from={connectFrom} pass={pass} draft={savedId} a={a} design={design} copy={copy} files={files} host={host} sent={sent} onSent={() => { setSent(true); if (!studio) diyStep("sent"); }} onClose={() => setConnect(false)} />}
     </div>
   );
 }
@@ -1230,7 +1230,7 @@ function phoneFrom(a: Answers): string {
 function lastMe(): { person: string; phone: string } { try { const j = JSON.parse(localStorage.getItem("diy-me") || "{}"); return { person: String(j.person || ""), phone: String(j.phone || "") }; } catch { return { person: "", phone: "" }; } }
 
 /** Send the request: it is saved in the Studio's own database and emailed to its owners. */
-export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClose, from, pass: given, draft }: { /** The email already confirmed on this page: nothing more to confirm here. */ pass?: Pass | null; draft?: string; a: Answers; design: Design | null; copy: Copy | null; files: DesignFiles; host: DesignHost | null; sent: boolean; onSent: () => void; onClose: () => void; /** Where the Connect button was: the form grows out of it. */ from?: DOMRect | null }) {
+export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClose, from, pass: given, draft, member = false }: { /** Opened inside the Studio by a signed-in member: their sign-in stands in for the email code, so it is sent at once. */ member?: boolean; /** The email already confirmed on this page: nothing more to confirm here. */ pass?: Pass | null; draft?: string; a: Answers; design: Design | null; copy: Copy | null; files: DesignFiles; host: DesignHost | null; sent: boolean; onSent: () => void; onClose: () => void; /** Where the Connect button was: the form grows out of it. */ from?: DOMRect | null }) {
   const toast = useToast();
   // Name and phone start from what they already told the designer (a portfolio's name is theirs; a business's first team
   // member; the phone they gave, or one in their outlets), else what they sent last time on this browser.
@@ -1239,7 +1239,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
   const [done, setDone] = useState(sent);
   // Email: confirmed with a code sent to it. `pass` is what the request carries once that is done.
   const [pass, setPass] = useState<{ email: string; otp?: string; skip?: string } | null>(passLive(given ?? null) ? given! : null), [asked, setAsked] = useState(false), [code, setCode] = useState(""), [wait, setWait] = useState(0), [okMail, setOkMail] = useState(true);
-  const mail = f.email.trim().toLowerCase(), verified = !!pass && pass.email === mail;
+  const mail = f.email.trim().toLowerCase(), verified = (!!pass && pass.email === mail) || (member && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail));
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
   const msg = useMemo(() => requestText(a, design), [a, design]);
   // The form grows out of the Connect button: it starts where the button is, the same size and shape, and expands to its place.
@@ -1273,10 +1273,10 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     if (!host) return;
     if (!f.person.trim()) return toast("Please tell us your name.", "bad");
     if (!mail) return toast("Please give your email address.", "bad");
-    if (!verified || !pass) return toast("Please confirm your email with the code we send you.", "bad");
+    if (!verified || (!pass && !member)) return toast("Please confirm your email with the code we send you.", "bad");
     setBusy(true);
     try {
-      const sent = await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass.otp ? { otp: pass.otp } : { skip: pass.skip }), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) });
+      const sent = await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass && pass.email === mail ? (pass.otp ? { otp: pass.otp } : { skip: pass.skip }) : {}), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) }, member && !(pass && pass.email === mail));
       try { localStorage.setItem("diy-me", JSON.stringify({ person: f.person.trim(), phone: f.phone.trim() })); } catch { /* private window */ }
       if (sent?.num) {
         // Straight to its tracking page (it signs in by itself with the number and key), with nothing more to press.
@@ -1288,10 +1288,10 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     } catch (e: any) { toast(e?.message || "Couldn't send. Please try again.", "bad"); }
     setBusy(false);
   };
-  // Connect goes straight on: with the email already confirmed on this page, the request is sent at once and they land on
-  // Track my web (where its DIY number shows, and the Studio gets it in DIY submissions). The form shows only when the email
+  // Connect goes straight on: with the email already confirmed on this page (or a Studio member sending it), the request is
+  // sent at once and they land on Track my web (where its DIY number shows, and the Studio gets it in DIY submissions). The form shows only when the email
   // still needs confirming, or the send failed.
-  const [auto, setAuto] = useState(!done && verified);
+  const [auto, setAuto] = useState(!done && verified && !!f.person.trim());
   useEffect(() => { if (!auto) return; (async () => { await send(); setAuto(false); })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const copyIt = async () => { try { await navigator.clipboard.writeText(msg); toast("Details copied"); } catch { prompt("Copy these details:", msg); } };
   return (

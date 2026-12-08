@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 192;
+var CFDB_VERSION = 193;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -5650,11 +5650,12 @@ async function dqSubmit(env, id, req, ctx) {
   const em = emailKey(email), [oexp, osig] = String(q.otp || "").split("."), [sexp, ssig] = String(q.skip || "").split(".");
   const okOtp = !!em && +oexp > Date.now() && osig === b64u(await hmac(env.SECRET, "dqotp:" + id + ":" + em + ":" + oexp));
   const okSkip = !okOtp && !!em && +sexp > Date.now() && ssig === b64u(await hmac(env.SECRET, "dqskip:" + id + ":" + em + ":" + sexp));
-  if (!okOtp && !okSkip) return err(403, "Please confirm your email address with the code we send you.");
+  const byMember = !okOtp && !okSkip && !!await roleOf(env, "studio:" + id, await who(env, req));
+  if (!okOtp && !okSkip && !byMember) return err(403, "Please confirm your email address with the code we send you.");
   const answers = dqStrings(q.answers, 110, 3e3), copy = dqCopy(q.copy);
   const draftId = String(q.draft || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
   if (draftId) answers.draftid = draftId;
-  answers.emailverified = okOtp ? "yes" : "no";
+  answers.emailverified = okOtp ? "yes" : byMember ? "studio" : "no";
   if (typeof q.answers?.doctext === "string" && q.answers.doctext.trim()) answers.doctext = q.answers.doctext.slice(0, 12e3);
   if (typeof q.answers?.docsec === "string" && q.answers.docsec.length <= 9e3) {
     try {

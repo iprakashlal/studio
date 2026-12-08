@@ -2115,6 +2115,16 @@ async function diyGrant(env: Env, d: any) {
   const val = JSON.stringify({ ok, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
   const q = "insert into settings (scope, name, value, updated_at) values (?, 'diy', ?, ?) on conflict (scope, name) do update set value = json_set(excluded.value, '$.domain', json(json_extract(settings.value, '$.domain'))), updated_at = excluded.updated_at";
   await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, new Date().toISOString()] }) });
+  // Connecting the domain is done by that account's own database Worker (the one the site's admin page talks to): it is
+  // given this account's key, as a secret of its own (once), the same way this Worker keeps it. Never in a database.
+  if (ok && acct !== env.CF_ACCOUNT) {
+    const sec = "CFX_" + acct.replace(/-/g, "_"), base = `https://api.cloudflare.com/client/v4/accounts/${acct}/workers/scripts/${CFDB_WORKER_NAME}/secrets`, H = { Authorization: "Bearer " + token };
+    const have: any = await fetch(base, { headers: H }).then((r) => r.json()).catch(() => null);
+    if (have?.success && !(have.result || []).some((x: any) => x?.name === sec)) {
+      const n = (() => { try { return String(JSON.parse((env as any)[sec] || "null")?.n || ""); } catch { return ""; } })();
+      await fetch(base, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ name: sec, text: JSON.stringify({ t: token, n }), type: "secret_text" }) });
+    }
+  }
 }
 /** The tracking page's address for a customer: the DIY page they used, opened on their submission. */
 const diyLink = (origin: string, num: number, k: string) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num).padStart(4, "0")}&k=${k}`;

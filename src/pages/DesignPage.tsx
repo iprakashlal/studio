@@ -1232,7 +1232,7 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
   const toast = useToast();
   // Name and phone start from what they already told the designer (a portfolio's name is theirs; a business's first team
   // member; the phone they gave, or one in their outlets), else what they sent last time on this browser.
-  const [f, setF] = useState(() => { const me = lastMe(); return { person: personFrom(a) || me.person, phone: phoneFrom(a) || me.phone, email: given?.email || a.email || "", note: "" }; });
+  const [f, setF] = useState(() => { const me = lastMe(), email = given?.email || a.email || ""; return { person: personFrom(a) || me.person || (a.name || "").trim().slice(0, 80) || email.split("@")[0], phone: phoneFrom(a) || me.phone, email, note: "" }; });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(sent);
   // Email: confirmed with a code sent to it. `pass` is what the request carries once that is done.
@@ -1286,9 +1286,17 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     } catch (e: any) { toast(e?.message || "Couldn't send. Please try again.", "bad"); }
     setBusy(false);
   };
+  // Connect goes straight on: with the email already confirmed on this page, the request is sent at once and they land on
+  // Track my web (where its DIY number shows, and the Studio gets it in DIY submissions). The form shows only when the email
+  // still needs confirming, or the send failed.
+  const [auto, setAuto] = useState(!done && verified);
+  useEffect(() => { if (!auto) return; (async () => { await send(); setAuto(false); })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const copyIt = async () => { try { await navigator.clipboard.writeText(msg); toast("Details copied"); } catch { prompt("Copy these details:", msg); } };
   return (
     // Closes only from its own buttons (Not now, Close, ×): a click beside it must not lose what they typed.
+    auto ? <div role="status" aria-live="polite" className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
+      <div className="card flex items-center gap-3 px-6 py-5 text-[15px] font-semibold text-ink-100"><span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-brand-400 border-t-transparent" />Sending your design… taking you to Track my web</div>
+    </div> :
     <div role="dialog" aria-modal="true" aria-label="Connect with Picaffectz" className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
       <div ref={card} className="card relative flex max-h-[90vh] w-full max-w-lg flex-col gap-4 overflow-y-auto p-6">
         <button type="button" className="icon-btn absolute right-3 top-3" onClick={onClose} aria-label="Close" title="Close">✕</button>

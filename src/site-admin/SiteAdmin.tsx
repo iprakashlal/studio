@@ -17,7 +17,9 @@ import { InventoryPanel } from "./InventoryPanel";
 import { RecoveryPanel } from "./RecoveryPanel";
 import { ReviewsPanel } from "./ReviewsPanel";
 import { PeoplePanel } from "./PeoplePanel";
-import { DiyDomainPanel } from "./DiyDomainPanel";
+import { DiyDomainPanel, adminDomConn } from "./DiyDomainPanel";
+// Your domain's connection, handed over by "Open my admin page" on the tracking page: read as the page opens (and the address tidied).
+const DOM_CONN = adminDomConn();
 import { WarrantyPanel } from "./WarrantyPanel";
 import { SiteAnalytics } from "../pages/AnalyticsPage";
 import { GOTO_EVENT } from "../editor/Editor";
@@ -455,7 +457,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
       { id: "warranty-records", label: "Warranty records", group: "Forms & records", desc: "Products' numbers, warranty and service status, for the site's warranty & status check.", render: () => <WarrantyPanel repo={repo} cfg={draft?.warranty} /> },
     ] : []),
     // A DIY "Self edit" website: its customer connects their own domain here.
-    ...(info.diy && hosted && "api" in hosted ? [{ id: "domain", label: "Your domain", group: "Settings", desc: "Put your website on your own domain (like yourname.com), with step-by-step help for your domain company.", render: () => <DiyDomainPanel cf={hosted as { api: string; site: string }} diy={info.diy} /> }] : []),
+    ...(info.diy ? [{ id: "domain", label: "Your domain", group: "Settings", desc: "Put your website on your own domain (like yourname.com), with step-by-step help for your domain company.", render: () => <DiyDomainPanel conn={DOM_CONN} /> }] : []),
     ...((hosted && "api" in hosted) || people ? [{ id: "people", label: "Role Management", group: "Settings", desc: "Who can sign in to this admin page, each person's role, and what each role may do.", render: () => <PeoplePanel cf={(hosted && "api" in hosted ? hosted : people)!} /> }] : []),
     // A personal portfolio's backup and reset stay with the Studio.
     ...(tpl.id === "portfolio" ? [] : [{ id: "backup", label: "Backup & reset", group: "Settings", desc: "Copy, restore or reset the site's content.", render: () => <BackupPanel draft={draft} onReplace={(c) => { setDraft(clone(c)); bump(); }} loadDefaults={async () => clone(saved)} hosted={!!hosted} /> }]),

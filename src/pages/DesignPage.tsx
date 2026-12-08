@@ -1,4 +1,5 @@
 import { StudioPageLinksHere } from "./StudioPage";
+import { DiyDomainPanel, domConnHash } from "../site-admin/DiyDomainPanel";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
@@ -1687,14 +1688,18 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           </section>}
           {t.plan === "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-5 p-7 sm:p-8" aria-label="Your admin page">
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>
-            <p className="text-sm leading-relaxed text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, open <b className="text-ink-100">Settings → Your domain</b> there.</p>
+            <p className="text-sm leading-relaxed text-ink-300">Open your admin page and sign in with the email you used here. You can change your text, photos and more. To use your own domain, connect it below, or in your admin page under <b className="text-ink-100">Settings → Your domain</b> there.</p>
             {t.domain && <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-emerald-400" />Live on <b>{t.domain}</b></p>}
             {!!t.upgrade && <div className="flex flex-col gap-3.5 rounded-2xl border border-brand-400/40 bg-brand-500/5 p-5" aria-label={`Switch to ${assist}`}>
               <p className="text-[13.5px] leading-relaxed text-ink-200"><b className="text-ink-100">Rather have us do it?</b> Switch to <b className="text-ink-100">{assist}</b>: we make all the changes for you, with a private preview first. You pay only the difference: <b className="text-ink-100">₹{t.upgrade.toLocaleString("en-IN")}</b>.</p>
               {t.gws.length ? <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-sm btn-pri" disabled={!!paying} onClick={() => pay(g, "upgrade")}>{paying === g ? "Opening…" : `Pay ₹${t.upgrade!.toLocaleString("en-IN")} · ${GW_LABEL[g] || g}`}</button>)}</div> : <p className="text-[12.5px] text-ink-400">Online payment isn't set up yet. Reply to our email to switch.</p>}
             </div>}
-            <div className="flex flex-wrap gap-3">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
+            <div className="flex flex-wrap gap-3">{t.admin && <a className="btn btn-pri" href={t.admin + (host ? domConnHash({ api: host.api, studio: host.studio, num: +t.num, k: t.k }) : "")} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
             {!!t.deployed && !!t.admin && <p className="text-[12.5px] leading-relaxed text-ink-400">To sign in to your admin page, use the email address you gave us for this website{/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim()) ? <> (<b className="text-ink-200">{mail.trim()}</b>)</> : ""}. We email a one-time code (OTP) to it; enter that code to get in.</p>}
+          </section>}
+          {t.plan === "self" && !!t.deployed && !!host && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Your own domain">
+            <h2 className="text-[17px] font-extrabold">Your own domain</h2>
+            <DiyDomainPanel bare conn={{ api: host.api, studio: host.studio, num: +t.num, k: t.k }} />
           </section>}
           {(t.plan === "studio" || t.plan === "self") && <StudioEdits self={t.plan === "self"} t={t} host={host!} onSent={() => host && look(host, { num: String(t.num), k: t.k }, true)} buy={(g) => pay(g, "more")} paying={paying} />}
           </div>

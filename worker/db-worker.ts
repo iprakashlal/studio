@@ -3006,7 +3006,16 @@ async function cfApi(token: string, method: string, path: string, body?: unknown
 async function diyDomain(env: Env, site: string, p: string, req: Request): Promise<Response> {
   await ensure(env);
   const t: any = await env.DB.prepare("select * from diy_track where json_extract(data, '$.site') = ? and json_extract(data, '$.plan') = 'self' and json_extract(data, '$.paidAt') is not null order by num desc limit 1").bind(site).first().catch(() => null);
-  if (!t) return json({ eligible: false });
+  if (!t) {
+    // Why not, for the panel to say: the site tells its DIY number (DIY_0017 → 17); its order is looked at only to explain.
+    const n = Math.floor(+(new URL(req.url).searchParams.get("num") || 0)); let why = "none";
+    if (n > 0) {
+      const rows = ((await env.DB.prepare("select * from diy_track where num = ?").bind(n).all().catch(() => null))?.results || []) as any[];
+      const ds = rows.map((r) => diyData(r)), mine = ds.find((x) => x.site === site) || ds.find((x) => !x.site) || ds[0];
+      if (mine) why = mine.site && mine.site !== site ? "other" : !mine.paidAt ? "unpaid" : mine.plan !== "self" ? "assist" : "unlinked";
+    }
+    return json({ eligible: false, why });
+  }
   const d = diyData(t), acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
   const dom = d.domain && typeof d.domain === "object" ? d.domain : null;
   const say = (x: any = dom) => json({ eligible: true, ready: !!token && !!d.service, domain: x || null, url: d.url || "" });

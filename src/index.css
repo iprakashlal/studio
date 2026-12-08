@@ -127,6 +127,12 @@
 :root[data-studio-bg] { background: var(--studio-bg) !important; background-attachment: fixed !important; }
 :root[data-studio-bg] body, :root[data-studio-bg][data-layout] body { background: transparent !important; }
 :root[data-studio-bg]::before, :root[data-studio-bg]::after { display: none !important; }
+/* Text straight on the Studio's own background (not inside a panel, a bar, a dialog or a field) follows how bright it is:
+   light on a dark background, dark on a light one; quieter text stays a little softer. */
+:root[data-bg-tone] main :where(h1, h2, h3, h4, p, span, a, b, strong, small, label, li, dt, dd, time, button:not(.btn)):not(:where(.card, .card *, aside *, header *, nav *, [role="dialog"] *, [role="switch"], [role="radio"], .btn, .btn *, .chip, .chip *, input, textarea, select, table *, main [class*="bg-"], main [class*="bg-"] *)) { color: var(--bg-ink) !important; }
+:root[data-bg-tone] main :where(p, small, span, a, button:not(.btn)):is([class*="text-ink-3"], [class*="text-ink-4"], [class*="text-ink-5"], .hint):not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, .btn *, table *, main [class*="bg-"] *)) { color: var(--bg-ink-soft) !important; }
+:root[data-bg-tone="dark"] { --bg-ink: #f8fafc; --bg-ink-soft: rgba(248, 250, 252, .78); }
+:root[data-bg-tone="light"] { --bg-ink: #0f172a; --bg-ink-soft: rgba(15, 23, 42, .72); }
 :root[data-layout="glass"] body { background: transparent; }
 :root[data-layout="glass"] { background: rgb(var(--ink-950, 11 15 23)); }
 :root[data-layout="glass"]::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none; filter: blur(40px) saturate(1.3);

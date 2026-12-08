@@ -31,7 +31,7 @@ const thumbWait: (() => void)[] = [];
 const thumbTake = (go: () => void) => { if (thumbBusy < THUMB_MAX) { thumbBusy++; go(); } else thumbWait.push(go); };
 const thumbGive = () => { const n = thumbWait.shift(); if (n) n(); else thumbBusy = Math.max(0, thumbBusy - 1); };
 
-export function LiveThumb({ kind, sample: given, theme }: { kind: string; sample?: any; theme: Theme }) {
+export function LiveThumb({ kind, sample: given, theme, base }: { kind: string; sample?: any; theme: Theme; /** where the template's page is (default the Studio's copy; "" on a site's own admin page) */ base?: string }) {
   const own = useTemplateSample(given === undefined ? kind : "");
   const sample = given === undefined ? own : given;
   const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
@@ -70,7 +70,7 @@ export function LiveThumb({ kind, sample: given, theme }: { kind: string; sample
   return (
     <div ref={box} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       {slot && content && (
-        <iframe ref={frame} name="cms-preview" title="" tabIndex={-1} src={`templates/${kind}/index.html?v=${STUDIO_BUILD.id}`}
+        <iframe ref={frame} name="cms-preview" title="" tabIndex={-1} src={`${base ?? `templates/${kind}/`}index.html?v=${STUDIO_BUILD.id}`}
           className="absolute left-0 top-0 origin-top-left border-0 transition-opacity duration-500"
           style={{ width: 1280, height: (hgt || 150) / scale, transform: `scale(${scale})`, opacity: shown ? 1 : 0, background: theme.colors.bg }} />
       )}

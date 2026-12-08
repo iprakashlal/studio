@@ -72,7 +72,7 @@ export function ThemeSwatch({ t }: { t: Theme }) {
 const fxSummary = (t: Theme) => [t.fx.cursor !== "none" && t.fx.cursor + " cursor", t.fx.loader !== "none" && t.fx.loader, t.fx.textfx !== "none" && t.fx.textfx].filter(Boolean).join(" · ") || "interactive";
 
 /** Theme gallery with tag filters. `current` is the selected theme id. */
-export function ThemeGallery({ current, onPick, compact, dense, live, themes = THEMES, tags = THEME_TAGS, chosen }: { /** The template whose real page each card shows (else the drawn swatch only). */ live?: string; current?: string; onPick: (t: Theme) => void; compact?: boolean; /** Small tiles: shorter preview, code and name only. */ dense?: boolean; themes?: Theme[]; tags?: string[]; /** Several can be ticked (checkboxes) instead of one current theme. */ chosen?: string[] }) {
+export function ThemeGallery({ current, onPick, compact, dense, live, liveBase, liveSample, themes = THEMES, tags = THEME_TAGS, chosen }: { /** the live cards' page and content (default the Studio's template and its sample) */ liveBase?: string; liveSample?: any; /** The template whose real page each card shows (else the drawn swatch only). */ live?: string; current?: string; onPick: (t: Theme) => void; compact?: boolean; /** Small tiles: shorter preview, code and name only. */ dense?: boolean; themes?: Theme[]; tags?: string[]; /** Several can be ticked (checkboxes) instead of one current theme. */ chosen?: string[] }) {
   const on = (t: Theme) => (chosen ? chosen.includes(t.id) : current === t.id);
   const [tag, setTag] = useState("");
   const [q, setQ] = useState("");
@@ -95,7 +95,7 @@ export function ThemeGallery({ current, onPick, compact, dense, live, themes = T
         {list.slice(0, PAGE * more).map((t) => (
           <button key={t.id} type="button" role={chosen ? "checkbox" : "radio"} aria-checked={on(t)} onClick={() => onPick(t)} title={t.blurb ? `${t.name}: ${t.blurb}` : `${t.name}: ${t.style.layout} layout, ${t.style.cards} cards, ${t.style.buttons} buttons, ${t.style.motionStyle} animation`}
             className={`flex flex-col overflow-hidden rounded-xl border text-left transition ${on(t) ? "border-brand-500 ring-2 ring-brand-500/50" : "border-ink-600 hover:border-ink-400"}`}>
-            {dense ? <MiniSwatch t={t} /> : <span className="relative block">{<ThemeSwatch t={t} />}{live && <LiveThumb kind={live} theme={t} />}</span>}
+            {dense ? <span className="relative block"><MiniSwatch t={t} />{live && <LiveThumb kind={live} theme={t} base={liveBase} sample={liveSample} />}</span> : <span className="relative block">{<ThemeSwatch t={t} />}{live && <LiveThumb kind={live} theme={t} base={liveBase} sample={liveSample} />}</span>}
             <span className={`flex flex-1 items-start justify-between gap-1.5 bg-ink-950 ${dense ? "px-2 py-1.5" : "px-2.5 py-2"}`}>
               <span className="min-w-0">
                 <span className="block font-mono text-[11px] leading-tight text-ink-400">{themeCode(t)}</span>

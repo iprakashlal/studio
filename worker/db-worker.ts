@@ -2113,24 +2113,38 @@ async function diySet(env: Env, id: string, num: number, patch: Record<string, u
  *  orders are. So the Studio writes a small note there (settings "diy"): whether it may connect its own domain (a paid
  *  Self edit, or Approved; not declined), and the Worker serving it. The domain's own progress is kept in the same note,
  *  by the website (the site never writes to the Studio's database). */
-async function diyGrant(env: Env, d: any) {
+async function diyGrant(env: Env, d: any): Promise<{ ok: boolean; msg: string }> {
   const site = String(d.site || ""), db = String(d.auto?.ownDb || ""), acct = String(d.account || "");
-  if (!site || !db || !acct) return;
-  const token = otherToken(env, acct) || (acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : ""); if (!token) return;
-  const ok = !d.declinedAt && ((d.plan === "self" && !!d.paidAt) || !!d.approvedAt);
-  const val = JSON.stringify({ ok, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
+  const allowed = !d.declinedAt && ((d.plan === "self" && !!d.paidAt) || !!d.approvedAt);
+  if (!site) return { ok: false, msg: "Not linked to its website yet: publish it to Cloudflare, or open this once it's online." };
+  if (!allowed) return { ok: false, msg: d.declinedAt ? "Closed (declined)." : "Not yet: it opens with a paid Self edit plan, or when you switch Approved on." };
+  if (!db) return { ok: true, msg: "Ready (the website's data is in the Studio's database)." }; // read straight from the order
+  if (!acct) return { ok: false, msg: "Its Cloudflare account isn't recorded on the order. Publish it once from the Studio." };
+  const token = otherToken(env, acct) || (acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
+  if (!token) return { ok: false, msg: "No Cloudflare key is kept for its account (Settings → Hostings)." };
+  const val = JSON.stringify({ ok: true, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
   const q = "insert into settings (scope, name, value, updated_at) values (?, 'diy', ?, ?) on conflict (scope, name) do update set value = json_set(excluded.value, '$.domain', json(json_extract(settings.value, '$.domain'))), updated_at = excluded.updated_at";
-  await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, new Date().toISOString()] }) });
+  const w: any = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, new Date().toISOString()] }) }).then((x) => x.json()).catch((e) => ({ errors: [{ message: String(e?.message || e) }] }));
+  if (!w?.success) return { ok: false, msg: "Couldn't write to the website's own database: " + String(w?.errors?.[0]?.message || "no answer") };
   // Connecting the domain is done by that account's own database Worker (the one the site's admin page talks to): it is
   // given this account's key, as a secret of its own (once), the same way this Worker keeps it. Never in a database.
-  if (ok && acct !== env.CF_ACCOUNT) {
+  if (acct !== env.CF_ACCOUNT) {
     const sec = "CFX_" + acct.replace(/-/g, "_"), base = `https://api.cloudflare.com/client/v4/accounts/${acct}/workers/scripts/${CFDB_WORKER_NAME}/secrets`, H = { Authorization: "Bearer " + token };
-    const have: any = await fetch(base, { headers: H }).then((r) => r.json()).catch(() => null);
-    if (have?.success && !(have.result || []).some((x: any) => x?.name === sec)) {
+    const have: any = await fetch(base, { headers: H }).then((x) => x.json()).catch(() => null);
+    if (!have?.success) return { ok: false, msg: "Couldn't reach its account's database Worker: " + String(have?.errors?.[0]?.message || "no answer") };
+    if (!(have.result || []).some((x: any) => x?.name === sec)) {
       const n = (() => { try { return String(JSON.parse((env as any)[sec] || "null")?.n || ""); } catch { return ""; } })();
-      await fetch(base, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ name: sec, text: JSON.stringify({ t: token, n }), type: "secret_text" }) });
+      const put: any = await fetch(base, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ name: sec, text: JSON.stringify({ t: token, n }), type: "secret_text" }) }).then((x) => x.json()).catch(() => null);
+      if (!put?.success) return { ok: false, msg: "Couldn't give its account's database Worker the Cloudflare key: " + String(put?.errors?.[0]?.message || "no answer") };
     }
   }
+  // The site's admin page talks to the database Worker at auto.api: it must be new enough to read the note.
+  const api = String(d.auto?.api || "");
+  if (/^https:\/\//.test(api)) {
+    const v = +((await fetch(api.replace(/\/?$/, "/") + "?t=" + Date.now()).then((x) => x.json()).catch(() => null)) as any)?.v || 0;
+    if (v < 185) return { ok: false, msg: v ? `Its database Worker (${api.replace(/^https:\/\//, "")}) is on version ${v}; it needs ${CFDB_VERSION}. Run Settings → Updates → Update everything.` : `Its database Worker (${api.replace(/^https:\/\//, "")}) didn't answer.` };
+  }
+  return { ok: true, msg: "Ready." };
 }
 /** The tracking page's address for a customer: the DIY page they used, opened on their submission. */
 const diyLink = (origin: string, num: number, k: string) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num).padStart(4, "0")}&k=${k}`;
@@ -5146,7 +5160,9 @@ export default {
           if (!t) return err(404, "This DIY submission isn't in the database any more.");
           // Where the site is: its database site, the Worker serving it, the account, its address and its admin page.
           const site = /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(b.site || "")) ? String(b.site) : "", url = /^https:\/\/\S+$/.test(String(b.url || "")) ? String(b.url).slice(0, 300) : "";
-          const where = site ? { site, service: String(b.service || "").replace(/[^\w-]/g, "").slice(0, 63), account: String(b.account || "").replace(/[^a-f0-9]/gi, "").slice(0, 40), url, admin: /^https:\/\/\S+$/.test(String(b.admin || "")) ? String(b.admin).slice(0, 300) : "" } : {};
+          const svc = String(b.service || "").replace(/[^\w-]/g, "").slice(0, 63), acc = String(b.account || "").replace(/[^a-f0-9]/gi, "").slice(0, 40);
+          // (an empty Worker or account never replaces the one the order has)
+          const where = site ? { site, ...(svc ? { service: svc } : {}), ...(acc ? { account: acc } : {}), url, admin: /^https:\/\/\S+$/.test(String(b.admin || "")) ? String(b.admin).slice(0, 300) : "" } : {};
           let d = diyData(t);
           if (p !== "/dq/track" && !(await can("edit"))) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
           if (p === "/dq/sync" && site) d = (await diySet(env, sid, num, { ...where, deployedAt: d.deployedAt || new Date().toISOString() })) || d;
@@ -5161,11 +5177,13 @@ export default {
             }
           }
           d = await diyExpire(env, sid, num, d);
+          // For the Studio: whether the customer's "Your domain" works, or why not.
+          const domainCheck = p !== "/dq/track" ? await diyGrant(env, d).catch((e) => ({ ok: false, msg: String(e?.message || e) })) : undefined;
           const notes = (((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num).all()).results || []) as any[]).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
           // the person who sent it (for the project's client details): from their submission
           const who: any = t.qid ? await env.DB.prepare("select person, phone, answers from design_queries where studio = ? and id = ?").bind(sid, t.qid).first().catch(() => null) : null;
           let city = ""; try { city = String(JSON.parse(String(who?.answers || "{}"))?.city || "").slice(0, 80); } catch { /* none */ }
-          return json({ code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, person: String(who?.person || ""), phone: String(who?.phone || ""), city, data: d, notes, prices: await (async () => { const own = await diyPrices(env, sid); return { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }; })() });
+          return json({ ...(domainCheck ? { domainCheck } : {}), code: diyCode(num), num, email: t.email, name: t.name, kind: t.kind, at: t.created_at, person: String(who?.person || ""), phone: String(who?.phone || ""), city, data: d, notes, prices: await (async () => { const own = await diyPrices(env, sid); return { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }; })() });
         }
         // A reply to the customer's change request (shown on their tracking page, and emailed to them).
         if (p === "/dq/note") {

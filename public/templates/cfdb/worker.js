@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 187;
+var CFDB_VERSION = 188;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4348,17 +4348,22 @@ async function diySet(env, id, num3, patch) {
 }
 async function diyGrant(env, d) {
   const site = String(d.site || ""), db = String(d.auto?.ownDb || ""), acct = String(d.account || "");
-  if (!site || !db || !acct) return;
+  const allowed = !d.declinedAt && (d.plan === "self" && !!d.paidAt || !!d.approvedAt);
+  if (!site) return { ok: false, msg: "Not linked to its website yet: publish it to Cloudflare, or open this once it's online." };
+  if (!allowed) return { ok: false, msg: d.declinedAt ? "Closed (declined)." : "Not yet: it opens with a paid Self edit plan, or when you switch Approved on." };
+  if (!db) return { ok: true, msg: "Ready (the website's data is in the Studio's database)." };
+  if (!acct) return { ok: false, msg: "Its Cloudflare account isn't recorded on the order. Publish it once from the Studio." };
   const token = otherToken(env, acct) || (acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
-  if (!token) return;
-  const ok = !d.declinedAt && (d.plan === "self" && !!d.paidAt || !!d.approvedAt);
-  const val = JSON.stringify({ ok, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
+  if (!token) return { ok: false, msg: "No Cloudflare key is kept for its account (Settings \u2192 Hostings)." };
+  const val = JSON.stringify({ ok: true, num: +d.num || 0, service: String(d.service || ""), account: acct, url: String(d.url || "") });
   const q = "insert into settings (scope, name, value, updated_at) values (?, 'diy', ?, ?) on conflict (scope, name) do update set value = json_set(excluded.value, '$.domain', json(json_extract(settings.value, '$.domain'))), updated_at = excluded.updated_at";
-  await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, (/* @__PURE__ */ new Date()).toISOString()] }) });
-  if (ok && acct !== env.CF_ACCOUNT) {
+  const w = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${db}/query`, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ sql: q, params: ["site:" + site, val, (/* @__PURE__ */ new Date()).toISOString()] }) }).then((x) => x.json()).catch((e) => ({ errors: [{ message: String(e?.message || e) }] }));
+  if (!w?.success) return { ok: false, msg: "Couldn't write to the website's own database: " + String(w?.errors?.[0]?.message || "no answer") };
+  if (acct !== env.CF_ACCOUNT) {
     const sec = "CFX_" + acct.replace(/-/g, "_"), base = `https://api.cloudflare.com/client/v4/accounts/${acct}/workers/scripts/${CFDB_WORKER_NAME}/secrets`, H = { Authorization: "Bearer " + token };
-    const have = await fetch(base, { headers: H }).then((r) => r.json()).catch(() => null);
-    if (have?.success && !(have.result || []).some((x) => x?.name === sec)) {
+    const have = await fetch(base, { headers: H }).then((x) => x.json()).catch(() => null);
+    if (!have?.success) return { ok: false, msg: "Couldn't reach its account's database Worker: " + String(have?.errors?.[0]?.message || "no answer") };
+    if (!(have.result || []).some((x) => x?.name === sec)) {
       const n = (() => {
         try {
           return String(JSON.parse(env[sec] || "null")?.n || "");
@@ -4366,9 +4371,16 @@ async function diyGrant(env, d) {
           return "";
         }
       })();
-      await fetch(base, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ name: sec, text: JSON.stringify({ t: token, n }), type: "secret_text" }) });
+      const put = await fetch(base, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ name: sec, text: JSON.stringify({ t: token, n }), type: "secret_text" }) }).then((x) => x.json()).catch(() => null);
+      if (!put?.success) return { ok: false, msg: "Couldn't give its account's database Worker the Cloudflare key: " + String(put?.errors?.[0]?.message || "no answer") };
     }
   }
+  const api = String(d.auto?.api || "");
+  if (/^https:\/\//.test(api)) {
+    const v = +(await fetch(api.replace(/\/?$/, "/") + "?t=" + Date.now()).then((x) => x.json()).catch(() => null))?.v || 0;
+    if (v < 185) return { ok: false, msg: v ? `Its database Worker (${api.replace(/^https:\/\//, "")}) is on version ${v}; it needs ${CFDB_VERSION}. Run Settings \u2192 Updates \u2192 Update everything.` : `Its database Worker (${api.replace(/^https:\/\//, "")}) didn't answer.` };
+  }
+  return { ok: true, msg: "Ready." };
 }
 var diyLink = (origin, num3, k) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num3).padStart(4, "0")}&k=${k}`;
 var httpsOrigin = (req) => {
@@ -8234,7 +8246,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           const num3 = Math.floor(+(b.num ?? u.searchParams.get("num")) || 0), t = num3 ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num3).first() : null;
           if (!t) return err(404, "This DIY submission isn't in the database any more.");
           const site = /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(b.site || "")) ? String(b.site) : "", url = /^https:\/\/\S+$/.test(String(b.url || "")) ? String(b.url).slice(0, 300) : "";
-          const where = site ? { site, service: String(b.service || "").replace(/[^\w-]/g, "").slice(0, 63), account: String(b.account || "").replace(/[^a-f0-9]/gi, "").slice(0, 40), url, admin: /^https:\/\/\S+$/.test(String(b.admin || "")) ? String(b.admin).slice(0, 300) : "" } : {};
+          const svc = String(b.service || "").replace(/[^\w-]/g, "").slice(0, 63), acc = String(b.account || "").replace(/[^a-f0-9]/gi, "").slice(0, 40);
+          const where = site ? { site, ...svc ? { service: svc } : {}, ...acc ? { account: acc } : {}, url, admin: /^https:\/\/\S+$/.test(String(b.admin || "")) ? String(b.admin).slice(0, 300) : "" } : {};
           let d = diyData(t);
           if (p !== "/dq/track" && !await can("edit")) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
           if (p === "/dq/sync" && site) d = await diySet(env, sid, num3, { ...where, deployedAt: d.deployedAt || (/* @__PURE__ */ new Date()).toISOString() }) || d;
@@ -8249,6 +8262,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             }
           }
           d = await diyExpire(env, sid, num3, d);
+          const domainCheck = p !== "/dq/track" ? await diyGrant(env, d).catch((e) => ({ ok: false, msg: String(e?.message || e) })) : void 0;
           const notes = ((await env.DB.prepare("select id, who, body, at from diy_notes where studio = ? and num = ? order by id").bind(sid, num3).all()).results || []).map((x) => ({ ...x, files: ((d.noteFiles || {})[x.id] || []).map(fileMeta) }));
           const who2 = t.qid ? await env.DB.prepare("select person, phone, answers from design_queries where studio = ? and id = ?").bind(sid, t.qid).first().catch(() => null) : null;
           let city = "";
@@ -8256,7 +8270,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
             city = String(JSON.parse(String(who2?.answers || "{}"))?.city || "").slice(0, 80);
           } catch {
           }
-          return json({ code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, person: String(who2?.person || ""), phone: String(who2?.phone || ""), city, data: d, notes, prices: await (async () => {
+          return json({ ...domainCheck ? { domainCheck } : {}, code: diyCode(num3), num: num3, email: t.email, name: t.name, kind: t.kind, at: t.created_at, person: String(who2?.person || ""), phone: String(who2?.phone || ""), city, data: d, notes, prices: await (async () => {
             const own = await diyPrices(env, sid);
             return { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) };
           })() });

@@ -59,6 +59,9 @@ export function DiySettingsDialog({ project, draft, onClose }: { project: Projec
           <span className={live ? "" : "pointer-events-none opacity-40"} title={live ? "" : "Publish the website first (Cloudflare, Netlify or GitHub Pages)"}><Toggle id="diy-approved" checked={approved} onChange={(v) => { if (!busy && live && !(paid && !v && d.plan === "self")) approve(v); }} label="Approved" /></span>
         </div>
         {!live ? <p className="hint">Off until the website is published (Cloudflare or another hosting service).</p> : paid && d.plan === "self" ? <p className="hint">Paid, so Approved stays on.</p> : null}
+        {/* Whether the customer's own admin page can connect a domain (Your domain), checked by the database just now. */}
+        {st?.domainCheck && <p className={`rounded-lg border px-3 py-2 text-[12.5px] ${st.domainCheck.ok ? "border-emerald-400/40 text-emerald-300" : "border-amber-400/40 text-amber-200"}`} role="status">
+          <b className="text-ink-100">Customer's Your domain:</b> {st.domainCheck.msg}</p>}
         {!paid && <MarkPaid waived={!!(d as any).payWaived} onWaive={async (on) => { if (!h) return; await diyWaive(h, num, on); setSt(await diyGet(h, num)); toast(on ? "Payment received: their page shows Proceed instead of the ways to pay." : "Undone: their page shows the ways to pay again."); }} onMark={async (plan) => { if (!h) return; await diyMarkPaid(h, num, plan); setSt(await diyGet(h, num)); toast(`Marked paid (${plan === "self" ? "Self edit" : "Assist"}), with no online payment.`); }} def={(d as any).choice === "self" ? "self" : "studio"} />}
         {paid && <section className="rounded-lg border border-ink-700 p-3.5" aria-label="Plan and payment">
           <b className="text-ink-100">Plan and payment</b>

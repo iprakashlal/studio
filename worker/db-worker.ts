@@ -3005,14 +3005,16 @@ async function cfApi(token: string, method: string, path: string, body?: unknown
 }
 async function diyDomain(env: Env, site: string, p: string, req: Request): Promise<Response> {
   await ensure(env);
-  const t: any = await env.DB.prepare("select * from diy_track where json_extract(data, '$.site') = ? and json_extract(data, '$.plan') = 'self' and json_extract(data, '$.paidAt') is not null order by num desc limit 1").bind(site).first().catch(() => null);
+  // The customer connects a domain themselves once their order is a paid Self edit, or once the Studio has Approved it
+  // (DIY settings → Approved), whatever the plan; never while it's declined.
+  const t: any = await env.DB.prepare("select * from diy_track where json_extract(data, '$.site') = ? and json_extract(data, '$.declinedAt') is null and ((json_extract(data, '$.plan') = 'self' and json_extract(data, '$.paidAt') is not null) or json_extract(data, '$.approvedAt') is not null) order by num desc limit 1").bind(site).first().catch(() => null);
   if (!t) {
     // Why not, for the panel to say: the site tells its DIY number (DIY_0017 → 17); its order is looked at only to explain.
     const n = Math.floor(+(new URL(req.url).searchParams.get("num") || 0)); let why = "none";
     if (n > 0) {
       const rows = ((await env.DB.prepare("select * from diy_track where num = ?").bind(n).all().catch(() => null))?.results || []) as any[];
       const ds = rows.map((r) => diyData(r)), mine = ds.find((x) => x.site === site) || ds.find((x) => !x.site) || ds[0];
-      if (mine) why = mine.site && mine.site !== site ? "other" : !mine.paidAt ? "unpaid" : mine.plan !== "self" ? "assist" : "unlinked";
+      if (mine) why = mine.site && mine.site !== site ? "other" : mine.declinedAt ? "declined" : (mine.approvedAt || (mine.paidAt && mine.plan === "self")) ? "unlinked" : !mine.paidAt ? "unpaid" : "assist";
     }
     return json({ eligible: false, why });
   }

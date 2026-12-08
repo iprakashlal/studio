@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 191;
+var CFDB_VERSION = 192;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -5000,6 +5000,12 @@ async function cfxDbCall(env, b) {
     return err(502, "Couldn't reach the site's database on its Cloudflare account: " + (e?.message || e));
   }
 }
+async function studioOwners(env, id) {
+  const rows = (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || [];
+  const pick = (f) => rows.filter((r) => f(String(r.role)) && emailOk(String(r.email))).map((r) => String(r.email).toLowerCase());
+  const own = pick((r) => r === "owner");
+  return own.length ? own : pick(isAdminRole);
+}
 async function diyAcctDb(env, id, t, d, A) {
   const site = String(d.auto?.site || ""), name = siteDbName(site), bind = siteDbBinding(site), S2 = "site:" + site;
   const cfa = async (path, init = {}) => {
@@ -5036,7 +5042,7 @@ async function diyAcctDb(env, id, t, d, A) {
     mainId = String(mainDb.uuid);
     await upToDate(mainId);
     const emails = /* @__PURE__ */ new Set([String(t.email).toLowerCase()]);
-    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) emails.add(String(r.email).toLowerCase());
+    for (const e of await studioOwners(env, id)) emails.add(e);
     await sql(mainId, [...emails].filter(emailOk).map((e) => `insert into members (scope, email, role) values (${lit(S2)}, ${lit(e)}, 'owner') on conflict (scope, email) do nothing`).join(";\n") + ";");
     const m = await withStudioMail(env);
     if (m.MAIL_STUDIO === "central") {
@@ -5117,7 +5123,7 @@ async function diyAuto(env, id, req) {
       if (!site) return err(409, "Couldn't find a free name for the website.");
     }
     await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + site, email).run();
-    for (const r of (await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) if (isAdminRole(String(r.role))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, String(r.email)).run();
+    for (const e of await studioOwners(env, id)) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, e).run();
     await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(A.main ? site : A.acct + "/" + site + "@site:" + site, "site:" + site).run();
     await diySet(env, id, t.num, { site, account: A.acct, service: site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
     return json({ ok: true, site, worker: site, account: A.acct, main: A.main, api, email, token: await sessionFor(env, email) });

@@ -2593,6 +2593,13 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
         return err(400, "Unknown operation.");
       } catch (e: any) { return err(502, "Couldn't reach the site's database on its Cloudflare account: " + (e?.message || e)); }
 }
+/** Who of the Studio is added to a DIY website it builds by itself: its owner only (not every Administrator), so the
+ *  site's admin page lists the customer and the Studio's owner. Administrators only if the Studio has no owner. */
+async function studioOwners(env: Env, id: string): Promise<string[]> {
+  const rows = ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[];
+  const pick = (f: (r: string) => boolean) => rows.filter((r) => f(String(r.role)) && emailOk(String(r.email))).map((r) => String(r.email).toLowerCase());
+  const own = pick((r) => r === "owner"); return own.length ? own : pick(isAdminRole);
+}
 /** A self-edit website's own database on a Cloudflare account that is not the Studio's main one (normally Client Shared
  *  Picaffectz): its D1 database is made and bound to that account's database Worker with the token kept for it, its tables
  *  and people set up, and the site switched to it, so the build then writes the site there (see the /dqa "bridge" op). */
@@ -2629,7 +2636,7 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
     await upToDate(mainId);
     // its people: the customer and the Studio's administrators, as the site's owners (one call)
     const emails = new Set<string>([String(t.email).toLowerCase()]);
-    for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role)) && emailOk(String(r.email))) emails.add(String(r.email).toLowerCase());
+    for (const e of await studioOwners(env, id)) emails.add(e);
     await sql(mainId, [...emails].filter(emailOk).map((e) => `insert into members (scope, email, role) values (${lit(S2)}, ${lit(e)}, 'owner') on conflict (scope, email) do nothing`).join(";\n") + ";");
     // the Studio's Resend, for its sign-in codes (that account's STUDIO_MAIL secret)
     const m = (await withStudioMail(env)) as any;
@@ -2702,7 +2709,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     }
     // The customer and the Studio's owners run the site; its Worker is registered to it, so the build may publish it.
     await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + site, email).run();
-    for (const r of ((await env.DB.prepare("select email, role from members where scope = ?").bind("studio:" + id).all()).results || []) as any[]) if (isAdminRole(String(r.role))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, String(r.email)).run();
+    for (const e of await studioOwners(env, id)) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, e).run();
     // registered the way publishing checks it: "<worker>" on the main account, "<account>/<worker>@<scope>" on another
     await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(A.main ? site : A.acct + "/" + site + "@site:" + site, "site:" + site).run();
     await diySet(env, id, t.num, { site, account: A.acct, service: site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });

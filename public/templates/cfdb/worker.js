@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 188;
+var CFDB_VERSION = 189;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -5532,6 +5532,19 @@ async function diyDomain(env, site, p, req) {
     await diySet(env, t.studio, t.num, { domain: v });
   });
 }
+async function diyDomainKey(env, id, req) {
+  await ensure(env);
+  const q = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find your website. Open your tracking page again.");
+  const d = diyData(t), op = ["add", "check", "remove"].includes(q.op) ? String(q.op) : "";
+  if (d.declinedAt) return json({ eligible: false, why: "declined" });
+  if (!(d.plan === "self" && d.paidAt || d.approvedAt)) return json({ eligible: false, why: d.paidAt ? "assist" : "unpaid" });
+  if (!d.service || !(d.site || d.url)) return json({ eligible: false, why: "unlinked" });
+  const inner = new Request("https://x/dqd" + (op ? "/" + op : ""), { method: op ? "POST" : "GET", ...op ? { body: JSON.stringify({ domain: q.domain }) } : {} });
+  return diyDomainOn(env, String(d.site || ""), "/dqd" + (op ? "/" + op : ""), inner, d, async (v) => {
+    await diySet(env, id, +t.num, { domain: v });
+  });
+}
 async function diyDomainOn(env, _site, p, req, d, keep) {
   const acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
   const dom = d.domain && typeof d.domain === "object" ? d.domain : null;
@@ -7146,6 +7159,13 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const ip = req.headers.get("cf-connecting-ip") || "x";
         if (!await dqRate(env, "dqn:" + ip, 20, 3600)) return err(429, "Too many tries just now.");
         return diyNote(env, id, req);
+      }
+      if (/^\/dqm\/[a-z0-9-]+$/.test(p) && req.method === "POST") {
+        const id = studioId(p.split("/")[2] || "");
+        if (!id) return err(404, "Not found.");
+        const ip = req.headers.get("cf-connecting-ip") || "x";
+        if (!await dqRate(env, "dqm:" + ip, 300, 3600)) return err(429, "Too many tries just now. Please wait a little.");
+        return diyDomainKey(env, id, req);
       }
       if (/^\/(dqa|dqc)\/[a-z0-9-]+$/.test(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2] || "");

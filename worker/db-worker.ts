@@ -3075,6 +3075,19 @@ async function diyDomain(env: Env, site: string, p: string, req: Request): Promi
   }
   return diyDomainOn(env, site, p, req, diyData(t), async (v) => { await diySet(env, t.studio, t.num, { domain: v }); });
 }
+/** Your domain from the customer's tracking key: { num, k, op?: "add" | "check" | "remove", domain? }. Open to a paid Self
+ *  edit order or an Approved one (never a declined one), for the website it was made into. */
+async function diyDomainKey(env: Env, id: string, req: Request): Promise<Response> {
+  await ensure(env);
+  const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q);
+  if (!t) return err(404, "We couldn't find your website. Open your tracking page again.");
+  const d = diyData(t), op = ["add", "check", "remove"].includes(q.op) ? String(q.op) : "";
+  if (d.declinedAt) return json({ eligible: false, why: "declined" });
+  if (!((d.plan === "self" && d.paidAt) || d.approvedAt)) return json({ eligible: false, why: d.paidAt ? "assist" : "unpaid" });
+  if (!d.service || !(d.site || d.url)) return json({ eligible: false, why: "unlinked" });
+  const inner = new Request("https://x/dqd" + (op ? "/" + op : ""), { method: op ? "POST" : "GET", ...(op ? { body: JSON.stringify({ domain: q.domain }) } : {}) });
+  return diyDomainOn(env, String(d.site || ""), "/dqd" + (op ? "/" + op : ""), inner, d, async (v) => { await diySet(env, id, +t.num, { domain: v }); });
+}
 /** Your domain, once allowed: d has the Worker serving the site (service), its account and the domain so far; keep saves it. */
 async function diyDomainOn(env: Env, _site: string, p: string, req: Request, d: any, keep: (v: any) => Promise<void>): Promise<Response> {
   const acct = String(d.account || env.CF_ACCOUNT || ""), token = otherToken(env, acct) || (acct && acct === env.CF_ACCOUNT ? env.CF_TOKEN || "" : "");
@@ -4274,6 +4287,9 @@ export default {
       if (p.startsWith("/dq/read/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqRead(env, id, req); }
       if (/^\/dq\/otp\/(send|check)\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[4] || ""); if (!id) return err(404, "Not found."); return dqOtp(env, id, req, p.startsWith("/dq/otp/send/")); }
       if (/^\/dqn\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqn:" + ip, 20, 3600))) return err(429, "Too many tries just now."); return diyNote(env, id, req); }
+      // Your domain, for the customer of a DIY self-edit website: served here, where the order, its plan and the Cloudflare
+      // key are; the customer proves who they are with the key of their tracking page (as its other steps do).
+      if (/^\/dqm\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqm:" + ip, 300, 3600))) return err(429, "Too many tries just now. Please wait a little."); return diyDomainKey(env, id, req); }
       if (/^\/(dqa|dqc)\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqa:" + ip, p.startsWith("/dqa/") ? 3000 : 400, 3600))) return err(429, "Too many tries just now. Please wait a little."); return p.startsWith("/dqa/") ? diyAuto(env, id, req) : diyChoose(env, id, req); }
       if (/^\/dqp\/[a-z0-9-]+(\/done)?$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqp:" + ip, 30, 3600))) return err(429, "Too many tries just now. Please wait a little."); return p.endsWith("/done") ? diyPayDone(env, id, req) : diyPayStart(env, id, req); }
       if (/^\/dqb\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqb:" + ip, 30, 3600))) return err(429, "Too many tries just now. Please wait a little."); return diyBrief(env, id, req); }

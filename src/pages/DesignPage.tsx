@@ -1,4 +1,5 @@
 import { StudioPageLinksHere } from "./StudioPage";
+import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
@@ -1903,8 +1904,9 @@ function PurchaseDetails({ t, onClose }: { t: Track; onClose: () => void }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
   const download = async () => { const { downloadInvoice } = await import("../lib/invoicepdf"); downloadInvoice({ cfg: inv, seller: t.studio || diyName(), number, date: last, ref: t.code, to: { name: t.billTo?.name || t.name, email: t.billTo?.email }, lines }); };
   const gst = inv?.gst ? (() => { const r = inv.rate || 18, taxable = lines.reduce((a, l) => a + Math.round(((+l.amount || 0) * 100 / (100 + r)) * 100) / 100, 0); return { r, tax: Math.round((total - taxable) * 100) / 100 }; })() : null;
-  return (
-    <div role="dialog" aria-modal="true" aria-label="Purchase details" className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  // Over the whole page (mounted on the body: a card with effects would otherwise hold it), on a blurred backdrop.
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Purchase details" className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4 backdrop-blur-md" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="card flex max-h-[90vh] w-full max-w-lg flex-col gap-4 overflow-auto p-6">
         <div className="flex items-start gap-3"><div className="flex-1"><h2 className="text-lg font-extrabold">Purchase details</h2><p className="text-[12.5px] text-ink-400">{t.code} · {t.name}</p></div><button type="button" className="btn btn-ghost btn-sm" aria-label="Close" onClick={onClose}>✕</button></div>
         <ul className="flex flex-col divide-y divide-ink-700 rounded-xl border border-ink-700">{lines.map((l, i) => <li key={i} className="flex items-start gap-3 px-4 py-3">
@@ -1918,6 +1920,7 @@ function PurchaseDetails({ t, onClose }: { t: Track; onClose: () => void }) {
           ? <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri" onClick={download}>Download invoice (PDF)</button><span className="self-center text-[12px] text-ink-400">Invoice no. {number}</span></div>
           : <p className="text-[13px] text-ink-300">You paid {t.studio || diyName()} directly, so there's no online bill here. Ask them if you need one.</p>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

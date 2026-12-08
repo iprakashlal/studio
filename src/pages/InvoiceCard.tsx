@@ -28,7 +28,7 @@ export function InvoiceCard({ demo }: { demo?: boolean }) {
   };
   const fld = "flex flex-col gap-1.5", lab = "label";
   return (
-    <section className="card flex max-w-4xl flex-col gap-4 p-5" aria-label="Invoice">
+    <section className="card flex min-w-0 flex-col gap-4 p-5" aria-label="Invoice">
       <div><h3 className="text-[15px] font-extrabold">Invoice (bill PDF)</h3>
         <p className="mt-1 text-sm text-ink-300">The bill customers download from <b className="text-ink-100">Track my web → Purchase details</b> once they've paid. The amounts they paid include GST when GST is on; the bill shows the GST part.</p></div>
       <div className="grid gap-4 sm:grid-cols-2">

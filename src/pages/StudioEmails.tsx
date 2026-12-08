@@ -2,7 +2,7 @@
 // code, a new website request, an answer on a design shared for approval). Kept in the Studio's public/emails.json, which
 // its Cloudflare database reads when it sends each one. Each has its subject and, if wanted, a whole template written
 // in the same editor the sites' emails use.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { Repo } from "../lib/repo";
 import { explain } from "../lib/repo";
 import { textToB64 } from "../lib/util";
@@ -14,7 +14,10 @@ import { SkelLines, useToast } from "../ui/kit";
 export const EMAILS_FILE = "public/emails.json";
 type Mails = Record<string, any>;
 
-export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; demo?: boolean; /** Which emails: the Studio's own, or DIY Studio's. */ group?: "studio" | "diy" }) {
+const XTRA = "__extra";
+
+export function StudioEmails({ repo, demo, group = "studio", extra }: { repo: Repo; demo?: boolean; /** Which emails: the Studio's own, or DIY Studio's. */ group?: "studio" | "diy";
+  /** One more entry at the foot of the list (with its own heading), shown in the same place as an email (DIY: the invoice). */ extra?: { heading: string; label: string; render: () => ReactNode } }) {
   const toast = useToast(), b = useBrand();
   const [E, setE] = useState<Mails | null>(null), [sha, setSha] = useState<string | null>(null), [saved, setSaved] = useState("");
   const LIST = STUDIO_MAILS.filter((x) => x.group === group), [pick, setPick] = useState(LIST[0].key), [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
@@ -46,7 +49,12 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
               <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${has ? "bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/60" : "bg-ink-600"}`} />
               <span className="flex-1 whitespace-nowrap lg:whitespace-normal">{MAIL_KINDS[x.kind].label}</span><span className="sr-only">{has ? "(your own wording)" : "(standard)"}</span>
             </button></Fragment>); })}
+          {extra && <><span className="hidden px-3 pb-0.5 pt-2 text-[11px] font-bold uppercase tracking-wider text-ink-500 lg:block">{extra.heading}</span>
+            <button type="button" aria-current={pick === XTRA ? "true" : undefined} onClick={() => setPick(XTRA)}
+              className={`flex flex-none items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold transition ${pick === XTRA ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-800/60"}`}>
+              <span aria-hidden className="h-2 w-2 flex-none rounded-full bg-brand-400" /><span className="flex-1 whitespace-nowrap lg:whitespace-normal">{extra.label}</span></button></>}
         </nav>
+        {extra && pick === XTRA ? <div className="flex min-w-0 flex-col gap-4">{extra.render()}</div> :
         <div className="flex min-w-0 flex-col gap-4">
         <div className="card flex flex-col gap-1.5 p-4 sm:flex-row sm:items-start sm:gap-5">
           <div className="sm:w-56 sm:shrink-0"><label htmlFor="studio-from-default" className="label">Default From email</label><p className="mt-1 text-[12px] text-ink-400">For every Studio and DIY email without a From of its own.</p></div>
@@ -74,12 +82,12 @@ export function StudioEmails({ repo, demo, group = "studio" }: { repo: Repo; dem
             <p className="hint">Words in curly brackets are filled in when it is sent: <span className="font-mono">{vars}</span>{K.blocks.length ? <> · on a line of its own: <span className="font-mono">{K.blocks.map(([x]) => "{" + x + "}").join(" ")}</span></> : null}. Leave a box empty for the standard wording shown in grey.</p>
           </>}
         </section>
-        </div>
+        </div>}
       </div>
-      <div className="flex items-center gap-3">
+      {!(extra && pick === XTRA) && <div className="flex items-center gap-3">
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save emails"}</button>
         <span className="text-[12.5px] text-ink-400">{demo ? "Not saved in the demo." : dirty ? "Unsaved changes" : "All changes saved"} · Used straight away, no publishing needed. Needs the Studio on Cloudflare, which sends them.</span>
-      </div>
+      </div>}
       {open && E && <MailTemplateEditor kind={M.kind} value={T.tpl || ""} subject={T.subject || K.subject} siteName={b.name} cf={null} from={fromOk(T.from || "") ? T.from.trim() : ""} logo={b.logo || ""} onClose={() => setOpen(false)} onSave={(t) => put("tpl", t)} />}
     </div>
   );

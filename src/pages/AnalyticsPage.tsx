@@ -739,7 +739,7 @@ function DiyPanel({ s }: { s: SiteStats }) {
     </Panel>
     <div className="flex flex-col gap-4">
       <Panel title="Types of website chosen" note="Visitors who chose each type."><Bars rows={d.kinds.map((r) => ({ ...r, label: kindName(r.k) }))} empty="No type chosen in this period." plain /></Panel>
-      <Panel title="Requests by type" note="Requests sent in this period, in DIY Submissions."><Bars rows={d.reqKinds.map((r) => ({ ...r, label: kindName(r.k) }))} empty="No request in this period." plain /></Panel>
+      <Panel title="Requests by type" note="Requests sent in this period, in DIY Studio."><Bars rows={d.reqKinds.map((r) => ({ ...r, label: kindName(r.k) }))} empty="No request in this period." plain /></Panel>
     </div>
   </div>;
 }

@@ -25,7 +25,7 @@ export function useNewQueries(): number | null {
   return n;
 }
 
-/** Projects → DIY Submissions: the requests people sent from the DIY Studio page, read from the Studio's database as it loads. */
+/** Projects → DIY Studio (formerly DIY Submissions): the requests people sent from the DIY Studio page, read from the Studio's database as it loads. */
 export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast(), confirm = useConfirm();
   const [host, setHost] = useState<DesignHost | null | undefined>(undefined);
@@ -87,7 +87,7 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
       {rows === null ? (err ? null : <SkelRows n={3} label="Loading requests" />) : !rows.length ? (
         <Empty title="No submissions yet" body="When someone finishes a design and presses Connect with Picaffectz, their request appears here." action={<a className="btn btn-pri" href="#/design">Open DIY Studio</a>} />
       ) : (
-        table ? <ProList label="DIY Submissions" rows={rows} rowKey={(q) => String(q.id)} sortBy="at"
+        table ? <ProList label="DIY Studio" rows={rows} rowKey={(q) => String(q.id)} sortBy="at"
           legend={[{ color: PENDING_EDGE, label: "New, not opened yet", pulse: true }, { color: DIY_EDGE, label: "DIY submission" }]}
           edge={(q) => q.status === "new" ? { color: PENDING_EDGE, pulse: true, title: "New, not opened yet" } : { color: DIY_EDGE, title: "DIY submission" }}
           cols={[

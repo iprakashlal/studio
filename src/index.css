@@ -122,6 +122,11 @@
 @media (prefers-reduced-motion: reduce) { [data-logo-anim] { animation: none; } }
 
 /* Studio layouts (Settings → Customize → Studio layout): the same screens in a different shape. Classic sets nothing. */
+/* The Studio's own background (Settings → Customize → Studio layout → Background): a colour, a gradient or a picture, over the
+   layout's own (its glow is put away). Panels keep the layout's look on top of it. */
+:root[data-studio-bg] { background: var(--studio-bg) !important; background-attachment: fixed !important; }
+:root[data-studio-bg] body, :root[data-studio-bg][data-layout] body { background: transparent !important; }
+:root[data-studio-bg]::before, :root[data-studio-bg]::after { display: none !important; }
 :root[data-layout="glass"] body { background: transparent; }
 :root[data-layout="glass"] { background: rgb(var(--ink-950, 11 15 23)); }
 :root[data-layout="glass"]::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none; filter: blur(40px) saturate(1.3);

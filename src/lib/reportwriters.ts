@@ -1,5 +1,6 @@
 // Report files made on this device, with no outside library: an Excel workbook (several sheets), CSV files in a ZIP, and a
 // PDF (A4, its own small writer: Helvetica, tables that carry over pages with their headings, a line chart, page numbers).
+import { markOps } from "./pdfmark";
 import JSZip from "jszip";
 
 export type Cell = string | number;
@@ -84,7 +85,9 @@ export function pdfDoc(blocks: PdfBlock[], meta: { title: string; footer: string
     if (b.t === "break") { if (y < PH - M - 1) page(); continue; }
     if (b.t === "cover") {
       rect(0, PH - 260, PW, 260, A);
-      text(M, PH - 70, b.brand, 12, true, [255, 255, 255]);
+      // the Picaffectz mark before the title, on its white tile
+      ops.push(markOps(M, PH - 46, 40));
+      text(M + 52, PH - 70, b.brand, 12, true, [255, 255, 255]);
       let yy = PH - 140; for (const l of wrap(b.title, CW, 28, true)) { text(M, yy, l, 28, true, [255, 255, 255]); yy -= 34; }
       y = PH - 300; for (const l of b.lines) { if (!l) { y -= 8; continue; } text(M, y, l, 11.5, false, [55, 65, 81]); y -= 18; }
       y -= 12; continue;

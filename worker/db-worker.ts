@@ -1965,6 +1965,8 @@ async function dqDesignPub(d: any) {
     }
     if (Object.keys(o).length) out.refs = o;
   }
+  // Website types turned off on the DIY Studio page, with the message over each card ("Coming Soon" when none).
+  if (d.kinds && typeof d.kinds === "object") { const ks: any = {}; for (const k of ["business", "restaurant", "portfolio", "store", "events"]) { const r = d.kinds[k]; if (!r || typeof r !== "object" || r.off !== true) continue; const t = typeof r.text === "string" ? r.text.replace(/[<>]/g, "").trim().slice(0, 80) : ""; ks[k] = { off: true, ...(t ? { text: t } : {}) }; } if (Object.keys(ks).length) out.kinds = ks; }
   if (d.notice && typeof d.notice === "object") { const n: any = {}; if (d.notice.on === false) n.on = false; const t = typeof d.notice.text === "string" ? d.notice.text.replace(/[<>]/g, "").trim().slice(0, 400) : ""; if (t) n.text = t; if (Object.keys(n).length) out.notice = n; }
   if (d.chat && typeof d.chat === "object") {
     const c: any = {}, hex = (v: any) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : "");

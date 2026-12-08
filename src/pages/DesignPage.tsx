@@ -14,7 +14,7 @@ import { packSections, readSections, sectionNames, unpackSections } from "../lib
 import { relatedThemes } from "../lib/designer";
 import { ExplodedBg, isExploded, underExploded } from "./ExplodedBg";
 import { COLOUR_DOT, STEPS, STEP_LABEL, buildDesign, fromDoc, isOptional, nextStep, rowsFmt, requestText, stepAt, stepOf, sayAnswer, themeOf, themesFor, tweakTheme, writeCopy, type Answers, type Design, type DesignFiles, type Step } from "../lib/designer";
-import { TRACK_OFF_TEXT } from "../lib/designlook";
+import { TRACK_OFF_TEXT, kindOff } from "../lib/designlook";
 import { maintEmails, maintHash } from "../lib/maintallow";
 import { newDesignId, readDesignSettings, readLocalDesigns, writeLocalDesigns, type Copy, type DesignRec } from "../lib/designs";
 import { DIY_WORDS, NOTICE_TEXT, readColsAnswer, resolvedLook, REF_EXT, REF_NAME, REF_NOTE, type DiyWord, type Kind as LookKind, type Kind, type RefExt } from "../lib/designlook";
@@ -558,7 +558,8 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   useEffect(() => { if (!studio && a.kind) diyKind(a.kind); }, [a.kind, studio, host]);
   useEffect(() => { if (!studio && showPreview) diyStep("preview"); }, [showPreview, studio]);
   useEffect(() => { if (!studio && connect) diyStep("connect"); }, [connect, studio]);
-  const answer = useCallback((s: Step, v: string) => { setA((o) => ({ ...o, [s.id]: v.trim() })); }, []);
+  // A website type turned off in Settings → DIY Studio can't be picked (by tapping, its letter key or typing it): its message says why.
+  const answer = useCallback((s: Step, v: string) => { if (s.id === "kind") { const off = kindOff(readDesignSettings(), v.trim()); if (off) { toast(off, "bad"); return; } } setA((o) => ({ ...o, [s.id]: v.trim() })); }, [toast]);
   const submit = () => {
     if (!cur) return;
     if (cur.type === "many") { if (many.length) answer(cur, many.join(",")); return; }
@@ -761,7 +762,14 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const chips = (s: Step) => {
     const opts = s.options?.(a) || [];
     if (s.id === "kind") return (
-      <div className="grid gap-2 sm:grid-cols-2">{opts.map((o, i) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>
+      <div className="grid gap-2 sm:grid-cols-2">{opts.map((o, i) => { const off = kindOff(readDesignSettings(), o.v);
+        // Turned off in Settings → DIY Studio: shown dimmed under its message (standard "Coming Soon"), and not picked.
+        return off
+          ? <div key={o.v} className="diy-chip card relative flex flex-col items-start gap-0.5 overflow-hidden rounded-2xl px-4 py-3 text-left" aria-disabled="true" title={off}>
+              <div className="flex flex-col items-start gap-0.5 opacity-35 blur-[1.5px]" aria-hidden>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></div>
+              <div className="absolute inset-0 flex items-center justify-center p-3"><span className="rounded-full border border-brand-400/50 bg-ink-950/85 px-4 py-1.5 text-center text-[13px] font-bold tracking-wide text-ink-100 shadow-lg backdrop-blur">{off}</span></div>
+            </div>
+          : <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>; })}</div>
     );
     if (s.id === "pages") return (
       <div className="grid gap-2 sm:grid-cols-2">{opts.map((o, i) => <button key={o.v} type="button" className="diy-chip card flex flex-col items-start gap-0.5 rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" onClick={() => answer(s, o.v)}>{keyOf(i)}<b className="text-[14.5px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></button>)}</div>

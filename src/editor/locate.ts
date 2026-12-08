@@ -63,7 +63,7 @@ export function matchImage(idx: ReturnType<typeof contentIndex>, src: string, as
   return hit?.path || null;
 }
 
-export type FieldLoc = { cat: string; catLabel: string; trail: string[]; domId: string; open: string[] };
+export type FieldLoc = { cat: string; catLabel: string; trail: string[]; domId: string; open: string[]; /** The title of the card the field is in. */ card?: string };
 
 const domId = (base: string, path: string) => `f-${base}-${path}`.replace(/[^\w-]/g, "_");
 
@@ -73,7 +73,7 @@ export function locateField(schema: Category[], contentPath: string, content: an
     if (cat.showIf && !cat.showIf(content)) continue;
     for (const card of cat.cards) {
       const r = inFields(card.fields, contentPath, "", cat.id, content);
-      if (r) return { cat: cat.id, catLabel: cat.label, trail: [cat.label, ...(r.trail.length ? r.trail : [card.title])], domId: r.domId, open: r.open };
+      if (r) return { cat: cat.id, catLabel: cat.label, trail: [cat.label, ...(r.trail.length ? r.trail : [card.title])], domId: r.domId, open: r.open, card: card.title };
     }
   }
   return null;

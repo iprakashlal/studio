@@ -915,10 +915,12 @@ function ThemesField() {
   const tweaked = !!cur && themeTweaked(root, tpl, cur);
   const reset = tweaked && cur ? <p className="flex flex-wrap items-center gap-2 text-[13px] text-ink-400">Your changes to {cur.name} are kept when you switch themes and come back.<button type="button" className="text-brand-300 underline" onClick={() => { Object.assign(root.theme, tpl.themeValues(cur)); if (root.themeMemory) delete root.themeMemory[cur.id]; bump(); }}>Reset {cur.name} to its defaults</button></p> : null;
   if (locked) return <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100" role="note">The theme is locked: this site is running its own code (Code Update). {cur ? <>It stays on <b>{themeCode(cur)} · {cur.name}</b>. </> : null}{site ? "Code Update has to be switched off before the theme can be changed." : "Switch off “Use this code on the site” under Code Update to change the theme."}</p>;
-  if (!site) return <>{reset}<PhotosPanel />{fromRef}<ThemeDrawer label={`Show ${all.length} themes`} summary={<>Current: <b className="text-ink-100">{cur ? `${themeCode(cur)} · ${cur.name}` : "the template's own look"}</b> · {all.length} themes to choose from</>}><ThemeGallery dense current={root.theme?.preset} themes={tpl.themes} tags={tpl.themeTags} onPick={pick} /></ThemeDrawer></>;
+  if (!site) return <>{reset}<PhotosPanel />{fromRef}<ThemeDrawer label={`Show ${all.length} themes`} summary={<>Current: <b className="text-ink-100">{cur ? `${themeCode(cur)} · ${cur.name}` : "the template's own look"}</b> · {all.length} themes to choose from</>}><ThemeGallery dense live={tpl.id} current={root.theme?.preset} themes={tpl.themes} tags={tpl.themeTags} onPick={pick} /></ThemeDrawer></>;
   const { mode, themes } = adminThemeChoice(root, all);
+  // A site's own admin page: each card shows this site's own content in that theme (the page is the site's own).
+  const ownSample = siteSample(root);
   const drawer = (list: Theme[], tags: string[]) => {
-    const gallery = <ThemeGallery dense current={root.theme?.preset} themes={list} tags={tags} onPick={pick} />;
+    const gallery = <ThemeGallery dense live={tpl.id} liveBase="" liveSample={ownSample} current={root.theme?.preset} themes={list} tags={tags} onPick={pick} />;
     return list.length > 5 ? <ThemeDrawer label={`Show ${list.length} themes`} summary={<>Current: <b className="text-ink-100">{cur ? `${themeCode(cur)} · ${cur.name}` : "the site's own design"}</b> · {list.length} themes to choose from</>}>{gallery}</ThemeDrawer> : gallery;
   };
   if (mode === "all") return <>{reset}<p className="text-[13px] text-ink-300">Picking a theme restyles the whole site; your content stays as it is.</p>{fromRef}{drawer(all, tpl.themeTags || [])}</>;
@@ -989,6 +991,14 @@ function AdminThemesField() {
       )}
     </div>
   );
+}
+
+/** A site's content as the theme cards show it: taken once per admin page (kept stable so the cards don't redraw on each edit). */
+const SITE_SAMPLES = new WeakMap<object, any>();
+function siteSample(root: any) {
+  let c = SITE_SAMPLES.get(root);
+  if (!c) { c = JSON.parse(JSON.stringify({ ...root, theme: {}, themeMemory: undefined })); SITE_SAMPLES.set(root, c); }
+  return c;
 }
 
 /** Switches theme, remembering the one being left: its settings as you changed them come back when you return to it. */

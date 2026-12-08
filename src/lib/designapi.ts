@@ -13,7 +13,8 @@ export async function designHost(): Promise<DesignHost | null> {
 
 export type SubmitBody = { /** The saved progress this request comes from (it then moves out of Design previews). */ draft?: string; /** The pass earned by confirming the email with its code (or given instead when the database can't send mail). */ otp?: string; skip?: string; kind: string; name: string; person: string; phone: string; email: string; note: string; answers: Record<string, string>; copy?: Copy | null; logo?: string; pdf?: { name: string; b64: string }; /** Pictures chosen for the picture questions, by question. */ pics?: Record<string, string[]> };
 /** Sends the request. Gives back its DIY number (DIY_0001) and the key that opens its tracking page. */
-export const submitQuery = (h: DesignHost, b: SubmitBody) => cfCall<{ ok: true; num?: number; code?: string; k?: string }>(h.api, "/dq/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+/** `member`: sent from inside the Studio by a signed-in member, whose sign-in stands in for the emailed code. */
+export const submitQuery = (h: DesignHost, b: SubmitBody, member = false) => cfCall<{ ok: true; num?: number; code?: string; k?: string }>(h.api, "/dq/" + encodeURIComponent(h.studio), { method: "POST", auth: member, body: JSON.stringify(b) });
 
 /** DIY tracking: "DIY_0001" from a number. */
 export const diyCode = (n: number | string) => "DIY_" + String(n).replace(/\D/g, "").padStart(4, "0");

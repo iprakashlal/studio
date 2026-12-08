@@ -1491,6 +1491,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   // A listed email typed on the maintenance card lets this tab through.
   const [trackPass, setTrackPass] = useState(() => { try { return sessionStorage.getItem("diy-track-pass") === "1"; } catch { return false; } }), [passMail, setPassMail] = useState(""), [passErr, setPassErr] = useState("");
   const [pkg, setPkg] = useState<"basic" | "pro" | "ultimate">("basic");
+  const [bill, setBill] = useState(false);
   // Payment received by the Studio for a package it chose: that one is set, and Proceed uses it.
   useEffect(() => { if (t?.waived && t.waivedPkg) setPkg(t.waivedPkg); }, [t?.waived, t?.waivedPkg]);
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
@@ -1636,7 +1637,11 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 <h1 className="font-display text-2xl font-extrabold leading-tight">{t.name}</h1>
                 <p className="mt-1.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>
               </div>
-              {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
+              <div className="flex flex-wrap items-center gap-2">
+                {!!t.purchases?.length && <button type="button" className="btn diy-out" onClick={() => setBill(true)}>Purchase details</button>}
+                {t.design && <button type="button" className="btn btn-pri" disabled={opening} onClick={openDesign}>{opening ? "Opening…" : "See my design"}</button>}
+              </div>
+              {bill && !!t.purchases?.length && <PurchaseDetails t={t} onClose={() => setBill(false)} />}
             </div>
             {/* At a glance: how far along it is. */}
             <div className="flex flex-col gap-2.5" aria-hidden>
@@ -1883,6 +1888,35 @@ function PkgPicker({ kind, pkgs, value, onChange }: { kind: string; pkgs: NonNul
             <span className="text-[12.5px] font-semibold text-ink-200">{themes(p.themes)}</span>
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Track my web → Purchase details: what the customer paid for, the total, and the bill as a PDF. */
+function PurchaseDetails({ t, onClose }: { t: Track; onClose: () => void }) {
+  const lines = t.purchases || [], total = lines.reduce((a, l) => a + (+l.amount || 0), 0), inv = t.invoice || undefined;
+  const money = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); };
+  const last = lines.reduce((a, l) => (l.at > a ? l.at : a), lines[0]?.at || new Date().toISOString());
+  const number = (inv?.prefix || "INV-") + t.code;
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
+  const download = async () => { const { downloadInvoice } = await import("../lib/invoicepdf"); downloadInvoice({ cfg: inv, seller: t.studio || diyName(), number, date: last, ref: t.code, to: { name: t.billTo?.name || t.name, email: t.billTo?.email }, lines }); };
+  const gst = inv?.gst ? (() => { const r = inv.rate || 18, taxable = lines.reduce((a, l) => a + Math.round(((+l.amount || 0) * 100 / (100 + r)) * 100) / 100, 0); return { r, tax: Math.round((total - taxable) * 100) / 100 }; })() : null;
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Purchase details" className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="card flex max-h-[90vh] w-full max-w-lg flex-col gap-4 overflow-auto p-6">
+        <div className="flex items-start gap-3"><div className="flex-1"><h2 className="text-lg font-extrabold">Purchase details</h2><p className="text-[12.5px] text-ink-400">{t.code} · {t.name}</p></div><button type="button" className="btn btn-ghost btn-sm" aria-label="Close" onClick={onClose}>✕</button></div>
+        <ul className="flex flex-col divide-y divide-ink-700 rounded-xl border border-ink-700">{lines.map((l, i) => <li key={i} className="flex items-start gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1"><b className="block text-[14px] text-ink-100">{l.what}</b><span className="text-[12px] text-ink-400">{[when(l.at), l.how].filter(Boolean).join(" · ")}</span></div>
+          <span className="whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-100">{l.amount ? money(l.amount) : "—"}</span></li>)}</ul>
+        <div className="flex flex-col gap-1 text-[13.5px]">
+          {gst && <div className="flex justify-between text-ink-400"><span>Includes GST ({gst.r}%)</span><span className="tabular-nums">{money(gst.tax)}</span></div>}
+          <div className="flex justify-between text-[16px] font-extrabold text-ink-100"><span>Total paid</span><span className="tabular-nums">{money(total)}</span></div>
+        </div>
+        {total > 0
+          ? <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri" onClick={download}>Download invoice (PDF)</button><span className="self-center text-[12px] text-ink-400">Invoice no. {number}</span></div>
+          : <p className="text-[13px] text-ink-300">You paid {t.studio || diyName()} directly, so there's no online bill here. Ask them if you need one.</p>}
       </div>
     </div>
   );

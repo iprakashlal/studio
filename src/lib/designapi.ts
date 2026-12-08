@@ -28,6 +28,8 @@ export type Track = {
    *  paid for, and (a paid self-edit website, built by this page) the Studio's package settings for this website type. */
   pkgs?: { id: "basic" | "pro" | "ultimate"; price: number; themes: number }[]; pkg?: "basic" | "pro" | "ultimate" | null; pkgDef?: any;
   /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
+  /** Paid: each purchase (for Purchase details and the bill), the bill's look, and who it's billed to. */
+  purchases?: { what: string; amount: number; at: string; how: string }[]; invoice?: import("./invoicecfg").InvoiceCfg | null; billTo?: { name: string; email: string };
   /** Editing it themselves: their admin page, and their own domain once it's connected. */ admin?: string; domain?: string;
   /** "We edit it": the project's preview link (its key, while it's on), the change requests and replies, and how many requests are left. */
   preview?: string | null; notes?: { id?: number; who: "customer" | "studio"; body: string; at: string; files?: DiyFile[] }[]; left?: number;

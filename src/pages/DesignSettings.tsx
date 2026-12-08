@@ -5,7 +5,7 @@ import { ReservedThemes } from "./ReservedThemes";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushPref, savePrefNow } from "../lib/prefs";
 import { cleanDesignSettings, readDesignSettings, writeDesignSettings, type DesignSettings } from "../lib/designs";
-import { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, NOTICE_TEXT, TRACK_OFF_TEXT, GROUPS, KINDS, LOOK_AXES, REF_EXT, REF_NAME, REF_NOTE, cleanRefs, type DiyWord, type Gallery, type Kind, type LookRule, type RefExt } from "../lib/designlook";
+import { COMING_SOON, DIY_BUBBLES, DIY_FONTS, DIY_WORDS, NOTICE_TEXT, TRACK_OFF_TEXT, GROUPS, KINDS, LOOK_AXES, REF_EXT, REF_NAME, REF_NOTE, cleanRefs, type DiyWord, type Gallery, type Kind, type LookRule, type RefExt } from "../lib/designlook";
 import { sheetDocx, sheetTxt, sheetXlsx } from "../lib/detailsheet";
 import { designHost } from "../lib/designapi";
 import { cfCall, cfDeployInfo } from "../lib/cfdb";
@@ -14,7 +14,7 @@ import { shrinkImage } from "../lib/brand";
 import { ANIM_BGS, ANIM_SPEEDS, BG_PATTERNS } from "../schema/animbg";
 import { DIY_PALETTES, diyPalette, type DiyBg, type DiyPalette } from "../lib/diylook";
 import { DIY_PRESETS, diyPreset } from "../lib/diypresets";
-import { QUESTION_GROUPS, QUESTION_LIST, allThemesOf } from "../lib/designer";
+import { KIND_OPTIONS, QUESTION_GROUPS, QUESTION_LIST, allThemesOf } from "../lib/designer";
 import { AI_ENGINES } from "../lib/ai";
 import { useAiEngine } from "./AiEngine";
 import { AiApiForm, UnsplashForm, useStudioWhere } from "./Connections";
@@ -619,6 +619,16 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
         <Toggle id="ds-phone" label="Show “not available on phones” screen" checked={d.phoneNotice !== false} onChange={(v) => upd({ phoneNotice: v ? undefined : false })} />
       </Block>
 
+      <Block title="Website types" note="Which kinds of website customers can start on the DIY Studio page. A type turned off still shows, dimmed, with your message over it, and can't be picked.">
+        <ul className="flex flex-col gap-2">{KIND_OPTIONS.map((o) => { const k = o.v as Kind, r = d.kinds?.[k], on = !r?.off;
+          const setK = (p: { off?: boolean; text?: string }) => { const n: any = { ...(d.kinds || {}) }, x = { ...(n[k] || {}), ...p }; if (!x.off) delete n[k]; else n[k] = x; upd({ kinds: Object.keys(n).length ? n : undefined }); };
+          return <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-ink-700 px-3 py-2">
+            <Toggle id={"ds-kind-" + k} label={o.label} checked={on} onChange={(v) => setK({ off: !v })} />
+            <span className={`text-[12px] font-semibold ${on ? "text-emerald-300" : "text-amber-300"}`}>{on ? "Offered" : "Off"}</span>
+            {!on && <label className="ml-auto flex min-w-[14rem] flex-1 items-center gap-2 text-[12.5px] text-ink-300">Message
+              <input className="input flex-1 py-1.5 text-[13px]" maxLength={80} placeholder={COMING_SOON} value={r?.text || ""} onChange={(e) => setK({ text: e.target.value })} /></label>}
+          </li>; })}</ul>
+      </Block>
       <Block title="Track my web" note="The page where customers follow their website with their DIY number. Put it under maintenance while you work on it: customers see a short card instead, and nothing else changes.">
         <Toggle id="ds-track-off" label="Under maintenance" checked={!!d.track?.off} onChange={(v) => upd({ track: { ...(d.track || {}), off: v || undefined } })} />
         {d.track?.off && <div className="flex flex-col gap-1"><label htmlFor="ds-track-allow" className="text-[13px] font-semibold">Let these emails through</label><textarea id="ds-track-allow" className="input min-h-[3.5rem] font-mono text-[13px]" maxLength={2000} placeholder={"you@example.com\nteam@example.com"} value={d.track?.allow || ""} onChange={(e) => upd({ track: { ...(d.track || {}), allow: e.target.value || undefined } })} /><span className="hint">One per line. On the maintenance card, typing one of these opens Track my web as usual (in that browser tab). They're never shown publicly.</span></div>}

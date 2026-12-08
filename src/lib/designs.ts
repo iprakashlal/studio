@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 export type Copy = { tagline?: string; hero_text?: string; about_text?: string; services_text?: string; work_text?: string; cta_text?: string; items?: { name: string; text: string }[]; faq?: { q: string; a: string }[] };
 export type DesignRec = { id: string; name: string; kind: string; themeId: string; themeName: string; answers: Record<string, string>; createdAt: string; summary?: string; copy?: Copy; /** A small logo (data URL), when one was added. */ logo?: string };
 import { cleanDiyPrices } from "./diyplans";
-import { cleanAi, cleanDomain, cleanGallery, cleanLook, cleanRefs, cleanThemes, type DesignSettings } from "./designlook";
+import { cleanAi, cleanDomain, cleanGallery, cleanLook, cleanRefs, cleanThemes, KINDS, type DesignSettings } from "./designlook";
 import { cleanDiyLook } from "./diylook";
 export type { DesignSettings };
 
@@ -36,6 +36,7 @@ export function cleanDesignSettings(x: any): DesignSettings {
   if (x.images && typeof x.images === "object") { const im: NonNullable<DesignSettings["images"]> = {}; if (x.images.on === true) im.on = true; if (["photo", "illustration", "3d", "flat"].includes(x.images.style)) im.style = x.images.style; if (x.images.source === "engine" || x.images.source === "unsplash") im.source = x.images.source; if (Object.keys(im).length) o.images = im; }
   if (x.adminAi === false) o.adminAi = false;
   if (x.track && typeof x.track === "object") { const tr: NonNullable<DesignSettings["track"]> = {}; if (x.track.off === true) tr.off = true; const tt = typeof x.track.text === "string" ? x.track.text.replace(/[<>]/g, "").trim().slice(0, 400) : ""; if (tt) tr.text = tt; const al = typeof x.track.allow === "string" ? x.track.allow.replace(/[<>]/g, "").slice(0, 2000) : ""; if (al.trim()) tr.allow = al; if (Array.isArray(x.track.allowH)) { const h = x.track.allowH.filter((v: any) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v)).slice(0, 50); if (h.length) tr.allowH = h; } if (Object.keys(tr).length) o.track = tr; }
+  if (x.kinds && typeof x.kinds === "object") { const ks: NonNullable<DesignSettings["kinds"]> = {}; for (const k of KINDS) { const r = x.kinds[k]; if (!r || typeof r !== "object" || r.off !== true) continue; const t = typeof r.text === "string" ? r.text.replace(/[<>]/g, "").trim().slice(0, 80) : ""; ks[k] = { off: true, ...(t ? { text: t } : {}) }; } if (Object.keys(ks).length) o.kinds = ks; }
   if (x.notice && typeof x.notice === "object") { const n: NonNullable<DesignSettings["notice"]> = {}; if (x.notice.on === false) n.on = false; const t = typeof x.notice.text === "string" ? x.notice.text.replace(/[<>]/g, "").trim().slice(0, 400) : ""; if (t) n.text = t; if (Object.keys(n).length) o.notice = n; }
   if (x.chat && typeof x.chat === "object") {
     const c: NonNullable<DesignSettings["chat"]> = {}, hex = (v: any) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : "");

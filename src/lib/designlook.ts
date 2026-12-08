@@ -76,6 +76,8 @@ export type DesignSettings = {
   phoneNotice?: boolean;
   /** The yellow notice bar at the top of "DIY Studio": hidden when on === false, own words in text. */
   notice?: { on?: boolean; text?: string };
+  /** Per website type: turned off (off) on the DIY Studio page, where its card shows dimmed with a message (text, or COMING_SOON) and can't be picked. */
+  kinds?: Partial<Record<Kind, { off?: boolean; text?: string }>>;
   /** Track my web under maintenance: the tracking page shows this card instead (its message, or the standard one). */
   track?: { off?: boolean; text?: string; /** Emails let through (Studio side only). */ allow?: string; /** Their hashes, as the public page gets them. */ allowH?: string[] };
   /** The questions DIY Studio asks: per group ("basics" or a type), per question: hidden (h), own wording (t), own help line (p). */
@@ -91,6 +93,10 @@ export type RefDocs = { txt?: string; docx?: string; xlsx?: string; note?: strin
 export const REF_EXT = ["txt", "xlsx", "docx"] as const;
 export type RefExt = (typeof REF_EXT)[number];
 export const REF_NAME: Record<RefExt, string> = { txt: "Text (.txt)", xlsx: "Excel (.xlsx)", docx: "Word (.docx)" };
+/** The standard message over a website type turned off in Settings → DIY Studio. */
+export const COMING_SOON = "Coming Soon";
+/** The message over a type that is off, or "" when the type is offered. */
+export const kindOff = (s: DesignSettings, k: string): string => { const r = (s.kinds as any)?.[k]; return r?.off ? (r.text || COMING_SOON) : ""; };
 export const REF_NOTE = "Nothing ready yet? Download a details sheet, fill it in (* = must) and upload it here:";
 export const refDocPath = (k: Kind, ext: RefExt) => `studio-assets/diy-docs/${k}.${ext}`;
 export function cleanRefs(x: any): DesignSettings["refs"] {

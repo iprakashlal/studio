@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 181;
+var CFDB_VERSION = 182;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4136,6 +4136,16 @@ async function dqDesignPub(d) {
       if (Object.keys(c).length) o[k] = c;
     }
     if (Object.keys(o).length) out.refs = o;
+  }
+  if (d.kinds && typeof d.kinds === "object") {
+    const ks = {};
+    for (const k of ["business", "restaurant", "portfolio", "store", "events"]) {
+      const r = d.kinds[k];
+      if (!r || typeof r !== "object" || r.off !== true) continue;
+      const t = typeof r.text === "string" ? r.text.replace(/[<>]/g, "").trim().slice(0, 80) : "";
+      ks[k] = { off: true, ...t ? { text: t } : {} };
+    }
+    if (Object.keys(ks).length) out.kinds = ks;
   }
   if (d.notice && typeof d.notice === "object") {
     const n = {};

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { illustration } from "./illustrations";
 import { photoKey } from "./photowords";
 import { designHost, engineImage, stockPhotos, stockPhotoUsed, type StockPhoto } from "./designapi";
 // Pictures for new sites: real photos for the kind of website (from the Studio's photo key), and a calm natural stand-in
@@ -35,12 +36,11 @@ export function themePhoto(kind: string, t: { id: string; tags?: string[]; evt?:
 /** A photo of the kind for any seed (a theme id), or "" when there are none. */
 export function kindPhoto(kind: string, seed: string): string { const l = kindPhotosNow(kind); if (!l.length) return ""; let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return l[h % l.length].url; }
 
-/** A calm stand-in where a picture will go (no drawn shapes): the theme's surface with a soft wash of its colour and a fine
- *  paper grain. Real photos replace it as soon as there are some (kindPhotos, or the site's own photo set). */
-export function defaultPicture(_subject: string, c: { c1: string; c2: string; bg: string }, _shape: "scene" | "person" = "scene", ratio = 800 / 640): string {
-  const W = 800, H = Math.round(W / ratio);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.c1}" stop-opacity=".16"/><stop offset="1" stop-color="${c.c1}" stop-opacity=".04"/></linearGradient><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .07 0"/></filter></defs><rect width="${W}" height="${H}" fill="${c.bg}"/><rect width="${W}" height="${H}" fill="url(#w)"/><rect width="${W}" height="${H}" filter="url(#n)"/></svg>`;
-  return "data:image/svg+xml," + encodeURIComponent(svg);
+/** Where a picture will go and there's no photo (no photo key, or none found): a flat illustration of the subject (a plate
+ *  of food, a stage, a shop's bags…) in the theme's colours, never an empty frame. Real photos replace it as soon as there
+ *  are some (kindPhotos, or the site's own photo set). */
+export function defaultPicture(subject: string, c: { c1: string; c2: string; bg: string }, shape: "scene" | "person" = "scene", ratio = 800 / 640): string {
+  return illustration(subject, c, shape, ratio);
 }
 
 const STYLE: Record<string, string> = { photo: "professional photograph, natural light, high quality", illustration: "clean modern illustration, vector style", "3d": "soft 3D render, pastel lighting", flat: "flat minimal graphic, simple shapes" };

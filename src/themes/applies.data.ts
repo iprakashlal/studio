@@ -3,6 +3,31 @@
 // Regenerate after changing a page style's CSS.
 import type { Rule } from "./applies";
 export const NOT_APPLICABLE: Record<string, Record<string, Rule>> = {
+ "business": {
+  "bento": {"off": ["world"], "opts": {"cards": ["elevated", "accent"], "heroArt": ["disc", "hex"], "width": ["xwide", "full"]}},
+  "broken": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"], "width": ["xwide", "full"]}},
+  "brutal": {"off": ["world"], "opts": {"bands": ["soft", "gradient", "glow", "dots", "grid"], "buttons": ["pill", "outline"], "cards": ["flat", "elevated", "accent"], "heroArt": ["disc", "hex"]}},
+  "cards": {"off": ["world"], "opts": {"cards": ["flat", "accent"], "heroArt": ["disc", "hex"], "shead": ["bar"]}},
+  "classic": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"]}},
+  "clay": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "buttons": ["sharp", "outline"], "heroArt": ["disc", "hex"]}},
+  "column": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"]}},
+  "cyber": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "cards": ["flat", "elevated", "accent"], "heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"], "width": ["xwide", "full"]}},
+  "fpat": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"]}},
+  "glass": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"]}},
+  "immersive": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "cards": ["elevated", "accent"], "heroArt": ["disc", "hex"], "width": ["xwide", "full"]}},
+  "kinetic": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"], "width": ["xwide", "full"]}},
+  "masonry": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"], "width": ["xwide", "full"]}},
+  "neu": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "heroArt": ["disc", "hex"], "nav": ["line", "glass", "raised", "topline"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"]}},
+  "organic": {"off": ["world"], "opts": {"buttons": ["sharp"], "cards": ["flat"], "heading": ["light"], "heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"]}},
+  "retro": {"off": ["world"], "opts": {"buttons": ["pill", "outline"], "cards": ["flat", "elevated", "accent"], "heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"]}},
+  "scrolly": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "heroArt": ["disc", "hex"]}},
+  "sidebar": {"off": ["width", "world"], "opts": {"heroArt": ["disc", "hex"]}},
+  "spatial": {"off": ["world"], "opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid", "slant", "panel", "outline"], "heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"], "width": ["xwide", "full"]}},
+  "split": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"], "shead": ["center"], "width": ["xwide", "full"]}},
+  "swiss": {"off": ["heading", "world"], "opts": {"heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"], "width": ["xwide", "full"]}},
+  "world": {"opts": {"bands": ["soft", "lines", "tint", "gradient", "glow", "dots", "grid", "stripe", "panel", "outline"], "heroArt": ["disc", "hex"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "kolam", "paisley", "jaali", "temple", "truckart"]}},
+  "zpat": {"off": ["world"], "opts": {"heroArt": ["disc", "hex"]}}
+ },
  "events": {
   "classic": {"opts": {"heroArt": ["disc", "hex"]}},
   "neu": {"opts": {"bands": ["soft", "tint", "gradient", "glow", "dots", "grid"], "buttons": ["rounded", "sharp", "outline"], "cards": ["flat"], "heroArt": ["disc", "hex"], "nav": ["line", "glass", "raised", "topline"], "pattern": ["tint", "paper", "linen", "stone", "photo", "blockprint", "madhubani", "warli", "paisley", "jaali", "temple", "truckart"], "quote": ["bubble", "tint"]}},

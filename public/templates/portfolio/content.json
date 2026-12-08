@@ -43,7 +43,8 @@
   },
   "brand": {
     "logoText": "Picaffectz",
-    "contactLabel": "Contact"
+    "contactLabel": "Contact",
+    "iconOnHero": false
   },
   "hero": {
     "eyebrow": "Product Designer · Your City",
@@ -96,7 +97,8 @@
         "type": "octahedron",
         "color": "c1"
       }
-    ]
+    ],
+    "graphic": "none"
   },
   "ticker": [
     "Strategy",

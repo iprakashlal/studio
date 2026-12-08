@@ -1,6 +1,8 @@
 // A small PDF writer, in-house: A4 pages with text (Helvetica, regular and bold), lines and filled boxes. Enough for a
 // bill; no pictures. Text uses the PDF's standard WinAnsi characters: ₹ is written "Rs." and anything else outside it "?".
 
+import { markOps } from "./pdfmark";
+
 // Character widths (1/1000 of the font size) of Helvetica and Helvetica-Bold, for characters 32–126.
 const HV = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
 const HB = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
@@ -54,6 +56,8 @@ export class MiniPdf {
   }
   /** A filled box (top-left x, y; width; height). */
   box(x: number, y: number, w: number, h: number, color: string) { this.ops.push(`${rgb(color)} rg ${f(x)} ${f(this.h - y - h)} ${f(w)} ${f(h)} re f`); }
+  /** The Picaffectz mark on its white tile, top-left at x, y (from the top), size points square. */
+  mark(x: number, y: number, size: number) { this.ops.push(markOps(x, this.h - y, size)); }
   /** A line. */
   line(x1: number, y1: number, x2: number, y2: number, color = "#cccccc", width = 0.75) { this.ops.push(`${rgb(color)} RG ${f(width)} w ${f(x1)} ${f(this.h - y1)} m ${f(x2)} ${f(this.h - y2)} l S`); }
 

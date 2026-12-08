@@ -17,12 +17,14 @@ export function invoicePdf(d: InvoiceData): Uint8Array {
   let y: number;
   if (c.style === "modern") {
     pdf.box(0, 0, W, 104, ac);
-    pdf.text(M, 52, seller, { size: 22, bold: true, color: "#ffffff" });
+    pdf.mark(M, 28, 34);
+    pdf.text(M + 46, 52, seller, { size: 22, bold: true, color: "#ffffff" });
     pdf.text(R, 50, title, { size: 13, bold: true, color: "#ffffff", align: "right" });
     pdf.text(R, 70, d.number, { size: 10, color: "#ffffff", align: "right" });
     y = 134;
   } else {
-    pdf.text(M, 64, seller, { size: 22, bold: true, color: ink });
+    pdf.mark(M, 40, 34);
+    pdf.text(M + 46, 64, seller, { size: 22, bold: true, color: ink });
     pdf.text(R, 60, title, { size: 13, bold: true, color: ac, align: "right" });
     pdf.text(R, 78, d.number, { size: 10, color: soft, align: "right" });
     pdf.line(M, 94, R, 94, ac, 1.5);

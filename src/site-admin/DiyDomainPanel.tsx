@@ -1,7 +1,7 @@
 // Your domain: a DIY customer connects their own domain to their website. They type it, we add it, they switch its
 // nameservers where they bought it (with help for each company), and it connects by itself, with HTTPS, as soon as that's
 // done. Served by the Studio's own database (worker /dqm), where the order, its plan and the Cloudflare key are; the
-// customer is known by the key of their tracking page. Shown on the tracking page and in the site's own admin page.
+// customer is known by the key of their tracking page. Shown on their Track my web page.
 import { useEffect, useState } from "react";
 import { cfCall } from "../lib/cfdb";
 import { DOMAIN_PROVIDERS, providerOf } from "../lib/domainhelp";
@@ -21,30 +21,13 @@ const WHY: Record<string, React.ReactNode> = {
 
 /** How the panel reaches the Studio: its database's address, the Studio, and the customer's DIY number and tracking key. */
 export type DomConn = { api: string; studio: string; num: number; k: string };
-const CONN_KEY = () => "pcz-diy-domain:" + location.host + location.pathname;
-/** The site's admin page: the connection handed over by "Open my admin page" (in the address, after #pcz-diy=), kept on
- *  this device for next time; the address is tidied straight away. */
-export function adminDomConn(): DomConn | null {
-  try {
-    const m = /[#&]pcz-diy=([^&]+)/.exec(location.hash);
-    if (m) {
-      const c = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
-      if (c && /^https:\/\//.test(c.api) && c.studio && +c.num > 0 && c.k) localStorage.setItem(CONN_KEY(), JSON.stringify({ api: String(c.api), studio: String(c.studio), num: +c.num, k: String(c.k) }));
-      history.replaceState(null, "", location.pathname + location.search);
-    }
-    const c = JSON.parse(localStorage.getItem(CONN_KEY()) || "null");
-    return c && c.api && c.studio && +c.num > 0 && c.k ? c : null;
-  } catch { return null; }
-}
-/** The address part "Open my admin page" adds, to hand the connection over. */
-export const domConnHash = (c: DomConn) => "#pcz-diy=" + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c)))));
 
-export function DiyDomainPanel({ conn, bare }: { conn: DomConn | null; /** Without its own card and heading (the tracking page puts it in its section). */ bare?: boolean }) {
+export function DiyDomainPanel({ conn, bare }: { conn: DomConn; /** Without its own card and heading (the tracking page puts it in its section). */ bare?: boolean }) {
   const toast = useToast();
   const [st, setSt] = useState<State | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(""), [d, setD] = useState(""), [open, setOpen] = useState(""), [help, setHelp] = useState(false);
-  const call = (op = "", body: Record<string, unknown> = {}) => cfCall<State>(conn!.api, "/dqm/" + encodeURIComponent(conn!.studio), { method: "POST", auth: false, body: JSON.stringify({ num: conn!.num, k: conn!.k, ...(op ? { op } : {}), ...body }) });
+  const call = (op = "", body: Record<string, unknown> = {}) => cfCall<State>(conn.api, "/dqm/" + encodeURIComponent(conn.studio), { method: "POST", auth: false, body: JSON.stringify({ num: conn.num, k: conn.k, ...(op ? { op } : {}), ...body }) });
   const run = async (what: string, f: () => Promise<State>) => { setBusy(what); setErr(""); try { setSt(await f()); } catch (e: any) { setErr(e?.message || "That didn't work. Try again."); } setBusy(""); };
-  useEffect(() => { if (conn) run("load", () => call()); }, [conn?.api, conn?.num, conn?.k]);
+  useEffect(() => { run("load", () => call()); }, [conn?.api, conn?.num, conn?.k]);
   const dom = st?.domain || null, pending = dom?.status === "pending";
   // While waiting for the nameservers: check every minute (Cloudflare usually sees the change within an hour).
   useEffect(() => { if (!pending) return; const i = setInterval(() => call("check").then(setSt).catch(() => {}), 60_000); return () => clearInterval(i); }, [pending]);
@@ -52,7 +35,6 @@ export function DiyDomainPanel({ conn, bare }: { conn: DomConn | null; /** Witho
   useEffect(() => { if (prov) setOpen(prov.id); }, [prov?.id]);
   const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast("Copied " + t), () => {});
   const shell = (body: React.ReactNode) => bare ? <div className="flex flex-col gap-4" aria-label="Your domain">{body}</div> : <section className="card flex max-w-3xl flex-col gap-4 p-5" aria-label="Your domain"><h3 className="text-[15px] font-extrabold">Your domain</h3>{body}</section>;
-  if (!conn) return shell(<p className="text-sm text-ink-300">To connect your own domain, open this page from your <b className="text-ink-100">Track my web</b> page once: press <b className="text-ink-100">Open my admin page</b> there (the link is in the email we sent you). This device remembers it after that. You can also connect your domain right on your Track my web page.</p>);
   if (!st) return shell(err ? <p role="alert" className="text-sm text-red-300">{err}</p> : <SkelLines n={3} />);
   if (!st.eligible) return shell(<p className="text-sm text-ink-300">{WHY[st.why || ""] || <>Connecting your own domain from here comes with the <b className="text-ink-100">Self edit</b> plan. Ask us to connect a domain for you.</>}</p>);
   if (!st.ready) return shell(<p className="text-sm text-ink-300">Connecting a domain isn't available for this website yet. Message us and we'll set it up.</p>);

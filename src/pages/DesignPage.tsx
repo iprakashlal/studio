@@ -1491,6 +1491,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   // A listed email typed on the maintenance card lets this tab through.
   const [trackPass, setTrackPass] = useState(() => { try { return sessionStorage.getItem("diy-track-pass") === "1"; } catch { return false; } }), [passMail, setPassMail] = useState(""), [passErr, setPassErr] = useState("");
   const [pkg, setPkg] = useState<"basic" | "pro" | "ultimate">("basic");
+  // Payment received by the Studio for a package it chose: that one is set, and Proceed uses it.
+  useEffect(() => { if (t?.waived && t.waivedPkg) setPkg(t.waivedPkg); }, [t?.waived, t?.waivedPkg]);
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
   // Self edit, paid: this page puts the website online by itself (see lib/diyauto), showing how far it has got.
   const [autoPct, setAutoPct] = useState(0), [autoStep, setAutoStep] = useState(""), [autoErr, setAutoErr] = useState(""), [autoGo, setAutoGo] = useState(0);
@@ -1676,7 +1678,9 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
                 </button>
               ))}
             </div>
-            {plan && t.pkgs?.length ? <PkgPicker kind={t.kind} pkgs={t.pkgs} value={pkg} onChange={setPkg} /> : null}
+            {plan && t.pkgs?.length ? (t.waived && t.waivedPkg
+              ? <p className="rounded-lg border border-emerald-400/40 bg-emerald-400/5 px-3 py-2.5 text-[13.5px] text-emerald-100">Your package: <b>{({ basic: "Basic", pro: "Pro", ultimate: "Ultimate" } as const)[t.waivedPkg]}</b>, as agreed with {t.studio || diyName()}.</p>
+              : <PkgPicker kind={t.kind} pkgs={t.pkgs} value={pkg} onChange={setPkg} />) : null}
             {plan === "studio" && <p className="text-[13px] text-ink-300">We start on your project as soon as the payment is completed.</p>}
             {plan && t.waived ? <div className="flex flex-col gap-2" aria-label="Proceed">
               <p className="text-[13px] text-emerald-300">✓ Your payment has been received by {t.studio || diyName()}.</p>

@@ -2185,7 +2185,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     // A paid self-edit website is built by the tracking page: it takes the package's settings with it.
     ...(d.paidAt && d.plan === "self" && isPkg(d.pkg) ? { pkgDef: (() => { const af = idx?.pdefs?.[t.kind]?.adminfeat; return af?.on === false ? null : af?.v || {}; })() } : {}),
     plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
-    released: d.releasedAt || null, declined: d.declinedAt || null, waived: !!d.payWaived && !d.paidAt, brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
+    released: d.releasedAt || null, declined: d.declinedAt || null, waived: !!d.payWaived && !d.paidAt, ...(d.payWaived && !d.paidAt && isPkg(d.payWaived.pkg) ? { waivedPkg: d.payWaived.pkg } : {}), brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
     // Self edit, paid: switching to Assist costs the difference.
     ...(d.paidAt && d.plan === "self" ? { upgrade: Math.max(0, stdPrice("studio", t.kind, own) - stdPrice("self", t.kind, own)) } : {}),
     choice: d.choice === "studio" || d.choice === "self" ? d.choice : null, auto: d.auto && typeof d.auto === "object" ? { state: String(d.auto.state || ""), pct: +d.auto.pct || 0, step: String(d.auto.step || "").slice(0, 120), err: String(d.auto.err || "").slice(0, 300) } : null,
@@ -2220,7 +2220,7 @@ async function diyPayStart(env: Env, id: string, req: Request): Promise<Response
   if (d.declinedAt) return err(410, "This project has been declined.");
   if (q.gw === "waived") {
     if (!d.payWaived || d.paidAt || (q.plan !== "self" && q.plan !== "studio")) return err(409, "Choose a plan and pay with one of the ways shown.");
-    await diyStudioPaid(env, id, t, q.plan, "payment received", isPkg(q.pkg) ? q.pkg : "basic");
+    await diyStudioPaid(env, id, t, q.plan, "payment received", isPkg(d.payWaived?.pkg) ? d.payWaived.pkg : isPkg(q.pkg) ? q.pkg : "basic");
     return json({ ok: true, done: true });
   }
   if (more) {
@@ -5136,7 +5136,7 @@ export default {
           const b2: any = await req.json().catch(() => ({})), num = Math.floor(+b2.num || 0), plan = b2.plan === "self" ? "self" : "studio";
           const t: any = num ? await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(sid, num).first() : null; if (!t) return err(404, "Not found.");
           if (diyData(t).paidAt) return err(409, "It's already paid.");
-          await diyStudioPaid(env, sid, t, plan, email);
+          await diyStudioPaid(env, sid, t, plan, email, isPkg(b2.pkg) ? b2.pkg : undefined);
           return json({ ok: true, plan });
         }
         // Payment received (a special customer): their page shows Proceed instead of the ways to pay, for either plan.
@@ -5155,7 +5155,8 @@ export default {
             await env.DB.prepare("update diy_track set qid = 0, data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify({ declinedAt: new Date().toISOString() }), new Date().toISOString(), sid, num).run();
             return json({ ok: true, on, deleted: true });
           }
-          await diySet(env, sid, num, p === "/dq/waive" ? { payWaived: on ? { at: new Date().toISOString(), by: email } : null } : { declinedAt: on ? new Date().toISOString() : null });
+          // Payment received keeps the package the Studio chose (Basic, Pro or Ultimate): Proceed on their page uses it.
+          await diySet(env, sid, num, p === "/dq/waive" ? { payWaived: on ? { at: new Date().toISOString(), by: email, ...(isPkg(b2.pkg) ? { pkg: b2.pkg } : {}) } : null } : { declinedAt: on ? new Date().toISOString() : null });
           return json({ ok: true, on });
         }
         if (p === "/dq/list") {

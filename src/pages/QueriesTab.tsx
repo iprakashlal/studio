@@ -1,4 +1,5 @@
 import { themeCode } from "../themes/codes";
+import { DIY_PKG_NAME } from "../lib/diyplans";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { TEMPLATES } from "../schema";
 import { buildDesign, type Design } from "../lib/designer";
@@ -72,7 +73,7 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
     })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>)}
     {S("w-[10.75rem]", !!q.num && !(q as any).paid && ((q as any).waived
       ? <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200" disabled={!!busy} title="Their tracking page shows Proceed instead of the ways to pay. Press to undo." onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, false); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: false } as any : x))); toast("Undone: their page shows the ways to pay again."); })}>✓ Payment received</button>
-      : <button type="button" className="btn btn-sm" disabled={!!busy} title="A special customer: their tracking page shows Proceed instead of the ways to pay, for either plan" onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, true); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: true } as any : x))); toast(`Payment received: ${diyCode(q.num!)}'s tracking page shows Proceed instead of the ways to pay.`); })}>{busy === "pr" + q.id ? "Saving…" : "Payment received"}</button>))}
+      : <PayReceived busy={!!busy} label={busy === "pr" + q.id ? "Saving…" : "Payment received"} onPick={(pkg) => act("pr" + q.id, async () => { await diyWaive(host, q.num!, true, pkg); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: true } as any : x))); toast(`Payment received: ${diyCode(q.num!)}'s tracking page shows Proceed instead of the ways to pay.`); })} />))}
     {S("w-[5.75rem]", q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>)}
     {S("w-[4.25rem]", <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>)}
   </>; };
@@ -134,5 +135,20 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
       {rows && rows.length > 0 && !table && <Pager page={pageOf.at} pages={pageOf.pages} total={rows.length} per={6} onPage={setPg} noun="submissions" />}
       {open && <PreviewPopup design={open.design} ver={open.ver} a={open.q.answers} done onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/** Payment received, with the package it's for: Basic, Pro or Ultimate (Proceed on the customer's page uses it). */
+function PayReceived({ busy, label, onPick }: { busy: boolean; label: string; onPick: (pkg: "basic" | "pro" | "ultimate") => void }) {
+  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); }; document.addEventListener("mousedown", off); document.addEventListener("keydown", esc); return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); }; }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" className="btn btn-sm w-full" disabled={busy} aria-haspopup="menu" aria-expanded={open} title="A special customer: their tracking page shows Proceed instead of the ways to pay, with the package you pick" onClick={() => setOpen(!open)}>{label} ▾</button>
+      {open && <div role="menu" aria-label="Package" className="card absolute right-0 top-full z-30 mt-1 flex w-56 flex-col gap-1 p-2 shadow-xl">
+        <span className="px-2 pb-1 text-[11.5px] font-semibold text-ink-400">Which package is it for?</span>
+        {(["basic", "pro", "ultimate"] as const).map((k) => <button key={k} type="button" role="menuitem" className="rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold hover:bg-ink-800" onClick={() => { setOpen(false); onPick(k); }}>{DIY_PKG_NAME[k]}</button>)}
+      </div>}
+    </div>
   );
 }

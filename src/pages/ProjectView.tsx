@@ -9,6 +9,7 @@ import type { SiteSignin } from "../lib/exporter";
 import { useMyRole } from "../lib/myrole";
 import { studioDirty } from "../lib/studioupdate";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEqualButtons } from "../lib/equalButtons";
 import { currentBadge } from "../lib/badge";
 import { EnquiryInboxDialog } from "./EnquiryInboxDialog";
 import { EnquiriesPanel, enquiriesCfg } from "../site-admin/EnquiriesPanel";
@@ -55,6 +56,7 @@ type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details"
 /** A project's name for the Studio's database when it counts a wall's lookups: lower-case letters, digits and dashes. */
 const wallSid = (id: string) => (String(id || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 60) || "site");
 export function ProjectView({ studio, index, project, session, onIndex }: { studio: Studio; index: StudioIndex; project: ProjectMeta; session: Session; onIndex: (i: StudioIndex) => void }) {
+  const barRef = useEqualButtons<HTMLDivElement>();
   const toast = useToast();
   const confirm = useConfirm();
   const tpl = TEMPLATES[project.template];
@@ -352,7 +354,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
             <span className="flex items-center gap-1.5"><span aria-hidden className="h-1 w-1 rounded-full bg-ink-500" /><span className="rounded-full bg-ink-800 px-1.5 font-mono font-bold leading-4 text-ink-300">v{project.version}</span></span>
           </span>
         </div>
-        <div className="ml-auto flex flex-wrap gap-1.5">
+        {/* The top bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
+        <div ref={barRef} className="ml-auto flex flex-wrap justify-end gap-1.5">
           <button type="button" className={`btn btn-sm ${pvOn ? "" : "btn-ghost"}`} aria-pressed={pvOn} onClick={togglePreview} title={pvOn ? "Hide the live preview (the theme and layout settings are hidden with it)" : "Show the live preview, with the theme and layout settings"}>{pvOn ? "Hide preview" : "Show preview"}</button>
           {!pvOn && dirty && !saving && <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button>}
           {pvOn && <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">

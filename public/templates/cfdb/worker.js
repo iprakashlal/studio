@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 186;
+var CFDB_VERSION = 187;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4339,6 +4339,11 @@ async function diySet(env, id, num3, patch) {
   await env.DB.prepare("update diy_track set data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify(d), (/* @__PURE__ */ new Date()).toISOString(), id, num3).run();
   if (["site", "plan", "paidAt", "approvedAt", "declinedAt", "service", "account", "url", "auto"].some((k) => k in patch)) await diyGrant(env, d).catch(() => {
   });
+  if (("site" in patch || "service" in patch || "account" in patch) && d.site && d.service) {
+    const acct = String(d.account || env.CF_ACCOUNT || ""), S2 = "site:" + String(d.site), key = acct === env.CF_ACCOUNT ? String(d.service) : `${acct}/${d.service}@${S2}`;
+    await env.DB.prepare("insert or ignore into workers (worker, scope) values (?, ?)").bind(key, S2).run().catch(() => {
+    });
+  }
   return d;
 }
 async function diyGrant(env, d) {
@@ -7857,7 +7862,10 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         } else if (method === "POST" && path2 === ACC + "/assets/upload?base64=true") useJwt = true;
         else if ((m = path2.match(/^\/accounts\/([\w-]+)\/workers\/scripts\/([a-z0-9][a-z0-9-]{0,62})(\/settings|\/assets-upload-session|\/subdomain|\?force=true)?$/)) && m[1] === A && (method === "GET" && m[3] === "/settings" || method === "POST" && (m[3] === "/assets-upload-session" || m[3] === "/subdomain") || method === "PUT" && !m[3] || method === "DELETE" && m[3] === "?force=true")) worker = m[2];
         else return err(403, "Not something publishing needs.");
-        if (worker && !await env.DB.prepare("select 1 from workers where worker = ? and scope = ?").bind(main ? worker : A + "/" + worker + "@" + scope, scope).first()) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
+        const wkey = main ? worker : A + "/" + worker + "@" + scope, R = env.RAW;
+        const ownSite = scope.startsWith("site:") && worker === scope.slice(5) && !!R && env.DB !== R;
+        const reg = async (db) => !!db && !!await db.prepare("select 1 from workers where worker = ? and scope = ?").bind(wkey, scope).first().catch(() => null);
+        if (worker && !ownSite && !await reg(env.DB) && !(R && R !== env.DB && await reg(R))) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
         const body = q.body64 ? Uint8Array.from(atob(String(q.body64)), (c) => c.charCodeAt(0)) : q.body != null ? String(q.body) : void 0;
         if (method === "PUT") {
           const text = typeof body === "string" ? body : new TextDecoder().decode(body);

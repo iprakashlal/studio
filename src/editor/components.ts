@@ -151,6 +151,7 @@ export function treeFor(tplId: string, content: any, nav: NavLike[]): TreeDef | 
     ...(entry(ORDER_ID) ? { afterHead: { label: entry(ORDER_ID)!.label, open: ORDER_ID } } : {}),
     more: { label: "Additional Custom Webpage", open: "static-pages" },
     // only what sits under the same heading leaves the plain menu; a section kept elsewhere (the dishes, the event's schedule) stays there too
-    covers: [...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "footer", "static-pages", ORDER_ID].filter((id) => entry(id)?.group === group),
+    // The footer is always one of the tree's parts (Footer, under the pages), so it never shows a second time under another heading.
+    covers: [...[...ids, ...Object.values(ALIAS).map((a) => a[0]), "menu", "static-pages", ORDER_ID].filter((id) => entry(id)?.group === group), ...(entry("footer") ? ["footer"] : [])],
   };
 }

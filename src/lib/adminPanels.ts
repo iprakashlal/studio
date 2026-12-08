@@ -18,6 +18,6 @@ export function studioPanels(k: string): PanelInfo[] {
 /** A site's own admin page (on the Studio's database, signed in: everything it can show). */
 export function sitePanels(k: string): PanelInfo[] {
   return [p("analytics", "Analytics", "Insights"), ...enquiries(k), p("connections", connLabel(k), "Advanced configuration"), ...selling(k), ...warranty(k),
-    p("domain", "Your domain", "Settings"), p("people", "Role Management", "Settings"), ...(k === "portfolio" ? [] : [p("backup", "Backup & reset", "Settings")]),
+    p("people", "Role Management", "Settings"), ...(k === "portfolio" ? [] : [p("backup", "Backup & reset", "Settings")]),
     p("help", "Help", "Settings"), p("account", "Account", "Settings")];
 }

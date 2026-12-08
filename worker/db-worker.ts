@@ -2101,6 +2101,12 @@ async function diySet(env: Env, id: string, num: number, patch: Record<string, u
   await env.DB.prepare("update diy_track set data = ?, updated_at = ? where studio = ? and num = ?").bind(JSON.stringify(d), new Date().toISOString(), id, num).run();
   // What decides "Your domain" changed: the website's own database is told (its admin page can't see this database).
   if (["site", "plan", "paidAt", "approvedAt", "declinedAt", "service", "account", "url", "auto"].some((k) => k in patch)) await diyGrant(env, d).catch(() => {});
+  // Where the website is served (its Worker on its account): registered to the site, so the Studio may publish its pages
+  // there (Push updates, publishing from any device), as when a site is first published from the Studio.
+  if (("site" in patch || "service" in patch || "account" in patch) && d.site && d.service) {
+    const acct = String(d.account || env.CF_ACCOUNT || ""), S = "site:" + String(d.site), key = acct === env.CF_ACCOUNT ? String(d.service) : `${acct}/${d.service}@${S}`;
+    await env.DB.prepare("insert or ignore into workers (worker, scope) values (?, ?)").bind(key, S).run().catch(() => {});
+  }
   return d;
 }
 /** A self-edit website with a database of its own: its admin page reads that database only, not the Studio's where the
@@ -4815,7 +4821,12 @@ export default {
         else if ((m = path.match(/^\/accounts\/([\w-]+)\/workers\/scripts\/([a-z0-9][a-z0-9-]{0,62})(\/settings|\/assets-upload-session|\/subdomain|\?force=true)?$/)) && m[1] === A
           && ((method === "GET" && m[3] === "/settings") || (method === "POST" && (m[3] === "/assets-upload-session" || m[3] === "/subdomain")) || (method === "PUT" && !m[3]) || (method === "DELETE" && m[3] === "?force=true"))) worker = m[2];
         else return err(403, "Not something publishing needs.");
-        if (worker && !(await env.DB.prepare("select 1 from workers where worker = ? and scope = ?").bind(main ? worker : A + "/" + worker + "@" + scope, scope).first())) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
+        // Registered here (this site's database or this Worker's main one); or a self-edit site the Studio built on this account:
+        // its own database is bound to this Worker as that site's, and its Worker has the site's own name.
+        const wkey = main ? worker : A + "/" + worker + "@" + scope, R = (env as any).RAW;
+        const ownSite = scope.startsWith("site:") && worker === scope.slice(5) && !!R && env.DB !== R;
+        const reg = async (db: any) => !!db && !!(await db.prepare("select 1 from workers where worker = ? and scope = ?").bind(wkey, scope).first().catch(() => null));
+        if (worker && !ownSite && !(await reg(env.DB)) && !(R && R !== env.DB && (await reg(R)))) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
         const body = q.body64 ? Uint8Array.from(atob(String(q.body64)), (c) => c.charCodeAt(0)) : q.body != null ? String(q.body) : undefined;
         if (method === "PUT") {
           const text = typeof body === "string" ? body : new TextDecoder().decode(body);

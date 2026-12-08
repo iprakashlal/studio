@@ -620,13 +620,20 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
       </Block>
 
       <Block title="Website types" note="Which kinds of website customers can start on the DIY Studio page. A type turned off still shows, dimmed, with your message over it, and can't be picked.">
-        <ul className="flex flex-col gap-2">{KIND_OPTIONS.map((o) => { const k = o.v as Kind, r = d.kinds?.[k], on = !r?.off;
+        <ul className="flex flex-col gap-2">{KIND_OPTIONS.map((o) => { const k = o.v as Kind, r = d.kinds?.[k], on = !r?.off, id = "ds-kind-" + k;
           const setK = (p: { off?: boolean; text?: string }) => { const n: any = { ...(d.kinds || {}) }, x = { ...(n[k] || {}), ...p }; if (!x.off) delete n[k]; else n[k] = x; upd({ kinds: Object.keys(n).length ? n : undefined }); };
-          return <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-ink-700 px-3 py-2">
-            <Toggle id={"ds-kind-" + k} label={o.label} checked={on} onChange={(v) => setK({ off: !v })} />
-            <span className={`text-[12px] font-semibold ${on ? "text-emerald-300" : "text-amber-300"}`}>{on ? "Offered" : "Off"}</span>
-            {!on && <label className="ml-auto flex min-w-[14rem] flex-1 items-center gap-2 text-[12.5px] text-ink-300">Message
-              <input className="input flex-1 py-1.5 text-[13px]" maxLength={80} placeholder={COMING_SOON} value={r?.text || ""} onChange={(e) => setK({ text: e.target.value })} /></label>}
+          // One full-width row per type: its name and what it's for on the left; its state and switch on the right; the message below when it's off.
+          return <li key={k} className={`rounded-xl border transition ${on ? "border-ink-700 bg-ink-950/40" : "border-amber-400/40 bg-amber-400/5"}`}>
+            <label htmlFor={id} className="flex cursor-pointer items-center gap-4 px-4 py-3">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5"><b className="text-[14px] text-ink-100">{o.label}</b><span className="text-[12.5px] leading-snug text-ink-400">{o.hint}</span></span>
+              <span className={`w-24 flex-none rounded-full px-2.5 py-1 text-center text-[11.5px] font-bold ${on ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-300"}`}>{on ? "Offered" : "Off"}</span>
+              <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={on} onChange={(e) => setK({ off: !e.target.checked })} />
+              <span aria-hidden className="relative h-[22px] w-10 flex-none rounded-full bg-ink-600 transition peer-checked:bg-brand-500 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400 after:absolute after:left-[3px] after:top-[3px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-[18px]" />
+            </label>
+            {!on && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-amber-400/20 px-4 py-2.5">
+              <label htmlFor={id + "-msg"} className="text-[12.5px] font-semibold text-ink-300">Message on the card</label>
+              <input id={id + "-msg"} className="input min-w-[12rem] flex-1 py-1.5 text-[13px]" maxLength={80} placeholder={COMING_SOON} value={r?.text || ""} onChange={(e) => setK({ text: e.target.value })} />
+            </div>}
           </li>; })}</ul>
       </Block>
       <Block title="Track my web" note="The page where customers follow their website with their DIY number. Put it under maintenance while you work on it: customers see a short card instead, and nothing else changes.">

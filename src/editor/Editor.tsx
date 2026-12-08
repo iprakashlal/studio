@@ -40,6 +40,17 @@ function withoutLook(fields: Field[]): Field[] {
   return out;
 }
 
+/** A section's cards are split into tabs by purpose (from each card's title), the same for every website type and both admins. */
+const CARD_TABS = [["content", "Content"], ["links", "Buttons & links"], ["media", "Graphics & media"], ["style", "Style"]] as const;
+export function cardTab(title: string): string {
+  const t = title.toLowerCase();
+  if (/advanced|style|colou?r|shape|align|spacing|font|typograph|animation|motion/.test(t)) return "style";
+  if (/graphic|image|photo|picture|slide|video|gallery|logo|icon|\bband\b|ticker|wall|media|cover|(?<!consent )banner|carousel/.test(t)) return "media";
+  if (/background|layout|theme|look/.test(t)) return "style";
+  if (/^(main )?buttons?\b|links?\b(?! previews)|call to action|\bcta\b/.test(t)) return "links";
+  return "content";
+}
+
 /** A card that needs the whole row when cards sit side by side: lists, long texts, connections and big cards. */
 function bigCard(fields: any[]): boolean {
   let n = 0;
@@ -78,8 +89,11 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // The old standard admin page name reads as what it is now: studio.
   if (draft?.cms && /^\s*admin(\.html?)?\s*$/i.test(String(draft.cms.adminPage ?? ""))) draft.cms.adminPage = "studio";
   // Cards fold away on their title; what is folded is remembered on this device.
-  const [shut, setShut] = useState<Record<string, true>>(() => { try { return JSON.parse(localStorage.getItem("editor-cards-shut") || "{}") || {}; } catch { return {}; } });
-  const fold = (k: string) => setShut((m) => { const n = { ...m }; if (n[k]) delete n[k]; else n[k] = true; try { localStorage.setItem("editor-cards-shut", JSON.stringify(n)); } catch { /* private mode */ } return n; });
+  // Every card starts open (the tabs keep a section short); a card closed by hand stays closed.
+  const [shut, setShut] = useState<Record<string, true>>(() => { try { return JSON.parse(localStorage.getItem("editor-cards-shut2") || "{}") || {}; } catch { return {}; } });
+  const fold = (k: string) => setShut((m) => { const n = { ...m }; if (n[k]) delete n[k]; else n[k] = true; try { localStorage.setItem("editor-cards-shut2", JSON.stringify(n)); } catch { /* private mode */ } return n; });
+  // The tab open in each section, and whether the editor is wide enough for two columns of cards.
+  const [tabSel, setTabSel] = useState<Record<string, string>>({}), [twoCol, setTwoCol] = useState(false);
   const [only, setOnly] = useState<{ key: string; label: string; where: string; refs: { cat: string; title: string }[] } | null>(null), [selKey, setSelKey] = useState("");
   /** Opens a section whole (the plain menu, search, a jump from the preview). */
   const goCat = (id: string) => { setOnly(null); setSelKey(""); setCat(id); };
@@ -119,6 +133,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   };
   const openMore = (id: string) => { const e = entryOf(id); if (!e) return; setOnly(null); setCat(e.id); setSelKey("more/" + id); setQ(""); setSheet(false); };
   const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = scroller.current; if (!el || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => setTwoCol(el.clientWidth >= 820)); ro.observe(el); return () => ro.disconnect(); }, []);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   useEffect(() => {
     if (focus) return; // a jump scrolls to its field instead
@@ -135,6 +150,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
         loc.open.forEach(openListItem);
         setFocus({ id: loc.domId || "", n: Date.now() });
         const to = entryOf(loc.cat)?.id || loc.cat;
+        if (loc.card) { const tb = cardTab(loc.card); setTabSel((m) => ({ ...m, [to]: tb })); }
         if (to !== curId || only) { goCat(to); onCategory?.(to); } else onChange();
       } else if (d.cat && entryOf(d.cat)) { goCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }
     };
@@ -275,12 +291,20 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               <p className="mt-1 text-sm text-ink-400">{only ? <>{only.where}. <button type="button" className="font-semibold text-brand-300 hover:underline" onClick={() => goCat(curId || cat)}>Show everything in {entry?.label}</button></> : entry?.desc}</p>
             </div>
             {(only || !entry?.extra) && (() => { const shownPd = new Set<string>(), list = (only ? allCards.filter((x) => only.refs.some((r) => r.cat === x.cat && r.title === x.card.title)) : entry?.cards || []).filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft)));
+              // Tabs by purpose (Content, Buttons & links, Graphics & media, Style) when a section has 4 cards or more in 2 kinds or more.
+              const all = list, kinds = CARD_TABS.filter(([k]) => all.some((x) => cardTab(x.card.title) === k)), tabbed = !only && all.length >= 4 && kinds.length >= 2, tabKey = curId || cat;
+              const curTab = kinds.some(([k]) => k === tabSel[tabKey]) ? tabSel[tabKey] : kinds[0]?.[0];
+              const inTab = tabbed ? all.filter((x) => cardTab(x.card.title) === curTab) : all;
               // side by side: small cards go in pairs; a big card, or a small one with no partner beside it, takes the whole row
-              const span: boolean[] = []; if (full) { let i = 0; while (i < list.length) { if (bigCard(list[i].card.fields) || i + 1 >= list.length || bigCard(list[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
+              const span: boolean[] = []; if (twoCol) { let i = 0; while (i < inTab.length) { if (bigCard(inTab[i].card.fields) || i + 1 >= inTab.length || bigCard(inTab[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
               // Every card here is hidden for now (with the live preview off, the theme and layout settings are): say so instead of a blank page.
               if (!list.length) return <p className={`rounded-xl border border-ink-700 bg-ink-900/60 px-4 py-3 text-sm text-ink-300 ${full ? "xl:col-span-2" : ""}`}>{noLook ? "The theme and layout settings are shown with the live preview. Choose Show preview at the top to change them." : "Nothing to set here right now."}</p>;
-              return list.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !!shut[ck] && !only; return (
-              <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${full && span[ci] ? "xl:col-span-2" : ""} ${closed ? "self-start" : ""}`}>
+              const tabBar = tabbed ? <div role="tablist" aria-label={`${entry?.label || ""} settings`} className={`flex flex-wrap gap-1 border-b border-ink-700 ${full ? "xl:col-span-2" : ""}`}>
+                {kinds.map(([k, label]) => { const n = all.filter((x) => cardTab(x.card.title) === k).length, on = k === curTab; return <button key={k} type="button" role="tab" aria-selected={on} onClick={() => setTabSel((m) => ({ ...m, [tabKey]: k }))}
+                  className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13.5px] font-semibold transition ${on ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-100"}`}>{label}<span className={`rounded-full px-1.5 text-[11px] font-bold ${on ? "bg-brand-500/25 text-brand-200" : "bg-ink-800 text-ink-400"}`}>{n}</span></button>; })}
+              </div> : null;
+              return <>{tabBar}<div role={tabbed ? "tabpanel" : undefined} className={`grid min-w-0 items-start gap-4 ${twoCol ? "grid-cols-2" : "grid-cols-1"} ${full ? "xl:col-span-2" : ""}`}>{inTab.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !!shut[ck] && !only; return (
+              <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${twoCol && span[ci] ? "col-span-2" : ""}`}>
                 <h3 className="text-[15px] font-extrabold"><button type="button" className="-m-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left hover:bg-ink-800/60" aria-expanded={!closed} onClick={() => fold(ck)}>
                   <span className="min-w-0 flex-1">{card.title}</span>
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 flex-none text-ink-400 transition-transform ${closed ? "" : "rotate-180"}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
@@ -294,7 +318,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                 }}</DefaultsLock>
                 </div>
               </section>
-            ); }); })()}
+            ); })}</div></>; })()}
             {only ? null : full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
           </div>
         </div>

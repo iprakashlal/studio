@@ -39,6 +39,7 @@
         + '<path d="M0 480q200-90 400-20t400-30v170h-800z" fill="' + a + '" opacity=".85"/><path d="M130 455q0-90 40-90t40 90z" fill="' + b + '"/></svg>';
       return "data:image/svg+xml," + encodeURIComponent(svg);
     };
+    window.__fxImgFallback = true; // assets/motifs.js leaves photo-sized pictures to this
     document.addEventListener("error", function (e) {
       var im = e.target; if (!im || im.tagName !== "IMG" || im.dataset.fxFallback) return;
       if (im.closest("[class*=logo],[class*=brand-mark],.hg-ic,[aria-hidden=true] svg") || /logo|icon|avatar|flag/i.test((im.alt || "") + " " + (im.className || ""))) return;

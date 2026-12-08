@@ -12,9 +12,10 @@ type State = { eligible: boolean; ready?: boolean; domain?: Dom | null; url?: st
 
 /** Why this website can't connect a domain itself, in the customer's words. */
 const WHY: Record<string, React.ReactNode> = {
-  assist: <>Your website is on the <b className="text-ink-100">Picaffectz-assisted</b> plan, so we connect your domain for you. Send us the domain you'd like and we'll set it up.</>,
-  unpaid: <>Connecting your own domain from here opens once your <b className="text-ink-100">Self edit</b> plan is paid. You can pay on your tracking page.</>,
-  unlinked: <>Your <b className="text-ink-100">Self edit</b> plan is paid, but this website isn't linked to it yet. Message us and we'll link it, then you can connect your domain here.</>,
+  assist: <>Connecting your own domain from here opens once we've <b className="text-ink-100">approved</b> your website. Until then, send us the domain you'd like and we'll set it up.</>,
+  unpaid: <>Connecting your own domain from here opens once your plan is paid and your website is <b className="text-ink-100">approved</b>. You can pay on your tracking page.</>,
+  declined: <>This website's request was closed, so a domain can't be connected from here. Message us if that's a mistake.</>,
+  unlinked: <>Your website can have its own domain, but it isn't linked to your order yet. Message us and we'll link it, then you can connect your domain here.</>,
   other: <>Your <b className="text-ink-100">Self edit</b> plan is linked to another website address. Message us and we'll link it to this one.</>,
 };
 

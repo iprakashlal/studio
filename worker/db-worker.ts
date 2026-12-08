@@ -29,6 +29,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
 
 import { publicMaint, maintEmails, maintHash } from "../src/lib/maintallow";
 import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME, SITE_TABLES, siteDbBinding, siteDbName } from "../src/lib/cfdbSchema";
+import { cleanInvoice } from "../src/lib/invoicecfg";
 import { DIY_NOTES_MAX, DIY_PKGS, DIY_PKG_NAME, cleanDiyPrices, diyPkgPrice, diyPrice as stdPrice, isPkg, pkgThemes, type DiyPkg, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
 import { cleanDiyLook } from "../src/lib/diylook";
 import { feedItems, feedSettings, feedsFor, googleFeed, metaFeed } from "../src/lib/feeds";
@@ -2185,6 +2186,14 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     // A paid self-edit website is built by the tracking page: it takes the package's settings with it.
     ...(d.paidAt && d.plan === "self" && isPkg(d.pkg) ? { pkgDef: (() => { const af = idx?.pdefs?.[t.kind]?.adminfeat; return af?.on === false ? null : af?.v || {}; })() } : {}),
     plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
+    // Purchase details (and the bill): each payment, with the bill's look from Project defaults → DIY → Invoice.
+    ...(d.paidAt && d.paid ? (() => {
+      const plan = (d.paid.upgrade ? "Self edit" : d.plan === "self" ? "Self edit" : "Assist") + " plan" + (isPkg(d.pkg) ? " · " + DIY_PKG_NAME[d.pkg as DiyPkg] + " package" : "") + " — " + (DQ_LABEL[String(t.kind)] || "Website");
+      const extra = [...(d.paid.upgrade ? [{ ...d.paid.upgrade, what: "Switch to Assist" }] : []), ...(Array.isArray(d.paid.more) ? d.paid.more.map((m: any) => ({ ...m, what: "More change requests" })) : [])];
+      const how = (g: string) => (PG[g] ? PG[g].name : g === "studio" ? "Paid to the studio directly" : "");
+      const first = { what: plan, amount: Math.max(0, (+d.paid.amount || 0) - extra.reduce((a: number, x: any) => a + (+x.amount || 0), 0)), at: String(d.paidAt), how: how(String(d.paid.gw || "")) };
+      return { purchases: [first, ...extra.map((x: any) => ({ what: String(x.what), amount: +x.amount || 0, at: String(x.at || d.paidAt), how: how(String(x.gw || "")) }))], invoice: cleanInvoice(idx?.prefs?.design?.invoice) || null, billTo: { name: String(t.name || ""), email: String(t.email || "") } };
+    })() : {}),
     released: d.releasedAt || null, declined: d.declinedAt || null, waived: !!d.payWaived && !d.paidAt, ...(d.payWaived && !d.paidAt && isPkg(d.payWaived.pkg) ? { waivedPkg: d.payWaived.pkg } : {}), brief: briefOut(d), choiceAt: d.choiceAt || null, upgradedAt: d.upgradedAt || null,
     // Self edit, paid: switching to Assist costs the difference.
     ...(d.paidAt && d.plan === "self" ? { upgrade: Math.max(0, stdPrice("studio", t.kind, own) - stdPrice("self", t.kind, own)) } : {}),

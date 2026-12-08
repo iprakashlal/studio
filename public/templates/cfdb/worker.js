@@ -111,12 +111,36 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 190;
+var CFDB_VERSION = 191;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
 var siteDbBinding = (site) => "SITE_" + site.replace(/-/g, "_");
 var SITE_TABLES = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site" };
+
+// src/lib/invoicecfg.ts
+var GST_RATES = [5, 12, 18, 28];
+var line = (v, n) => typeof v === "string" ? v.replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, n) : "";
+var lines = (v, n) => typeof v === "string" ? v.replace(/[<>\u0000-\u0009\u000b-\u001f]/g, "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 4).join("\n").slice(0, n) : "";
+function cleanInvoice(x) {
+  if (!x || typeof x !== "object") return void 0;
+  const o = {};
+  const name = line(x.name, 80), address = lines(x.address, 240), contact = line(x.contact, 120), note = lines(x.note, 300);
+  if (name) o.name = name;
+  if (address) o.address = address;
+  if (contact) o.contact = contact;
+  if (note) o.note = note;
+  if (x.gst === true) o.gst = true;
+  const gstin = line(x.gstin, 15).toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (gstin) o.gstin = gstin;
+  if (GST_RATES.includes(+x.rate)) o.rate = +x.rate;
+  if (x.igst === true) o.igst = true;
+  const prefix = line(x.prefix, 12).replace(/[^\w/-]/g, "");
+  if (prefix) o.prefix = prefix;
+  if (x.style === "classic" || x.style === "modern") o.style = x.style;
+  if (typeof x.color === "string" && /^#[0-9a-f]{6}$/i.test(x.color)) o.color = x.color.toLowerCase();
+  return Object.keys(o).length ? o : void 0;
+}
 
 // src/lib/diyplans.ts
 var DIY_PRICES = {
@@ -1966,31 +1990,31 @@ function parseLoose(t) {
 }
 var specList = (v) => Array.isArray(v) ? v : v && typeof v === "object" ? Object.entries(v).map(([label, value]) => ({ label, value: String(value) })) : [];
 function fromText(all) {
-  const lines = all.split(/\n/).map((l) => l.replace(/^[-•*#>\s]+|\s+$/g, "").replace(/\*\*/g, "")).filter((l) => l && !/^--- PAGE/.test(l));
+  const lines2 = all.split(/\n/).map((l) => l.replace(/^[-•*#>\s]+|\s+$/g, "").replace(/\*\*/g, "")).filter((l) => l && !/^--- PAGE/.test(l));
   const model = /\b[A-Z]{1,6}[- ]?\d{2,5}[A-Z]?\b/;
   let name = "", at = -1;
-  for (let i = 0; i < lines.length && !name; i++) {
-    const l = lines[i];
+  for (let i = 0; i < lines2.length && !name; i++) {
+    const l = lines2[i];
     if (l.length > 60 || !model.test(l) || /:|\|/.test(l)) continue;
     at = i;
-    const prev = lines[i - 1] || "";
+    const prev = lines2[i - 1] || "";
     name = (/^[A-Z][A-Z0-9&.\- ]{1,24}$/.test(prev) && !model.test(prev) && !l.toUpperCase().includes(prev.toUpperCase()) ? prev + " " : "") + l;
   }
-  if (!name) name = lines.find((l) => l.length >= 3 && l.length <= 50 && /^[A-Z0-9][A-Z0-9&.\- ]+$/.test(l)) || "";
+  if (!name) name = lines2.find((l) => l.length >= 3 && l.length <= 50 && /^[A-Z0-9][A-Z0-9&.\- ]+$/.test(l)) || "";
   if (!name) return [];
   const specs = [];
-  for (const l of lines) {
+  for (const l of lines2) {
     const m = /^([A-Za-z][^:|]{1,60}?)\s*[:|]\s*([^|]{1,120}?)\s*\|?$/.exec(l);
     if (m && !/https?$/i.test(m[1]) && !/phone|email|call|www/i.test(m[1])) specs.push({ label: m[1].trim(), value: m[2].trim() });
   }
-  const summary = lines.filter((l) => l.length > 70 && /[a-z]/.test(l) && !/:/.test(l)).sort((a, b) => b.length - a.length)[0] || "";
-  const fi = lines.findIndex((l) => /^key\s*features|^features/i.test(l)), features = [];
-  if (fi >= 0) for (const l of lines.slice(fi + 1)) {
+  const summary = lines2.filter((l) => l.length > 70 && /[a-z]/.test(l) && !/:/.test(l)).sort((a, b) => b.length - a.length)[0] || "";
+  const fi = lines2.findIndex((l) => /^key\s*features|^features/i.test(l)), features = [];
+  if (fi >= 0) for (const l of lines2.slice(fi + 1)) {
     if (/:|\|/.test(l) || l.length > 90 || !/[a-z]/.test(l) || features.length >= 8) break;
     if (l.length > 3) features.push(l);
   }
-  const next = lines[at + 1] || "", kind = /welder|machine|system|series|inverter|pump|motor|printer|unit/i;
-  const cat = at >= 0 && next.length < 50 && !/:/.test(next) && /^[A-Z]/.test(next) && next.split(" ").length >= 2 ? next : lines.find((l) => l.length < 50 && kind.test(l) && l !== name) || "";
+  const next = lines2[at + 1] || "", kind = /welder|machine|system|series|inverter|pump|motor|printer|unit/i;
+  const cat = at >= 0 && next.length < 50 && !/:/.test(next) && /^[A-Z]/.test(next) && next.split(" ").length >= 2 ? next : lines2.find((l) => l.length < 50 && kind.test(l) && l !== name) || "";
   const category = cat.replace(/\s*[-–]\s*premium$/i, "").toLowerCase().replace(/^./, (c) => c.toUpperCase()).replace(/\b(saw|mig|tig|mma|igbt|ac|dc)\b/gi, (w) => w.toUpperCase());
   return [{ name: name.replace(/\s+/g, " "), category, summary, features, specs, details: "", price: "", page: 1 }];
 }
@@ -3148,8 +3172,8 @@ async function codeWays(env, site, c) {
   const asked = !!(isRest(sc) ? sc?.ordering?.verifyPhone : sc?.checkout?.verifyPhone);
   return { w, z, wa, sms, any: wa || sms, need: wa && !!w.orderOtp || sms && !!z.orderOtp || (wa || sms) && asked, cc: String(w?.cc || z?.cc || "91") };
 }
-var waPhoneOf = (lines, email) => {
-  for (const l of String(lines || "").split(/\n/)) {
+var waPhoneOf = (lines2, email) => {
+  for (const l of String(lines2 || "").split(/\n/)) {
     const i = l.indexOf("=");
     if (i > 0 && l.slice(0, i).trim().toLowerCase() === email) return l.slice(i + 1).trim();
   }
@@ -3199,9 +3223,9 @@ function restBill(c, q) {
   }
   let sub = 0;
   const units = [];
-  const lines = Array.isArray(q?.items) ? q.items.slice(0, 60) : [];
-  if (!lines.length) return { error: "The cart is empty." };
-  for (const l of lines) {
+  const lines2 = Array.isArray(q?.items) ? q.items.slice(0, 60) : [];
+  if (!lines2.length) return { error: "The cart is empty." };
+  for (const l of lines2) {
     const d = dishes.get(String(l?.id || ""));
     if (!d) return { error: "A dish in the cart is no longer on the menu. Refresh the page." };
     const V2 = rchoices(d), qty = Math.max(1, Math.min(50, Math.floor(+l.qty || 0)));
@@ -3284,17 +3308,17 @@ function posItems(c, q) {
 }
 function orderItems(c0, cart) {
   const c = shopOf(c0);
-  const out = [], lines = Array.isArray(cart?.items) ? cart.items.slice(0, 40) : [], pic = (v) => typeof v?.path === "string" && !/^[a-z]+:|^\/\//i.test(v.path) ? v.path.slice(0, 200) : "";
+  const out = [], lines2 = Array.isArray(cart?.items) ? cart.items.slice(0, 40) : [], pic = (v) => typeof v?.path === "string" && !/^[a-z]+:|^\/\//i.test(v.path) ? v.path.slice(0, 200) : "";
   if (isRest(c)) {
     const dishes = /* @__PURE__ */ new Map();
     for (const k of c?.food?.categories || []) for (const d of k?.items || []) if (d && String(d.name || "").trim()) dishes.set(rslug(k.name) + "/" + rslug(d.name), d);
-    for (const l of lines) {
+    for (const l of lines2) {
       const d = dishes.get(String(l?.id || ""));
       if (d) out.push({ n: (oneLine(String(d.name)) + (l.variant ? " \xB7 " + oneLine(String(l.variant)) : "")).slice(0, 90), q: Math.max(1, Math.floor(+l.qty || 1)), i: pic(d.image) });
     }
   } else {
     const P = new Map((Array.isArray(c?.products) ? c.products : []).filter((x) => x && x.id).map((x) => [String(x.id), x]));
-    for (const l of lines) {
+    for (const l of lines2) {
       const p = P.get(String(l?.id || ""));
       if (p) out.push({ n: (oneLine(String(p.name)) + (l.opt ? " \xB7 " + oneLine(String(l.opt)) : "")).slice(0, 90), q: Math.max(1, Math.floor(+l.qty || 1)), i: pic(Array.isArray(p.images) ? p.images[0] : null) });
     }
@@ -3332,13 +3356,13 @@ function stockItems(c) {
 }
 async function stockNeed(env, site, c, cart) {
   await ensure(env);
-  const lines = (Array.isArray(cart?.items) ? cart.items.slice(0, 40) : []).map((l) => ({ base: stockKey(l?.id), own: [String(l?.opt || l?.variant || ""), ...String(l?.opt || "").split(" \xB7 ")].filter((x, i, a) => x.trim() && a.indexOf(x) === i).map((x) => stockKey(l?.id, x)), q: Math.max(1, Math.min(999, Math.floor(+l?.qty || 1))) })).filter((l) => l.base);
+  const lines2 = (Array.isArray(cart?.items) ? cart.items.slice(0, 40) : []).map((l) => ({ base: stockKey(l?.id), own: [String(l?.opt || l?.variant || ""), ...String(l?.opt || "").split(" \xB7 ")].filter((x, i, a) => x.trim() && a.indexOf(x) === i).map((x) => stockKey(l?.id, x)), q: Math.max(1, Math.min(999, Math.floor(+l?.qty || 1))) })).filter((l) => l.base);
   const need = /* @__PURE__ */ new Map(), rows = /* @__PURE__ */ new Map();
-  if (!lines.length) return { need, rows };
-  const keys = [...new Set(lines.flatMap((l) => [l.base, ...l.own]))];
+  if (!lines2.length) return { need, rows };
+  const keys = [...new Set(lines2.flatMap((l) => [l.base, ...l.own]))];
   for (const r of (await env.DB.prepare(`select item, qty, low from stock where site = ? and item in (${keys.map(() => "?").join(",")})`).bind(site, ...keys).all()).results || []) rows.set(String(r.item), { qty: +r.qty || 0, low: +r.low || 0 });
   const names = new Map(stockItems(c).map((x) => [x.item, x.name]));
-  for (const l of lines) {
+  for (const l of lines2) {
     const k = l.own.find((x) => rows.has(x)) || (rows.has(l.base) ? l.base : "");
     if (!k) continue;
     const had = need.get(k);
@@ -3668,11 +3692,11 @@ function bizItems(c) {
 var shopOf = (c) => isBiz(c) ? { ...c, products: bizItems(c).map((x) => ({ id: x.id, name: x.name, price: x.price, images: x.img ? [x.img] : [] })), settings: { currency: String(c.shop.currency || "INR").toUpperCase(), taxPercent: +c.shop.taxPercent || 0, taxIncluded: c.shop.taxIncluded !== false, maxQty: +c.shop.maxQty || 10 }, shipping: {} } : c;
 function shopBill(c, q) {
   const S2 = c?.settings || {}, P = new Map((Array.isArray(c?.products) ? c.products : []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
-  const lines = Array.isArray(q?.items) ? q.items.slice(0, 100) : [];
-  if (!lines.length) return { error: "The cart is empty." };
+  const lines2 = Array.isArray(q?.items) ? q.items.slice(0, 100) : [];
+  if (!lines2.length) return { error: "The cart is empty." };
   const max = Math.max(1, Number(S2.maxQty) || 10);
   let sub = 0;
-  for (const l of lines) {
+  for (const l of lines2) {
     const p = P.get(String(l?.id || "")), price = kindPrice(p, l?.opt);
     if (!p || p.stock === "out" || !isFinite(price) || price < 0) return { error: "Something in the cart is no longer sold. Refresh the page." };
     sub += price * Math.max(1, Math.min(max, Math.floor(+l.qty || 0)));
@@ -3843,7 +3867,7 @@ function evtBill(c, q) {
     if (!(a >= 1) || a > 1e7) return { error: "Enter an amount." };
     return { total: a, count: 1, kind, lines: [{ name: K.label, qty: 1, price: a }] };
   }
-  const lines = [];
+  const lines2 = [];
   let total = 0, count2 = 0;
   if (K.tix && T.length) {
     const seen = /* @__PURE__ */ new Set();
@@ -3855,13 +3879,13 @@ function evtBill(c, q) {
       if (t.soldOut) return { error: `${nm} is sold out.` };
       if (qty > (K.qty ? max : 1)) return { error: `You can book up to ${K.qty ? max : 1} of ${nm}.` };
       const price = Math.max(0, +t.price || 0);
-      lines.push({ name: nm, qty, price });
+      lines2.push({ name: nm, qty, price });
       total += price * qty;
       count2 += qty;
     }
-    if (!lines.length || !K.qty && lines.length > 1) return { error: "Choose an option first." };
+    if (!lines2.length || !K.qty && lines2.length > 1) return { error: "Choose an option first." };
   }
-  return { total: Math.round(total * 100) / 100, count: count2 || 1, kind, lines };
+  return { total: Math.round(total * 100) / 100, count: count2 || 1, kind, lines: lines2 };
 }
 async function evtSold(env, site) {
   const out = {};
@@ -3897,11 +3921,11 @@ async function regMail(env, site, c, d) {
   env = await siteMail(env, site);
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !EMAIL_RE.test(d.email || "")) return "";
   const name = siteName(c, site), where = oneLine([c?.event?.venue, c?.event?.city].filter(Boolean).join(", "));
-  const lines = [`Registration number: ${d.reg_no}`, evtWhen(c) && `When: ${evtWhen(c)}`, where && `Where: ${where}`, d.tickets && `You chose: ${d.tickets}`, d.total && `Total: ${d.total}${d._paid === "yes" ? " (paid)" : d.payment ? ` (${d.payment})` : ""}`].filter(Boolean).join("\n");
+  const lines2 = [`Registration number: ${d.reg_no}`, evtWhen(c) && `When: ${evtWhen(c)}`, where && `Where: ${where}`, d.tickets && `You chose: ${d.tickets}`, d.total && `Total: ${d.total}${d._paid === "yes" ? " (paid)" : d.payment ? ` (${d.payment})` : ""}`].filter(Boolean).join("\n");
   try {
     await sendMail(env, d.email, `Your registration for ${name}: ${d.reg_no}`.slice(0, 150), WRAP(`<h2 style="margin:0 0 12px;font-size:20px">You're registered for ${hesc(name)}</h2>${paras(`Hello ${oneLine(d.name || "")},
 
-${oneLine(String(c?.register?.success || "Your registration is received."))}`)}${paras(lines)}${paras("Keep this email: the registration number is your reference.", "margin:0;color:#555;font-size:13px")}`), EMAIL_RE.test(String(c?.contact?.email || "")) ? String(c.contact.email) : void 0);
+${oneLine(String(c?.register?.success || "Your registration is received."))}`)}${paras(lines2)}${paras("Keep this email: the registration number is your reference.", "margin:0;color:#555;font-size:13px")}`), EMAIL_RE.test(String(c?.contact?.email || "")) ? String(c.contact.email) : void 0);
     return "Confirmation emailed.";
   } catch (e) {
     return "Confirmation not emailed: " + String(e?.message || e).slice(0, 200);
@@ -4440,6 +4464,14 @@ async function diyTrack(env, id, req) {
     })() } : {},
     plan: d.paidAt ? d.plan : null,
     paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
+    // Purchase details (and the bill): each payment, with the bill's look from Project defaults → DIY → Invoice.
+    ...d.paidAt && d.paid ? (() => {
+      const plan = (d.paid.upgrade ? "Self edit" : d.plan === "self" ? "Self edit" : "Assist") + " plan" + (isPkg(d.pkg) ? " \xB7 " + DIY_PKG_NAME[d.pkg] + " package" : "") + " \u2014 " + (DQ_LABEL[String(t.kind)] || "Website");
+      const extra = [...d.paid.upgrade ? [{ ...d.paid.upgrade, what: "Switch to Assist" }] : [], ...Array.isArray(d.paid.more) ? d.paid.more.map((m) => ({ ...m, what: "More change requests" })) : []];
+      const how = (g) => PG[g] ? PG[g].name : g === "studio" ? "Paid to the studio directly" : "";
+      const first = { what: plan, amount: Math.max(0, (+d.paid.amount || 0) - extra.reduce((a, x) => a + (+x.amount || 0), 0)), at: String(d.paidAt), how: how(String(d.paid.gw || "")) };
+      return { purchases: [first, ...extra.map((x) => ({ what: String(x.what), amount: +x.amount || 0, at: String(x.at || d.paidAt), how: how(String(x.gw || "")) }))], invoice: cleanInvoice(idx?.prefs?.design?.invoice) || null, billTo: { name: String(t.name || ""), email: String(t.email || "") } };
+    })() : {},
     released: d.releasedAt || null,
     declined: d.declinedAt || null,
     waived: !!d.payWaived && !d.paidAt,
@@ -5717,13 +5749,13 @@ async function dqRead(env, id, req) {
   const ig = /instagram\.com\/([\w.]{2,30})/i.exec(html);
   if (ig && !/^(p|reel|explore|accounts)$/i.test(ig[1])) extra.push("Instagram https://instagram.com/" + ig[1]);
   const body = html.replace(/<(script|style|noscript|svg|head|template)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<\/(p|div|li|h[1-6]|tr|section|article|footer|header|td|ul|ol)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ");
-  const lines = [];
+  const lines2 = [];
   for (const raw of dec2(body).split("\n")) {
     const l = raw.replace(/\s+/g, " ").trim();
-    if (l.length >= 2 && l !== lines[lines.length - 1]) lines.push(l);
-    if (lines.length >= 400) break;
+    if (l.length >= 2 && l !== lines2[lines2.length - 1]) lines2.push(l);
+    if (lines2.length >= 400) break;
   }
-  const text = [.../* @__PURE__ */ new Set([...extra, ...lines])].join("\n").slice(0, 12e3);
+  const text = [.../* @__PURE__ */ new Set([...extra, ...lines2])].join("\n").slice(0, 12e3);
   if (!text && !title) return json({ error: "That page has no readable text (it may need JavaScript to show its content)." });
   return json({ title, site, description, text });
 }
@@ -7007,8 +7039,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!recOn(c)) return json({ ok: true, off: true });
         const email2 = String(b.email || "").trim().slice(0, 120);
         if (!EMAIL_RE.test(email2)) return json({ ok: true });
-        const lines = Array.isArray(b.lines) ? b.lines.slice(0, 40) : [], key = recKey(email2);
-        if (!lines.length) {
+        const lines2 = Array.isArray(b.lines) ? b.lines.slice(0, 40) : [], key = recKey(email2);
+        if (!lines2.length) {
           await env.DB.prepare("delete from carts where site = ? and ckey = ? and status = 'open'").bind(site, key).run();
           return json({ ok: true });
         }
@@ -7023,7 +7055,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         }
         const old = await env.DB.prepare("select status, lines, tok from carts where site = ? and ckey = ?").bind(site, key).first();
         if (old?.status === "stop") return json({ ok: true });
-        const ls = JSON.stringify(lines).slice(0, 12e3), same = old && old.lines === ls && old.status === "open";
+        const ls = JSON.stringify(lines2).slice(0, 12e3), same = old && old.lines === ls && old.status === "open";
         await env.DB.prepare("insert into carts (site, ckey, tok, email, name, phone, lines, items, total, cur, back, status, sent, order_no, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 0, '', ?, ?) on conflict (site, ckey) do update set name = excluded.name, phone = excluded.phone, lines = excluded.lines, items = excluded.items, total = excluded.total, back = excluded.back, status = 'open', order_no = '', " + (same ? "" : "sent = 0, sent_at = null, ") + "updated_at = " + (same ? "carts.updated_at" : "excluded.updated_at")).bind(site, key, recTok(), email2.toLowerCase(), oneLine(String(b.name || "")).slice(0, 80), oneLine(String(b.phone || "")).slice(0, 30), ls, JSON.stringify(items).slice(0, 6e3), total, siteCur(c), back, now, now).run();
         const sw = recSweep(env, new URL(req.url).origin).catch(() => 0);
         if (ctx?.waitUntil) ctx.waitUntil(sw);

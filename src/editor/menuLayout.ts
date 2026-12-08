@@ -38,13 +38,13 @@ const RESTAURANT: Row[] = [
   // Online ordering: how a guest orders and pays
   ["ordering", "Online ordering"], ["delivery", "Online ordering"], ["checkout", "Online ordering"], ["payments", "Online ordering"], ["coupons", "Online ordering"], ["users", "Online ordering"], ["orderdelivery", "Online ordering"], ["feeds", "Online ordering", undefined, "Google & Meta feeds"],
   // Hours & contact: what guests look for first
-  ["hours", "Hours & contact"], ["contact", "Hours & contact"], ["forms", "Hours & contact"], ["footer", "Hours & contact"],
+  ["hours", "Hours & contact"], ["contact", "Hours & contact"], ["forms", "Hours & contact"],
   // Look & feel
   ["look", "Look & feel"], ["brand", "Look & feel"],
   // Pages & navigation: the components tree (header, Sections & order, the home page and its sections, the site's own pages)
   ["pages", "Pages & navigation"], ["menu", "Pages & navigation"],
   ["hero", "Pages & navigation", "Sections"], ["highlights", "Pages & navigation", "Sections"], ["about", "Pages & navigation", "Sections"], ["gallery", "Pages & navigation", "Sections"], ["chef", "Pages & navigation", "Sections"], ["events", "Pages & navigation", "Sections"], ["press", "Pages & navigation", "Sections"], ["testimonials", "Pages & navigation", "Sections", "Guest quotes & dish reviews"], ["video", "Pages & navigation", "Sections"], ["wall", "Pages & navigation", "Sections"], ["order", "Pages & navigation", "Sections", "Order links"], ["faq", "Pages & navigation", "Sections"], ["cta", "Pages & navigation", "Sections"],
-  ["static-pages", "Pages & navigation"], ["social", "Pages & navigation"],
+  ["static-pages", "Pages & navigation"], ["social", "Pages & navigation"], ["footer", "Pages & navigation"],
   ...TAIL,
 ];
 

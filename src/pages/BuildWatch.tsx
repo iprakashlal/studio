@@ -410,3 +410,56 @@ export const LP_TAB_CSS = `.lp-new{position:relative}
 @property --lpa{syntax:"<angle>";inherits:false;initial-value:0deg}
 @keyframes lpSpin{to{--lpa:360deg}}@keyframes lpTwinkle{0%,100%{transform:scale(1) rotate(0);opacity:1}50%{transform:scale(1.35) rotate(25deg);opacity:.6}}
 @media (prefers-reduced-motion:reduce){.lp-new::before,.lp-spark{animation:none}}`;
+
+/* ---------- get ready while we build (idea 2): small things to do now, ticked off on this device ---------- */
+export function GetReady({ t, mail }: { t: Track; mail: string }) {
+  const key = "diy-ready:" + t.num;
+  const [done, setDone] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; } });
+  const tick = (k: string, v = !done[k]) => { const n = { ...done, [k]: v }; setDone(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } };
+  const about = String((t.design?.answers as Answers | undefined)?.about || "").trim();
+  const [line, setLine] = useState(() => { try { return localStorage.getItem(key + ":line") ?? `${t.name}${about ? ` · ${about}` : ""}`.slice(0, 155); } catch { return t.name; } });
+  const [copied, setCopied] = useState(false), [dom, setDom] = useState<"" | "yes" | "no">(() => (done.domYes ? "yes" : done.domNo ? "no" : ""));
+  const saveLine = (v: string) => { setLine(v); try { localStorage.setItem(key + ":line", v); } catch { /* private mode */ } };
+  const ok = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim());
+  const items = ["line", "photos", "domain", "inbox"], n = items.filter((k) => done[k]).length;
+  // (a plain function, not a component: a component made here would be new on every keystroke and lose the text box's focus)
+  const item = (id: string, title: string, children: React.ReactNode) => (
+    <li className={`flex gap-3 rounded-xl border p-4 transition ${done[id] ? "border-emerald-400/40 bg-emerald-400/5" : "border-ink-700/80"}`}>
+      <button type="button" role="checkbox" aria-checked={!!done[id]} aria-label={title} onClick={() => tick(id)}
+        className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-[13px] font-bold transition ${done[id] ? "border-emerald-400 bg-emerald-400 text-ink-950" : "border-ink-500 text-transparent hover:border-brand-400"}`}>✓</button>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 text-[13.5px] leading-relaxed text-ink-300"><b className={`text-[14.5px] ${done[id] ? "text-ink-300 line-through decoration-ink-500" : "text-ink-100"}`}>{title}</b>{children}</div>
+    </li>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="text-[15px] font-extrabold text-ink-100">Get ready while we build</h3>
+        <span className="text-[13px] font-semibold text-ink-400" aria-live="polite">{n} of {items.length} ready</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-ink-800/70" aria-hidden><i className="block h-full rounded-full bg-emerald-400 transition-[width] duration-500" style={{ width: `${(n / items.length) * 100}%` }} /></div>
+      <ul className="flex flex-col gap-2.5">
+        {item("line", "Write your line for Google", <>
+          <p>One sentence people see under your name in search results and when your link is shared.</p>
+          <textarea className="input min-h-[4.5rem] text-[13.5px]" maxLength={160} value={line} onChange={(e) => saveLine(e.target.value)} aria-label="Your line for Google" />
+          <div className="flex flex-wrap items-center gap-2"><span className={`text-[12px] ${line.length > 155 ? "text-amber-300" : "text-ink-500"}`}>{line.length} / 155</span>
+            <button type="button" className="btn btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(line); setCopied(true); setTimeout(() => setCopied(false), 1800); tick("line", true); } catch { /* the browser said no: select and copy */ } }}>{copied ? "Copied" : "Copy"}</button></div>
+          <p className="text-[12.5px] text-ink-400">Once it's online, paste it in your admin page: Settings → Title &amp; metadata → Description. It's kept on this device until then.</p>
+        </>)}
+        {item("photos", "Pick a few photos", <>
+          <p>Four to six of your best: {t.kind === "restaurant" ? "your food, the place and the people" : t.kind === "store" ? "your products on a plain background" : t.kind === "events" ? "past events, the venue and the people" : t.kind === "portfolio" ? "your work and a friendly photo of you" : "your work, your place and your team"}. Wide (landscape), well lit, and sharp. You'll add them in your admin page once it's online.</p>
+        </>)}
+        {item("domain", "Your own web address", <>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Do you have your own domain?">
+            {([["yes", "I have a domain"], ["no", "Not yet"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={dom === k} onClick={() => { setDom(k); const nn = { ...done, domYes: k === "yes", domNo: k === "no", domain: true }; setDone(nn); try { localStorage.setItem(key, JSON.stringify(nn)); } catch { /* private mode */ } }}
+              className={`rounded-full border px-3 py-1 text-[12.5px] font-semibold ${dom === k ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-700 text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
+          </div>
+          {dom === "yes" && <p>Good. Once it's online, come back to this page and use "Your own domain": we'll show you the one setting to add where you bought it.</p>}
+          {dom === "no" && <p>No problem. Your website gets its own address straight away, ready to share. You can connect a domain any time later.</p>}
+        </>)}
+        {item("inbox", "Check your inbox", <>
+          <p>We'll email {ok ? <b className="text-ink-200">{mail.trim()}</b> : "you"} your website's link and your admin page the moment it's online. Add us to your contacts so it doesn't land in spam.</p>
+        </>)}
+      </ul>
+    </div>
+  );
+}

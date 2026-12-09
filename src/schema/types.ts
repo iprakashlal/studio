@@ -46,6 +46,8 @@ export type Field =
   | { t: "themes" }
   /** Theme & layout → Layout: a genre whose theme style (not layout) is put on the site (themes/themestyle.ts). */
   | { t: "themeStyle" }
+  /** Theme & layout → Page DNA: the layout genes that rearrange the sections (themes/dna.ts, drawn by assets/dna.js). */
+  | { t: "dna" }
   /** Theme & layout → Colours: the saved colours, or the colours of the Theme style picked (themes/themestyle.ts). */
   | { t: "paletteFrom" }
   /** Studio only: which themes the site's own admin page offers (content.cms.themes). */

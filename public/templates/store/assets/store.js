@@ -566,6 +566,11 @@ function applyTheme(t) {
   for (const k of ["look", "skin", "patternColor", "patternAlpha", "headerBg", "fontColor", "btnBg", "btnBorder", "btn2Bg", "btn2Border", "layout", "heroArt", "nav", "cards", "buttons", "motionStyle", "pattern", "ornament", "heading", "shead", "width", "grid", "product", "cursor", "loader", "textfx", "hoverfx", "scrollfx", "overlay", "herofx", "loaderOn"]) d[k] = String(t[k] || "");
   // A UI skin over the page style (Theme & layout → Theme style): its rules load only when one is set.
   if (t.skin && !window.SiteSkins && !document.getElementById("skins-js")) { const s = document.createElement("script"); s.id = "skins-js"; s.src = "assets/skins.js"; document.head.appendChild(s); }
+  // Page DNA (assets/dna.js): seven layout genes over the sections; with none set, nothing changes.
+  { const dn = t.dna && typeof t.dna === "object" ? t.dna : null, dd = document.documentElement.dataset;
+    if (dn) dd.dna = "1"; else delete dd.dna;
+    for (const k of ["head", "cards", "flow", "pics", "rhythm", "edge", "mark"]) { const key = "dna" + k[0].toUpperCase() + k.slice(1), v = dn && /^[a-z]{2,10}$/.test(String(dn[k] || "")) ? String(dn[k]) : ""; if (v) dd[key] = v; else delete dd[key]; }
+    if (dn && !window.SiteDNA && !document.getElementById("dna-js")) { const s = document.createElement("script"); s.id = "dna-js"; s.src = "assets/dna.js"; document.head.appendChild(s); } }
   d.scrollease = t.scrollEase || "light"; d.linebreaks = t.lineBreaks || "typed"; d.menu = String(t.navMode || ""); d.menumob = String(t.navModeMob || "");
   d.crumbs = (C.nav || {}).crumbs === false ? "off" : "on"; d.introfont = t.introFont || "display"; d.introcase = t.introCase || "upper";
   r.setProperty("--r", (+t.radius || 0) + "px");

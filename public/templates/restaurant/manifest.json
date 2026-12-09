@@ -19,6 +19,7 @@
     "assets/herogfx.js",
     "assets/looks.js",
     "assets/skins.js",
+    "assets/dna.js",
     "assets/slides.js",
     "assets/motifs.js",
     "assets/pages.js",
@@ -31,7 +32,8 @@
     "assets/video.js",
     "assets/social.js",
     "assets/wall.js",
-    "assets/acct.js", "assets/bill.js",
+    "assets/acct.js",
+    "assets/bill.js",
     "assets/invoice.js",
     "README.md",
     "supabase/enquiries.sql"
@@ -45,8 +47,8 @@
     },
     {
       "id": "cafe",
-      "name": "Café",
-      "description": "A café and bakery: open from 7 am, coffee, tea, breakfast, sandwiches and bakes, ordering for pickup, delivery and the table.",
+      "name": "Caf\u00e9",
+      "description": "A caf\u00e9 and bakery: open from 7 am, coffee, tea, breakfast, sandwiches and bakes, ordering for pickup, delivery and the table.",
       "file": "starters/cafe.json"
     }
   ]

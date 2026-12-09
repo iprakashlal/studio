@@ -1,6 +1,8 @@
 // "DIY Studio": a plain-language question flow that builds a preview website for any of the four types.
 // Nothing here is published: the result is a preview (kept on this device, and in the Studio when signed in).
 import { EVT_THEMES, EVT_TYPES, EVT_TYPE_INFO, regKindName } from "../themes/events";
+import { siteDnaFor } from "../themes/dnapos";
+import { newSeed } from "../themes/dna";
 import { REG_HAS_TICKETS, eventDesign, eventTypeFor, regKindFor } from "./eventdesign";
 import { outsideLines, packSections, readSections, unpackSections, type DocSections } from "./docsections";
 import { SHOP_THEMES, THEMES, THEME_TAGS, type Theme } from "../themes/catalog";
@@ -720,6 +722,8 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
   if (theme) {
     const tt = tweakTheme(theme, a), lv = lookValues(kind, a.look, readDesignSettings());
     c.theme = { ...(c.theme || {}), ...tpl.themeValues(tt), ...lv };
+    // Page DNA: the theme's layout genes, varied by this website so no two are the same (themes/dna.ts).
+    { const seed = String(c.theme.dnaSeed || newSeed()), dna = siteDnaFor(theme, seed); if (dna) { c.theme.dna = dna; c.theme.dnaSeed = seed; } }
     // Picture-side layouts and frames need a picture (otherwise that side stays empty): until they add one, a sample picture in the theme's colours stands in.
     const pal = { c1: tt.colors.c1, c2: tt.colors.c3 || tt.colors.c2, bg: tt.colors.surface }, subject = kind === "events" ? `${eventTypeFor(a)} event` : [a.btype, a.genre, a.ptype, a.about, a.name, kind === "store" ? "shop" : kind === "restaurant" ? "restaurant" : ""].filter(Boolean).join(" ");
     // Real photos for the kind of website when the Studio has a photo key (their photographers are credited on the site), else a calm stand-in.

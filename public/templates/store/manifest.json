@@ -18,6 +18,7 @@
     "assets/herogfx.js",
     "assets/looks.js",
     "assets/skins.js",
+    "assets/dna.js",
     "assets/slides.js",
     "assets/motifs.js",
     "assets/warranty.js",
@@ -31,7 +32,8 @@
     "assets/video.js",
     "assets/social.js",
     "assets/wall.js",
-    "assets/acct.js", "assets/bill.js",
+    "assets/acct.js",
+    "assets/bill.js",
     "assets/invoice.js",
     "README.md"
   ],

@@ -30,7 +30,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
 import { publicMaint, maintEmails, maintHash } from "../src/lib/maintallow";
 import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME, SITE_TABLES, siteDbBinding, siteDbName } from "../src/lib/cfdbSchema";
 import { cleanInvoice } from "../src/lib/invoicecfg";
-import { DIY_NOTES_MAX, DIY_PKGS, DIY_PKG_NAME, cleanDiyPrices, diyPkgPrice, diyPrice as stdPrice, isPkg, pkgThemes, type DiyPkg, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
+import { DIY_NOTES_MAX, DIY_PKGS, DIY_PKG_NAME, cleanDiyCoupons, cleanDiyPrices, couponCode, couponOff, diyPkgPrice, diyPrice as stdPrice, isPkg, pkgThemes, type DiyPkg, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
 import { cleanDiyLook } from "../src/lib/diylook";
 import { feedItems, feedSettings, feedsFor, googleFeed, metaFeed } from "../src/lib/feeds";
 import { siteBase } from "../src/lib/head";
@@ -2269,6 +2269,8 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     confirmed: d.confirmedAt || null, deployed: d.deployedAt || null, approved: d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt)) ? d.approvedAt : null,
     url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? shownUrl || pretty || d.url : null,
     prices: { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }, gws,
+    // (only whether the Studio has coupon codes: the codes themselves never leave the database)
+    coupons: !!cleanDiyCoupons(idx?.prefs?.design?.coupons),
     // The add-on packages (Settings → DIY payments for the price; Project defaults → Site admin Features for the themes).
     pkgs: (() => { const af = idx?.pdefs?.[t.kind]?.adminfeat, v = af?.on === false ? null : af?.v; return DIY_PKGS.map((p) => ({ id: p, price: diyPkgPrice(p, t.kind, own), themes: pkgThemes(v, p) })); })(),
     pkg: d.paidAt && isPkg(d.pkg) ? d.pkg : null,
@@ -2277,7 +2279,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     ...(idx?.badge && typeof idx.badge === "object" ? { badge: idx.badge } : {}),
     // A paid self-edit website is built by the tracking page: it takes the package's settings with it.
     ...(d.paidAt && d.plan === "self" && isPkg(d.pkg) ? { pkgDef: (() => { const af = idx?.pdefs?.[t.kind]?.adminfeat; return af?.on === false ? null : af?.v || {}; })() } : {}),
-    plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "" } : null,
+    plan: d.paidAt ? d.plan : null, paid: d.paidAt ? { at: d.paidAt, amount: d.paid?.amount || 0, gw: d.paid?.gw || "", ...(d.paid?.coupon?.code ? { coupon: { code: String(d.paid.coupon.code), pct: +d.paid.coupon.pct || 0, full: +d.paid.coupon.full || 0 } } : {}) } : null,
     // Purchase details (and the bill): each payment, with the bill's look from Project defaults → DIY → Invoice.
     ...(d.paidAt && d.paid ? (() => {
       const plan = (d.paid.upgrade ? "Self edit" : d.plan === "self" ? "Self edit" : "Assist") + " plan" + (isPkg(d.pkg) ? " · " + DIY_PKG_NAME[d.pkg as DiyPkg] + " package" : "") + " — " + (DQ_LABEL[String(t.kind)] || "Website");
@@ -2304,6 +2306,23 @@ async function diyByKey(env: Env, id: string, q: any): Promise<any | null> {
 }
 /** The Studio's own prices (Settings → DIY payments, kept in its studio.json), else the standard ones. */
 async function diyPrices(env: Env, id: string): Promise<DiyPrices | undefined> { const idx = await studioIndex(env, id).catch(() => null); return cleanDiyPrices(idx?.prefs?.design?.prices); }
+/** The Studio's coupon codes (Settings → DIY payments, kept in its studio.json), and the one a customer typed, if it is one of them. */
+async function diyCoupon(env: Env, id: string, code: unknown): Promise<{ code: string; pct: number } | null> {
+  const c = couponCode(code); if (!c) return null;
+  const idx = await studioIndex(env, id).catch(() => null);
+  return (cleanDiyCoupons(idx?.prefs?.design?.coupons) || []).find((x) => x.code === c) || null;
+}
+/** A coupon checked for a first payment (the plan and package chosen): the total, what comes off, what is left. Nothing is kept. */
+async function diyCouponCheck(env: Env, id: string, req: Request): Promise<Response> {
+  await ensure(env);
+  const q: any = await req.json().catch(() => ({})), t = await diyByKey(env, id, q); if (!t) return err(404, "We couldn't find that. Open your tracking page again.");
+  const d = diyData(t); if (d.paidAt) return err(409, "This is already paid.");
+  if (q.plan !== "self" && q.plan !== "studio") return err(400, "Choose how your website is edited first.");
+  const cp = await diyCoupon(env, id, q.code); if (!cp) return err(404, "That coupon code isn't valid.");
+  const pkg: DiyPkg = isPkg(q.pkg) ? q.pkg : "basic", pr = await diyPrices(env, id), full = stdPrice(q.plan, t.kind, pr) + diyPkgPrice(pkg, t.kind, pr);
+  if (!(full > 0)) return err(400, "There's no price for this website type.");
+  return json({ ok: true, code: cp.code, pct: cp.pct, full, ...couponOff(full, cp.pct) });
+}
 const inr = (rupees: number) => "₹" + rupees.toLocaleString("en-IN");
 /** Emails, best effort: the Studio's owners and (when given) the customer. */
 async function diyMail(env: Env, id: string, toOwners: { subject: string; html: string; from?: string } | null, toCustomer: { to: string; subject: string; html: string; from?: string } | null) {
@@ -2331,12 +2350,23 @@ async function diyPayStart(env: Env, id: string, req: Request): Promise<Response
   }
   if (!more && (up ? !(d.paidAt && d.plan === "self") : !!d.paidAt)) return err(409, up ? "Only a paid self-edit website can switch to Assist." : "This is already paid.");
   const plan = (up ? "studio" : more ? (d.plan === "self" ? "self" : "studio") : q.plan === "self" || q.plan === "studio" ? q.plan : "") as DiyPlan; if (!plan) return err(400, "Choose how your website is edited.");
+  // The add-on package is paid with the plan (the first payment only); Basic is ₹0 unless the Studio priced it.
+  const pkg: DiyPkg = isPkg(q.pkg) ? q.pkg : "basic";
+  const pr = await diyPrices(env, id), full = more ? DIY_MORE.price : up ? stdPrice("studio", t.kind, pr) - stdPrice("self", t.kind, pr) : stdPrice(plan, t.kind, pr) + diyPkgPrice(pkg, t.kind, pr); if (!(full > 0)) return err(400, up ? "There's nothing more to pay for Assist." : "There's no price for this website type.");
+  // A coupon (the first payment only): its percentage comes off the whole total. 100%: nothing to pay, the plan is on at once.
+  let cp: { code: string; pct: number; off: number; full: number } | null = null, rupees = full;
+  if (q.coupon && !more && !up) {
+    const c = await diyCoupon(env, id, q.coupon); if (!c) return err(404, "That coupon code isn't valid.");
+    const o = couponOff(full, c.pct); cp = { code: c.code, pct: c.pct, off: o.off, full }; rupees = o.pay;
+    if (rupees <= 0) {
+      const dn = await diyStudioPaid(env, id, t, plan, `coupon ${c.code}`, pkg, { amount: 0, gw: "coupon", coupon: cp });
+      await diyMail(env, id, { subject: `${diyCode(t.num)} used coupon ${c.code} (100% off): nothing to pay`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) used coupon <b>${hesc(c.code)}</b>: 100% off ${inr(full)}, so nothing was paid. Plan: ${plan === "self" ? "Self edit" : "Assist"}${isPkg(dn?.pkg) ? `, ${DIY_PKG_NAME[dn.pkg as DiyPkg]} package` : ""}.</p>`) }, null);
+      return json({ ok: true, done: true, coupon: cp });
+    }
+  }
   // Editing it themselves is paid at once (the website is then built and put online by itself); "we edit it" once it's approved.
   const g = String(q.gw || ""); if (!PG[g]) return err(400, "Choose a way to pay.");
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null); if (!pgReady(g, z)) return err(404, "That way to pay isn't set up.");
-  // The add-on package is paid with the plan (the first payment only); Basic is ₹0 unless the Studio priced it.
-  const pkg: DiyPkg = isPkg(q.pkg) ? q.pkg : "basic";
-  const pr = await diyPrices(env, id), rupees = more ? DIY_MORE.price : up ? stdPrice("studio", t.kind, pr) - stdPrice("self", t.kind, pr) : stdPrice(plan, t.kind, pr) + diyPkgPrice(pkg, t.kind, pr); if (!(rupees > 0)) return err(400, up ? "There's nothing more to pay for Assist." : "There's no price for this website type.");
   if (!PG[g].inr && !PG_CUR.includes("INR")) return err(400, `${PG[g].name} can't take rupees here.`);
   const n: any = await env.DB.prepare("select count(*) n from payments where site = ? and created_at > ?").bind("diy:" + id, new Date(Date.now() - 3600_000).toISOString()).first();
   if ((n?.n || 0) >= 100) return err(429, "Too many payments were started. Please try again in a while.");
@@ -2349,8 +2379,8 @@ async function diyPayStart(env: Env, id: string, req: Request): Promise<Response
   let made: { ref: string; out: any };
   try { made = await pgStart(g, z, { no, id: id2, amount, cur: "INR", back, name: sn, cust: { name: oneLine(String(sub?.person || "")).slice(0, 100), email: String(t.email), phone: String(sub?.phone || q.phone || "").slice(0, 30) } }); }
   catch (e: any) { return err(e instanceof PgError && !e.keys && /needs a/.test(e.message) ? 400 : 502, e instanceof PgError ? e.message : `${PG[g].name} couldn't start the payment just now. Please try again.`); }
-  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + (more ? "more" : up ? "upgrade" : plan + ":" + pkg), amount, new Date().toISOString()).run();
-  return json({ ...made.out, ref: made.ref, amount, currency: "INR", name: sn, plan, ...(more || up ? {} : { pkg }) });
+  await env.DB.prepare("insert into payments (rz_order, site, order_no, amount, status, created_at) values (?, ?, ?, ?, 'created', ?)").bind(made.ref, "diy:" + id, code + ":" + (more ? "more" : up ? "upgrade" : plan + ":" + pkg + (cp ? `:${cp.code}-${cp.pct}-${cp.full}` : "")), amount, new Date().toISOString()).run();
+  return json({ ...made.out, ref: made.ref, amount, currency: "INR", name: sn, plan, ...(more || up ? {} : { pkg }), ...(cp ? { coupon: cp } : {}) });
 }
 /** The payment came back: the gateway itself is asked (Razorpay: its signature is checked). Paid in full → the plan is on. */
 async function diyPayDone(env: Env, id: string, req: Request): Promise<Response> {
@@ -2361,6 +2391,8 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
   { const d1 = diyData(t), on = String(row?.order_no || ""); if (d1.paidAt && !(on === diyCode(t.num) + ":upgrade" && d1.plan === "self") && !(on === diyCode(t.num) + ":more" && row?.status !== "paid")) return json({ ok: true, again: true }); }
   if (!row || !String(row.order_no).startsWith(diyCode(t.num) + ":")) return err(400, "The payment couldn't be confirmed. If money left your account, contact us with your DIY number.");
   const kindOf = String(row.order_no).split(":")[1], paidPkg = String(row.order_no).split(":")[2], up = kindOf === "upgrade", moreReq = kindOf === "more", d0 = diyData(t);
+  // (a coupon used for this payment was kept with it when it started: CODE-percent-full price)
+  const cpm = /^([A-Z0-9]{3,20})-(\d{2,3})-(\d{1,8})$/.exec(String(row.order_no).split(":")[3] || ""), paidCp = cpm ? { code: cpm[1], pct: +cpm[2], full: +cpm[3], off: +cpm[3] - row.amount / 100 } : null;
   if (moreReq ? row.status === "paid" : up ? d0.plan === "studio" : !!d0.paidAt) return json({ ok: true, again: true });
   const plan = (up ? "studio" : moreReq ? d0.plan === "self" ? "self" : "studio" : kindOf) as DiyPlan, g = ref.startsWith("cf:") ? "cf" : ref.startsWith("pe:") ? "pe" : ref.startsWith("st:") ? "st" : ref.startsWith("pp:") ? "pp" : "rz";
   const z = await getOwnSetting(env, "studio:" + id, g).catch(() => null); if (!z) return err(400, "The payment couldn't be confirmed just now.");
@@ -2382,13 +2414,13 @@ async function diyPayDone(env: Env, id: string, req: Request): Promise<Response>
     await diyMail(env, id, await dmail(env, id, "diyMore", { name: String(t.name), code: diyCode(t.num), amount: inr(row.amount / 100), gateway: PG[g].name, count: String(DIY_MORE.requests) }, {}, { subject: `${diyCode(t.num)} bought ${DIY_MORE.requests} more change requests: ${inr(row.amount / 100)}`.slice(0, 150), html: WRAP(`<p style="margin:0"><b>${hesc(t.name)}</b> (${diyCode(t.num)}) paid <b>${inr(row.amount / 100)}</b> through ${PG[g].name} for ${DIY_MORE.requests} more change requests.</p>`) }), null);
     return json({ ok: true, plan: plan, more: true });
   }
-  const at = new Date().toISOString(), d = (await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...(d0.paid || {}), amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, ...(isPkg(paidPkg) ? { pkg: paidPkg } : {}), paid: { amount: row.amount / 100, gw: g, ref, pid } })) || {};
+  const at = new Date().toISOString(), d = (await diySet(env, id, t.num, up ? { plan, choice: "studio", upgradedAt: at, approvedAt: null, approvedBy: null, releasedAt: null, paid: { ...(d0.paid || {}), amount: (+d0.paid?.amount || 0) + row.amount / 100, upgrade: { amount: row.amount / 100, gw: g, ref, pid, at } } } : { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, ...(isPkg(paidPkg) ? { pkg: paidPkg } : {}), paid: { amount: row.amount / 100, gw: g, ref, pid, ...(paidCp ? { coupon: paidCp } : {}) } })) || {};
   if (plan === "studio") await diyEnsurePreview(env, id, t, d).catch(() => {});
   await diyMarkProjectPaid(env, id, t.num, d).catch(() => {});
   if (plan === "self" && !up && !d.deployedAt) await diySet(env, id, t.num, { auto: { state: "queued", pct: 0, step: "Waiting to start", at } });
   // Editing it themselves: the customer becomes an Administrator of their site's admin page (signed in with this email).
   if (plan === "self" && /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(d.site || ""))) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + d.site, String(t.email).toLowerCase()).run().catch(() => {});
-  const code = diyCode(t.num), E = await studioMails(env, id).catch(() => null), sn = oneLine(String(E?.name || "")) || "our studio", amt = inr(row.amount / 100);
+  const code = diyCode(t.num), E = await studioMails(env, id).catch(() => null), sn = oneLine(String(E?.name || "")) || "our studio", amt = inr(row.amount / 100) + (paidCp && !up ? ` (coupon ${paidCp.code}: ${paidCp.pct}% off ${inr(paidCp.full)})` : "");
   const link = d.origin ? diyLink(d.origin, t.num, String(q.k)) : "", what = plan === "self" ? "you edit it yourself" : `${sn} Assist makes the changes for you`;
   await diyMail(env, id,
     await dmail(env, id, "diyPaidOwner", { name: String(t.name), code, amount: amt, gateway: PG[g].name, plan: up ? "switched from Self edit to Assist" : (plan === "self" ? "Self edit" : "Assist") + (isPkg(d.pkg) ? `, ${DIY_PKG_NAME[d.pkg as DiyPkg]} package` : ""), email: String(t.email), payment: pid || "", result: plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page." }, {}, { subject: `${code} paid: ${amt} (${up ? "switched from Self edit to Assist" : plan === "self" ? "Self edit" : "Assist"})`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}) paid <b>${amt}</b> through ${PG[g].name}: ${plan === "self" ? "the customer edits it themselves. They are now an Administrator of the site's admin page." : "you make the changes. They can send up to 3 change requests from their tracking page."}</p><p style="margin:0;color:#555">${hesc(String(t.email))}${pid ? " · payment " + hesc(pid) : ""}</p>`) }),
@@ -2491,7 +2523,8 @@ async function payRecordOp(env: Env, id: string, email: string, b: any): Promise
   return err(400, "Unknown request.");
 }
 /** A DIY project's payment marker in the Studio (paid through DIY: locked to Paid on the project card). */
-const diyPayNote = (d: any) => (d?.paidAt ? { state: "paid", diy: true, note: d.paid?.gw === "studio" && !(+d.paid?.amount) ? `Marked paid by the Studio on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : "Assist"}, no online payment)` : `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} through ${d.paid?.gw === "studio" ? "the Studio" : PG[String(d.paid?.gw || "rz")]?.name || "online payment"} on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : d.upgradedAt ? "self edit, then Assist" : "Assist"})` } : undefined);
+const cpNote = (d: any) => { const c = d?.paid?.coupon; return c?.code ? `, coupon ${c.code}: ${c.pct}% off ₹${(+c.full || 0).toLocaleString("en-IN")}` : ""; };
+const diyPayNote = (d: any) => (d?.paidAt ? { state: "paid", diy: true, note: d.paid?.gw === "coupon" ? `Nothing to pay: coupon ${d.paid?.coupon?.code || ""} (100% off ₹${(+d.paid?.coupon?.full || 0).toLocaleString("en-IN")}) on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : "Assist"})` : d.paid?.gw === "studio" && !(+d.paid?.amount) ? `Marked paid by the Studio on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : "Assist"}, no online payment)` : `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} through ${d.paid?.gw === "studio" ? "the Studio" : PG[String(d.paid?.gw || "rz")]?.name || "online payment"} on ${String(d.paidAt).slice(0, 10)} (DIY, ${d.plan === "self" ? "self edit" : d.upgradedAt ? "self edit, then Assist" : "Assist"}${cpNote(d)})` } : undefined);
 /** When a DIY customer pays, its project in the Studio (made from it) shows Paid. */
 async function diyMarkProjectPaid(env: Env, id: string, num: number, d: any) {
   const idx: any = await studioIndex(env, id); if (!idx || !Array.isArray(idx.projects)) return;
@@ -3125,9 +3158,9 @@ async function dbManage(env: Env, sid: string, email: string, b: any): Promise<R
 }
 
 /** Paid from the Studio's side (marked paid, or Payment received and the customer pressed Proceed): the plan starts as if paid online. */
-async function diyStudioPaid(env: Env, sid: string, t: any, plan: DiyPlan, by: string, pkg?: DiyPkg): Promise<any> {
+async function diyStudioPaid(env: Env, sid: string, t: any, plan: DiyPlan, by: string, pkg?: DiyPkg, /** Instead of "marked paid by the Studio": a 100% coupon. */ paid?: any): Promise<any> {
   const d0 = diyData(t), at = new Date().toISOString();
-  const d = (await diySet(env, sid, t.num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, ...(pkg ? { pkg } : {}), paid: { amount: 0, gw: "studio", by } })) || {};
+  const d = (await diySet(env, sid, t.num, { plan, choice: plan, choiceAt: d0.choiceAt || at, paidAt: at, ...(pkg ? { pkg } : {}), paid: paid ? { ...paid, by } : { amount: 0, gw: "studio", by } })) || {};
   if (plan === "studio") await diyEnsurePreview(env, sid, t, d).catch(() => {});
   await diyMarkProjectPaid(env, sid, t.num, d).catch(() => {});
   if (plan === "self") {
@@ -4603,7 +4636,7 @@ export default {
       // key are; the customer proves who they are with the key of their tracking page (as its other steps do).
       if (/^\/dqm\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqm:" + ip, 300, 3600))) return err(429, "Too many tries just now. Please wait a little."); return diyDomainKey(env, id, req); }
       if (/^\/(dqa|dqc)\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqa:" + ip, p.startsWith("/dqa/") ? 3000 : 400, 3600))) return err(429, "Too many tries just now. Please wait a little."); return p.startsWith("/dqa/") ? diyAuto(env, id, req) : diyChoose(env, id, req); }
-      if (/^\/dqp\/[a-z0-9-]+(\/done)?$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqp:" + ip, 30, 3600))) return err(429, "Too many tries just now. Please wait a little."); return p.endsWith("/done") ? diyPayDone(env, id, req) : diyPayStart(env, id, req); }
+      if (/^\/dqp\/[a-z0-9-]+(\/done|\/coupon)?$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqp:" + ip, 30, 3600))) return err(429, "Too many tries just now. Please wait a little."); if (p.endsWith("/coupon")) { if (!(await dqRate(env, "dqc:" + ip, 12, 3600))) return err(429, "Too many codes tried just now. Please wait a little."); return diyCouponCheck(env, id, req); } return p.endsWith("/done") ? diyPayDone(env, id, req) : diyPayStart(env, id, req); }
       if (/^\/dqb\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); const ip = req.headers.get("cf-connecting-ip") || "x"; if (!(await dqRate(env, "dqb:" + ip, 30, 3600))) return err(429, "Too many tries just now. Please wait a little."); return diyBrief(env, id, req); }
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); return diyTrack(env, id, req); }
       if (p.startsWith("/dq/draft/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqDraft(env, id, req); }

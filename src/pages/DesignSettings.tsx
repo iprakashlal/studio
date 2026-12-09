@@ -1,6 +1,6 @@
 import { themeCode } from "../themes/codes";
 import { GATEWAYS, GatewayForm, studioWhere, type Gateway, type Where } from "./Connections";
-import { DIY_KINDS, DIY_PRICES, cleanDiyPrices, diyPrice, type DiyPlan, type DiyPrices, DIY_PKGS, DIY_PKG_NAME, DIY_PKG_PRICES, diyPkgPrice, type DiyPkg } from "../lib/diyplans";
+import { COUPON_PCTS, DIY_KINDS, DIY_PRICES, cleanDiyCoupons, cleanDiyPrices, couponCode, diyPrice, type DiyCoupon, type DiyPlan, type DiyPrices, DIY_PKGS, DIY_PKG_NAME, DIY_PKG_PRICES, diyPkgPrice, type DiyPkg } from "../lib/diyplans";
 import { ReservedThemes } from "./ReservedThemes";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pushPref, savePrefNow } from "../lib/prefs";
@@ -93,10 +93,49 @@ export function DiyPaymentsCard() {
         <button type="button" className="btn btn-sm" disabled={!saved && !dirty} onClick={() => save(undefined)}>Standard prices</button>
         {bad && <span className="self-center text-[12.5px] text-red-300">Each price must be a whole number of rupees: ₹1 or more for a plan, ₹0 or more for a package.</span>}
       </div>
+      <CouponsBlock />
       <SelfAccLine />
       <div className="flex flex-wrap gap-2 border-t border-ink-700 pt-3" role="tablist" aria-label="Ways to pay">{(Object.keys(GATEWAYS) as Gateway[]).map((g) => <button key={g} type="button" role="tab" aria-selected={open === g} className={`btn btn-sm ${open === g ? "btn-pri" : ""}`} onClick={() => setOpen(open === g ? "" : g)}>{GATEWAYS[g].name}</button>)}</div>
       {open && <GatewayForm where={w} gw={open} />}
     </section>
+  );
+}
+
+/** DIY payments → Coupon codes: any number of codes (letters and digits), each taking 10% to 100% off the customer's total.
+ *  The customer types one on their tracking page, beside the ways to pay; 100% means they just proceed, with nothing to pay.
+ *  Kept with the Studio's settings; the DIY page is never sent the codes (the database checks what is typed). */
+function CouponsBlock() {
+  const toast = useToast();
+  const [list, setList] = useState<DiyCoupon[]>(() => readDesignSettings().coupons || []), [code, setCode] = useState(""), [pct, setPct] = useState(10), [err, setErr] = useState("");
+  const save = (next: DiyCoupon[], say: string) => { const clean = cleanDiyCoupons(next) || [], n = { ...readDesignSettings() }; if (clean.length) n.coupons = clean; else delete n.coupons; writeDesignSettings(n); pushPref({ design: n }); setList(clean); toast(say); };
+  const add = () => {
+    const c = couponCode(code);
+    if (!c) { setErr("A code is 3 to 20 letters or digits, like WELCOME or SAVE20."); return; }
+    if (list.some((x) => x.code === c)) { setErr(`${c} is already in the list.`); return; }
+    if (list.length >= 50) { setErr("That's the most codes there can be (50). Remove one first."); return; }
+    setErr(""); setCode(""); save([...list, { code: c, pct }], `Coupon ${c} added: ${pct}% off.`);
+  };
+  return (
+    <div className="flex flex-col gap-3 border-t border-ink-700 pt-3" aria-label="Coupon codes">
+      <div><h4 className="text-[14px] font-extrabold">Coupon codes</h4>
+        <p className="mt-1 text-[13px] text-ink-300">A customer types a code on their tracking page, beside the ways to pay, and that percentage comes off their total (plan and package together). With a 100% code there is nothing to pay: they just press Proceed.</p></div>
+      {list.length > 0 && <ul className="flex flex-col gap-1.5">{list.map((c) => (
+        <li key={c.code} className="flex flex-wrap items-center gap-3 rounded-lg border border-ink-700 px-3 py-2">
+          <span className="min-w-[8rem] flex-1 font-mono text-[13.5px] font-bold tracking-wider text-ink-100">{c.code}</span>
+          <label className="flex items-center gap-2 text-[13px] text-ink-300"><span className="sr-only">Percent off for {c.code}</span>
+            <select className="input h-9 w-auto py-1" value={c.pct} onChange={(e) => save(list.map((x) => (x.code === c.code ? { ...x, pct: +e.target.value } : x)), `${c.code} is now ${e.target.value}% off.`)}>{COUPON_PCTS.map((p) => <option key={p} value={p}>{p}% off{p === 100 ? " (free)" : ""}</option>)}</select></label>
+          <button type="button" className="btn btn-sm" aria-label={`Remove coupon ${c.code}`} onClick={() => save(list.filter((x) => x.code !== c.code), `Coupon ${c.code} removed. It no longer works.`)}>Remove</button>
+        </li>))}</ul>}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300">New code
+          <input className="input h-9 w-44 font-mono uppercase tracking-wider" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Letters or digits" value={code} aria-invalid={!!err} onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20)); setErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></label>
+        <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300">Takes off
+          <select className="input h-9 w-auto py-1" value={pct} onChange={(e) => setPct(+e.target.value)}>{COUPON_PCTS.map((p) => <option key={p} value={p}>{p}%{p === 100 ? " (free)" : ""}</option>)}</select></label>
+        <button type="button" className="btn btn-pri btn-sm" disabled={!code.trim()} onClick={add}>Add coupon</button>
+      </div>
+      {err && <p role="alert" className="text-[12.5px] text-red-300">{err}</p>}
+      <p className="hint">Codes are letters and digits only, and capitals or small letters both work. A code can be used by anyone who has it, as often as they like, until you remove it. It applies to the first payment (not to more change requests or a switch to Assist).</p>
+    </div>
   );
 }
 

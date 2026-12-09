@@ -32,11 +32,12 @@ export type Track = {
   /** The website's address, once it's online. */ url: string | null;
   /** What each plan costs for this website (rupees), and the ways to pay that are set up (while there's a plan to pay for). */
   prices: { self: number; studio: number }; gws: string[];
+  /** The Studio has coupon codes, so the pay step offers a box for one. */ coupons?: boolean;
   /** The add-on packages for the admin page (price in rupees, added to the plan's; themes: 1 the current one, 0 all), the one
    *  paid for, and (a paid self-edit website, built by this page) the Studio's package settings for this website type. */
   /** The Studio's "Powered by" badge (Project defaults → Studio → Badge), for the websites this page builds. */ badge?: any;
   pkgs?: { id: "basic" | "pro" | "ultimate"; price: number; themes: number }[]; pkg?: "basic" | "pro" | "ultimate" | null; pkgDef?: any;
-  /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
+  /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string; /** The coupon used for the first payment. */ coupon?: { code: string; pct: number; full: number } } | null;
   /** Paid: each purchase (for Purchase details and the bill), the bill's look, and who it's billed to. */
   purchases?: { what: string; amount: number; at: string; how: string }[]; invoice?: import("./invoicecfg").InvoiceCfg | null; billTo?: { name: string; email: string };
   /** Editing it themselves: their admin page, and their own domain once it's connected. */ admin?: string; domain?: string;
@@ -127,15 +128,18 @@ export async function stockPhotos(h: DesignHost, words: string, n: number): Prom
 export const stockPhotoUsed = (h: DesignHost, dl: string) => { if (dl) cfCall(h.api, "/dq/photo-used/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify({ dl }) }).catch(() => {}); };
 
 /** The customer pays for the plan they chose: starts the payment (what it costs is worked out by the database). */
-export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade" | "more"; gw: string; back: string; pkg?: string }) =>
-  cfCall<{ ref: string; amount: number; currency: string; name: string; key?: string; order_id?: string; session?: string; mode?: string; go?: string }>(h.api, "/dqp/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+export const diyPayStart = (h: DesignHost, b: { num: number; k: string; plan: "self" | "studio" | "upgrade" | "more"; gw: string; back: string; pkg?: string; /** A coupon code, for the first payment. */ coupon?: string }) =>
+  cfCall<{ ref: string; amount: number; currency: string; name: string; key?: string; order_id?: string; session?: string; mode?: string; go?: string; /** A 100% coupon: nothing to pay, the plan is on. */ done?: boolean }>(h.api, "/dqp/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify(b) });
+/** Checks a coupon code for the plan and package chosen: what the total is, what comes off and what is left (all in rupees, worked out by the database). */
+export const diyCouponCheck = (h: DesignHost, b: { num: number; k: string; code: string; plan: "self" | "studio"; pkg?: string }) =>
+  cfCall<{ ok: true; code: string; pct: number; full: number; off: number; pay: number }>(h.api, "/dqp/" + encodeURIComponent(h.studio) + "/coupon", { method: "POST", auth: false, body: JSON.stringify(b) });
 /** Back from paying: the database asks the gateway (or checks Razorpay's signature) and turns the plan on. */
 export const diyPayDone = (h: DesignHost, b: { num: number; k: string; ref: string; rz_payment?: string; rz_sig?: string }) =>
   cfCall<{ ok: true; plan?: string; again?: boolean }>(h.api, "/dqp/" + encodeURIComponent(h.studio) + "/done", { method: "POST", auth: false, body: JSON.stringify(b) });
 
 /** DIY settings (the Studio's side of a project made from a submission). */
 export type DiyState = { /** Opening DIY settings: whether the customer's Your domain works, or why not. */ domainCheck?: { ok: boolean; msg: string }; code: string; num: number; email: string; name: string; kind: string; at: string; /** Who sent it: their name, phone and city. */ person?: string; phone?: string; city?: string; prices: { self: number; studio: number };
-  data: { project?: string; confirmedAt?: string; deployedAt?: string; approvedAt?: string; url?: string; admin?: string; site?: string; plan?: "self" | "studio"; paidAt?: string; paid?: { amount: number; gw: string; ref: string; pid?: string }; origin?: string; domain?: any };
+  data: { project?: string; confirmedAt?: string; deployedAt?: string; approvedAt?: string; url?: string; admin?: string; site?: string; plan?: "self" | "studio"; paidAt?: string; paid?: { coupon?: { code: string; pct: number; off: number; full: number }; amount: number; gw: string; ref: string; pid?: string }; origin?: string; domain?: any };
   notes: { id: number; who: string; body: string; at: string; files?: DiyFile[] }[] };
 /** Where the website is (sent with Approved, and after each publish to Cloudflare). */
 export type DiySite = { site?: string; service?: string; account?: string; url?: string; admin?: string };

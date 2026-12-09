@@ -44,6 +44,8 @@ export type DesignSettings = {
   on?: boolean;
   /** Settings → DIY payments: your prices for the two plans, by website type (rupees). */
   prices?: import("./diyplans").DiyPrices;
+  /** Coupon codes for DIY payments: each takes a percentage off the total. Never sent to the DIY page: the database checks a code itself. */
+  coupons?: import("./diyplans").DiyCoupon[];
   /** The Cloudflare account DIY self-edit websites are hosted on (always that one, with the Studio's email and a database of their own). */
   selfAcc?: { id: string; name: string };
   /** Visitors may change each colour (default on). */

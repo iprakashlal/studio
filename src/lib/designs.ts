@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 export type Copy = { tagline?: string; hero_text?: string; about_text?: string; services_text?: string; work_text?: string; cta_text?: string; items?: { name: string; text: string }[]; faq?: { q: string; a: string }[] };
 export type DesignRec = { id: string; name: string; kind: string; themeId: string; themeName: string; answers: Record<string, string>; createdAt: string; summary?: string; copy?: Copy; /** A small logo (data URL), when one was added. */ logo?: string };
 import { cleanInvoice } from "./invoicecfg";
-import { cleanDiyPrices } from "./diyplans";
+import { cleanDiyCoupons, cleanDiyPrices } from "./diyplans";
 import { cleanAi, cleanDomain, cleanGallery, cleanLook, cleanRefs, cleanThemes, KINDS, type DesignSettings } from "./designlook";
 import { cleanDiyLook } from "./diylook";
 import { cleanDnaPrefs, dnaPrefsFallback } from "../themes/dna";
@@ -31,6 +31,7 @@ export function cleanDesignSettings(x: any): DesignSettings {
   const ga = cleanGallery(x.gallery); if (ga) o.gallery = ga;
   const rf = cleanRefs(x.refs); if (rf) o.refs = rf;
   const pr = cleanDiyPrices(x.prices); if (pr) o.prices = pr;
+  const cp = cleanDiyCoupons(x.coupons); if (cp) o.coupons = cp;
   const inv = cleanInvoice(x.invoice); if (inv) o.invoice = inv;
   if (x.selfAcc && /^[\w-]{1,64}$/.test(String(x.selfAcc.id || ""))) o.selfAcc = { id: String(x.selfAcc.id), name: String(x.selfAcc.name || "").slice(0, 80) };
   if (x.dna && typeof x.dna === "object") o.dna = cleanDnaPrefs(x.dna) as DesignSettings["dna"];

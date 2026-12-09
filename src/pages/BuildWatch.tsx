@@ -306,29 +306,49 @@ async function drawPost(cv: HTMLCanvasElement, t: Track, fmt: Fmt, url: string, 
   const a = (t.design?.answers || {}) as Answers, th = themeOf(t.kind as any, String(a.themeid || a.theme || ""));
   const C = postColors(t);
   const W = 1080, H = fmt === "story" ? 1920 : 1080; cv.width = W; cv.height = H;
-  const g = cv.getContext("2d")!, font = (th?.display ? `"${th.display}", ` : "") + "Inter, system-ui, sans-serif";
+  const g = cv.getContext("2d", { willReadFrequently: true })!, font = (th?.display ? `"${th.display}", ` : "") + "Inter, system-ui, sans-serif";
   try { if (th?.display) await (document as any).fonts?.load?.(`800 80px "${th.display}"`); } catch { /* the fallback font is fine */ }
   drawBg(g, W, H, C, bg, seeded(t.name + fmt));
   const x = 90; let y = fmt === "story" ? 640 : 300;
   // their logo, top left
   if (t.design?.logo) { try { const im = new Image(); im.src = t.design.logo; await im.decode(); const s = 120, k = Math.min(s / im.width, s / im.height); g.drawImage(im, x, 90, im.width * k, im.height * k); } catch { /* no logo then */ } }
+  // Every piece of text is checked against the pixels actually behind it (the backgrounds differ a lot): the theme's own
+  // colour when it reads clearly there, else light or dark, whichever reads better.
+  const rgb = (c: string): number[] => { g.fillStyle = "#000"; g.fillStyle = c; const v = String(g.fillStyle); if (v[0] === "#") return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)); const m = /([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(v); return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0]; };
+  const lin = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const cr = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const ink = (want: string, rx: number, ry: number, rw: number, rh: number, need = 4.5) => {
+    const X = Math.max(0, Math.floor(rx)), Y = Math.max(0, Math.floor(ry)), w = Math.max(1, Math.min(W - X, Math.ceil(rw))), h = Math.max(1, Math.min(H - Y, Math.ceil(rh)));
+    let d: Uint8ClampedArray; try { d = g.getImageData(X, Y, w, h).data; } catch { return want; }
+    const ls: number[] = [];
+    for (let i = 0; i < d.length; i += 4 * 37) ls.push(L([d[i], d[i + 1], d[i + 2]]));
+    const worst = (c: string) => { const l = L(rgb(c)); return Math.min(...ls.map((b) => cr(l, b))); };
+    if (worst(want) >= need) return want;
+    const light = "#ffffff", dark = "#111827"; return worst(light) >= worst(dark) ? light : dark;
+  };
   // "We're live" pill
   g.font = `800 38px ${font}`; const pill = "We're live!"; const pw = g.measureText(pill).width + 56;
   g.fillStyle = C.c1; g.beginPath(); (g as any).roundRect ? (g as any).roundRect(x, y, pw, 72, 36) : g.rect(x, y, pw, 72); g.fill();
-  g.fillStyle = C.bg; g.textBaseline = "middle"; g.fillText(pill, x + 28, y + 37);
+  g.fillStyle = ink(C.bg, x + 6, y + 6, pw - 12, 60); g.textBaseline = "middle"; g.fillText(pill, x + 28, y + 37);
   // the name, big
-  y += 130; g.fillStyle = C.text; g.textBaseline = "alphabetic";
+  y += 130; g.textBaseline = "alphabetic";
   let size = 128; g.font = `800 ${size}px ${font}`;
   while (size > 72 && wrap(g, t.name, W - 2 * x, 3).some((l) => g.measureText(l).width > W - 2 * x)) { size -= 8; g.font = `800 ${size}px ${font}`; }
-  for (const l of wrap(g, t.name, W - 2 * x, 3)) { y += size; g.fillText(l, x, y); }
+  const names = wrap(g, t.name, W - 2 * x, 3), nw = Math.max(...names.map((l) => g.measureText(l).width));
+  g.fillStyle = ink(C.text, x, y + size * 0.15, nw, names.length * size);
+  for (const l of names) { y += size; g.fillText(l, x, y); }
   // what it is
   const about = String(a.about || "").trim();
-  if (about) { y += 40; g.font = `500 40px ${font}`; g.fillStyle = C.soft; for (const l of wrap(g, about, W - 2 * x - 60, 3)) { y += 54; g.fillText(l, x, y); } }
+  if (about) {
+    y += 40; g.font = `500 40px ${font}`; const lines = wrap(g, about, W - 2 * x - 60, 3), aw = Math.max(...lines.map((l) => g.measureText(l).width));
+    g.fillStyle = ink(C.soft, x, y + 14, aw, lines.length * 54); for (const l of lines) { y += 54; g.fillText(l, x, y); }
+  }
   // where to find it
   const by = H - (fmt === "story" ? 300 : 150), label = url ? hostOf(url) : "Opening very soon";
   g.font = `700 40px ${font}`; const bw = Math.min(W - 2 * x, g.measureText(label).width + 80);
   g.fillStyle = C.surface; g.globalAlpha = 0.95; g.beginPath(); (g as any).roundRect ? (g as any).roundRect(x, by, bw, 88, 44) : g.rect(x, by, bw, 88); g.fill(); g.globalAlpha = 1;
-  g.fillStyle = C.text; g.textBaseline = "middle"; g.fillText(label, x + 40, by + 46, bw - 80);
+  g.fillStyle = ink(C.text, x + 20, by + 10, bw - 40, 68); g.textBaseline = "middle"; g.fillText(label, x + 40, by + 46, bw - 80);
 }
 
 export function LaunchPost({ t, url }: { t: Track; url: string }) {

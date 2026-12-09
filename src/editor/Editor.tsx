@@ -18,6 +18,10 @@ import { applyMenu, type MenuCfg, type MenuItem } from "../lib/menus";
 export const GOTO_EVENT = "studio:goto";
 /** Back to the site admin's Home. */
 export const HOME_EVENT = "studio:home";
+/** What onCategory is told while Home is shown (not a section id: a shop has a section called "home"). */
+export const AT_HOME = "@home";
+/** A phone's bottom bar asks for the list of every section. */
+export const SECTIONS_EVENT = "studio:sections";
 /** The menu heading for sign-in people, email, codes, the backend and payments (it used to be "Advanced setup"). */
 import { treeFor, resolveTree, type CompDef, type PageDef } from "./components";
 import { CompTree } from "./CompTree";
@@ -148,10 +152,11 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { const el = scroller.current; if (!el || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => setTwoCol(el.clientWidth >= 820)); ro.observe(el); return () => ro.disconnect(); }, []);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
+  const [, poke] = useState(0);
   useEffect(() => {
     if (focus) return; // a jump scrolls to its field instead
     scroller.current?.scrollTo(0, 0);
-    onCategory?.(atHome ? "home" : cat);
+    onCategory?.(atHome ? AT_HOME : cat);
   }, [cat, atHome]);
   useEffect(() => {
     const on = (e: Event) => {
@@ -165,7 +170,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
         setFocus({ id: loc.domId || "", n: Date.now() });
         const to = entryOf(loc.cat)?.id || loc.cat;
         if (loc.card) { const tb = cardTab(loc.card); setTabSel((m) => ({ ...m, [to]: tb })); }
-        if (to !== curId || only) { goCat(to); onCategory?.(to); } else onChange();
+        // (already in that section: only this screen is drawn again, to open a list item; nothing was changed, so nothing becomes "unsaved")
+        if (to !== curId || only) { goCat(to); onCategory?.(to); } else poke((n) => n + 1);
       } else if (d.cat && entryOf(d.cat)) { goCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }
     };
     addEventListener(GOTO_EVENT, on);
@@ -225,6 +231,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // narrow (icons only) or wide, or swapped for the full list; both choices are remembered on this device.
   const pref = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } }, keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
   const [wide, setWide] = useState(() => pref("studio-nav-wide", "1") === "1"), [landed, setLanded] = useState(0);
+  useEffect(() => { const on = () => setSheet(true); addEventListener(SECTIONS_EVENT, on); return () => removeEventListener(SECTIONS_EVENT, on); }, []);
   const drawer = true; // one menu for everyone: the drawer (the old "full list" view is gone; phones keep their own list)
   const drawerPick = (id: string) => { setQ(""); goCat(id); onCategory?.(id); scroller.current?.scrollTo({ top: 0 }); setLanded(Date.now()); };
   useEffect(() => {

@@ -166,7 +166,9 @@ async function notify(title: string, body: string) {
   } catch { /* the browser said no */ }
 }
 
-export function TellMe({ mail }: { mail: string }) {
+/** From here the website is saved and its email has gone out: the page can be closed (see diyauto). */
+export const SAFE_PCT = 97;
+export function TellMe({ mail, safe, back }: { mail: string; safe?: boolean; back?: boolean }) {
   const [perm, setPerm] = useState<NotificationPermission | "none">(canNotify() ? Notification.permission : "none");
   const ok = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim());
   const ask = async () => { try { setPerm(await Notification.requestPermission()); } catch { setPerm("denied"); } };
@@ -187,7 +189,8 @@ export function TellMe({ mail }: { mail: string }) {
           </div>
         </div>}
       </div>
-      <p className="text-[12.5px] leading-relaxed text-ink-400">Keep this tab open. You can use other tabs and apps meanwhile. If the tab is closed, the work pauses and carries on when you open this page again.</p>
+      {safe ? <p role="status" className="flex items-start gap-2.5 rounded-xl border border-emerald-400/40 bg-emerald-400/5 p-3.5 text-[13px] leading-relaxed text-ink-200"><span aria-hidden className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-400 text-[12px] font-bold text-ink-950">✓</span><span><b className="block text-ink-100">You can close this page now</b>Your website is saved and your email is on its way. We're only checking that it opens everywhere.</span></p>
+        : <p className="text-[12.5px] leading-relaxed text-ink-400">{back && <b className="mb-1 block text-ink-200">Welcome back. It's carrying on from where it stopped.</b>}Keep this tab open until the last step. You can use other tabs and apps meanwhile. If the tab is closed before then, nothing is lost: the work pauses and carries on when you open this page again.</p>}
     </div>
   );
 }
@@ -195,6 +198,7 @@ export function TellMe({ mail }: { mail: string }) {
 /** While it's being built: the tab's title shows how far it has got, and closing the tab asks first. When it's online and the
  *  page isn't being looked at, a notice goes out (if allowed) and the title says so until the page is looked at again. */
 export function useBuildTab({ building, pct, online, name }: { building: boolean; pct: number; online: boolean; name: string }) {
+  const safe = pct >= SAFE_PCT;
   const was = useRef(false), title = useRef("");
   useEffect(() => {
     if (!building) return;
@@ -202,10 +206,10 @@ export function useBuildTab({ building, pct, online, name }: { building: boolean
     document.title = `${Math.round(pct)}% · Putting your website online`;
   }, [building, pct]);
   useEffect(() => {
-    if (!building) return;
+    if (!building || safe) return;
     const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
     addEventListener("beforeunload", stay); return () => removeEventListener("beforeunload", stay);
-  }, [building]);
+  }, [building, safe]);
   useEffect(() => {
     if (building || !was.current) return;
     const back = title.current; was.current = false;

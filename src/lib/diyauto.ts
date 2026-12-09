@@ -66,13 +66,15 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
       const [a, b] = span[Math.min(3, Math.max(0, i))]; const m = /(\d+) of (\d+)/.exec(detail || ""); const f = m ? Math.min(1, +m[1] / Math.max(1, +m[2])) : 0;
       report(names[Math.min(3, Math.max(0, i))] + (detail ? ` (${detail})` : ""), Math.round(a + (b - a) * f));
     } });
-    // A last 15 seconds before 100%: the new address settles on Cloudflare's network everywhere, so it opens at once when shown.
-    // One wait rather than fifteen one-second ones in a row: a tab left in the background slows chains of short waits a lot.
-    report("Making sure your website is live everywhere", 96);
-    await new Promise((ok) => setTimeout(ok, 15000));
-    report("Making sure your website is live everywhere", 98);
-    report("Adding it to the Studio", 99);
+    // Kept first: the website becomes the customer's (their email goes out, their address is made) as soon as its pages are
+    // up, so from here the page can be closed without losing anything (SAFE_PCT on the tracking page).
+    report("Saving your website to your account", 96);
     await diyAutoCall(h, { ...base, op: "done", url: r.url || site.url, admin: r.admin ? (r.url || site.url).replace(/\/?$/, "/") + r.admin.replace(/^\//, "") : "", content: d.content, summary: d.summary || "" });
+    // Then a last 15 seconds before 100%: the new address settles on Cloudflare's network everywhere, so it opens at once when shown.
+    // One wait rather than fifteen one-second ones in a row: a tab left in the background slows chains of short waits a lot.
+    say("Making sure your website is live everywhere", 97);
+    await new Promise((ok) => setTimeout(ok, 15000));
+    say("Making sure your website is live everywhere", 99);
     say("Online", 100);
     return "done";
   } catch (e: any) {

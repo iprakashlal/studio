@@ -2,7 +2,7 @@ import { StudioPageLinksHere } from "./StudioPage";
 import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
 import { setCurrentBadge } from "../lib/badge";
-import { BW_PAGE_CSS, BuildSteps, BuildView, GetReady, LP_TAB_CSS, LaunchPost, TellMe, etaText, useBuildTab, useEta, useLaunchSeen } from "./BuildWatch";
+import { BW_PAGE_CSS, BuildSteps, BuildView, GetReady, LP_TAB_CSS, LaunchPost, SAFE_PCT, TellMe, etaText, useBuildTab, useEta, useLaunchSeen } from "./BuildWatch";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
@@ -1612,6 +1612,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   useEffect(() => { if (t?.waived && t.waivedPkg) setPkg(t.waivedPkg); }, [t?.waived, t?.waivedPkg]);
   const [plan, setPlan] = useState<"self" | "studio" | null>(null), [paying, setPaying] = useState(""), [payErr, setPayErr] = useState(""), [payOk, setPayOk] = useState("");
   // Self edit, paid: this page puts the website online by itself (see lib/diyauto), showing how far it has got.
+  const [cameBack, setCameBack] = useState(false);
   const [autoPct, setAutoPct] = useState(0), [autoStep, setAutoStep] = useState(""), [autoErr, setAutoErr] = useState(""), [autoGo, setAutoGo] = useState(0);
   useEffect(() => {
     setIndexable(false);
@@ -1660,6 +1661,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   useEffect(() => {
     if (!host || !t || t.plan !== "self" || t.deployed || autoErr) return;
     setAutoPct((p) => Math.max(p, t.auto?.pct || 0));
+    if ((t.auto?.pct || 0) >= 8 && !autoGo) setCameBack(true);
     let live = true;
     import("../lib/diyauto").then(({ diyAutoBuild }) => diyAutoBuild(host, t, (step, pct) => { if (live) { setAutoStep(step); setAutoPct((p) => Math.max(p, pct)); } }))
       .then((r) => { if (r === "done" && live) look(host, { num: String(t.num), k: t.k }, true); })
@@ -1799,7 +1801,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             </div>
             <p className="text-[13px] text-ink-300">{stopped ? plain(autoErr || t.auto?.err || "") : autoStep || t.auto?.step || "Starting…"}</p>
             {stopped ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { if (/from before an update/.test(autoErr)) { reloadForUpdate(true); return; } setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
-              : <TellMe mail={mail} />}
+              : <TellMe mail={mail} safe={autoPct >= SAFE_PCT} back={cameBack} />}
           </section>}
           {/* Wide screens: what to do now on the left, the timeline beside it. */}
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">

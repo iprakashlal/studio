@@ -107,6 +107,11 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   useEffect(() => { setStudioHidden(hid("festival") ? ["festival"] : []); }, [hid]);
   const [err, setErr] = useState("");
   const [bootAt, setBootAt] = useState(0);
+  // The loading shapes stay until everything the first screen needs is in: the projects, what this person's role and a
+  // client Studio show, and the websites' addresses (so nothing jumps or changes links just after it opens). Never more
+  // than 6 seconds after the projects arrive, so a slow part can't hold the Studio up.
+  const [addrReady, setAddrReady] = useState(false), [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => { if (!index || waitedOut) return; const t = setTimeout(() => setWaitedOut(true), 6000); return () => clearTimeout(t); }, [!!index]);
   const hash = useHash();
 
   const load = () => {
@@ -119,7 +124,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     }).then((i) => {
       setBootAt(2); setIndex(i);
       // Paid Assist DIY orders move from DIY Studio to Projects by themselves (the DIY Studio list does the same as it refreshes).
-      void loadDiyAddr(true);
+      loadDiyAddr(true).finally(() => setAddrReady(true));
       if (!repo.demo && !studio.space) import("../pages/QueriesTab").then(({ adoptPaidOrders }) => adoptPaidOrders(studio, i, setIndex)).catch(() => {});
       // DIY projects already paid online but not yet marked: the database marks them Paid (once per session), then the list is read again.
       if (!repo.demo && i.projects.some((p) => p.diy && (!p.pay?.diy || !p.diy.plan))) {
@@ -231,7 +236,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   );
 
   if (err) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Couldn't load your projects</h1><p className="text-sm text-ink-300">{err}</p><button className="btn btn-pri self-start" onClick={load}>Try again</button></div></main></>;
-  if (!index) { const note = [repo.demo ? "Starting the demo" : "Unlocking your publishing token on this device", repo.demo ? "Loading the sample projects" : "Reading your projects", "Preparing the dashboard"][Math.min(2, bootAt)];
+  const ready = !!index && (waitedOut || ((addrReady || !!repo.demo) && client !== undefined));
+  if (!ready) { const note = index ? (client === undefined ? "Checking what your role shows" : "Getting your websites' addresses") : [repo.demo ? "Starting the demo" : "Unlocking your publishing token on this device", repo.demo ? "Loading the sample projects" : "Reading your projects", "Preparing the dashboard"][Math.min(2, bootAt)];
     // The loading shape follows the screen that is opening.
     if (projectId) return <SkelEditor note={note} />;
     return <>{header}{isHome ? <SkelHome note={note} /> : route.startsWith("settings") ? <SkelSettings note={note} /> : <SkelDashboard note={note} />}</>;

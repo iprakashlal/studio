@@ -115,7 +115,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 197;
+var CFDB_VERSION = 198;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4462,7 +4462,7 @@ async function diyTrack(env, id, req) {
   const own = await diyPrices(env, id);
   const gws = [];
   for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
-  const pretty = d.deployedAt ? await subUrl(env, id, num3, "").catch(() => "") : "";
+  const pretty = d.deployedAt ? await subUrl(env, id, num3, "").catch(() => "") : "", shownUrl = d.deployedAt ? await diyAddr(env, id, num3, d).catch(() => "") : "";
   const orders = [];
   for (const o of (await env.DB.prepare("select num, qid, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) {
     if (+o.num !== num3 && !await diyAlive(env, id, o, idx0)) continue;
@@ -4480,7 +4480,7 @@ async function diyTrack(env, id, req) {
     confirmed: d.confirmedAt || null,
     deployed: d.deployedAt || null,
     approved: d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt)) ? d.approvedAt : null,
-    url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? pretty || d.url : null,
+    url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? shownUrl || pretty || d.url : null,
     prices: { self: diyPrice("self", t.kind, own), studio: diyPrice("studio", t.kind, own) },
     gws,
     // The add-on packages (Settings → DIY payments for the price; Project defaults → Site admin Features for the themes).
@@ -5619,8 +5619,13 @@ async function subDrop(env, id, num3) {
   });
 }
 async function subUrl(env, id, num3, fallback) {
+  if (!await subZone(env, id)) return fallback;
   const r = await env.DB.prepare("select host from subdomains where studio = ? and num = ? and state = 'on'").bind(id, num3).first().catch(() => null);
   return r?.host ? `https://${r.host}/` : fallback;
+}
+async function diyAddr(env, id, num3, d, own = true) {
+  if (own && d?.domain && typeof d.domain === "object" && d.domain.status === "connected" && d.domain.name) return `https://www.${d.domain.name}/`;
+  return subUrl(env, id, num3, /^https:\/\//.test(String(d?.url || "")) ? String(d.url) : "");
 }
 var subMove = (link, pretty) => {
   if (!pretty || !link) return link;
@@ -5761,7 +5766,8 @@ async function diyDomain(env, site, p, req) {
     }
     return json({ eligible: false, why });
   }
-  return diyDomainOn(env, site, p, req, diyData(t), async (v) => {
+  const td = diyData(t);
+  return diyDomainOn(env, site, p, req, { ...td, url: await diyAddr(env, String(t.studio), +t.num, td, false).catch(() => td.url) || td.url }, async (v) => {
     await diySet(env, t.studio, t.num, { domain: v });
     await subEnsure(env, String(t.studio), +t.num).catch(() => "");
   });
@@ -5775,7 +5781,7 @@ async function diyDomainKey(env, id, req) {
   if (!(d.plan === "self" && d.paidAt || d.approvedAt)) return json({ eligible: false, why: d.paidAt ? "assist" : "unpaid" });
   if (!d.service || !(d.site || d.url)) return json({ eligible: false, why: "unlinked" });
   const inner = new Request("https://x/dqd" + (op ? "/" + op : ""), { method: op ? "POST" : "GET", ...op ? { body: JSON.stringify({ domain: q.domain }) } : {} });
-  return diyDomainOn(env, String(d.site || ""), "/dqd" + (op ? "/" + op : ""), inner, d, async (v) => {
+  return diyDomainOn(env, String(d.site || ""), "/dqd" + (op ? "/" + op : ""), inner, { ...d, url: await diyAddr(env, id, +t.num, d, false).catch(() => d.url) || d.url }, async (v) => {
     await diySet(env, id, +t.num, { domain: v });
     await subEnsure(env, id, +t.num).catch(() => "");
   });
@@ -7447,7 +7453,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (!id) return err(404, "Not found.");
         return dqWrite(env, id, req);
       }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/subzone", "/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") {
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/addresses", "/dq/subzone", "/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") {
         const id = studioId(p.split("/")[2]);
         if (!id) return err(404, "Not found.");
         return dqSubmit(env, id, req, ctx);
@@ -8413,10 +8419,19 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run();
         return json({ ok: true });
       }
-      if (p === "/dq/subzone" || p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
+      if (p === "/dq/addresses" || p === "/dq/subzone" || p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env);
         const sid = scope.slice(7);
+        if (p === "/dq/addresses") {
+          const out = [];
+          for (const r of (await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all().catch(() => ({ results: [] }))).results || []) {
+            const d = diyData(r);
+            if (!d.deployedAt || d.declinedAt || !/^https:\/\//.test(String(d.url || ""))) continue;
+            out.push({ num: +r.num, site: String(d.site || ""), service: String(d.service || ""), url: await diyAddr(env, sid, +r.num, d) });
+          }
+          return json(out);
+        }
         if (p === "/dq/subzone") {
           if (req.method !== "GET" && !admin) return err(403, "Only an Administrator can set up website addresses.");
           return subSetup(env, sid, req);

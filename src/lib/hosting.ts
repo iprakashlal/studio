@@ -27,7 +27,15 @@ export function siteRepoFor(p: ProjectMeta, token: string): Repo | null {
 export const hostRepo = (h: HostCfg): Repo => (h.cf ? new CfRepo(h.cf.api, "site:" + h.cf.site, { account: h.account }) : new SupabaseRepo(h.sb!));
 /** What the pages are told about where their content lives. */
 export const hostDb = (h: HostCfg): SbCfg | CfSiteCfg => (h.cf ? h.cf : h.sb!);
-export const siteAddress = (h: HostCfg) => (h.domain ? `https://${h.subdomain ? "" : "www."}${h.domain}/` : h.url.replace(/\/?$/, "/"));
+/** DIY websites' addresses now, from the Studio's database (site → address): its own domain, else name.picaffectz.com, else
+ *  workers.dev. Kept by loadDiyAddresses; a DIY website is shown with it everywhere siteAddress is used. */
+const DIY_ADDR = new Map<string, string>();
+export const setDiyAddresses = (list: { site: string; service?: string; url: string }[]) => { DIY_ADDR.clear(); for (const x of list) if (/^https:\/\//.test(x.url)) for (const k of [x.site, x.service]) if (k) DIY_ADDR.set(k, x.url.replace(/\/?$/, "/")); };
+export const siteAddress = (h: HostCfg) => {
+  const diy = DIY_ADDR.get(String((h as any).cf?.site || h.siteId || ""));
+  if (diy) return diy;
+  return h.domain ? `https://${h.subdomain ? "" : "www."}${h.domain}/` : h.url.replace(/\/?$/, "/");
+};
 
 // The Netlify personal access token, encrypted on this device with a key made from the GitHub login's token,
 // so it only opens while the Studio is signed in. It is never written to the data repository.

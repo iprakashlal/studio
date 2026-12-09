@@ -23,14 +23,14 @@ import { setThemeAllow, setThemeLimit } from "../themes/limit";
 import { DASH_DEFAULT, DASH_STATS } from "../lib/dashstats";
 import { TEMPLATES } from "../schema";
 import { StudioEmailCard, StudioPageLinks, StudioPagesCard } from "./StudioPage";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
 import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
-import { siteRepoFor } from "../lib/hosting";
+import { setDiyAddresses, siteRepoFor } from "../lib/hosting";
 import { AccountPanel } from "../ui/gate";
 import { NetlifyAccount } from "./HostDialog";
 import { GitHubPublishAccount } from "./GitHubAccount";
@@ -81,6 +81,14 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     return st;
   }, [repo, session.token]);
   const [index, setIndex] = useState<StudioIndex | null>(null);
+  // DIY websites' addresses now (their own domain, else name.picaffectz.com, else workers.dev): every link to a DIY website
+  // in the Studio uses it (siteAddress). Read as the Studio opens and again on coming back to the tab (at most once a minute).
+  const [, setAddrVer] = useState(0), addrAt = useRef(0);
+  const loadDiyAddr = useCallback(async (force = false) => {
+    if (repo.demo || (!force && Date.now() - addrAt.current < 60_000)) return; addrAt.current = Date.now();
+    try { const h = await designHost(); if (!h) return; setDiyAddresses(await cfCall<{ site: string; service?: string; url: string }[]>(h.api, `/dq/addresses?scope=${encodeURIComponent("studio:" + h.studio)}`)); setAddrVer((v) => v + 1); } catch { /* links stay as they were */ }
+  }, [repo.demo]);
+  useEffect(() => { const f = () => { if (document.visibilityState === "visible") void loadDiyAddr(); }; addEventListener("focus", f); document.addEventListener("visibilitychange", f); return () => { removeEventListener("focus", f); document.removeEventListener("visibilitychange", f); }; }, [loadDiyAddr]);
   // A client Studio (set up by a Studio Partner) hides what the partner chose, and never offers Migration or Studio Partners.
   const client = useClientStudio();
   // Role Management: what this person's role hides, on top of what a client Studio hides. An Administrator can look at someone else's projects.
@@ -106,6 +114,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     }).then((i) => {
       setBootAt(2); setIndex(i);
       // Paid Assist DIY orders move from DIY Studio to Projects by themselves (the DIY Studio list does the same as it refreshes).
+      void loadDiyAddr(true);
       if (!repo.demo && !studio.space) import("../pages/QueriesTab").then(({ adoptPaidOrders }) => adoptPaidOrders(studio, i, setIndex)).catch(() => {});
       // DIY projects already paid online but not yet marked: the database marks them Paid (once per session), then the list is read again.
       if (!repo.demo && i.projects.some((p) => p.diy && (!p.pay?.diy || !p.diy.plan))) {

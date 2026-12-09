@@ -2191,7 +2191,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   const own = await diyPrices(env, id);
   const gws: string[] = []; for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
   // Its address (name.picaffectz.com) while that's on, in place of the workers.dev one.
-  const pretty = d.deployedAt ? await subUrl(env, id, num, "").catch(() => "") : "";
+  const pretty = d.deployedAt ? await subUrl(env, id, num, "").catch(() => "") : "", shownUrl = d.deployedAt ? await diyAddr(env, id, num, d).catch(() => "") : "";
   // Every website sent with the same email that still exists (not declined or deleted): the page lists them all, so one sign-in shows each of them.
   const orders: any[] = [];
   for (const o of (((await env.DB.prepare("select num, qid, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) as any[])) {
@@ -2203,7 +2203,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
     code: diyCode(num), num, name: t.name, kind: t.kind, at: t.created_at, k: await diyKey(env, id, num, String(t.email)),
     studio: oneLine(String(E?.name || idx?.brand?.name || "")),
     confirmed: d.confirmedAt || null, deployed: d.deployedAt || null, approved: d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt)) ? d.approvedAt : null,
-    url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? pretty || d.url : null,
+    url: d.deployedAt && /^https:\/\//.test(String(d.url || "")) ? shownUrl || pretty || d.url : null,
     prices: { self: stdPrice("self", t.kind, own), studio: stdPrice("studio", t.kind, own) }, gws,
     // The add-on packages (Settings → DIY payments for the price; Project defaults → Site admin Features for the themes).
     pkgs: (() => { const af = idx?.pdefs?.[t.kind]?.adminfeat, v = af?.on === false ? null : af?.v; return DIY_PKGS.map((p) => ({ id: p, price: diyPkgPrice(p, t.kind, own), themes: pkgThemes(v, p) })); })(),
@@ -3134,8 +3134,15 @@ async function subDrop(env: Env, id: string, num: number) {
 }
 /** The address to show for an order: https://name.picaffectz.com/ while it's on, else the one given. */
 async function subUrl(env: Env, id: string, num: number, fallback: string): Promise<string> {
+  if (!(await subZone(env, id))) return fallback;   // (addresses turned off: the rows wait, unused, for them to come back)
   const r: any = await env.DB.prepare("select host from subdomains where studio = ? and num = ? and state = 'on'").bind(id, num).first().catch(() => null);
   return r?.host ? `https://${r.host}/` : fallback;
+}
+/** The address a DIY website is shown with everywhere: its own domain while that's connected, else its address
+ *  (name.picaffectz.com) while that's on, else its workers.dev link. (`own: false` leaves the domain out: the domain panel.) */
+async function diyAddr(env: Env, id: string, num: number, d: any, own = true): Promise<string> {
+  if (own && d?.domain && typeof d.domain === "object" && d.domain.status === "connected" && d.domain.name) return `https://www.${d.domain.name}/`;
+  return subUrl(env, id, num, /^https:\/\//.test(String(d?.url || "")) ? String(d.url) : "");
 }
 /** A link on the website's workers.dev address (its admin page), moved to its address while that's on. */
 const subMove = (link: string, pretty: string) => { if (!pretty || !link) return link; try { const a = new URL(link), b = new URL(pretty); if (!/\.workers\.dev$/.test(a.hostname)) return link; a.protocol = b.protocol; a.host = b.host; return a.toString(); } catch { return link; } };
@@ -3246,7 +3253,8 @@ async function diyDomain(env: Env, site: string, p: string, req: Request): Promi
     }
     return json({ eligible: false, why });
   }
-  return diyDomainOn(env, site, p, req, diyData(t), async (v) => { await diySet(env, t.studio, t.num, { domain: v }); await subEnsure(env, String(t.studio), +t.num).catch(() => ""); });
+  const td = diyData(t);
+  return diyDomainOn(env, site, p, req, { ...td, url: await diyAddr(env, String(t.studio), +t.num, td, false).catch(() => td.url) || td.url }, async (v) => { await diySet(env, t.studio, t.num, { domain: v }); await subEnsure(env, String(t.studio), +t.num).catch(() => ""); });
 }
 /** Your domain from the customer's tracking key: { num, k, op?: "add" | "check" | "remove", domain? }. Open to a paid Self
  *  edit order or an Approved one (never a declined one), for the website it was made into. */
@@ -3259,7 +3267,7 @@ async function diyDomainKey(env: Env, id: string, req: Request): Promise<Respons
   if (!((d.plan === "self" && d.paidAt) || d.approvedAt)) return json({ eligible: false, why: d.paidAt ? "assist" : "unpaid" });
   if (!d.service || !(d.site || d.url)) return json({ eligible: false, why: "unlinked" });
   const inner = new Request("https://x/dqd" + (op ? "/" + op : ""), { method: op ? "POST" : "GET", ...(op ? { body: JSON.stringify({ domain: q.domain }) } : {}) });
-  return diyDomainOn(env, String(d.site || ""), "/dqd" + (op ? "/" + op : ""), inner, d, async (v) => { await diySet(env, id, +t.num, { domain: v }); await subEnsure(env, id, +t.num).catch(() => ""); });
+  return diyDomainOn(env, String(d.site || ""), "/dqd" + (op ? "/" + op : ""), inner, { ...d, url: await diyAddr(env, id, +t.num, d, false).catch(() => d.url) || d.url }, async (v) => { await diySet(env, id, +t.num, { domain: v }); await subEnsure(env, id, +t.num).catch(() => ""); });
 }
 /** Your domain, once allowed: d has the Worker serving the site (service), its account and the domain so far; keep saves it. */
 async function diyDomainOn(env: Env, _site: string, p: string, req: Request, d: any, keep: (v: any) => Promise<void>): Promise<Response> {
@@ -4474,7 +4482,7 @@ export default {
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); return diyTrack(env, id, req); }
       if (p.startsWith("/dq/draft/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqDraft(env, id, req); }
       if (p.startsWith("/dq/write/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqWrite(env, id, req); }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/subzone", "/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/addresses", "/dq/subzone", "/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
 
       if (p.startsWith("/enquire/") && req.method === "POST") {
         const site = p.split("/")[2]; if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return err(404, "Not found.");
@@ -5270,10 +5278,19 @@ export default {
         const b: any = await req.json().catch(() => ({}));
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run(); return json({ ok: true });
       }
-      if (p === "/dq/subzone" || p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
+      if (p === "/dq/addresses" || p === "/dq/subzone" || p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env); const sid = scope.slice(7);
         // Settings → DIY Studio → Website addresses (setting them up changes the Studio's Cloudflare domain: Administrators only).
+        // Every DIY website's address now (its own domain, else name.picaffectz.com, else workers.dev), for the Studio's lists.
+        if (p === "/dq/addresses") {
+          const out: any[] = [];
+          for (const r of (((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all().catch(() => ({ results: [] }))).results || []) as any[])) {
+            const d = diyData(r); if (!d.deployedAt || d.declinedAt || !/^https:\/\//.test(String(d.url || ""))) continue;
+            out.push({ num: +r.num, site: String(d.site || ""), service: String(d.service || ""), url: await diyAddr(env, sid, +r.num, d) });
+          }
+          return json(out);
+        }
         if (p === "/dq/subzone") { if (req.method !== "GET" && !admin) return err(403, "Only an Administrator can set up website addresses."); return subSetup(env, sid, req); }
         // DIY projects paid before the Studio marked payments by itself (or paid while it couldn't): their cards show Paid.
         if (p === "/dq/paysync") {

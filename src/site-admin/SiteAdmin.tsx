@@ -572,7 +572,7 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
             <button type="button" className="w-14 text-right text-[14px] font-bold text-brand-300" onClick={() => setSheet("closed")}>Done</button>
           </div>}
           <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={onCat} full={pvOff && !wide} commands={commands} flow={wide || pvOff ? "whole" : "side"}
-            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={info.name} state={dirty ? "dirty" : draftSha ? "draft" : "live"} />} />
+            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={info.name} state={dirty ? "dirty" : draftSha ? "draft" : "live"} cf={!sitePrivs || sitePrivs.orders ? (hosted && "api" in hosted ? hosted : people) || null : null} />} />
         </div>
         <div data-tour="preview" className={phone ? (wide ? "hidden" : `flex min-h-0 min-w-0 flex-1 flex-col ${sheet === "closed" ? "pb-14" : sheet === "half" ? "pb-[56dvh]" : "pb-14"}`) : `min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview overlay startDevice={phone ? "phone" : "desktop"} follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />

@@ -1,7 +1,8 @@
 // The site admin's Home (it opens here): the jobs an owner comes back for, not a tree of settings. The lines visitors read
 // first, editable right here; the sections this device changes most; what came in; and a short list of what the site still
 // lacks, each a click away from its setting. The whole menu stays beside it.
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { siteStats, type SiteStats } from "../lib/cfdb";
 import type { TemplateDef } from "../schema/types";
 import { FieldView } from "../editor/fields";
 import { cardTab } from "../editor/Editor";
@@ -27,7 +28,39 @@ function firstWords(tpl: TemplateDef, draft: any, shown: Set<string>) {
   return out.length ? { cat, fields: out } : null;
 }
 
-export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour = true }: { tpl: TemplateDef; draft: any; api: HomeApi; name: string; /** "saved": the Studio's project editor (saved in the Studio, published from its tools). */ state: "dirty" | "draft" | "live" | "saved"; /** The live site ("./" beside a site's own admin); null: no such row. */ viewUrl?: string | null; /** Offer the site admin's quick tour. */ tour?: boolean }) {
+/** The last 7 days, from the site's own counting (the same numbers as Analytics, and kept beside its own on this device):
+ *  visitors with the change on the 7 days before, who is on the site now, and what came in. Nothing is shown when the
+ *  site isn't counted yet, or this person's role may not see the numbers. */
+function HomeNumbers({ cf, account, kind, api }: { cf: { api: string; site: string }; account?: string; kind: string; api: HomeApi }) {
+  const key = `site-analytics:${cf.site}:d7`;
+  const read = (): { at: number; stats: SiteStats } | null => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
+  const [got, setGot] = useState(read);
+  useEffect(() => {
+    const c = read(); setGot(c);
+    if (c && Date.now() - c.at < 5 * 60_000) return;
+    let live = true;
+    siteStats(cf, { days: 7 }, account).then((stats) => { if (!live || !stats) return; const v = { at: Date.now(), stats }; setGot(v); try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* full */ } }).catch(() => { /* not counted yet, or not allowed: nothing to show */ });
+    return () => { live = false; };
+  }, [cf.api, cf.site, account]);
+  const s = got?.stats; if (!s || typeof s.visitors !== "number") return null;
+  const to = (ids: string[]) => { const n = api.nav.find((x) => ids.some((id) => x.from.includes(id) || x.id === id)); return n ? () => api.go(n.id) : undefined; };
+  const change = s.prevVisitors > 0 ? Math.round(((s.visitors - s.prevVisitors) / s.prevVisitors) * 100) : null;
+  const tiles: { k: string; n: number; label: string; sub?: string; tone?: string; run?: () => void }[] = [
+    { k: "v", n: s.visitors, label: "Visitors, last 7 days", sub: change === null ? (s.visitors ? "None in the 7 days before" : "") : change === 0 ? "The same as the 7 days before" : `${change > 0 ? "Up" : "Down"} ${Math.abs(change)}% on the 7 days before`, tone: change !== null && change > 0 ? "text-emerald-300" : change !== null && change < 0 ? "text-amber-300" : "", run: to(["analytics"]) },
+    ...(s.live > 0 ? [{ k: "l", n: s.live, label: s.live === 1 ? "Person on your site now" : "People on your site now", run: to(["analytics"]) }] : []),
+    ...(kind === "events" && typeof s.regs === "number" ? [{ k: "r", n: s.regs, label: "Registrations, last 7 days", run: to(["enquiries"]) }] : []),
+    ...((kind === "store" || kind === "restaurant") && typeof s.orders === "number" ? [{ k: "o", n: s.orders, label: "Orders, last 7 days", run: to(["purchased"]) }] : []),
+    ...(kind !== "store" && typeof s.enquiries === "number" ? [{ k: "e", n: s.enquiries, label: kind === "events" ? "Messages, last 7 days" : "Enquiries, last 7 days", run: to(["enquiries"]) }] : []),
+  ];
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="The last 7 days">
+      {tiles.slice(0, 4).map((t) => { const body = <><span className="block text-[26px] font-extrabold leading-none tracking-tight text-ink-100 tabular-nums">{t.n.toLocaleString()}</span><span className="mt-1.5 block text-[13px] font-semibold text-ink-200">{t.label}</span>{t.sub && <span className={`mt-0.5 block text-[12px] ${t.tone || "text-ink-400"}`}>{t.sub}</span>}</>;
+        return <li key={t.k} className="min-w-0">{t.run ? <button type="button" onClick={t.run} className="card block h-full w-full p-4 text-left transition hover:border-brand-400/60">{body}</button> : <div className="card h-full p-4">{body}</div>}</li>; })}
+    </ul>
+  );
+}
+
+export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour = true, cf, account }: { /** The site's database on Cloudflare, when it has one: its last 7 days are shown. */ cf?: { api: string; site: string } | null; /** The Studio only: the hosting account the numbers are read through. */ account?: string; tpl: TemplateDef; draft: any; api: HomeApi; name: string; /** "saved": the Studio's project editor (saved in the Studio, published from its tools). */ state: "dirty" | "draft" | "live" | "saved"; /** The live site ("./" beside a site's own admin); null: no such row. */ viewUrl?: string | null; /** Offer the site admin's quick tour. */ tour?: boolean }) {
   const ids = new Set(api.nav.map((n) => n.id)), inMenu = new Set(api.nav.flatMap((n) => n.from)), words = firstWords(tpl, draft, inMenu);
   const h = new Date().getHours(), hello = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   // What the site still lacks: only the settings this website type has (and this admin shows) are listed.
@@ -62,6 +95,7 @@ export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour =
         <h2 className="text-2xl font-extrabold tracking-tight">{hello}</h2>
         <p className="mt-1 text-sm text-ink-300"><b className="text-ink-100">{name}</b> · {state === "dirty" ? "You have changes that aren't saved yet." : state === "draft" ? "A saved draft is waiting. Visitors see it once you press Save & publish." : state === "saved" ? "Everything is saved in the Studio. Publish it from the tools at the top." : "Everything is published. What visitors see is what you see here."}</p>
       </header>
+      {cf && <HomeNumbers cf={cf} account={account} kind={tpl.id} api={api} />}
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {words && box("Your words", "The lines visitors read first. Change them right here.", <>
           <div className="flex min-w-0 flex-col gap-4">{words.fields.map((f, i) => <FieldView key={i} f={f} obj={draft} base={"home-" + words.cat.id} />)}</div>

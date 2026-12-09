@@ -8,6 +8,7 @@ import { INDIAN_LOOKS, indianTheme, spreadPick } from "./indian";
 import { ANIM_TAG, tagAnimated, themeAnimValues } from "./animthemes";
 import { type Axis, type Theme, FX_KEYS, onColor, DISPLAY_FONTS, BODY_FONTS } from "./catalog";
 import { LOOK_AXIS, LOOK_TAGS, lookOk, lookTheme } from "./looks";
+import { EFF, EFFORTLESS_TAG, effortlessPick as pick } from "./effortless";
 
 export const REST_AXES: Record<string, Axis> = {
   look: LOOK_AXIS,
@@ -28,7 +29,7 @@ export const REST_AXES: Record<string, Axis> = {
   width: { key: "width", label: "Page width", options: [["normal", "Standard"], ["wide", "Wide"], ["narrow", "Narrow"], ["xwide", "Extra wide"], ["full", "Full, edge to edge"]] },
 };
 
-export const REST_TAGS = ["Classic", "Modern", "Light", "Dark", "Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Festive", ANIM_TAG, "Dessert", "Family", "Warm", "Fresh", "Bold", "Minimal", "Luxury", "Rustic", "Brewery", "Cloud kitchen", "Picaffectz", ...LOOK_TAGS];
+export const REST_TAGS = [EFFORTLESS_TAG, "Classic", "Modern", "Light", "Dark", "Fine dining", "Café", "Bistro", "Bakery", "Bar", "Grill", "Seafood", "Indian", "Italian", "Asian", "Vegan", "Street food", "Festive", ANIM_TAG, "Dessert", "Family", "Warm", "Fresh", "Bold", "Minimal", "Luxury", "Rustic", "Brewery", "Cloud kitchen", "Picaffectz", ...LOOK_TAGS];
 /** Headline fonts the restaurant site can load (the shared list plus a few made for menus and signs). */
 export const REST_DISPLAY_FONTS = [...DISPLAY_FONTS, ...["Marcellus", "Cinzel", "Abril Fatface", "Yeseva One", "Prata", "Italiana", "Philosopher", "Bodoni Moda", "Spectral", "Alfa Slab One", "Righteous", "Caveat", "Jost", "Raleway", "Quicksand"].filter((f) => !DISPLAY_FONTS.includes(f))];
 export const REST_BODY_FONTS = [...BODY_FONTS, ...["Mulish", "Jost", "Raleway", "Quicksand", "Spectral"].filter((f) => !BODY_FONTS.includes(f))];
@@ -221,7 +222,7 @@ const lumHex = (h: string) => {
 const NO_FX = Object.fromEntries(FX_KEYS.map((k) => [k, "none"])) as Theme["fx"];
 
 export type RestTheme = Theme & { rest: { bands: string; menuStyle: string; divider: string; ornament: string; gallery: string } };
-const REST_BASE: RestTheme[] = ROWS.map(([slug, name, tags, cols, display, body, radius, style, blurb, extra]) => {
+const fromRow = ([slug, name, tags, cols, display, body, radius, style, blurb, extra]: Row): RestTheme => {
   const c = cols.split(" "), s = style.split(" ");
   if (c.length !== 9 || s.length !== 15) throw new Error("Bad restaurant theme row: " + slug);
   const [layout, nav, cards, buttons, heading, shead, pattern, bands, heroArt, motionStyle, width, menuStyle, divider, ornament, gallery] = s;
@@ -237,7 +238,8 @@ const REST_BASE: RestTheme[] = ROWS.map(([slug, name, tags, cols, display, body,
     fx: x.length ? { cursor: x[0], loader: x[1], textfx: x[2], hoverfx: x[3], scrollfx: x[4], overlay: x[5] } : NO_FX,
     motif: x[7] || "geometric", kit: "classic", ...(x[6] ? { herofx: x[6] } : {}), rest: { bands, menuStyle, divider, ornament, gallery },
   };
-});
+};
+const REST_BASE: RestTheme[] = ROWS.map(fromRow);
 
 /** A Neumorphism and a Spatial UI theme for every kind of place, built on that kind's first theme. They come last, so the
  *  existing codes (R-xxx) never move. */
@@ -248,7 +250,21 @@ export const REST_THEMES: RestTheme[] = [...REST_BASE.map((t) => ({ ...t })), ..
   return (["neu", "spatial"] as const).map((l) => lookTheme(base, l, `rest-${l}-${kslug(kind)}`, `${kind} · ${l === "neu" ? "Neumorphism" : "Spatial UI"}`, [kind], l === "spatial" ? true : base.dark));
 }),
 // Indian-made looks (themes/indian.ts), each on a different restaurant theme's structure; last, so the codes never move.
-...INDIAN_LOOKS.map((s, i) => indianTheme(spreadPick(REST_BASE, i, 11, 2), s, `rest-in-${s.key}`, s.name, ["Indian"]))];
+...INDIAN_LOOKS.map((s, i) => indianTheme(spreadPick(REST_BASE, i, 11, 2), s, `rest-in-${s.key}`, s.name, ["Indian"])),
+// The Effortless genre (themes/effortless.ts): 50 simple, modern looks with calm menus and gentle motion; last, so codes never move.
+...EFF.map((e) => {
+  const i = e.i, o = (k: string) => REST_AXES[k].options;
+  const style = [
+    pick(o("layout"), ["split", "center", "editorial", "framed", "poster"], i, 3), pick(o("nav"), ["bar", "float", "line", "center", "stack", "pills", "glass"], i, 1, 2),
+    pick(o("cards"), ["outline", "flat", "elevated", "glass", "lined", "accent"], i, 5, 1), pick(o("buttons"), ["pill", "rounded", "outline", "underline"], i, 1, 1),
+    pick(o("heading"), ["normal", "serif", "light"], i, 1, 1), pick(o("shead"), ["label", "line", "center", "bar", "ornament"], i, 3, 2), pick(o("pattern"), ["none", "tint", "paper", "linen"], i, 3),
+    pick(o("bands"), ["soft", "none", "lines", "tint", "gradient", "dots"], i, 2, 3), pick(o("heroArt"), ["default", "frame", "round", "arch", "offset", "circle"], i, 5, 2),
+    pick(o("motionStyle"), ["fade", "rise"], i, 1), pick(o("width"), ["normal", "wide", "narrow"], i, 1, 2),
+    pick(o("menuStyle"), o("menuStyle").map(([v]) => v), i, 3, 1), pick(o("divider"), ["none", "wave", "scallop", "slant"], i, 1, 1),
+    pick(o("ornament"), ["none", "leaf", "dots", "diamond", "star", "sun"], i, 5), pick(o("gallery"), o("gallery").map(([v]) => v), i, 1, 2),
+  ].join(" ");
+  return fromRow(["eff-" + e.slug, e.name, e.tags.join(" "), Object.values(e.colors).join(" "), e.display, e.body, e.radius, style, e.blurb]);
+})];
 
 // No two restaurant themes share a layout (colours and fonts aside): later look-alikes get a different frame, menu style, gallery…
 diversify(REST_THEMES, (t) => [t.look, t.style.layout, t.style.heroArt, t.style.nav, t.rest.menuStyle, t.rest.divider, t.rest.gallery, t.style.cards, t.style.shead].join(" "),

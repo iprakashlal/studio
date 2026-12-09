@@ -5,6 +5,7 @@ import { EVERY_THEME as ALL_THEMES, THEMES, type Theme } from "./catalog";
 import { BIZ_CODES, BIZ_THEMES } from "./business";
 import { REST_CODES, REST_THEMES } from "./restaurant";
 import { EVT_CODES, EVT_THEMES } from "./events";
+import { EFF } from "./effortless";
 
 export const THEME_CODES: Record<string, string> = {
   "velocity": "T-01",
@@ -279,6 +280,9 @@ export const THEME_CODES: Record<string, string> = {
   "shop-colorblock": "T-270",
   "shop-colorblock-berry": "T-271",
 };
+
+// The Effortless genre (themes/effortless.ts), in its order: T-272 to T-321.
+EFF.forEach((e) => { THEME_CODES["eff-" + e.slug] = "T-" + (272 + e.i); });
 
 /** The ID shown for a theme, e.g. "T-07". Themes without an ID yet fall back to their slug. */
 export const themeCode = (t: Pick<Theme, "id">) => THEME_CODES[t.id] ?? BIZ_CODES[t.id] ?? REST_CODES[t.id] ?? EVT_CODES[t.id] ?? t.id.toUpperCase();

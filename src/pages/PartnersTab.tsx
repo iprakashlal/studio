@@ -176,7 +176,7 @@ function AddPartner({ nf, setNf, session, index, partner, myEmail, onDone, onCan
     <section className="card flex flex-col gap-4 p-5" aria-label="Add a client Studio">
       <div className="flex items-center"><h3 className="text-[15px] font-extrabold">{from ? `Move ${from.name}'s Studio` : "Add a client Studio"}</h3><button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={onCancel}>Cancel</button></div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Client or company name" htmlFor="pt-name"><input id="pt-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Advisory" /></Field>
+        <Field label="Client or company name" htmlFor="pt-name"><input id="pt-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Client or company name" /></Field>
         <Field label="Client emails (they sign in with these)" htmlFor="pt-emails" hint="Comma-separated. Each becomes an owner of their Studio."><input id="pt-emails" className="input" value={clients} onChange={(e) => setClients(e.target.value)} placeholder="owner@acme.com" /></Field>
         <Field label="Studio ID" htmlFor="pt-id"><input id="pt-id" className="input font-mono" value={id} onChange={(e) => setId(slug(e.target.value))} /></Field>
         <Field label="Address" htmlFor="pt-site" hint={site ? (pagesKind === "netlify" ? `${site}.netlify.app` : `${site}.<account>.workers.dev`) : ""}><input id="pt-site" className="input font-mono" value={site} onChange={(e) => setSite(slug(e.target.value))} /></Field>

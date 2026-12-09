@@ -155,7 +155,7 @@ const schema: Category[] = [
     id: "about", label: "Our story", group: "Pages", sub: "Sections", desc: "Who you are and how it began.",
     cards: [
       { title: "Story", fields: [g2({ t: "text", path: "about.eyebrow", label: "Small label above" }, { t: "text", path: "about.title", label: "Heading", ml: true }), { t: "textarea", path: "about.body", label: "Story", rows: 6, hint: "Leave an empty line between paragraphs." },
-        g2({ t: "text", path: "about.signature", label: "Signed by (optional)", ph: "Meera & Arjun, founders" }), { t: "image", path: "about.image", label: "Photo (optional)", hint: "It takes the hero's picture frame." }] },
+        g2({ t: "text", path: "about.signature", label: "Signed by (optional)", ph: "The founders' names" }), { t: "image", path: "about.image", label: "Photo (optional)", hint: "It takes the hero's picture frame." }] },
       { title: "Figures", fields: [{ t: "list", path: "about.facts", max: 4, title: (it) => `${it.value || ""} · ${it.label || ""}`, add: () => ({ value: "10+", label: "New figure" }), item: [g2({ t: "text", path: "value", label: "Figure" }, { t: "text", path: "label", label: "Label" })] }] },
     ],
   },

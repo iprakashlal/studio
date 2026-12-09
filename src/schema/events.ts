@@ -90,7 +90,7 @@ const schema: Category[] = [
   {
     id: "team", label: "Line-up", group: "Event", desc: "The people on stage: speakers, artists, hosts, judges, chefs…",
     cards: [head("team"), { title: "People", fields: [{ t: "list", path: "team.members", max: 60, title: (it) => `${it.name}${it.role ? " · " + it.role : ""}`, add: () => ({ name: "New person", role: "", topic: "", photo: null, bio: "", linkedin: "" }),
-      item: [g2({ t: "text", path: "name", label: "Name" }, { t: "text", path: "role", label: "Who they are", ph: "Founder, Vertex Labs" }), { t: "text", path: "topic", label: "What they're doing here (optional)", ph: "Keynote: Products people keep" }, { t: "image", path: "photo", label: "Photo (optional)" }, { t: "textarea", path: "bio", label: "Short bio (optional)", rows: 2 }, { t: "text", path: "linkedin", label: "Link (optional)", check: "https" }] }] }],
+      item: [g2({ t: "text", path: "name", label: "Name" }, { t: "text", path: "role", label: "Who they are", ph: "Their role and company" }), { t: "text", path: "topic", label: "What they're doing here (optional)", ph: "Keynote: Products people keep" }, { t: "image", path: "photo", label: "Photo (optional)" }, { t: "textarea", path: "bio", label: "Short bio (optional)", rows: 2 }, { t: "text", path: "linkedin", label: "Link (optional)", check: "https" }] }] }],
   },
   {
     id: "register", label: "Registration", group: "Event", desc: "The registration page: what kind it is, the tickets or categories and their prices, and what the form asks.",

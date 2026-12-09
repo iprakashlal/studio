@@ -60,7 +60,9 @@ function bigCard(fields: any[]): boolean {
   return walk(fields || []) || n > 6;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands }: {
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands, flow }: {
+  /** The site admin's layout: the menu, then the site, then this form on the right ("side"), or the form using the whole width ("whole": the preview is put away). The form is flat: plain headings, nothing folds. */
+  flow?: "side" | "whole";
   /** Search first (Ctrl+K): the admin's own actions (save, publish…) offered beside every section and setting. Given: the palette is on. */
   commands?: Command[];
   tpl: TemplateDef;
@@ -233,7 +235,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   return (
     <Ctx.Provider value={ctx}>
       {commands && <CommandPalette index={index} commands={commands} onPick={pick} />}
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className={`flex min-h-0 flex-1 flex-col md:flex-row ${flow ? "lg:contents" : ""}`}>
         <div className="flex flex-none items-center gap-1.5 border-b border-ink-700 bg-ink-900 p-2 md:hidden" aria-label="Section">
           <button type="button" className="btn btn-sm flex-none px-3 text-base" aria-label="Previous section" disabled={at <= 0} onClick={() => step(-1)}>‹</button>
           <button type="button" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-ink-600 bg-ink-950 px-3 py-1.5 text-left">
@@ -242,7 +244,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
           </button>
           <button type="button" className="btn btn-sm flex-none px-3 text-base" aria-label="Next section" disabled={at < 0 || at >= flat.length - 1} onClick={() => step(1)}>›</button>
         </div>
-        <nav ref={navRef} aria-label="Content categories" className={`scroll-thin ${sheet ? "fixed inset-0 z-[80] flex" : "hidden"} flex-none flex-col gap-1 overflow-y-auto bg-ink-900 p-3 md:static md:z-auto md:flex md:border-r md:border-ink-700 ${drawer && !wide ? "md:w-[64px] md:p-2" : "md:w-60"}`}>
+        <nav ref={navRef} aria-label="Content categories" className={`scroll-thin ${sheet ? "fixed inset-0 z-[80] flex" : "hidden"} flex-none flex-col gap-1 overflow-y-auto bg-ink-900 p-3 md:static md:z-auto md:flex md:border-r md:border-ink-700 ${flow ? "lg:order-1" : ""} ${drawer && !wide ? "md:w-[64px] md:p-2" : "md:w-60"}`}>
           <div className="sticky -top-3 z-10 -mx-3 -mt-3 flex-none bg-ink-900 px-3 pb-1 pt-3">
             <div className="mb-2 flex items-center md:hidden"><b className="flex-1 text-base font-extrabold">All sections</b><button type="button" className="btn btn-sm" onClick={() => setSheet(false)}>Close</button></div>
             <label className="sr-only" htmlFor="menu-search">Search the settings</label>
@@ -288,7 +290,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
             </div>
           ); })}
         </nav>
-        <div ref={scroller} className="scroll-thin min-w-0 flex-1 overflow-y-auto">
+        <div ref={scroller} data-tour="form" className={`scroll-thin min-w-0 flex-1 overflow-y-auto ${flow ? "lg:order-3" : ""} ${flow === "side" ? "lg:w-[38%] lg:min-w-[380px] lg:max-w-[540px] lg:flex-none" : ""}`}>
           <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
             <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>
               <h2 className="text-lg font-extrabold">{only ? only.label : entry?.label}</h2>
@@ -307,12 +309,12 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                 {kinds.map(([k, label]) => { const n = all.filter((x) => cardTab(x.card.title) === k).length, on = k === curTab; return <button key={k} type="button" role="tab" aria-selected={on} onClick={() => setTabSel((m) => ({ ...m, [tabKey]: k }))}
                   className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13.5px] font-semibold transition ${on ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-100"}`}>{label}<span className={`rounded-full px-1.5 text-[11px] font-bold ${on ? "bg-brand-500/25 text-brand-200" : "bg-ink-800 text-ink-400"}`}>{n}</span></button>; })}
               </div> : null;
-              return <>{tabBar}<div role={tabbed ? "tabpanel" : undefined} className={`grid min-w-0 items-start gap-4 ${twoCol ? "grid-cols-2" : "grid-cols-1"} ${full ? "xl:col-span-2" : ""}`}>{inTab.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !!shut[ck] && !only; return (
-              <section key={from + ":" + card.title} className={`card flex min-w-0 flex-col gap-4 p-4 sm:p-5 ${twoCol && span[ci] ? "col-span-2" : ""}`}>
-                <h3 className="text-[15px] font-extrabold"><button type="button" className="-m-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left hover:bg-ink-800/60" aria-expanded={!closed} onClick={() => fold(ck)}>
+              return <>{tabBar}<div role={tabbed ? "tabpanel" : undefined} className={`grid min-w-0 items-start gap-4 ${twoCol ? "grid-cols-2" : "grid-cols-1"} ${full ? "xl:col-span-2" : ""}`}>{inTab.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !flow && !!shut[ck] && !only; return (
+              <section key={from + ":" + card.title} className={`${flow === "side" ? "flat-sec flex min-w-0 flex-col gap-4 pb-2" : "card flex min-w-0 flex-col gap-4 p-4 sm:p-5"} ${twoCol && span[ci] ? "col-span-2" : ""}`}>
+                {flow ? <h3 className={flow === "side" ? "flat-head sticky top-0 z-[5] -mx-4 border-y border-ink-700/80 px-4 py-2 text-[12.5px] font-extrabold tracking-wide text-ink-200 sm:-mx-6 sm:px-6" : "text-[15px] font-extrabold"}>{card.title}</h3> : <h3 className="text-[15px] font-extrabold"><button type="button" className="-m-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left hover:bg-ink-800/60" aria-expanded={!closed} onClick={() => fold(ck)}>
                   <span className="min-w-0 flex-1">{card.title}</span>
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 flex-none text-ink-400 transition-transform ${closed ? "" : "rotate-180"}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
-                </button></h3>
+                </button></h3>}
                 <div className={closed ? "hidden" : "flex min-w-0 flex-col gap-4"}>
                 <DefaultsLock root={draft} secs={secs} quiet={quiet} onChange={onChange} site={site}>{(use) => {
                   if (!use) return card.fields.map((f, i) => <FieldView key={i} f={f} obj={draft} base={from} />);

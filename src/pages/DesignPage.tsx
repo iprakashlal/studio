@@ -1639,6 +1639,9 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const stopped = !!t && t.plan === "self" && !t.deployed && (!!autoErr || t.auto?.state === "failed"), building = !!t && t.plan === "self" && !t.deployed && !stopped;
   const eta = useEta(autoPct, building);
   useBuildTab({ building, pct: autoPct, online: !!t?.deployed, name: t?.name || "Your website" });
+  // The build's code is fetched as soon as a website that isn't online yet is opened, not when Proceed (or a payment) starts
+  // it: a Studio update in between would otherwise leave this page asking for a file that no longer exists, and reloading.
+  useEffect(() => { if (t && !t.deployed) import("../lib/diyauto").catch(() => {}); }, [!!t, t?.deployed]);
   const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
   const openDesign = async () => {
     if (!t?.design) return; setOpening(true);

@@ -27,7 +27,7 @@ function firstWords(tpl: TemplateDef, draft: any, shown: Set<string>) {
   return out.length ? { cat, fields: out } : null;
 }
 
-export function AdminHome({ tpl, draft, api, name, state }: { tpl: TemplateDef; draft: any; api: HomeApi; name: string; state: "dirty" | "draft" | "live" }) {
+export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour = true }: { tpl: TemplateDef; draft: any; api: HomeApi; name: string; /** "saved": the Studio's project editor (saved in the Studio, published from its tools). */ state: "dirty" | "draft" | "live" | "saved"; /** The live site ("./" beside a site's own admin); null: no such row. */ viewUrl?: string | null; /** Offer the site admin's quick tour. */ tour?: boolean }) {
   const ids = new Set(api.nav.map((n) => n.id)), inMenu = new Set(api.nav.flatMap((n) => n.from)), words = firstWords(tpl, draft, inMenu);
   const h = new Date().getHours(), hello = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   // What the site still lacks: only the settings this website type has (and this admin shows) are listed.
@@ -60,7 +60,7 @@ export function AdminHome({ tpl, draft, api, name, state }: { tpl: TemplateDef; 
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-5 px-4 py-6 sm:px-6" data-tour="home-page">
       <header>
         <h2 className="text-2xl font-extrabold tracking-tight">{hello}</h2>
-        <p className="mt-1 text-sm text-ink-300"><b className="text-ink-100">{name}</b> · {state === "dirty" ? "You have changes that aren't saved yet." : state === "draft" ? "A saved draft is waiting. Visitors see it once you press Save & publish." : "Everything is published. What visitors see is what you see here."}</p>
+        <p className="mt-1 text-sm text-ink-300"><b className="text-ink-100">{name}</b> · {state === "dirty" ? "You have changes that aren't saved yet." : state === "draft" ? "A saved draft is waiting. Visitors see it once you press Save & publish." : state === "saved" ? "Everything is saved in the Studio. Publish it from the tools at the top." : "Everything is published. What visitors see is what you see here."}</p>
       </header>
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {words && box("Your words", "The lines visitors read first. Change them right here.", <>
@@ -82,8 +82,8 @@ export function AdminHome({ tpl, draft, api, name, state }: { tpl: TemplateDef; 
         {box("Quick jobs", "", <ul className="-mx-2.5 flex flex-col">
           {look && row("look", "theme", "Change the look", "Theme, colours and layout", () => api.go(look.id))}
           {row("find", "search", "Find any setting", "Type a word, like “phone” or “logo”", openPalette, PALETTE_KEYS)}
-          {row("view", "domain", "View your site", "Opens the live site in a new tab", () => { window.open("./", "_blank", "noopener"); })}
-          {row("tour", "help", "Take the quick tour", "A look around the admin", () => tourPref.replay())}
+          {viewUrl && row("view", "domain", "View your site", "Opens the live site in a new tab", () => { window.open(viewUrl, "_blank", "noopener"); })}
+          {tour && row("tour", "help", "Take the quick tour", "A look around the admin", () => tourPref.replay())}
         </ul>)}
       </div>
     </div>

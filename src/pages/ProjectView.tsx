@@ -40,7 +40,9 @@ import { GoogleReviewsDialog } from "./GoogleReviewsDialog";
 import { GitHubPublishAccount } from "./GitHubAccount";
 import { ensurePages, ensureRepo, ghPublish } from "../lib/ghpublish";
 import { LiveSitesDialog } from "./LiveSites";
-import { Editor } from "../editor/Editor";
+import { AT_HOME, Editor, HOME_EVENT } from "../editor/Editor";
+import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalette";
+import { AdminHome } from "../site-admin/AdminHome";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
 import { useAssetMap } from "../editor/useAssets";
@@ -193,7 +195,11 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   useEffect(() => () => setPageLook(null), []);
 
   // This project's preview link (Settings → Publish & tools → Preview link), when the Studio is kept in Cloudflare.
-  const [openCat, setOpenCat] = useState("");
+  const [openCat, setOpenCat] = useState(AT_HOME); // the editor opens on Home (see AdminHome)
+  // The same layout as a site's own admin: the menu, the site, then a flat form; site-wide settings as one open page (the
+  // preview steps aside there until "Settings: with preview" is pressed, for this visit).
+  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false);
+  const onCat = useCallback((id: string, settings?: boolean) => { setOpenCat(id); if (settings !== undefined) setSetts(settings); }, []);
   const [pv, setPv] = useState<PreviewState>(null), pvDb = useRef<{ api: string; studio: string } | null>(null);
   useEffect(() => { if (studio.repo.demo) return; loadStudioHost().then(async (h) => { if (!h || h.kind !== "cloudflare") return; pvDb.current = { api: h.api, studio: h.studio }; setPv(await pvGet(h.api, h.studio, project.id).catch(() => null)); }).catch(() => {}); }, [project.id]);
   // Ctrl+S (⌘S on a Mac) saves, as in any editor, instead of the browser saving the page as a file.
@@ -334,6 +340,17 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // _wallHost: where the social wall's own feed is (this project's database), so the preview can fill the wall as the live site will. It is not saved.
   const wallHost = studioApi ? { api: studioApi, site: wallSid(project.id) } : project.host?.cf ? { api: project.host.cf.api, site: project.host.cf.site } : null;
   const previewContent = useMemo(() => (draft ? { ...draft, poweredBy: { ...(draft.poweredBy || {}), design: currentBadge() }, ...(wallHost ? { _wallHost: wallHost } : {}) } : draft), [draft, v, index.badge, wallHost?.api, wallHost?.site]);
+  const wide = pvOn && (openCat === AT_HOME || (setts && !settsPv));
+  // Search first (Ctrl+K): the editor's actions and the project's tools, beside every section and setting.
+  const cmdRef = useRef<Record<string, () => void>>({});
+  cmdRef.current = { home: () => dispatchEvent(new CustomEvent(HOME_EVENT)), save: () => { if (dirty && !saving) save(); else toast("Nothing new to save."); }, preview: togglePreview, ...Object.fromEntries(tools.map((t) => ["tool:" + t.id, () => setModal(t.id)])) };
+  const cmdKey = tools.map((t) => t.id + ":" + t.label).join("|");
+  const commands = useMemo<Command[]>(() => { const c = (id: string) => () => cmdRef.current[id]?.(); return [
+    { id: "home", label: "Go to Home", hint: "The first screen's words, your most-used sections and what's left to finish", run: c("home") },
+    { id: "save", label: "Save", hint: "Saves the project in the Studio", keys: /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘S" : "Ctrl S", run: c("save") },
+    { id: "preview", label: "Show or hide the preview", hint: "The live preview, with the theme and layout settings", run: c("preview") },
+    ...tools.map((t) => ({ id: "tool:" + t.id, label: t.label, hint: t.hint, run: c("tool:" + t.id) })),
+  ]; }, [cmdKey]);
   if (!draft) return <SkelEditor note={[`Loading the ${tpl.name} template`, "Reading the project's content", "Opening the editor and preview"][Math.min(2, openAt)]} />;
 
   const cat = index.categories.find((c) => c.id === project.category);
@@ -357,8 +374,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         {/* The top bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
         <div ref={barRef} className="ml-auto flex flex-wrap justify-end gap-1.5">
           <button type="button" className={`btn btn-sm ${pvOn ? "" : "btn-ghost"}`} aria-pressed={pvOn} onClick={togglePreview} title={pvOn ? "Hide the live preview (the theme and layout settings are hidden with it)" : "Show the live preview, with the theme and layout settings"}>{pvOn ? "Hide preview" : "Show preview"}</button>
+          {pvOn && setts && openCat !== AT_HOME && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={settsPv} onClick={() => setSettsPv((x) => !x)} title={settsPv ? "Settings pages use the whole width again" : "Show the live preview beside these settings"}>{settsPv ? "Settings: whole width" : "Settings: with preview"}</button>}
+          <button type="button" className="btn btn-sm" onClick={openPalette} title={`Find any setting, section or tool (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
           {!pvOn && dirty && !saving && <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button>}
-          {pvOn && <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">
+          {pvOn && !wide && <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>}
@@ -377,11 +396,12 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || !pvOn ? "flex" : "hidden"}`}>
-          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={setOpenCat} noLook={!pvOn} full={!pvOn} />
+        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || !pvOn || wide ? "flex" : "hidden"}`}>
+          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={onCat} noLook={!pvOn} full={!pvOn} flow={!pvOn || wide ? "whole" : "side"} commands={commands}
+            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={project.name} state={dirty ? "dirty" : "saved"} viewUrl={project.host?.url || null} tour={false} />} />
         </div>
-        {pvOn && <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:flex lg:w-[46%] ${pane === "preview" ? "flex flex-1" : "hidden"}`}>
-          <Preview follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}
+        {pvOn && <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
+          <Preview overlay follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}
             actions={dirty && !saving ? <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button> : null} />
         </div>}
       </div>

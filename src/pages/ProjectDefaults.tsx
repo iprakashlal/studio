@@ -16,6 +16,8 @@ import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
 import { Toggle, useToast } from "../ui/kit";
+import { dnaPrefs, setDnaPrefs, type DnaPrefs } from "../themes/dna";
+import { pushPref } from "../lib/prefs";
 import { RichEditor } from "../editor/RichEditor";
 import { StudioEmails } from "./StudioEmails";
 import type { Repo } from "../lib/repo";
@@ -166,9 +168,9 @@ function Body({ kind, sec, S, where, bump, demo }: { kind: string; sec: PdId; S:
 
 /** Project defaults → Studio: what the Studio itself has — its emails, its own pages (privacy, terms…) and the
  *  “Powered by” badge every site shows. */
-const STUDIO_PARTS = [["mail", "Email (Resend)"], ["emails", "Emails"], ["pages", "Pages"], ["badge", "“Powered by” badge"]] as const;
+const STUDIO_PARTS = [["mail", "Email (Resend)"], ["emails", "Emails"], ["pages", "Pages"], ["badge", "“Powered by” badge"], ["dna", "Page DNA"]] as const;
 function StudioTab({ repo, demo, badge, pages, where }: { repo: Repo; demo?: boolean; badge?: ReactNode; pages?: ReactNode; /** The Studio's database (its one Resend is kept there). */ where: Where | null | undefined }) {
-  const parts = STUDIO_PARTS.filter(([k]) => k === "emails" || k === "mail" || (k === "pages" ? pages : badge));
+  const parts = STUDIO_PARTS.filter(([k]) => k === "emails" || k === "mail" || k === "dna" || (k === "pages" ? pages : badge));
   const [part, setPart0] = useState<string>(() => read("site-studio:pd-studio", "emails"));
   const here = parts.some(([k]) => k === part) ? part : "emails";
   const setPart = (k: string) => { setPart0(k); try { localStorage.setItem("site-studio:pd-studio", k); } catch { /* private mode */ } };
@@ -182,6 +184,7 @@ function StudioTab({ repo, demo, badge, pages, where }: { repo: Repo; demo?: boo
       {here === "emails" && <StudioEmails key="studio" repo={repo} demo={demo} group="studio" />}
       {here === "pages" && <div className="max-w-5xl">{pages}</div>}
       {here === "badge" && <div className="max-w-5xl">{badge}</div>}
+      {here === "dna" && <DnaPrefsCard />}
     </div>
   );
 }
@@ -263,5 +266,22 @@ function PkgThemes({ kind, cap, list, label, onChange }: { kind: string; cap: nu
         <ThemeGallery dense chosen={ids} themes={all} tags={TEMPLATES[kind]?.themeTags} onPick={(t) => { if (ids.includes(t.id)) return onChange(ids.filter((x) => x !== t.id)); if (ids.length >= cap) return toast(`${label} allows ${cap} themes. Untick one first, or raise the limit.`); onChange([...ids, t.id]); }} />
       </ThemeDrawer>
     </div>
+  );
+}
+
+/** Project defaults → Studio → Page DNA: whether sites get their theme's layout genes, and whether each site's are its own. */
+function DnaPrefsCard() {
+  const [p, setP] = useState(dnaPrefs);
+  const change = (n: DnaPrefs) => { setP(n); setDnaPrefs(n); pushPref({ dna: n }); };
+  return (
+    <section className="card flex max-w-3xl flex-col gap-4 p-5" aria-label="Page DNA">
+      <div><h3 className="text-[15px] font-extrabold">Page DNA</h3>
+        <p className="mt-1 text-[13.5px] text-ink-300">Seven layout genes that rearrange a site's sections: where titles sit, how cards and lists are laid out, which side pictures are on, their shapes, the rhythm and the edges of sections. Every theme brings its own; each site can change, lock or shuffle them under Theme &amp; layout → Page DNA.</p></div>
+      <Toggle id="dna-on" label="Sites get their theme's Page DNA" checked={p.on} onChange={(v) => change({ ...p, on: v })} />
+      <p className="hint -mt-2">When a theme is picked, and for every new project and DIY website. Off: picking a theme leaves a site's layout as it is (a site can still turn Page DNA on itself).</p>
+      {p.on && <Toggle id="dna-unique" label="Every site unique" checked={p.unique} onChange={(v) => change({ ...p, unique: v })} />}
+      {p.on && <p className="hint -mt-2">The theme's DNA, with four of its genes drawn from the site itself, so sites on the same theme come out different from each other. Off: every site on a theme gets exactly the theme's DNA.</p>}
+      <p className="hint">Sites that already exist keep their layout: nothing changes until a theme is picked or Page DNA is turned on for them.</p>
+    </section>
   );
 }

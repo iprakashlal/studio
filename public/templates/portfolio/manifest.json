@@ -1,7 +1,8 @@
 {
   "files": [
     "index.html",
-    "assets/fx.js", "assets/bill.js",
+    "assets/fx.js",
+    "assets/bill.js",
     "assets/natural.js",
     "assets/herogfx.js",
     "assets/looks.js",
@@ -20,7 +21,8 @@
     "assets/video.js",
     "assets/social.js",
     "assets/wall.js",
-    "README.md"
+    "README.md",
+    "assets/dna.js"
   ],
   "starters": [
     {

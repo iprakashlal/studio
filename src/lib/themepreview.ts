@@ -7,6 +7,8 @@ import { eventThemeValues, type EvtTheme } from "../themes/events";
 import { eventSample } from "./eventcopy";
 import { sampleFor } from "./themesample";
 import { defaultPicture, themePhoto, themePhotosNow } from "./pictures";
+import { themeDnaOf } from "../themes/dnapos";
+import { dnaPrefs } from "../themes/dna";
 
 type Kind = "portfolio" | "store" | "business" | "restaurant" | "events";
 export const values = (k: Kind, t: Theme) => (k === "store" ? storeThemeValues(t) : k === "business" ? businessThemeValues(t) : k === "restaurant" ? restaurantThemeValues(t) : k === "events" ? eventThemeValues(t) : portfolioThemeValues(t));
@@ -19,6 +21,8 @@ export const withTheme = (sample: any, k: Kind, t: Theme) => {
   // The theme as picking it gives it (editor applyTheme): no Theme style left over, natural settings, and a portfolio's
   // hero graphic following the theme, so the card shows what the site will look like.
   const th: any = { ...(sample.theme || {}), ...values(k, t), preset: t.id }; for (const x of ["skin", "genre", "genreAt"]) delete th[x];
+  // Its Page DNA (themes/dna.ts): the card shows the layout the theme brings, unless the Studio switched Page DNA off.
+  { const dna = dnaPrefs().on ? themeDnaOf(t) : null; if (dna) th.dna = dna; else delete th.dna; }
   if (Natural) Object.assign(th, Natural.theme(th));
   const out: any = { ...sample, theme: th };
   if (k === "portfolio" && sample.hero && typeof sample.hero === "object" && /^(|monogram|cards)$/.test(String(sample.hero.graphic || ""))) out.hero = { ...sample.hero, graphic: "theme" };

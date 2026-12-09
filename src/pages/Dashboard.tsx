@@ -1,4 +1,6 @@
 import { sampleFor } from "../lib/themesample";
+import { siteDnaFor } from "../themes/dnapos";
+import { newSeed } from "../themes/dna";
 import { fillPhotos, findPhotos, photosUsed, photoWords } from "../lib/photoset";
 import { eventSample } from "../lib/eventcopy";
 import { DesignsTab, useDrafts } from "./DesignsTab";
@@ -493,7 +495,11 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       { const ev = (th as any)?.evt; if (f.template === "events" && ev?.type) { tpl.prepare?.(content); content = eventSample(content, ev.type, ev.regKind); } }
       // Likewise a business, restaurant, portfolio or shop theme: the new site starts with content for the type its card names.
       if (th && f.template !== "events" && (f.starter || "default") === "default") { tpl.prepare?.(content); content = sampleFor(f.template, content, { ...th, name: f.name.trim() || th.name }); }
-      if (th) content.theme = { ...(content.theme || {}), ...tpl.themeValues(th) };
+      if (th) {
+        content.theme = { ...(content.theme || {}), ...tpl.themeValues(th) };
+        // Page DNA: the theme's layout genes, varied by this site so no two are the same (themes/dna.ts).
+        const seed = newSeed(), dna = siteDnaFor(th, seed); if (dna) { content.theme.dna = dna; content.theme.dnaSeed = seed; }
+      }
       // Real photos for the site's business in its empty picture slots (with the Studio's Unsplash or Pexels key; quietly skipped without one).
       try { const words = photoWords(f.template, th); const r = await findPhotos(words); photosUsed(fillPhotos(content, f.template, { words, src: r.src, list: r.list, at: new Date().toISOString() })); } catch { /* no key yet: the Photos panel in Theme says so */ }
       // The site is called what the project is called (not the sample's "Picaffectz Café"); a portfolio keeps its own (it's a person's name).

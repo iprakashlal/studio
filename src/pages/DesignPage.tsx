@@ -2,7 +2,7 @@ import { StudioPageLinksHere } from "./StudioPage";
 import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
 import { setCurrentBadge } from "../lib/badge";
-import { BW_PAGE_CSS, BuildSteps, BuildView, LP_TAB_CSS, LaunchPost, TellMe, etaText, useBuildTab, useEta, useLaunchSeen } from "./BuildWatch";
+import { BW_PAGE_CSS, BuildSteps, BuildView, GetReady, LP_TAB_CSS, LaunchPost, TellMe, etaText, useBuildTab, useEta, useLaunchSeen } from "./BuildWatch";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
@@ -1669,7 +1669,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   // While it's being built: about how long is left, and the tab shows how far it has got (see BuildWatch).
   const stopped = !!t && t.plan === "self" && !t.deployed && (!!autoErr || t.auto?.state === "failed"), building = !!t && t.plan === "self" && !t.deployed && !stopped;
   const eta = useEta(autoPct, building);
-  const [bwTab, setBwTab] = useState<"site" | "post">("site"), [launchSeen, markLaunch] = useLaunchSeen(t?.num || 0);
+  const [bwTab, setBwTab] = useState<"site" | "ready" | "post">("site"), [launchSeen, markLaunch] = useLaunchSeen(t?.num || 0);
   useBuildTab({ building, pct: autoPct, online: !!t?.deployed, name: t?.name || "Your website" });
   // The build's code is fetched as soon as a website that isn't online yet is opened, not when Proceed (or a payment) starts
   // it: a Studio update in between would otherwise leave this page asking for a file that no longer exists, and reloading.
@@ -1785,10 +1785,11 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {/* Two tabs: their own website filling in (beside the steps and about how long is left), and their launch post. */}
             {t.design && <div role="tablist" aria-label="While it's built" className="inline-flex self-start gap-1 rounded-full border border-ink-700 p-1 text-[13px]">
               <button type="button" role="tab" id="bw-tab-site" aria-controls="bw-panel" aria-selected={bwTab === "site"} onClick={() => setBwTab("site")} className={`rounded-full px-3.5 py-1.5 font-semibold transition ${bwTab === "site" ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Your website</button>
+              <button type="button" role="tab" id="bw-tab-ready" aria-controls="bw-panel" aria-selected={bwTab === "ready"} onClick={() => setBwTab("ready")} className={`rounded-full px-3.5 py-1.5 font-semibold transition ${bwTab === "ready" ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Get ready</button>
               <button type="button" role="tab" id="bw-tab-post" aria-controls="bw-panel" aria-selected={bwTab === "post"} onClick={() => { setBwTab("post"); markLaunch(); }} className={`rounded-full px-3.5 py-1.5 font-semibold transition ${bwTab === "post" ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"} ${launchSeen ? "" : "lp-new"}`}><span aria-hidden className={launchSeen ? "" : "lp-spark"}>✦</span> Your launch post{launchSeen ? "" : <span className="sr-only"> (new)</span>}</button>
             </div>}
-            <div id="bw-panel" role={t.design ? "tabpanel" : undefined} aria-labelledby={t.design ? (bwTab === "post" ? "bw-tab-post" : "bw-tab-site") : undefined}>
-            {bwTab === "post" && t.design ? <LaunchPost t={t} url="" /> : <div className={`grid items-start gap-5 ${t.design ? "md:grid-cols-[minmax(0,1fr)_15.5rem]" : ""}`}>
+            <div id="bw-panel" role={t.design ? "tabpanel" : undefined} aria-labelledby={t.design ? (bwTab === "post" ? "bw-tab-post" : bwTab === "ready" ? "bw-tab-ready" : "bw-tab-site") : undefined}>
+            {bwTab === "post" && t.design ? <LaunchPost t={t} url="" /> : bwTab === "ready" && t.design ? <GetReady t={t} mail={mail} /> : <div className={`grid items-start gap-5 ${t.design ? "md:grid-cols-[minmax(0,1fr)_15.5rem]" : ""}`}>
               <BuildView t={t} pct={autoPct} stopped={stopped} />
               <div className="flex flex-col gap-4">
                 {!stopped && <p className="text-[13.5px] font-semibold text-ink-100" aria-live="off">{etaText(eta, autoPct)}</p>}

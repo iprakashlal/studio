@@ -209,7 +209,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
         </div> : <span className="text-xs font-bold uppercase tracking-wider text-ink-400">Live preview</span>}
         {note && <p role="note" className="m-0 min-w-0 flex-1 basis-[16rem] rounded-lg border border-yellow-400 bg-yellow-200 px-3 py-1.5 text-[12.5px] leading-snug text-yellow-950">{note}</p>}
         {!hidePages && pages.length > 1 && (
-          <select aria-label="Preview page" className="input w-auto max-w-[260px] py-1.5 text-[13px]" value={page} onChange={(e) => go(e.target.value)}>
+          <select aria-label="Preview page" className={`input w-auto max-w-[260px] py-1.5 text-[13px] ${overlay ? "max-md:min-w-0 max-md:flex-1" : ""}`} value={page} onChange={(e) => go(e.target.value)}>
             {!pages.some((p) => p.file === page) && <option value={page}>{rawLabel(page)}</option>}
             {pages.map((p) => <option key={p.file} value={p.file}>{p.label}</option>)}
           </select>
@@ -217,7 +217,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
         {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
         <div className={`${actions ? "" : "ml-auto "}flex flex-wrap gap-1`} role="group" aria-label="Device size">
           {DEVICES.map((d) => (
-            <button key={d.id} type="button" aria-pressed={device === d.id} onClick={() => setDevice(d.id)} className={`btn btn-sm ${device === d.id ? "border-brand-500 text-brand-300" : ""}`}>{d.label}</button>
+            <button key={d.id} type="button" aria-pressed={device === d.id} onClick={() => setDevice(d.id)} className={`btn btn-sm ${overlay ? "max-md:hidden" : ""} ${device === d.id ? "border-brand-500 text-brand-300" : ""}`}>{d.label}</button>
           ))}
           <button type="button" className="btn btn-sm" title="Reload preview" aria-label="Reload preview" onClick={() => go(page)}>↻</button>
           {editable && !overlay && <button type="button" aria-pressed={editOn} onClick={() => setEditOn(!editOn)} title="Point at text or a picture in the preview to see its field; Ctrl+click (⌘+click on a Mac), or press and hold on touch, to open it" className={`btn btn-sm ${editOn ? "border-brand-500 text-brand-300" : ""}`}>✎ Click to edit</button>}
@@ -252,8 +252,11 @@ function clickToEdit(doc: Document, live: Live) {
   };
   // The label only names the field; Ctrl+click (⌘+click on a Mac) on the outlined item opens it. Touch: press and hold.
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), hint = mac ? "⌘+click to edit" : "Ctrl+click to edit";
+  let lastGo = "", lastAt = 0;
   const go = (hit: { path?: string; cat?: string } | null) => {
     if (!hit) return;
+    // (the same thing asked for twice within a moment, a tap that is also a click, opens once)
+    const k = hit.path || "cat:" + hit.cat, now = Date.now(); if (k === lastGo && now - lastAt < 500) return; lastGo = k; lastAt = now;
     parent.dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: hit.path ? { path: hit.path } : { cat: hit.cat } }));
   };
   /** Edit mode (the site admin): what was picked last stays outlined, so the form beside it and the site agree. */
@@ -381,6 +384,7 @@ function clickToEdit(doc: Document, live: Live) {
     if (e.pointerType !== "touch" || !live.current.editOn) return;
     coarse = true; held = false; sx = e.clientX; sy = e.clientY; at(e.clientX, e.clientY, e.target);
     clearTimeout(hold);
+    if (live.current.plain) return; // Edit mode: the tap itself opens the field (the click that follows it)
     hold = w.setTimeout(() => { const hit = resolve(sx, sy, e.target); if (hit) { held = true; go(hit); hide(); } }, 550);
   }, { passive: true });
   doc.addEventListener("pointermove", (e) => { if (e.pointerType === "touch" && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) clearTimeout(hold); }, { passive: true });

@@ -4,7 +4,7 @@ import { BusyOverlay, ProjectMark } from "../ui/BusyOverlay";
 import { setSiteDrawDb } from "../lib/designapi";
 import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
-import { TourHost, tourPref, type TourStep } from "../ui/Tour";
+import { TourHost, tourPref, tourSections, type TourStep } from "../ui/Tour";
 import { brand } from "../lib/brand";
 import { accentFromImage, applyTint, isHex } from "../lib/tint";
 import { CfAccount, CfGate } from "./CfGate";
@@ -31,7 +31,7 @@ import { adminFile, adminHeaders } from "../schema/common";
 import { feedFiles } from "../lib/feeds";
 import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel, siteBase } from "../lib/head";
-import { Editor, HOME_EVENT } from "../editor/Editor";
+import { AT_HOME, Editor, HOME_EVENT, SECTIONS_EVENT } from "../editor/Editor";
 import { AdminHome } from "./AdminHome";
 import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalette";
 import { Preview } from "../editor/Preview";
@@ -118,12 +118,13 @@ markSiteAdmin();
 const TOUR_INTRO: TourStep[] = [
   { title: "Welcome to your site's admin", text: "A look around: where things are, how to change them, then every section of the menu in a line or two, and how to put your changes on the site. Skip any time." },
   { sel: '[data-tour="home-page"]', home: true, later: true, title: "Home", text: "You start here: the lines visitors read first (change them right here), the sections you use most, and a short list of what your site still lacks." },
+  { sel: 'nav[aria-label="Go to"]', title: "Getting around", text: "Home brings you back here. Site shows your website: tap anything on it to change it. Sections lists every part of the admin. Find searches all of it." },
   { sel: '[data-tour="home"]', title: "Back to Home", text: "This button brings you back here from anywhere." },
   { sel: 'nav[aria-label="Content categories"]', title: "The menu", text: "Every part of your site is a section in this list. Pick one and its settings open in the middle." },
   { sel: "#menu-search", title: "Looking for something?", text: "Type a word, like “phone”, “logo” or “hours”, and the menu shows where that setting is." },
   { sel: '[data-tour="find"]', title: "Find anything, from anywhere", text: `Press ${PALETTE_KEYS} (or this button) and type: it finds any setting, any section, and actions like Save or View site.` },
   { sel: '[data-tour="form"]', first: true, later: true, title: "Change things here", text: "Edit the words, photos and choices of the section you picked. Everything is open: nothing to unfold. Nothing goes live yet: you only change a draft of the site." },
-  { sel: '[data-tour="preview"]', later: true, title: "Your site, as you type", text: "Your site shows your changes straight away. Click anything on it to open its setting. On a phone, switch between Edit and Preview at the top." },
+  { sel: '[data-tour="preview"]', later: true, title: "Your site, as you type", text: "Your site shows your changes straight away. Click (or tap) anything on it to open its setting. On a phone, the settings rise from the bottom: pull them up for more room, press Done to put them away." },
   { sel: '[data-tour="editmode"]', later: true, title: "Edit or Browse", text: "Edit: a click on the site opens that setting. Browse: the site works as it does for visitors, so you can follow its links and menus." },
 ];
 const TOUR_OUTRO: TourStep[] = [
@@ -251,10 +252,18 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
   const [pane, setPane] = useState<"edit" | "preview">("edit");
   // Click-to-edit from the preview: on small screens, switch to the editor to show the field.
   useEffect(() => { const on = () => setPane("edit"); addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
+  // On a phone the site fills the screen and the form is a sheet that rises from the bottom (half the height first, the
+  // whole height when pulled up): tap the site, or pick a section, and it opens. Home and Analytics use the whole screen.
+  const [phone, setPhone] = useState(() => matchMedia("(max-width:767px)").matches);
+  useEffect(() => { const m = matchMedia("(max-width:767px)"), on = () => setPhone(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  const [sheet, setSheet] = useState<"closed" | "half" | "full">("closed"), quiet = useRef(0), pull = useRef<number | null>(null), [more, setMore] = useState(false);
+  // (a tap on the site opens the sheet even when its section is already the open one)
+  useEffect(() => { const on = () => { if (Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }; addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
+  const onCat = useCallback((id: string) => { setCat(id); if (id !== AT_HOME && id !== "analytics" && Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }, []);
   const [assets, setAssets] = useState<Record<string, string>>({});
-  const [cat, setCat] = useState("home"); // the admin opens on Home (see AdminHome)
+  const [cat, setCat] = useState(AT_HOME); // the admin opens on Home (see AdminHome)
   // Analytics needs the whole width: the preview steps aside while it is open.
-  const wide = cat === "analytics" || cat === "home";
+  const wide = cat === "analytics" || cat === AT_HOME;
   // The preview can be put away on large screens (remembered on this device); the editor then uses the whole width.
   const [pvOff, setPvOff] = useState(() => { try { return localStorage.getItem("site-admin-pv-off") === "1"; } catch { return false; } });
   const togglePv = () => setPvOff((o) => { try { localStorage.setItem("site-admin-pv-off", o ? "0" : "1"); } catch { /* private mode */ } return !o; });
@@ -508,24 +517,25 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
       <BusyOverlay logo={(() => { const m = draft?.brand?.icon || draft?.brand?.logo, src = m?.path ? img(m) : /^(https:|data:image\/)/i.test(String(m?.url || "")) ? String(m.url) : ""; return src || info.name ? <ProjectMark src={src} name={info.name || ""} /> : <Logo size={20} />; })()} />
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <span className="flex items-center gap-2.5 font-extrabold"><Logo />{info.name}{info.diy && <DiyPill code={info.diy} />}</span>
-        <span className="text-xs text-ink-400">{tpl.name} · Picaffectz Web Studio</span>
+        <span className="text-xs text-ink-400 max-md:hidden">{tpl.name} · Picaffectz Web Studio</span>
         <span className={`ml-1 flex items-center gap-1.5 text-xs ${dirty ? "text-amber-300" : draftSha ? "text-sky-300" : "text-ink-400"}`}><span className={`h-2 w-2 rounded-full ${dirty ? "bg-amber-400" : draftSha ? "bg-sky-400" : "bg-emerald-400"}`} />{saving ? "Saving…" : dirty ? "Unsaved changes" : draftSha ? "Draft saved, not published" : "Published, all saved"}</span>
         {/* The top bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
         <div ref={barRef} className="ml-auto flex flex-wrap justify-end gap-1.5">
-          <div className={`flex rounded-lg border border-ink-600 lg:hidden ${wide ? "hidden" : ""}`} role="group" aria-label="Show">
+          <div className={`flex rounded-lg border border-ink-600 max-md:hidden lg:hidden ${wide ? "hidden" : ""}`} role="group" aria-label="Show">
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>
           {!wide && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={!pvOff} onClick={togglePv} title={pvOff ? "Show the live preview beside the editor" : "Put the preview away and use the whole width for editing"}>{pvOff ? "Show preview" : "Hide preview"}</button>}
-          <button type="button" className="btn btn-sm" data-tour="find" onClick={openPalette} title={`Find any setting, section or action (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
+          <button type="button" className="btn btn-sm max-md:hidden" data-tour="find" onClick={openPalette} title={`Find any setting, section or action (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
           <a className="btn btn-sm" data-tour="view" href="./" target="_blank" rel="noopener">View site ↗</a>
-          <button type="button" role="switch" aria-checked={!!draft.maintenance?.on} className={`btn btn-sm ${draft.maintenance?.on ? "border-amber-400/60 text-amber-200" : ""}`} title="Shows a maintenance page to visitors instead of the site. Takes effect when you publish. Its text is under Publish & admin." onClick={() => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); }}>Maintenance: {draft.maintenance?.on ? "On" : "Off"}</button>
+          <button type="button" role="switch" aria-checked={!!draft.maintenance?.on} className={`btn btn-sm ${phone && !more ? "hidden" : ""} ${draft.maintenance?.on ? "border-amber-400/60 text-amber-200" : ""}`} title="Shows a maintenance page to visitors instead of the site. Takes effect when you publish. Its text is under Publish & admin." onClick={() => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); }}>Maintenance: {draft.maintenance?.on ? "On" : "Off"}</button>
           {dirty || !draftSha
-            ? <button type="button" className="btn btn-sm" disabled={!dirty} onClick={async () => { if (await confirm("Discard unsaved changes?", draftSha ? "The editor goes back to your last saved draft." : "Your edits since the last save will be lost.", "Discard", true)) { setDraft(clone(base)); setV(0); setSavedV(0); } }}>Discard</button>
-            : <button type="button" className="btn btn-sm" disabled={saving} aria-busy={saving} data-busy-label="Deleting the draft…" onClick={dropDraft}>Delete draft</button>}
+            ? <button type="button" className={`btn btn-sm ${phone && !more ? "hidden" : ""}`} disabled={!dirty} onClick={async () => { if (await confirm("Discard unsaved changes?", draftSha ? "The editor goes back to your last saved draft." : "Your edits since the last save will be lost.", "Discard", true)) { setDraft(clone(base)); setV(0); setSavedV(0); } }}>Discard</button>
+            : <button type="button" className={`btn btn-sm ${phone && !more ? "hidden" : ""}`} disabled={saving} aria-busy={saving} data-busy-label="Deleting the draft…" onClick={dropDraft}>Delete draft</button>}
           <button type="button" className="btn btn-sm" data-tour="save" disabled={!dirty || saving} aria-busy={saving} data-busy-label="Saving the draft…" onClick={saveDraft} title="Saves a draft in the site's repository. The live site doesn't change.">Save</button>
           <button type="button" className="btn btn-pri btn-sm" data-tour="publish" disabled={(!dirty && !draftSha) || saving || !mayEdit} aria-busy={saving} data-busy-label="Saving and publishing…" onClick={save} title={mayEdit ? "Makes your changes live." : "Your role can't save changes to this site. Ask its Administrator (Role Management)."}>Save &amp; publish</button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={async () => { if (dirty && !(await confirm("Sign out with unsaved changes?", "Your edits since the last save will be lost.", "Sign out", true))) return; toast("Signed out"); onSignOut(); }} title="Sign out of this site's admin on this device">Sign out</button>
+          {phone && <button type="button" className="btn btn-sm" aria-expanded={more} aria-label={more ? "Fewer buttons" : "More: maintenance, discard, sign out"} onClick={() => setMore(!more)}>{more ? "Less" : "More"}</button>}
+          <button type="button" className={`btn btn-sm btn-ghost ${phone && !more ? "hidden" : ""}`} onClick={async () => { if (dirty && !(await confirm("Sign out with unsaved changes?", "Your edits since the last save will be lost.", "Sign out", true))) return; toast("Signed out"); onSignOut(); }} title="Sign out of this site's admin on this device">Sign out</button>
         </div>
       </header>
       {moved && (
@@ -548,14 +558,33 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
       )}
       <div className="flex min-h-0 flex-1">
         {/* On a laptop or bigger: the menu, then the site, then the form (the editor's own two parts are laid out here, around the site). */}
-        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || wide ? "flex" : "hidden"}`}>
-          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} commands={commands} flow={wide || pvOff ? "whole" : "side"}
+        <div data-tour="edit" className={phone && !wide ? (sheet === "closed" ? "hidden" : `fixed inset-x-0 bottom-0 z-[60] flex min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-ink-600 bg-ink-900 shadow-[0_-12px_40px_rgba(0,0,0,.45)] transition-[height] duration-200 ${sheet === "full" ? "h-[92dvh]" : "h-[56dvh]"}`) : `min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || wide ? "flex" : "hidden"} ${phone ? "pb-14" : ""}`}>
+          {phone && !wide && <div className="flex flex-none items-center gap-2 border-b border-ink-700 px-3 py-1.5">
+            <span className="w-14" />
+            <button type="button" className="mx-auto flex h-7 flex-1 touch-none items-center justify-center" aria-label={sheet === "full" ? "Make the form smaller" : "Make the form bigger"} aria-expanded={sheet === "full"}
+              onPointerDown={(e) => { pull.current = e.clientY; }} onPointerUp={(e) => { const d = pull.current == null ? 0 : e.clientY - pull.current; pull.current = null; setSheet((s) => (d < -30 ? "full" : d > 30 ? (s === "full" ? "half" : "closed") : s === "full" ? "half" : "full")); }}>
+              <span aria-hidden className="h-1.5 w-11 rounded-full bg-ink-500" /></button>
+            <button type="button" className="w-14 text-right text-[14px] font-bold text-brand-300" onClick={() => setSheet("closed")}>Done</button>
+          </div>}
+          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={onCat} full={pvOff && !wide} commands={commands} flow={wide || pvOff ? "whole" : "side"}
             home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={info.name} state={dirty ? "dirty" : draftSha ? "draft" : "live"} />} />
         </div>
-        <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
-          <Preview overlay follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
+        <div data-tour="preview" className={phone ? (wide ? "hidden" : `flex min-h-0 min-w-0 flex-1 flex-col ${sheet === "closed" ? "pb-14" : sheet === "half" ? "pb-[56dvh]" : "pb-14"}`) : `min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
+          <Preview overlay startDevice={phone ? "phone" : "desktop"} follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
         </div>
       </div>
+      {phone && (wide || sheet === "closed") && <nav aria-label="Go to" className="fixed inset-x-0 bottom-0 z-[55] grid h-14 grid-cols-4 border-t border-ink-700 bg-ink-900 pb-[env(safe-area-inset-bottom)]">
+        {([
+          ["Home", cat === AT_HOME, () => dispatchEvent(new CustomEvent(HOME_EVENT)), <><path d="M4 11 12 4l8 7" /><path d="M6 10v9.5h4.5V15h3v4.5H18V10" /></>],
+          ["Site", !wide, () => { if (wide) { const first = tourSections.list.find((x) => x.id !== "help" && x.id !== "analytics")?.id; if (first) { quiet.current = Date.now() + 900; dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { cat: first } })); } } setSheet("closed"); }, <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 9.5h16" /></>],
+          ["Sections", false, () => { if (!wide) setSheet("full"); setTimeout(() => dispatchEvent(new CustomEvent(SECTIONS_EVENT)), wide ? 0 : 60); }, <path d="M9 7h10M9 12h10M9 17h10M5 7h.01M5 12h.01M5 17h.01" />],
+          ["Find", false, openPalette, <><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 4.5 4.5" /></>],
+        ] as const).map(([label, on, run, icon]) => (
+          <button key={label} type="button" aria-current={on ? "page" : undefined} onClick={run} className={`flex flex-col items-center justify-center gap-0.5 text-[11.5px] font-semibold ${on ? "text-brand-300" : "text-ink-300"}`}>
+            <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>{label}
+          </button>
+        ))}
+      </nav>}
       <TourHost intro={TOUR_INTRO} outro={TOUR_OUTRO} />
     </div>
   );

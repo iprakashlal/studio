@@ -143,6 +143,50 @@ const PalSwatch = ({ p }: { p: DiyPalette }) => (
   </span>
 );
 
+/** Settings → DIY Studio → Website addresses: every DIY website on name.<your domain> instead of its workers.dev link. Setting it
+ *  up is done by the Studio's database with the Cloudflare token it keeps for its own account (Administrators only). */
+function SubAddresses() {
+  type Info = { zone: string; on: boolean; at: string | null; sites: number; token: boolean };
+  const [info, setInfo] = useState<Info | null | undefined>(undefined), [zone, setZone] = useState("picaffectz.com"), [busy, setBusy] = useState(""), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const call = async (body?: any) => { const h = await designHost(); if (!h) throw new Error("DIY Studio needs the Cloudflare database."); return cfCall<any>(h.api, `/dq/subzone?scope=${encodeURIComponent("studio:" + h.studio)}`, body ? { method: "POST", body: JSON.stringify(body) } : {}); };
+  useEffect(() => { call().then((i) => { setInfo(i); if (i?.zone) setZone(i.zone); }).catch(() => setInfo(null)); }, []);
+  const run = async (kind: "on" | "off") => {
+    if (kind === "off" && !confirm(`Turn off the ${info?.zone} addresses? Visitors using them will see "There's no website here" until you set them up again. The websites keep their workers.dev links.`)) return;
+    setBusy(kind); setMsg(null);
+    try {
+      const r = await call(kind === "on" ? { zone } : { off: true });
+      setInfo(await call());
+      setMsg({ ok: true, text: kind === "off" ? "Turned off." : `Set up on ${r.zone}. ${r.sites === 1 ? "1 website has" : `${r.sites} websites have`} an address now.${r.kept?.length ? ` Left as they are: ${r.kept.join(", ")}.` : ""}` });
+    } catch (e: any) { setMsg({ ok: false, text: e?.message || "Couldn't do that." }); }
+    setBusy("");
+  };
+  if (info === undefined) return <p className="text-[13px] text-ink-400">Checking…</p>;
+  if (info === null) return <p className="text-[13px] text-ink-400">Website addresses need the Studio's Cloudflare database, updated to the latest version (Settings → Hosting accounts).</p>;
+  return (
+    <div className="flex flex-col gap-3">
+      {info.on
+        ? <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-400/40 bg-emerald-400/5 px-4 py-3">
+            <span className="h-2 w-2 flex-none rounded-full bg-emerald-400" aria-hidden />
+            <p className="min-w-0 flex-1 text-[13.5px] text-ink-200">On: DIY websites open at <b className="text-ink-100">name.{info.zone}</b>. {info.sites === 1 ? "1 website has its address." : `${info.sites} websites have theirs.`}</p>
+            <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => run("on")} title="Runs the setup again: picks up names added to the domain since, and gives addresses to websites that don't have one">{busy === "on" ? "Updating…" : "Update"}</button>
+            <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={() => run("off")}>{busy === "off" ? "Turning off…" : "Turn off"}</button>
+          </div>
+        : <div className="flex flex-wrap items-end gap-3">
+            <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-[13px] font-semibold">Your domain
+              <input className="input text-[13.5px] font-normal" value={zone} onChange={(e) => setZone(e.target.value)} placeholder="picaffectz.com" autoComplete="off" spellCheck={false} />
+            </label>
+            <button type="button" className="btn btn-pri" disabled={!!busy || !zone.trim() || !info.token} onClick={() => run("on")}>{busy === "on" ? "Setting up…" : "Set up addresses"}</button>
+          </div>}
+      {!info.token && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100">The Studio's database has no Cloudflare token for its own account, so it can't set this up. Add one when you update the database (Settings → Hosting accounts).</p>}
+      {msg && <p role="status" className={`rounded-lg border px-3 py-2 text-[13px] ${msg.ok ? "border-emerald-400/40 bg-emerald-400/5 text-emerald-100" : "border-red-400/40 bg-red-400/5 text-red-200"}`}>{msg.text}</p>}
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-[12.5px] leading-relaxed text-ink-400">
+        <li>Each DIY website gets one from its name when it goes online, like <b className="text-ink-300">meera-krishnan.{info.zone || zone || "picaffectz.com"}</b>, and it's shown on Track my web and in the emails.</li>
+        <li>While the website has its own domain connected, its address is off; it comes back if the domain is removed. It's deleted with the project.</li>
+        <li>The domain must be on the same Cloudflare account as the Studio's database, and the token it keeps needs Zone → DNS: Edit and Zone → Workers Routes: Edit for it. Names already in use on the domain (studio, www…) are left as they are.</li>
+      </ul>
+    </div>
+  );
+}
 function Block({ title, note, children, open = true }: { title: string; note?: string; children: React.ReactNode; open?: boolean }) {
   return (
     <details open={open} className="group card overflow-hidden">
@@ -635,6 +679,9 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
               <input id={id + "-msg"} className="input min-w-[12rem] flex-1 py-1.5 text-[13px]" maxLength={80} placeholder={COMING_SOON} value={r?.text || ""} onChange={(e) => setK({ text: e.target.value })} />
             </div>}
           </li>; })}</ul>
+      </Block>
+      <Block title="Website addresses" note="Every DIY website on your own domain, like name.picaffectz.com, instead of its workers.dev link.">
+        <SubAddresses />
       </Block>
       <Block title="Track my web" note="The page where customers follow their website with their DIY number. Put it under maintenance while you work on it: customers see a short card instead, and nothing else changes.">
         <Toggle id="ds-track-off" label="Under maintenance" checked={!!d.track?.off} onChange={(v) => upd({ track: { ...(d.track || {}), off: v || undefined } })} />

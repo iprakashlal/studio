@@ -43,6 +43,10 @@ export const CFDB_TABLES: string[] = [
   // approved, plan, payment, domain…). Kept after the submission becomes a project, so the customer can still follow it.
   "create table if not exists diy_track (studio text not null, num integer not null, qid integer not null default 0, email text not null, name text not null default '', kind text not null default '', data text not null default '{}', created_at text not null, updated_at text not null, primary key (studio, num))",
   "create index if not exists diy_track_q on diy_track (studio, qid)",
+  // DIY website addresses (name.picaffectz.com): each served by forwarding to the site's own workers.dev address. "off" while
+  // the website has its own domain connected (it comes back if the domain is removed); deleted with the project.
+  "create table if not exists subdomains (host text primary key, studio text not null, num integer not null default 0, site text not null default '', target text not null, state text not null default 'on', created_at text not null)",
+  "create index if not exists subdomains_order on subdomains (studio, num)",
   // The customer's change requests on a site Picaffectz edits for them (at most 3), and the Studio's replies.
   "create table if not exists diy_notes (id integer primary key autoincrement, studio text not null, num integer not null, who text not null default 'customer', body text not null, at text not null)",
   "create index if not exists diy_notes_num on diy_notes (studio, num, id)",
@@ -100,7 +104,7 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 196;
+export const CFDB_VERSION = 197;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 

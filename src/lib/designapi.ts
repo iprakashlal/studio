@@ -49,7 +49,7 @@ export type Track = {
   brief?: DiyBrief | null;
   /** When they chose, when a self edit switched to Assist, and (self edit, paid) what switching costs. */
   choiceAt?: string | null; upgradedAt?: string | null; upgrade?: number;
-  /** Declined (the project was deleted), and payment received by the Studio (Proceed instead of paying). */ declined?: string | null; waived?: boolean; /** The package the Studio chose with Payment received. */ waivedPkg?: "basic" | "pro" | "ultimate";
+  /** Declined (the project was deleted), and payment received by the Studio (Proceed instead of paying). */ declined?: string | null; /** Declined, with another website sent with the same email that still exists: the one "Track another website" opens. */ next?: { num: number; code: string; k: string } | null; waived?: boolean; /** The package the Studio chose with Payment received. */ waivedPkg?: "basic" | "pro" | "ultimate";
   /** Assist: when the customer submitted it for release (after it was approved and paid). */ released?: string | null;
 };
 /** A document a customer sent: the details sheet or another document; kept until `exp`, then deleted (`gone`). */

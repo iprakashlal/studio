@@ -2183,7 +2183,12 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   // Declined (its project was deleted, and the submission with it): it can't be opened again by number and email; a page
   // already open (it has the key) is told, so it can show the notice.
   const idx0 = await studioIndex(env, id).catch(() => null);
-  { const dd = diyData(t), gone = dd.declinedAt || (!(await diyAlive(env, id, t, idx0)) ? String(t.updated_at || t.created_at || new Date().toISOString()) : ""); if (gone) { if (email) return err(404, "We couldn't find that. Check the number and the email you used."); return json({ num, code: diyCode(num), k, declined: gone, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null }); } }
+  { const dd = diyData(t), gone = dd.declinedAt || (!(await diyAlive(env, id, t, idx0)) ? String(t.updated_at || t.created_at || new Date().toISOString()) : ""); if (gone) { if (email) return err(404, "We couldn't find that. Check the number and the email you used.");
+    // Another website sent with the same email that still exists: "Track another website" opens it (the next one after this, else the first).
+    let next: any = null;
+    { const rest: any[] = []; for (const o of (((await env.DB.prepare("select num, qid, email, data, created_at, updated_at from diy_track where studio = ? and lower(email) = ? and num <> ? order by num").bind(id, String(t.email).toLowerCase(), num).all().catch(() => ({ results: [] }))).results || []) as any[])) if (await diyAlive(env, id, o, idx0)) rest.push(o);
+      const o = rest.find((x) => +x.num > num) || rest[0]; if (o) next = { num: +o.num, code: diyCode(+o.num), k: await diyKey(env, id, +o.num, String(o.email)) }; }
+    return json({ num, code: diyCode(num), k, declined: gone, ...(next ? { next } : {}), studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null }); } }
   const d = await diyExpire(env, id, num, diyData(t)), sub: any = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
   const pics: Record<string, string[]> = {};
   if (sub) for (const x of ((await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) as any[]) (pics[x.slot] ||= []).push(x.data);

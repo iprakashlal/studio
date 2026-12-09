@@ -2174,7 +2174,14 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   const E = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
   const own = await diyPrices(env, id);
   const gws: string[] = []; for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
+  // Every website sent with the same email (not declined): the page lists them all, so one sign-in shows each of them.
+  const orders: any[] = [];
+  for (const o of (((await env.DB.prepare("select num, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) as any[])) {
+    if (+o.num !== num && diyData(o).declinedAt) continue;
+    orders.push({ num: +o.num, code: diyCode(+o.num), name: String(o.name || ""), kind: String(o.kind || ""), at: o.created_at, k: await diyKey(env, id, +o.num, String(o.email)) });
+  }
   return json({
+    ...(orders.length > 1 ? { orders } : {}),
     code: diyCode(num), num, name: t.name, kind: t.kind, at: t.created_at, k: await diyKey(env, id, num, String(t.email)),
     studio: oneLine(String(E?.name || idx?.brand?.name || "")),
     confirmed: d.confirmedAt || null, deployed: d.deployedAt || null, approved: d.approvedAt && !(d.upgradedAt && String(d.approvedAt) <= String(d.upgradedAt)) ? d.approvedAt : null,

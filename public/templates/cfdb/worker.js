@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 194;
+var CFDB_VERSION = 195;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4437,7 +4437,13 @@ async function diyTrack(env, id, req) {
   const own = await diyPrices(env, id);
   const gws = [];
   for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
+  const orders = [];
+  for (const o of (await env.DB.prepare("select num, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) {
+    if (+o.num !== num3 && diyData(o).declinedAt) continue;
+    orders.push({ num: +o.num, code: diyCode(+o.num), name: String(o.name || ""), kind: String(o.kind || ""), at: o.created_at, k: await diyKey(env, id, +o.num, String(o.email)) });
+  }
   return json({
+    ...orders.length > 1 ? { orders } : {},
     code: diyCode(num3),
     num: num3,
     name: t.name,

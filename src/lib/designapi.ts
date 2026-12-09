@@ -20,6 +20,8 @@ export const submitQuery = (h: DesignHost, b: SubmitBody, member = false) => cfC
 export const diyCode = (n: number | string) => "DIY_" + String(n).replace(/\D/g, "").padStart(4, "0");
 /** What the customer's tracking page shows (worker diyTrack). */
 export type Track = {
+  /** Every website sent with the same email (when there is more than one), each with the key that opens it. */
+  orders?: { num: number; code: string; name: string; kind: string; at: string; k: string }[];
   code: string; num: number; name: string; kind: string; at: string; k: string; studio: string;
   confirmed: string | null; deployed: string | null; approved: string | null;
   /** The website's address, once it's online. */ url: string | null;

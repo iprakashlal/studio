@@ -11,6 +11,15 @@ const tone = (on: boolean) => (on ? "bg-brand-500/15 text-ink-100" : "text-ink-3
 const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 const kept = (k: string) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 
+/** How many things a component lists (services, team members, menu categories…), shown beside its name; 0 when it isn't a list. */
+const LISTS = ["items", "members", "plans", "steps", "logos", "categories", "days", "projects"];
+function countOf(content: any, c: CompDef): number {
+  const o = content?.[c.open || c.id] ?? content?.[c.id];
+  if (Array.isArray(o)) return o.length;
+  if (o && typeof o === "object") for (const k of LISTS) if (Array.isArray(o[k]) && o[k].length && typeof o[k][0] === "object") return o[k].length;
+  return 0;
+}
+
 export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
   tree: Resolved; content: any; /** "page/component" now open ("" for none). */ sel: string;
   onOpen: (page: PageDef | null, c: CompDef) => void; onMore?: (cat: string) => void; onChange: () => void;
@@ -40,16 +49,26 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
         const shown = on.filter((c) => !c.still), still = on.filter((c) => c.still);
         const save = (list: string[]) => { p.order?.set(content, list.concat(order.filter((k) => !list.includes(k)))); onChange(); };
         const move = (id: string, to: number) => { const l = shown.map((c) => c.id), at = l.indexOf(id); if (at < 0 || to < 0 || to >= l.length || at === to) return; l.splice(at, 1); l.splice(to, 0, id); save(l); };
-        const row = (c: CompDef, i: number, movable: boolean) => { const key = p.id + "/" + c.id, on = sel === key; return (
-          <div key={c.id} draggable={movable} onDragStart={(e) => { setDrag(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* some browsers */ } }} onDragEnd={() => { setDrag(null); setOver(null); }}
+        // By finger (or pen): the handle is dragged over another row and let go there. (A mouse uses the browser's own drag.)
+        const dropAt = (x: number, y: number) => { const id = document.elementFromPoint(x, y)?.closest(`[data-comp-page="${p.id}"]`)?.getAttribute("data-comp") || ""; return shown.some((k) => k.id === id) ? id : ""; };
+        const row = (c: CompDef, i: number, movable: boolean) => { const key = p.id + "/" + c.id, on = sel === key, n = countOf(content, c); return (
+          <div key={c.id} data-comp={c.id} data-comp-page={p.id} draggable={movable} onDragStart={(e) => { setDrag(c.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch { /* some browsers */ } }} onDragEnd={() => { setDrag(null); setOver(null); }}
             onDragOver={(e) => { if (movable && drag && drag !== c.id) { e.preventDefault(); setOver(c.id); } }} onDragLeave={() => setOver((o) => (o === c.id ? null : o))} onDrop={(e) => { e.preventDefault(); if (drag) move(drag, i); setDrag(null); setOver(null); }}
-            className={`group/c ml-4 flex items-center rounded-lg ${over === c.id ? "outline-dashed outline-1 outline-brand-400" : ""} ${tone(on)}`}>
-            <span aria-hidden title={movable ? "Drag to move" : c.still ? "Placed by its own setting" : "Always first"} className={`flex-none select-none pl-2 text-[11px] leading-none ${movable ? "cursor-grab text-ink-500" : "text-ink-700"}`}>{movable ? "⋮⋮" : "·"}</span>
-            <button type="button" onClick={() => onOpen(p, c)} aria-current={on ? "page" : undefined} className={`${ROW} min-w-0 flex-1 px-2 py-2 text-[13.5px] font-medium md:py-1.5 md:text-[12.5px]`}><span className="min-w-0 flex-1 truncate">{c.label}</span></button>
-            {(movable || c.flag) && <span className={`flex-none items-center pr-1 ${on ? "flex" : "hidden group-hover/c:flex group-focus-within/c:flex"}`}>
-              {movable && <><button type="button" className="rounded px-1 py-0.5 text-[12px] text-ink-400 hover:bg-ink-700 hover:text-ink-100 disabled:opacity-30" aria-label={`Move ${c.label} up`} title="Move up" disabled={i === 0} onClick={() => move(c.id, i - 1)}>↑</button>
-              <button type="button" className="rounded px-1 py-0.5 text-[12px] text-ink-400 hover:bg-ink-700 hover:text-ink-100 disabled:opacity-30" aria-label={`Move ${c.label} down`} title="Move down" disabled={i === shown.length - 1} onClick={() => move(c.id, i + 1)}>↓</button></>}
-              {c.flag && <button type="button" className="rounded px-1 py-0.5 text-[12px] text-ink-400 hover:bg-ink-700 hover:text-red-300" aria-label={`Take ${c.label} off the ${p.label} page`} title="Take off this page (its content is kept)" onClick={() => { c.flag!.set(content, false); onChange(); }}>✕</button>}
+            className={`group/c ml-4 flex items-center rounded-lg ${over === c.id ? "outline-dashed outline-1 outline-brand-400" : ""} ${drag === c.id ? "opacity-60" : ""} ${tone(on)}`}>
+            <span aria-hidden title={movable ? "Drag to move" : c.still ? "Placed by its own setting" : "Always first"} style={movable ? { touchAction: "none" } : undefined}
+              onPointerDown={(e) => { if (!movable || e.pointerType === "mouse") return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* old browser */ } setDrag(c.id); }}
+              onPointerMove={(e) => { if (e.pointerType === "mouse" || drag !== c.id) return;
+                // near the top or bottom of the list, the list scrolls to bring more rows within reach
+                const box = e.currentTarget.closest("nav"), r = box?.getBoundingClientRect(); if (box && r) { if (e.clientY > Math.min(r.bottom, innerHeight) - 48) box.scrollTop += 14; else if (e.clientY < Math.max(r.top, 0) + 48) box.scrollTop -= 14; }
+                const id = dropAt(e.clientX, e.clientY); setOver(id && id !== c.id ? id : null); }}
+              onPointerUp={(e) => { if (e.pointerType === "mouse" || drag !== c.id) return; const id = dropAt(e.clientX, e.clientY), to = shown.findIndex((k) => k.id === id); if (id && id !== c.id && to >= 0) move(c.id, to); setDrag(null); setOver(null); }}
+              onPointerCancel={() => { setDrag(null); setOver(null); }}
+              className={`flex-none select-none py-2 pl-2 text-[11px] leading-none [@media(pointer:coarse)]:px-2.5 [@media(pointer:coarse)]:text-[15px] ${movable ? "cursor-grab text-ink-500" : "text-ink-700"}`}>{movable ? "⋮⋮" : "·"}</span>
+            <button type="button" onClick={() => onOpen(p, c)} aria-current={on ? "page" : undefined} className={`${ROW} min-w-0 flex-1 px-2 py-2 text-[13.5px] font-medium md:py-1.5 md:text-[12.5px]`}><span className="min-w-0 flex-1 truncate">{c.label}</span>{n > 0 && <span className="flex-none text-[11px] font-semibold text-ink-500" title={`${n} in ${c.label}`}>{n}</span>}</button>
+            {(movable || c.flag) && <span className={`flex-none items-center pr-1 ${on ? "flex" : "hidden group-hover/c:flex group-focus-within/c:flex [@media(pointer:coarse)]:flex"}`}>
+              {movable && <><button type="button" className="rounded px-1 py-0.5 text-[12px] [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:text-[15px] text-ink-400 hover:bg-ink-700 hover:text-ink-100 disabled:opacity-30" aria-label={`Move ${c.label} up`} title="Move up" disabled={i === 0} onClick={() => move(c.id, i - 1)}>↑</button>
+              <button type="button" className="rounded px-1 py-0.5 text-[12px] [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:text-[15px] text-ink-400 hover:bg-ink-700 hover:text-ink-100 disabled:opacity-30" aria-label={`Move ${c.label} down`} title="Move down" disabled={i === shown.length - 1} onClick={() => move(c.id, i + 1)}>↓</button></>}
+              {c.flag && <button type="button" className="rounded px-1 py-0.5 text-[12px] [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:text-[15px] text-ink-400 hover:bg-ink-700 hover:text-red-300" aria-label={`Take ${c.label} off the ${p.label} page`} title="Take off this page (its content is kept)" onClick={() => { c.flag!.set(content, false); onChange(); }}>✕</button>}
             </span>}
           </div>
         ); };

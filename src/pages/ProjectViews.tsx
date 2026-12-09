@@ -37,7 +37,8 @@ const COLS: [Col, string, string][] = [["name", "Project", "min-w-[15rem]"], ["t
 /** DIY content waiting to be looked at: the row's edge pulses yellow, as the card's top bar does. */
 export const PENDING_EDGE = "#facc15";
 
-export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete }: { list: ProjectMeta[]; only?: string; mark: Mark; onQuick: Quick;
+export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete, onDeleteOne }: { list: ProjectMeta[]; only?: string; mark: Mark; onQuick: Quick;
+  /** A row's dustbin, after Open: deletes that project (with its live site, asking for its name to be typed). */ onDeleteOne?: (p: ProjectMeta) => void;
   /** Delete the selected projects. With it, a click on a row's empty space selects the row (again: clears it). */ onDelete?: (ps: ProjectMeta[]) => void;
   /** Buttons before Quick Setup (the payment pill and Client details). */ extra?: (p: ProjectMeta) => ReactNode;
   /** DIY content sent and waiting: the edge pulses yellow. */ pending?: (p: ProjectMeta) => boolean }) {
@@ -89,7 +90,7 @@ export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete }
                   <button type="button" onClick={() => by(c)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink-100 ${sort.c === c ? "text-ink-100" : ""}`}>{l}<span aria-hidden className="text-[10px]">{sort.c === c ? (sort.up ? "▲" : "▼") : "↕"}</span></button>
                 </th>
               ))}
-              <th className="w-[22rem] px-3 py-2.5 text-right font-bold">Actions</th>
+              <th className="w-[24.5rem] px-3 py-2.5 text-right font-bold">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -123,6 +124,9 @@ export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete }
                     {extra?.(p)}
                     <button type="button" className="btn btn-sm" onClick={(e) => onQuick(p, e)}>Quick Setup</button>
                     <a className="btn btn-pri btn-sm" href={`#/p/${p.id}`}>Open</a>
+                    {onDeleteOne && <button type="button" className="btn btn-sm px-2 text-rose-400 hover:border-rose-400/60 hover:bg-rose-500/10 hover:text-rose-300" aria-label={`Delete ${p.name}`} title="Delete" onClick={() => onDeleteOne(p)}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 6h18" /><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" /><path d="M5.5 6l1 13.2A2 2 0 0 0 8.5 21h7a2 2 0 0 0 2-1.8L18.5 6" /><path d="M10 10.5v6M14 10.5v6" /></svg>
+                    </button>}
                   </div>
                 </td>
               </tr>

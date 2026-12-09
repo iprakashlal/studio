@@ -248,6 +248,13 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
     }
     if (live.length) { setTearDel(live[0]); setTearNext(live.slice(1)); }
   };
+  /** One project's Delete (its card, or the dustbin on its table row). A project with a live site: deleting it takes that site
+   *  off everything it runs on (its Worker, its data and its own database on Cloudflare, helper Workers, its GitHub repository),
+   *  then removes the project; the typed-name window asks for that. Otherwise a plain confirmation. */
+  const deleteOne = async (p: ProjectMeta) => {
+    if (p.host || p.worker || p.inbox || p.publish) { setTearDel(p); return; }
+    if (await confirm(`Delete “${p.name}”?`, "This removes the project, its images and export snapshots from the Studio.", "Delete", true)) run("del" + p.id, async () => { await declineDiy(p); return studio.remove(p.id); }, "Project deleted");
+  };
   /** The teardown dialog closed: the next project with a live site, if several were deleted together. */
   const nextTear = () => { const [n, ...rest] = tearNext; setTearDel(n || null); setTearNext(rest); };
   const declineDiy = async (p: ProjectMeta) => { if (!p.diy) return; const h = await designHost().catch(() => null); if (h) await diyDecline(h, p.diy.num).catch(() => {}); };
@@ -267,12 +274,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
                 <div className="relative z-20 grid auto-cols-fr grid-flow-col justify-center gap-2 px-5 pt-4">
                   {p.host ? <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={siteAddress(p.host)} target="_blank" rel="noopener">Live site ↗</a> : p.publish && <a className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" href={`https://${p.publish.owner}.github.io/${p.publish.repo === `${p.publish.owner}.github.io` ? "" : p.publish.repo + "/"}`} target="_blank" rel="noopener">Live site ↗</a>}
                   {!hid("duplicate") && !hid("new") && !hid("tpl-" + p.template) && room(p.template) && <button className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25" disabled={!!busy} onClick={() => run("dup" + p.id, () => studio.duplicate(p.id, `${p.name} (copy)`), "Project duplicated")}>{busy === "dup" + p.id ? "Copying…" : "Duplicate"}</button>}
-                  {!hid("delete") && <button className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25" disabled={!!busy} onClick={async () => {
-                    // A project with a live site: deleting it takes that site off everything it runs on (its Worker, its data and its
-                    // own database on Cloudflare, helper Workers, its GitHub repository), then removes the project.
-                    if (p.host || p.worker || p.inbox || p.publish) { setTearDel(p); return; }
-                    if (await confirm(`Delete “${p.name}”?`, "This removes the project, its images and export snapshots from the Studio.", "Delete", true)) run("del" + p.id, async () => { await declineDiy(p); return studio.remove(p.id); }, "Project deleted");
-                  }}>Delete</button>}
+                  {!hid("delete") && <button className="inline-flex h-9 min-w-0 items-center justify-center rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-50 border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25" disabled={!!busy} onClick={() => deleteOne(p)}>Delete</button>}
                 </div>
                 <div className="flex flex-1 flex-col gap-4 p-5">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -381,7 +383,7 @@ export function Dashboard({ studio, index, onIndex, token, hid = () => false, ma
       ) : !list.length ? (
         <Empty title="No projects match" body="Try another category, template or search." />
       ) : (
-        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} onDelete={hid("delete") ? undefined : deleteMany} pending={(p) => !!(p.diy && briefs[p.diy.num]?.pending)}
+        view === "table" ? <ProTable key={only || tpl || "all"} list={list} only={only || tpl || undefined} mark={mark} onQuick={quickFrom} onDelete={hid("delete") ? undefined : deleteMany} onDeleteOne={hid("delete") ? undefined : deleteOne} pending={(p) => !!(p.diy && briefs[p.diy.num]?.pending)}
           extra={(p) => <>
             {p.diy && briefs[p.diy.num] ? <button type="button" className="btn btn-sm w-[7.25rem] justify-center whitespace-nowrap border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20" title={`${briefs[p.diy.num].files ? `${briefs[p.diy.num].files} document(s)` : "No documents"}${briefs[p.diy.num].requests ? ` · ${briefs[p.diy.num].requests} request(s)` : ""} · last ${timeAgo(briefs[p.diy.num].at)}`} onClick={(e) => setQuick({ id: p.id, kind: "client", from: (e.currentTarget as HTMLElement).closest("tr") as HTMLElement | null })}>Client details</button>
               : list.some((x) => x.diy && briefs[x.diy.num]) && <span aria-hidden className="w-[7.25rem] flex-none" />}

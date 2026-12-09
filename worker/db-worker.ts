@@ -3658,16 +3658,22 @@ async function dqImage(env: Env, id: string, req: Request): Promise<Response> {
   const ip = req.headers.get("cf-connecting-ip") || "x";
   if (!(await dqRate(env, "dqimg:" + id, 120, 3600)) || !(await dqRate(env, "dqimgip:" + ip, 16, 3600))) return json({ engine: "system", error: "busy" });
   const idx = await studioIndex(env, id); if (!idx) return err(404, "Not found.");
+  let body: any; try { body = JSON.parse((await req.text()).slice(0, 2000) || "{}"); } catch { return err(400, "Couldn't read the request."); }
+  return drawPicture(env, idx, body);
+}
+/** A picture from a few words with the Studio's settings: photos found on Unsplash, or drawn by its AI engine (Cloudflare AI or
+ *  the owner's own AI API). Used by DIY Studio (dqImage) and by a site's own admin page (/ai/draw). */
+async function drawPicture(env: Env, idx: any, body: any): Promise<Response> {
   const d = idx?.prefs?.design;
   if (d?.images?.source === "unsplash") {
-    let b: any; try { b = JSON.parse((await req.text()).slice(0, 2000) || "{}"); } catch { return err(400, "Couldn't read the request."); }
+    const b: any = body || {};
     const words = clip(b.words || b.prompt, 120); if (words.length < 2) return err(400, "Describe the picture first.");
     const c: any = await anySetting(env, "un"); if (!c?.key) return json({ engine: "unsplash", error: "No Unsplash access key is saved yet. Add it under Settings → AI → Pictures drawn by AI." });
     return json({ engine: "unsplash", ...(await unsplashFind(String(c.key), words, +b.n || 4)) });
   }
   // Anything but Unsplash is drawn by the Studio's engine (there is no other generator).
   const { choice, ai } = await dqEngine(env, idx); if ((choice !== "cloudflare" && choice !== "custom") || !ai) return json({ engine: "system" });
-  let q: any; try { q = JSON.parse((await req.text()).slice(0, 2000) || "{}"); } catch { return err(400, "Couldn't read the request."); }
+  const q: any = body || {};
   const prompt = clip(q.prompt, 400); if (prompt.length < 3) return err(400, "Describe the picture first.");
   if (choice === "custom") {
     // The owner's own API: an OpenAI-style picture endpoint, with the picture model named in Settings (or a known one for OpenAI and Gemini).
@@ -4573,6 +4579,20 @@ export default {
         const email = await who(env, req); if (!email) return err(401, "Sign in first.");
         if (!(await env.DB.prepare("select 1 from members where email = ? and role in ('owner', 'partner') limit 1").bind(email).first())) return err(403, "Only owners can use this.");
         return json(await googleReviews((await req.json()) as any));
+      }
+      // ---- a picture from a few words for a site's own admin page (signed in to that site): drawn or found with the settings of
+      // the Studio that keeps the site on this database, as the Studio's own editor does.
+      if (p === "/ai/draw" && req.method === "POST") {
+        const email = await who(env, req); if (!email) return err(401, "Sign in first.");
+        let b: any; try { b = JSON.parse((await req.text()).slice(0, 2000) || "{}"); } catch { return err(400, "Couldn't read the request."); }
+        const site = String(b.site || "").slice(0, 80);
+        const ok = await env.DB.prepare("select 1 from members where email = ? and (scope = ? or scope like 'studio:%') limit 1").bind(email, "site:" + site).first();
+        if (!ok) return err(403, "Only people who can edit this site can use this.");
+        if (!(await dqRate(env, "draw:" + email, 60, 3600))) return json({ engine: "system", error: "busy" });
+        const st: any = await env.DB.prepare("select scope from files where path = 'studio.json' and scope like 'studio:%' order by scope limit 1").first();
+        const idx = st ? await studioIndex(env, String(st.scope).slice(7)) : null;
+        if (!idx) return json({ engine: "system", error: "This database has no Studio to draw pictures with." });
+        return drawPicture(env, idx, b);
       }
       // ---- real photos for a site's theme (Unsplash or Pexels with the owner's key), for anyone signed in to the Studio
       if ((p === "/ai/photos" || p === "/ai/photo-used") && req.method === "POST") {

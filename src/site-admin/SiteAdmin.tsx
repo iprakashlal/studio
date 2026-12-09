@@ -4,7 +4,7 @@ import { BusyOverlay, ProjectMark } from "../ui/BusyOverlay";
 import { setSiteDrawDb } from "../lib/designapi";
 import { catRoots } from "../editor/locate";
 import { HelpPanel } from "../editor/HelpPanel";
-import { TourHost, type TourStep } from "../ui/Tour";
+import { TourHost, tourPref, type TourStep } from "../ui/Tour";
 import { brand } from "../lib/brand";
 import { accentFromImage, applyTint, isHex } from "../lib/tint";
 import { CfAccount, CfGate } from "./CfGate";
@@ -32,6 +32,7 @@ import { feedFiles } from "../lib/feeds";
 import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel, siteBase } from "../lib/head";
 import { Editor } from "../editor/Editor";
+import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalette";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
 import { AccountPanel, Gate } from "../ui/gate";
@@ -117,6 +118,7 @@ const TOUR_INTRO: TourStep[] = [
   { title: "Welcome to your site's admin", text: "A look around: where things are, how to change them, then every section of the menu in a line or two, and how to put your changes on the site. Skip any time." },
   { sel: 'nav[aria-label="Content categories"]', title: "The menu", text: "Every part of your site is a section in this list. Pick one and its settings open in the middle." },
   { sel: "#menu-search", title: "Looking for something?", text: "Type a word, like “phone”, “logo” or “hours”, and the menu shows where that setting is." },
+  { sel: '[data-tour="find"]', title: "Find anything, from anywhere", text: `Press ${PALETTE_KEYS} (or this button) and type: it finds any setting, any section, and actions like Save or View site.` },
   { sel: '[data-tour="edit"]', title: "Change things here", text: "Edit the words, photos and choices. Nothing goes live yet: you only change a draft of the site." },
   { sel: '[data-tour="preview"]', title: "See it as you type", text: "The preview shows your site with your changes straight away. On a phone, switch between Edit and Preview at the top." },
 ];
@@ -225,7 +227,7 @@ function CfWorkspace({ info, onInfo, cf, onSignOut }: { info: SiteInfo; onInfo: 
 }
 
 /** hosted: the site is on Cloudflare or Netlify with content and photos in Supabase or the Cloudflare database (pages change only when the Studio publishes). */
-function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, people }: { info: SiteInfo; onInfo: (i: SiteInfo) => void; repo: Repo; account: React.ReactNode; onSignOut: () => void; hosted?: SbCfg | CfSiteCfg; ghToken?: string; /** A GitHub Pages site signed in by email: where its people and roles are kept. */ people?: CfSiteCfg }) {
+export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, people }: { info: SiteInfo; onInfo: (i: SiteInfo) => void; repo: Repo; account: React.ReactNode; onSignOut: () => void; hosted?: SbCfg | CfSiteCfg; ghToken?: string; /** A GitHub Pages site signed in by email: where its people and roles are kept. */ people?: CfSiteCfg }) {
   const barRef = useEqualButtons<HTMLDivElement>();
   const toast = useToast();
   const confirm = useConfirm();
@@ -474,9 +476,27 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
   const extras = useMemo(() => !sitePrivs ? extrasAll : extrasAll.filter((x: any) => (sitePrivs.orders || !RECORDS.includes(x.id)) && (sitePrivs.settings || !["Settings", "Advanced configuration", "Advanced setup"].includes(x.group) || ["help", "account", "people"].includes(x.id))), [extrasAll, sitePrivs]);
   const mayEdit = !sitePrivs || !!sitePrivs.edit;
 
+  // Search first (Ctrl+K): the admin's own actions, offered beside every section and setting.
+  const cmdRef = useRef<Record<string, () => void>>({});
+  const commands = useMemo<Command[]>(() => { const c = (id: string) => () => cmdRef.current[id]?.(); return [
+    { id: "save", label: "Save a draft", hint: "Keeps your changes without changing the live site", keys: /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘S" : "Ctrl S", run: c("save") },
+    { id: "publish", label: "Save & publish", hint: "Makes your changes live", run: c("publish") },
+    { id: "view", label: "View site", hint: "Opens the live site in a new tab", run: c("view") },
+    { id: "preview", label: "Show or hide the preview", hint: "The live preview beside the editor", run: c("preview") },
+    { id: "maintenance", label: "Maintenance mode: switch on or off", hint: "Visitors see a maintenance page instead of the site, once published", run: c("maintenance") },
+    { id: "tour", label: "Play the quick tour", hint: "A look around the admin", run: c("tour") },
+  ]; }, []);
   if (err) return <div className="grid min-h-screen place-items-center px-4"><div className="card flex max-w-md flex-col gap-3 p-6"><h1 className="text-lg font-extrabold">Couldn't load the site's content</h1><p className="text-sm text-ink-300">{err}</p><div className="flex gap-2"><button className="btn btn-pri" onClick={load}>Try again</button><button className="btn" onClick={onSignOut}>Sign out</button></div></div></div>;
   if (!draft) return <SkelEditor note="Loading the content" />;
 
+  cmdRef.current = {
+    save: () => { if (dirty && !saving) saveDraft(); else toast(dirty ? "Still saving…" : "Nothing new to save."); },
+    publish: () => { if (!mayEdit) toast("Your role can't save changes to this site.", "bad"); else if ((dirty || draftSha) && !saving) save(); else toast("Nothing new to publish."); },
+    view: () => { window.open("./", "_blank", "noopener"); },
+    preview: () => { if (matchMedia("(min-width:1024px)").matches) togglePv(); else setPane((p) => (p === "edit" ? "preview" : "edit")); },
+    maintenance: () => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); toast(draft.maintenance.on ? "Maintenance mode is on in this draft. Publish to show it to visitors." : "Maintenance mode is off in this draft."); },
+    tour: () => tourPref.replay(),
+  };
   return (
     <div className="flex h-[100dvh] flex-col">
       <BusyOverlay logo={(() => { const m = draft?.brand?.icon || draft?.brand?.logo, src = m?.path ? img(m) : /^(https:|data:image\/)/i.test(String(m?.url || "")) ? String(m.url) : ""; return src || info.name ? <ProjectMark src={src} name={info.name || ""} /> : <Logo size={20} />; })()} />
@@ -491,6 +511,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>
           {!wide && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={!pvOff} onClick={togglePv} title={pvOff ? "Show the live preview beside the editor" : "Put the preview away and use the whole width for editing"}>{pvOff ? "Show preview" : "Hide preview"}</button>}
+          <button type="button" className="btn btn-sm" data-tour="find" onClick={openPalette} title={`Find any setting, section or action (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
           <a className="btn btn-sm" data-tour="view" href="./" target="_blank" rel="noopener">View site ↗</a>
           <button type="button" role="switch" aria-checked={!!draft.maintenance?.on} className={`btn btn-sm ${draft.maintenance?.on ? "border-amber-400/60 text-amber-200" : ""}`} title="Shows a maintenance page to visitors instead of the site. Takes effect when you publish. Its text is under Publish & admin." onClick={() => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); }}>Maintenance: {draft.maintenance?.on ? "On" : "Off"}</button>
           {dirty || !draftSha
@@ -521,7 +542,7 @@ function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghToken, pe
       )}
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || wide ? "flex" : "hidden"}`}>
-          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} />
+          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} commands={commands} />
         </div>
         <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />

@@ -19,6 +19,7 @@ export const GOTO_EVENT = "studio:goto";
 /** The menu heading for sign-in people, email, codes, the backend and payments (it used to be "Advanced setup"). */
 import { treeFor, resolveTree, type CompDef, type PageDef } from "./components";
 import { CompTree } from "./CompTree";
+import { CommandPalette, type Command } from "./CommandPalette";
 import { PREVIEW_PART_EVENT } from "./fields";
 export const ADV_GROUP = "Advanced configuration";
 const LOOK_GROUP = "Look & feel";
@@ -59,7 +60,9 @@ function bigCard(fields: any[]): boolean {
   return walk(fields || []) || n > 6;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false }: {
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands }: {
+  /** Search first (Ctrl+K): the admin's own actions (save, publish…) offered beside every section and setting. Given: the palette is on. */
+  commands?: Command[];
   tpl: TemplateDef;
   draft: any;
   version: number;
@@ -229,6 +232,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const treeNode = (done?: () => void) => tree && <CompTree tree={tree} content={draft} sel={selKey} onOpen={(pg, c) => { openComp(pg, c); done?.(); }} onMore={(id) => { openMore(id); done?.(); }} onChange={onChange} />;
   return (
     <Ctx.Provider value={ctx}>
+      {commands && <CommandPalette index={index} commands={commands} onPick={pick} />}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="flex flex-none items-center gap-1.5 border-b border-ink-700 bg-ink-900 p-2 md:hidden" aria-label="Section">
           <button type="button" className="btn btn-sm flex-none px-3 text-base" aria-label="Previous section" disabled={at <= 0} onClick={() => step(-1)}>‹</button>

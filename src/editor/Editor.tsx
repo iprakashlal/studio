@@ -80,7 +80,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   upload: EditorCtx["upload"];
   img: EditorCtx["img"];
   extras?: ExtraPanel[];
-  onCategory?: (id: string) => void;
+  /** Told the open section; and, each time it settles, whether it is a site-wide settings section (Settings, Legal, Advanced configuration, Title & metadata), which the site admin shows as one open page. */
+  onCategory?: (id: string, settings?: boolean) => void;
   /** In the site's own admin page: hides Studio-only settings and limits themes to those the Studio allows. */
   site?: boolean;
   /** Renamed, reordered, regrouped or combined sections (Settings → Project defaults → Site Studio Menu). */
@@ -156,7 +157,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   useEffect(() => {
     if (focus) return; // a jump scrolls to its field instead
     scroller.current?.scrollTo(0, 0);
-    onCategory?.(atHome ? AT_HOME : cat);
+    onCategory?.(atHome ? AT_HOME : cat, !atHome && isSettings);
   }, [cat, atHome]);
   useEffect(() => {
     const on = (e: Event) => {
@@ -253,6 +254,15 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
     setUsed((u) => { const n = { ...u, [curId]: (u[curId] || 0) + 1 }; try { localStorage.setItem(useKey, JSON.stringify(n)); } catch { /* private mode */ } return n; });
   }, [version]);
   const extra = entry?.extra ? extras.find((e) => e.id === entry.id) : undefined;
+  // Site-wide settings (the site admin): one open page, every group shown with a list to jump between them, no tabs.
+  const isSettings = !!flow && !!entry && (/^(settings|advanced|legal)/i.test(entry.group) || entry.from.includes("seo"));
+  const page = isSettings && flow === "whole" && !entry?.extra && !only && !atHome;
+  const [jumpAt, setJumpAt] = useState(0);
+  useEffect(() => {
+    const el = scroller.current; if (!page || !el) return;
+    const on = () => { const top = el.getBoundingClientRect().top + 96; let at = 0; el.querySelectorAll<HTMLElement>("[data-jump]").forEach((x, i) => { if (x.getBoundingClientRect().top <= top) at = i; }); if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) at = Math.max(at, el.querySelectorAll("[data-jump]").length - 1); setJumpAt(at); };
+    on(); el.addEventListener("scroll", on, { passive: true }); return () => el.removeEventListener("scroll", on);
+  }, [page, curId]);
   const flat = groups.flatMap((g) => g.items), at = flat.findIndex((x) => x.id === curId), step = (d: number) => { const n = flat[at + d]; if (n) { goCat(n.id); onCategory?.(n.id); } };
 
   const treeNode = (done?: () => void) => tree && <CompTree tree={tree} content={draft} sel={selKey} onOpen={(pg, c) => { openComp(pg, c); done?.(); }} onMore={(id) => { openMore(id); done?.(); }} onChange={onChange} />;
@@ -321,26 +331,32 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
         </nav>
         <div ref={scroller} data-tour="form" className={`scroll-thin min-w-0 flex-1 overflow-y-auto ${flow ? "lg:order-3" : ""} ${flow === "side" ? "lg:w-[38%] lg:min-w-[380px] lg:max-w-[540px] lg:flex-none" : ""}`}>
           {home && atHome ? home({ nav: nav.map((e: any) => ({ id: e.id, label: e.label, group: e.group, desc: e.desc, extra: !!e.extra, from: e.from })), go: (id) => { const to = entryOf(id)?.id || id; goCat(to); onCategory?.(to); scroller.current?.scrollTo({ top: 0 }); }, goPath: (path) => dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { path } })), used }) :
-          <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
+          <div className={page ? "mx-auto flex w-full max-w-[1120px] flex-col gap-4 px-4 py-5 sm:px-6" : full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
             <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>
               <h2 className="text-lg font-extrabold">{only ? only.label : entry?.label}</h2>
               <p className="mt-1 text-sm text-ink-400">{only ? <>{only.where}. <button type="button" className="font-semibold text-brand-300 hover:underline" onClick={() => goCat(curId || cat)}>Show everything in {entry?.label}</button></> : entry?.desc}</p>
             </div>
             {(only || !entry?.extra) && (() => { const shownPd = new Set<string>(), list = (only ? allCards.filter((x) => only.refs.some((r) => r.cat === x.cat && r.title === x.card.title)) : entry?.cards || []).filter(({ card }) => !(site && card.studio && !(card.siteIf && (Array.isArray(draft?.cms?.allow) ? draft.cms.allow : []).includes(card.siteIf))) && (!card.showIf || card.showIf(draft)));
               // Tabs by purpose (Content, Buttons & links, Graphics & media, Style) when a section has 4 cards or more in 2 kinds or more.
-              const all = list, kinds = CARD_TABS.filter(([k]) => all.some((x) => cardTab(x.card.title) === k)), tabbed = !only && all.length >= 4 && kinds.length >= 2, tabKey = curId || cat;
+              const all = list, kinds = CARD_TABS.filter(([k]) => all.some((x) => cardTab(x.card.title) === k)), tabbed = !only && !page && all.length >= 4 && kinds.length >= 2, tabKey = curId || cat;
               const curTab = kinds.some(([k]) => k === tabSel[tabKey]) ? tabSel[tabKey] : kinds[0]?.[0];
               const inTab = tabbed ? all.filter((x) => cardTab(x.card.title) === curTab) : all;
               // side by side: small cards go in pairs; a big card, or a small one with no partner beside it, takes the whole row
-              const span: boolean[] = []; if (twoCol) { let i = 0; while (i < inTab.length) { if (bigCard(inTab[i].card.fields) || i + 1 >= inTab.length || bigCard(inTab[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
+              const span: boolean[] = []; if (twoCol && !page) { let i = 0; while (i < inTab.length) { if (bigCard(inTab[i].card.fields) || i + 1 >= inTab.length || bigCard(inTab[i + 1].card.fields)) { span[i] = true; i++; } else { span[i] = span[i + 1] = false; i += 2; } } }
               // Every card here is hidden for now (with the live preview off, the theme and layout settings are): say so instead of a blank page.
               if (!list.length) return <p className={`rounded-xl border border-ink-700 bg-ink-900/60 px-4 py-3 text-sm text-ink-300 ${full ? "xl:col-span-2" : ""}`}>{noLook ? "The theme and layout settings are shown with the live preview. Choose Show preview at the top to change them." : "Nothing to set here right now."}</p>;
               const tabBar = tabbed ? <div role="tablist" aria-label={`${entry?.label || ""} settings`} className={`flex flex-wrap gap-1 border-b border-ink-700 ${full ? "xl:col-span-2" : ""}`}>
                 {kinds.map(([k, label]) => { const n = all.filter((x) => cardTab(x.card.title) === k).length, on = k === curTab; return <button key={k} type="button" role="tab" aria-selected={on} onClick={() => setTabSel((m) => ({ ...m, [tabKey]: k }))}
                   className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13.5px] font-semibold transition ${on ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-100"}`}>{label}<span className={`rounded-full px-1.5 text-[11px] font-bold ${on ? "bg-brand-500/25 text-brand-200" : "bg-ink-800 text-ink-400"}`}>{n}</span></button>; })}
               </div> : null;
-              return <>{tabBar}<div role={tabbed ? "tabpanel" : undefined} className={`grid min-w-0 items-start gap-4 ${twoCol ? "grid-cols-2" : "grid-cols-1"} ${full ? "xl:col-span-2" : ""}`}>{inTab.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !flow && !!shut[ck] && !only; return (
-              <section key={from + ":" + card.title} className={`${flow === "side" ? "flat-sec flex min-w-0 flex-col gap-4 pb-2" : "card flex min-w-0 flex-col gap-4 p-4 sm:p-5"} ${twoCol && span[ci] ? "col-span-2" : ""}`}>
+              const jump = page && inTab.length > 1 ? <nav aria-label="On this page" className="sticky top-4 hidden w-52 flex-none flex-col gap-0.5 lg:flex">
+                <p className="px-3 pb-1 text-[11.5px] font-bold text-ink-500">On this page</p>
+                {inTab.map(({ card }, i) => <button key={card.title + i} type="button" aria-current={i === jumpAt ? "true" : undefined} onClick={() => scroller.current?.querySelectorAll<HTMLElement>("[data-jump]")[i]?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  className={`rounded-r-lg border-l-2 px-3 py-1.5 text-left text-[13px] font-semibold transition ${i === jumpAt ? "border-brand-400 bg-brand-500/10 text-ink-100" : "border-ink-700 text-ink-400 hover:text-ink-100"}`}>{card.title}</button>)}
+              </nav> : null;
+              const wrap = (grid: ReactNode) => (page ? <div className="flex min-w-0 items-start gap-6">{jump}<div className="min-w-0 flex-1">{grid}</div></div> : grid);
+              return <>{tabBar}{wrap(<div role={tabbed ? "tabpanel" : undefined} className={`grid min-w-0 items-start gap-4 ${twoCol && !page ? "grid-cols-2" : "grid-cols-1"} ${full && !page ? "xl:col-span-2" : ""}`}>{inTab.map(({ card, cat: from }, ci) => { const secs = cardSections(draft, from, card), quiet = secs.length > 0 && secs.every((x) => shownPd.has(x)); secs.forEach((x) => shownPd.add(x)); const ck = tpl.id + ":" + from + ":" + card.title, closed = !flow && !!shut[ck] && !only; return (
+              <section key={from + ":" + card.title} data-jump={page ? "" : undefined} style={page ? { scrollMarginTop: 16 } : undefined} className={`${flow === "side" ? "flat-sec flex min-w-0 flex-col gap-4 pb-2" : "card flex min-w-0 flex-col gap-4 p-4 sm:p-5"} ${twoCol && span[ci] ? "col-span-2" : ""}`}>
                 {flow ? <h3 className={flow === "side" ? "flat-head sticky top-0 z-[5] -mx-4 border-y border-ink-700/80 px-4 py-2 text-[12.5px] font-extrabold tracking-wide text-ink-200 sm:-mx-6 sm:px-6" : "text-[15px] font-extrabold"}>{card.title}</h3> : <h3 className="text-[15px] font-extrabold"><button type="button" className="-m-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left hover:bg-ink-800/60" aria-expanded={!closed} onClick={() => fold(ck)}>
                   <span className="min-w-0 flex-1">{card.title}</span>
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 flex-none text-ink-400 transition-transform ${closed ? "" : "rotate-180"}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
@@ -354,8 +370,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                 }}</DefaultsLock>
                 </div>
               </section>
-            ); })}</div></>; })()}
-            {only ? null : full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
+            ); })}</div>)}</>; })()}
+            {only ? null : full && !page ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
           </div>}
         </div>
       </div>

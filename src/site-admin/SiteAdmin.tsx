@@ -259,11 +259,14 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
   const [sheet, setSheet] = useState<"closed" | "half" | "full">("closed"), quiet = useRef(0), pull = useRef<number | null>(null), [more, setMore] = useState(false);
   // (a tap on the site opens the sheet even when its section is already the open one)
   useEffect(() => { const on = () => { if (Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }; addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
-  const onCat = useCallback((id: string) => { setCat(id); if (id !== AT_HOME && id !== "analytics" && Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }, []);
+  const onCat = useCallback((id: string, settings?: boolean) => { setCat(id); if (settings !== undefined) setSetts(settings); if (id !== AT_HOME && id !== "analytics" && Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }, []);
   const [assets, setAssets] = useState<Record<string, string>>({});
   const [cat, setCat] = useState(AT_HOME); // the admin opens on Home (see AdminHome)
   // Analytics needs the whole width: the preview steps aside while it is open.
-  const wide = cat === "analytics" || cat === AT_HOME;
+  // Site-wide settings (Settings, Legal, Advanced configuration, Title & metadata) open as one page, the preview put away
+  // until it is asked for (Show preview, for this visit).
+  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false);
+  const wide = cat === "analytics" || cat === AT_HOME || (setts && !settsPv);
   // The preview can be put away on large screens (remembered on this device); the editor then uses the whole width.
   const [pvOff, setPvOff] = useState(() => { try { return localStorage.getItem("site-admin-pv-off") === "1"; } catch { return false; } });
   const togglePv = () => setPvOff((o) => { try { localStorage.setItem("site-admin-pv-off", o ? "0" : "1"); } catch { /* private mode */ } return !o; });
@@ -525,7 +528,9 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>
-          {!wide && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={!pvOff} onClick={togglePv} title={pvOff ? "Show the live preview beside the editor" : "Put the preview away and use the whole width for editing"}>{pvOff ? "Show preview" : "Hide preview"}</button>}
+          {setts && cat !== AT_HOME && cat !== "analytics"
+            ? <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={settsPv} onClick={() => setSettsPv((x) => !x)} title={settsPv ? "Put the preview away: settings use the whole width" : "Show the live preview beside these settings"}>{settsPv ? "Hide preview" : "Show preview"}</button>
+            : !wide && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={!pvOff} onClick={togglePv} title={pvOff ? "Show the live preview beside the editor" : "Put the preview away and use the whole width for editing"}>{pvOff ? "Show preview" : "Hide preview"}</button>}
           <button type="button" className="btn btn-sm max-md:hidden" data-tour="find" onClick={openPalette} title={`Find any setting, section or action (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
           <a className="btn btn-sm" data-tour="view" href="./" target="_blank" rel="noopener">View site ↗</a>
           <button type="button" role="switch" aria-checked={!!draft.maintenance?.on} className={`btn btn-sm ${phone && !more ? "hidden" : ""} ${draft.maintenance?.on ? "border-amber-400/60 text-amber-200" : ""}`} title="Shows a maintenance page to visitors instead of the site. Takes effect when you publish. Its text is under Publish & admin." onClick={() => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); }}>Maintenance: {draft.maintenance?.on ? "On" : "Off"}</button>
@@ -573,6 +578,14 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
           <Preview overlay startDevice={phone ? "phone" : "desktop"} follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
         </div>
       </div>
+      {/* Settings pages: a bar that says there are unsaved changes, with the same Discard and Save as the top bar. */}
+      {setts && wide && dirty && !phone && <div role="status" className="flex flex-none flex-wrap items-center gap-3 border-t border-ink-700 bg-ink-900 px-4 py-2.5">
+        <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink-100"><span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" />You have unsaved changes</span>
+        <span className="text-[12.5px] text-ink-400">Save keeps a draft. Save &amp; publish, at the top, makes it live.</span>
+        <span className="flex-1" />
+        <button type="button" className="btn btn-sm" onClick={async () => { if (await confirm("Discard unsaved changes?", draftSha ? "The editor goes back to your last saved draft." : "Your edits since the last save will be lost.", "Discard", true)) { setDraft(clone(base)); setV(0); setSavedV(0); } }}>Discard</button>
+        <button type="button" className="btn btn-pri btn-sm" disabled={saving} aria-busy={saving} data-busy-label="Saving the draft…" onClick={saveDraft}>Save</button>
+      </div>}
       {phone && (wide || sheet === "closed") && <nav aria-label="Go to" className="fixed inset-x-0 bottom-0 z-[55] grid h-14 grid-cols-4 border-t border-ink-700 bg-ink-900 pb-[env(safe-area-inset-bottom)]">
         {([
           ["Home", cat === AT_HOME, () => dispatchEvent(new CustomEvent(HOME_EVENT)), <><path d="M4 11 12 4l8 7" /><path d="M6 10v9.5h4.5V15h3v4.5H18V10" /></>],

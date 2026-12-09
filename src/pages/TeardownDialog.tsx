@@ -11,6 +11,7 @@ export function TeardownDialog({ title, name, plan, keeps, run, onDone, onClose,
    *  takes the item out of the Studio anyway; what's still there is listed so it can be removed where it lives. */
   force?: { label: string; run: () => Promise<void> };
 }) {
+  const [copied, setCopied] = useState(false);
   const [typed, setTyped] = useState(""), [step, setStep] = useState(""), [res, setRes] = useState<TearResult | null>(null), [err, setErr] = useState("");
   const ok = typed.trim().toLowerCase() === name.trim().toLowerCase(), [forcing, setForcing] = useState(false);
   const stuck = !!force && ((res && res.failed.length > 0) || (!!err && !step));
@@ -40,8 +41,9 @@ export function TeardownDialog({ title, name, plan, keeps, run, onDone, onClose,
           <p className="rounded-lg border border-red-400/40 bg-red-400/5 px-3 py-2 text-red-100"><b>This can't be undone.</b> These are deleted for good, from the services themselves:</p>
           <ul className="list-disc space-y-1 pl-5 text-ink-200" aria-label="What will be deleted">{plan.map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="text-ink-400">{keeps}</p>
-          <label className="flex flex-col gap-1.5"><span className="label">Type <b className="text-ink-100">{name}</b> to confirm</span>
-            <input className="input" aria-label="Type the name to confirm" autoComplete="off" value={typed} disabled={!!step} onChange={(e) => setTyped(e.target.value)} /></label>
+          {/* The name copies with a click, so it can be pasted into the box below. */}
+          <div className="flex flex-col gap-1.5"><span className="label">Type <button type="button" className="rounded px-1 font-bold text-ink-100 underline decoration-dotted underline-offset-4 hover:bg-ink-800/70" title="Copy" onClick={async () => { try { await navigator.clipboard.writeText(name); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* the browser said no: type it */ } }}>{name}</button>{copied ? <span className="ml-1 text-emerald-400" role="status">Copied</span> : null} to confirm</span>
+            <input className="input" aria-label="Type the name to confirm" autoComplete="off" value={typed} disabled={!!step} onChange={(e) => setTyped(e.target.value)} /></div>
           {err && <p role="alert" className="text-red-300">{err}</p>}
         </div>
       )}

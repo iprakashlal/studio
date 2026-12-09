@@ -16,6 +16,8 @@ import { applyMenu, type MenuCfg, type MenuItem } from "../lib/menus";
 
 /** Click-to-edit: the preview asks the editor to show a field ({ path }) or a whole section ({ cat }). */
 export const GOTO_EVENT = "studio:goto";
+/** Back to the site admin's Home. */
+export const HOME_EVENT = "studio:home";
 /** The menu heading for sign-in people, email, codes, the backend and payments (it used to be "Advanced setup"). */
 import { treeFor, resolveTree, type CompDef, type PageDef } from "./components";
 import { CompTree } from "./CompTree";
@@ -60,7 +62,9 @@ function bigCard(fields: any[]): boolean {
   return walk(fields || []) || n > 6;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands, flow }: {
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands, flow, home }: {
+  /** The site admin's Home (it opens there): drawn in place of a section, with the menu beside it. Given what it needs to send people on. */
+  home?: (api: { nav: { id: string; label: string; group: string; desc?: string; extra?: boolean; from: string[] }[]; go: (id: string) => void; goPath: (path: string) => void; used: Record<string, number> }) => ReactNode;
   /** The site admin's layout: the menu, then the site, then this form on the right ("side"), or the form using the whole width ("whole": the preview is put away). The form is flat: plain headings, nothing folds. */
   flow?: "side" | "whole";
   /** Search first (Ctrl+K): the admin's own actions (save, publish…) offered beside every section and setting. Given: the palette is on. */
@@ -100,8 +104,11 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // The tab open in each section, and whether the editor is wide enough for two columns of cards.
   const [tabSel, setTabSel] = useState<Record<string, string>>({}), [twoCol, setTwoCol] = useState(false);
   const [only, setOnly] = useState<{ key: string; label: string; where: string; refs: { cat: string; title: string }[] } | null>(null), [selKey, setSelKey] = useState("");
+  // Home (the site admin opens there). Going to any section leaves it; the Home button, or HOME_EVENT, comes back.
+  const [atHome, setAtHome] = useState(!!home);
+  useEffect(() => { if (!home) return; const on = () => { setAtHome(true); setQ(""); setSheet(false); }; addEventListener(HOME_EVENT, on); return () => removeEventListener(HOME_EVENT, on); }, [!!home]);
   /** Opens a section whole (the plain menu, search, a jump from the preview). */
-  const goCat = (id: string) => { setOnly(null); setSelKey(""); setCat(id); };
+  const goCat = (id: string) => { setAtHome(false); setOnly(null); setSelKey(""); setCat(id); };
   // A photo or video element pack fetches its pictures or clips once it is picked (kept in theme.motifMedia, so the site
   // itself never asks for them); until then, and without a photo key, it shows its emoji.
   const packNow = String(draft?.theme?.motif || ""), packKind = Motifs.kindOf?.(packNow) || "";
@@ -130,21 +137,22 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const openComp = (pg: PageDef | null, c: CompDef) => {
     if (!tree) return;
     const cards = tree.cardsOf(c), key = (pg?.id || "") + "/" + c.id;
+    setAtHome(false);
     if (cards.length) { setOnly({ key, label: c.label, where: pg ? `On the ${pg.label} page` : "Shared by every page", refs: cards.map((x) => ({ cat: x.cat, title: x.card.title })) }); setCat(entryOf(cards[0].cat)?.id || cards[0].cat); }
     else if (c.open && entryOf(c.open)) { setOnly(null); setCat(entryOf(c.open)!.id); }
     else return;
     setSelKey(key); setQ(""); setSheet(false); scroller.current?.scrollTo({ top: 0 });
     setTimeout(() => dispatchEvent(new CustomEvent(PREVIEW_PART_EVENT, { detail: { file: pg?.file, part: c.part } })), 60);
   };
-  const openMore = (id: string) => { const e = entryOf(id); if (!e) return; setOnly(null); setCat(e.id); setSelKey("more/" + id); setQ(""); setSheet(false); };
+  const openMore = (id: string) => { const e = entryOf(id); if (!e) return; setAtHome(false); setOnly(null); setCat(e.id); setSelKey("more/" + id); setQ(""); setSheet(false); };
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { const el = scroller.current; if (!el || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => setTwoCol(el.clientWidth >= 820)); ro.observe(el); return () => ro.disconnect(); }, []);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   useEffect(() => {
     if (focus) return; // a jump scrolls to its field instead
     scroller.current?.scrollTo(0, 0);
-    onCategory?.(cat);
-  }, [cat]);
+    onCategory?.(atHome ? "home" : cat);
+  }, [cat, atHome]);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
@@ -153,6 +161,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
         // A place that isn't one field (a line inside a list): its section, when one was given.
         if (!loc) { if (d.cat && entryOf(d.cat)) { goCat(entryOf(d.cat)!.id); onCategory?.(entryOf(d.cat)!.id); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); } return; }
         loc.open.forEach(openListItem);
+        setAtHome(false);
         setFocus({ id: loc.domId || "", n: Date.now() });
         const to = entryOf(loc.cat)?.id || loc.cat;
         if (loc.card) { const tb = cardTab(loc.card); setTabSel((m) => ({ ...m, [to]: tb })); }
@@ -228,6 +237,14 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   if (site) tourSections.list = nav.map((n: any) => ({ id: n.id, label: n.label, group: n.group, desc: String(n.desc || ""), cards: (n.cards || []).map((c: any) => String(c?.card?.title || "")).filter(Boolean) }));
   const entry = entryOf(cat) || nav[0];
   const curId = entry?.id;
+  // Home's "Where you work most": a section counts once each time the admin is opened and something in it is changed (kept on this device).
+  const useKey = "studio-sec-use:" + tpl.id, counted = useRef(new Set<string>()), v0 = useRef(version);
+  const [used, setUsed] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem(useKey) || "{}") || {}; } catch { return {}; } });
+  useEffect(() => {
+    if (!home || atHome || version <= v0.current || !curId || counted.current.has(curId)) { if (version < v0.current) v0.current = version; return; }
+    counted.current.add(curId);
+    setUsed((u) => { const n = { ...u, [curId]: (u[curId] || 0) + 1 }; try { localStorage.setItem(useKey, JSON.stringify(n)); } catch { /* private mode */ } return n; });
+  }, [version]);
   const extra = entry?.extra ? extras.find((e) => e.id === entry.id) : undefined;
   const flat = groups.flatMap((g) => g.items), at = flat.findIndex((x) => x.id === curId), step = (d: number) => { const n = flat[at + d]; if (n) { goCat(n.id); onCategory?.(n.id); } };
 
@@ -239,7 +256,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
         <div className="flex flex-none items-center gap-1.5 border-b border-ink-700 bg-ink-900 p-2 md:hidden" aria-label="Section">
           <button type="button" className="btn btn-sm flex-none px-3 text-base" aria-label="Previous section" disabled={at <= 0} onClick={() => step(-1)}>‹</button>
           <button type="button" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-ink-600 bg-ink-950 px-3 py-1.5 text-left">
-            <span className="min-w-0 flex-1"><span className="block truncate text-[10.5px] font-bold uppercase tracking-widest text-ink-500">{[entry?.group, entry?.sub].filter(Boolean).join(" · ")}{at >= 0 ? ` · ${at + 1} of ${flat.length}` : ""}</span><span className="block truncate text-[15px] font-extrabold text-ink-100">{entry?.label}</span></span>
+            <span className="min-w-0 flex-1">{atHome ? <><span className="block truncate text-[10.5px] font-bold uppercase tracking-widest text-ink-500">{flat.length} sections</span><span className="block truncate text-[15px] font-extrabold text-ink-100">Home</span></> : <><span className="block truncate text-[10.5px] font-bold uppercase tracking-widest text-ink-500">{[entry?.group, entry?.sub].filter(Boolean).join(" · ")}{at >= 0 ? ` · ${at + 1} of ${flat.length}` : ""}</span><span className="block truncate text-[15px] font-extrabold text-ink-100">{entry?.label}</span></>}</span>
             <span className="flex-none text-[12px] font-semibold text-ink-400">All <span aria-hidden>▾</span></span>
           </button>
           <button type="button" className="btn btn-sm flex-none px-3 text-base" aria-label="Next section" disabled={at < 0 || at >= flat.length - 1} onClick={() => step(1)}>›</button>
@@ -250,6 +267,11 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
             <label className="sr-only" htmlFor="menu-search">Search the settings</label>
             <input id="menu-search" type="search" className={`input w-full py-2 text-[15px] md:py-1.5 md:text-[13px] ${drawer && !wide ? "md:hidden" : ""}`} placeholder="Search settings" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); if (e.key === "Enter" && found?.length) pick(found[0]); }} />
           </div>
+          {home && !found && <button type="button" data-tour="home" aria-current={atHome ? "page" : undefined} title="Home" onClick={() => { setAtHome(true); setSheet(false); scroller.current?.scrollTo({ top: 0 }); }}
+            className={`flex flex-none items-center gap-3 rounded-lg px-2.5 py-2.5 text-left text-[15px] font-bold transition md:py-2 md:text-[13.5px] ${drawer && !wide ? "md:justify-center" : ""} ${atHome ? "bg-brand-500/15 text-ink-100" : "text-ink-300 hover:bg-ink-800 hover:text-ink-100"}`}>
+            <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 flex-none" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11 12 4l8 7" /><path d="M6 10v9.5h4.5V15h3v4.5H18V10" /></svg>
+            <span className={drawer && !wide ? "md:hidden" : ""}>Home</span>
+          </button>}
           {found && (
             <ul className="flex flex-col gap-1" aria-label="Search results">
               {found.map((r, i) => (
@@ -260,7 +282,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               {!found.length && <li className="px-2.5 py-2 text-[13px] text-ink-400">Nothing matches “{q}”.</li>}
             </ul>
           )}
-          {!found && drawer && <div className="hidden md:block"><NavDrawer groups={groups} cur={selKey ? "" : curId} tree={tree ? { label: tree.def.label, group: tree.def.group, active: !!selKey, render: treeNode } : undefined} wide={wide} onWide={(v) => { setWide(v); keep("studio-nav-wide", v ? "1" : "0"); pushPref({ nav: { wide: v } }); }} onPick={drawerPick} /></div>}
+          {!found && drawer && <div className="hidden md:block"><NavDrawer groups={groups} cur={selKey || atHome ? "" : curId} tree={tree ? { label: tree.def.label, group: tree.def.group, active: !!selKey, render: treeNode } : undefined} wide={wide} onWide={(v) => { setWide(v); keep("studio-nav-wide", v ? "1" : "0"); pushPref({ nav: { wide: v } }); }} onPick={drawerPick} /></div>}
           {!found && groups.map((g) => { const shut = folded.includes(g.group); return (
             <div key={g.group} className={`flex flex-col gap-1 ${drawer ? "md:hidden" : ""}`}>
               <button type="button" onClick={() => foldGroup(g.group)} aria-expanded={!shut} className="flex items-center px-2.5 pb-1 pt-3 text-left text-[11.5px] font-bold uppercase tracking-widest text-ink-500 hover:text-ink-300 md:text-[10.5px]">
@@ -279,8 +301,8 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
                       </button>
                     )}
                     {(!subShut || curId === it.id) && (
-                      <button type="button" onClick={() => { goCat(it.id); setSheet(false); }} aria-current={!selKey && curId === it.id ? "page" : undefined}
-                        className={`w-full flex-none rounded-lg px-2.5 py-2.5 text-left text-[15px] font-semibold transition md:whitespace-nowrap md:py-2 md:text-[13.5px] ${it.sub && !shut ? "ml-2.5 w-[calc(100%-10px)] rounded-l-none border-l border-ink-700 pl-3" : ""} ${!selKey && curId === it.id ? "bg-brand-500/15 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>
+                      <button type="button" onClick={() => { goCat(it.id); setSheet(false); }} aria-current={!selKey && !atHome && curId === it.id ? "page" : undefined}
+                        className={`w-full flex-none rounded-lg px-2.5 py-2.5 text-left text-[15px] font-semibold transition md:whitespace-nowrap md:py-2 md:text-[13.5px] ${it.sub && !shut ? "ml-2.5 w-[calc(100%-10px)] rounded-l-none border-l border-ink-700 pl-3" : ""} ${!selKey && !atHome && curId === it.id ? "bg-brand-500/15 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-100"}`}>
                         {it.label}
                       </button>
                     )}
@@ -291,6 +313,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
           ); })}
         </nav>
         <div ref={scroller} data-tour="form" className={`scroll-thin min-w-0 flex-1 overflow-y-auto ${flow ? "lg:order-3" : ""} ${flow === "side" ? "lg:w-[38%] lg:min-w-[380px] lg:max-w-[540px] lg:flex-none" : ""}`}>
+          {home && atHome ? home({ nav: nav.map((e: any) => ({ id: e.id, label: e.label, group: e.group, desc: e.desc, extra: !!e.extra, from: e.from })), go: (id) => { const to = entryOf(id)?.id || id; goCat(to); onCategory?.(to); scroller.current?.scrollTo({ top: 0 }); }, goPath: (path) => dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { path } })), used }) :
           <div className={full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
             <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>
               <h2 className="text-lg font-extrabold">{only ? only.label : entry?.label}</h2>
@@ -326,7 +349,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               </section>
             ); })}</div></>; })()}
             {only ? null : full ? <div className="min-w-0 xl:col-span-2">{extra?.render()}</div> : extra?.render()}
-          </div>
+          </div>}
         </div>
       </div>
     </Ctx.Provider>

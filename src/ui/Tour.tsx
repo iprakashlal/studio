@@ -21,7 +21,7 @@ export function useTourPref(): boolean {
 /** The menu's sections, kept up to date by the editor, so the tour can walk through every one. */
 export const tourSections: { list: { id: string; label: string; group: string; desc: string; cards: string[] }[] } = { list: [] };
 
-export type TourStep = { sel?: string; title: string; text: string; /** Open this section (by id) before showing the step. */ open?: string; /** The first step after the sections. */ after?: boolean; /** Shown in the step's header, e.g. the section's group. */ tag?: string };
+export type TourStep = { sel?: string; title: string; text: string; /** Opens the menu's first section before showing the step (the admin starts on Home, where there is no form or preview to point at). */ first?: boolean; /** Goes to the admin's Home before showing the step. */ home?: boolean; /** Its target only appears once an earlier step has opened a section: keep the step even if the target isn't on screen when the tour starts. */ later?: boolean; /** Open this section (by id) before showing the step. */ open?: string; /** The first step after the sections. */ after?: boolean; /** Shown in the step's header, e.g. the section's group. */ tag?: string };
 type Box = { top: number; left: number; w: number; h: number };
 const visible = (sel?: string): Element | null => { if (!sel) return null; const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 ? e : null; };
 
@@ -38,7 +38,7 @@ export function TourHost({ intro, outro, delay = 1200 }: { intro: TourStep[]; ou
   const pop = useRef<HTMLDivElement>(null);
   const start = useCallback(() => {
     const secs = tourSections.list.filter((s) => s.id !== "help");
-    const s = [...intro.filter((x) => !x.sel || visible(x.sel)), ...secs.map((x, k) => sectionStep(x, k + 1, secs.length)), ...outro.filter((x) => !x.sel || visible(x.sel))];
+    const s = [...intro.filter((x) => !x.sel || x.later || visible(x.sel)), ...secs.map((x, k) => sectionStep(x, k + 1, secs.length)), ...outro.filter((x) => !x.sel || visible(x.sel))];
     if (s.length) { setLive(s); setI(0); setView(null); }
   }, [intro, outro]);
   // On sign-in (when this screen opens): the tour, unless it was turned off. And whenever Settings → Help plays it.
@@ -46,7 +46,7 @@ export function TourHost({ intro, outro, delay = 1200 }: { intro: TourStep[]; ou
   useEffect(() => { const f = (e: Event) => { const d = (e as CustomEvent).detail || {}; if (d.play) start(); else if (d.on === false) setLive(null); }; addEventListener(EVENT, f); return () => removeEventListener(EVENT, f); }, [start]);
   const step = live ? live[i] : null;
   // Opening a section: the editor moves to it, then the highlight follows.
-  useEffect(() => { if (step?.open) dispatchEvent(new CustomEvent(GOTO, { detail: { cat: step.open } })); }, [step]);
+  useEffect(() => { if (step?.home) dispatchEvent(new CustomEvent("studio:home")); const to = step?.open || (step?.first ? tourSections.list.find((x) => x.id !== "help")?.id : ""); if (to) dispatchEvent(new CustomEvent(GOTO, { detail: { cat: to } })); }, [step]);
   /** Where the target is now, and where the pop-up goes: beside it (below, above, right or left: the first with room), its arrow touching it. One state, only changed when something moved. */
   const measure = useCallback(() => {
     if (!step) return;

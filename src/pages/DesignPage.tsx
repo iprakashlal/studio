@@ -1442,16 +1442,20 @@ function ChatYou({ children, onEdit, label, locked }: { children: React.ReactNod
    ============================================================ */
 /** Track my web: the websites sent with the same email, as a menu at the DIY number (the one open now ticked). */
 function SiteSwitch({ cur, orders }: { cur: number; orders: NonNullable<Track["orders"]> }) {
-  const [open, setOpen] = useState(false), [hi, setHi] = useState(0);
-  const box = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null);
+  const [open, setOpen] = useState(false), [hi, setHi] = useState(0), [pos, setPos] = useState<{ left: number; top: number; up: boolean } | null>(null);
+  const menu = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null);
   const now = orders.find((o) => o.num === cur) || orders[0];
   const go = (o: (typeof orders)[number]) => { setOpen(false); if (o.num === cur) return btn.current?.focus(); location.hash = `#/design?track=${String(o.num).padStart(4, "0")}&k=${o.k}`; location.reload(); };
-  const show = () => { setHi(Math.max(0, orders.findIndex((o) => o.num === cur))); setOpen(true); };
+  // The menu is drawn at the page's level (above every card on the page), placed under its button, or above it near the bottom.
+  const place = () => { const r = btn.current?.getBoundingClientRect(); if (!r) return; const need = Math.min(360, 64 + orders.length * 64), up = innerHeight - r.bottom < need && r.top > innerHeight - r.bottom; setPos({ left: Math.max(12, Math.min(r.left, innerWidth - 380)), top: up ? r.top - 8 : r.bottom + 8, up }); };
+  const show = () => { setHi(Math.max(0, orders.findIndex((o) => o.num === cur))); place(); setOpen(true); };
   useEffect(() => {
     if (!open) return;
     list.current?.focus();
-    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", off); return () => document.removeEventListener("mousedown", off);
+    const off = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !menu.current?.contains(t)) setOpen(false); };
+    const move = (e: Event) => { if (!menu.current?.contains(e.target as Node)) place(); };
+    document.addEventListener("mousedown", off); addEventListener("scroll", move, true); addEventListener("resize", move);
+    return () => { document.removeEventListener("mousedown", off); removeEventListener("scroll", move, true); removeEventListener("resize", move); };
   }, [open]);
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(orders.length - 1, h + 1)); }
@@ -1471,7 +1475,7 @@ function SiteSwitch({ cur, orders }: { cur: number; orders: NonNullable<Track["o
         <svg aria-hidden viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-brand-300 transition-transform ${open ? "rotate-180" : ""}`}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       <span className="whitespace-nowrap text-[12.5px] text-ink-400">{orders.length} websites</span>
-      {open && <div className="card absolute left-0 top-full z-40 mt-2 w-[min(23rem,calc(100vw-3rem))] overflow-hidden p-1.5 shadow-2xl">
+      {open && pos && createPortal(<div ref={menu} className="card fixed z-[95] w-[min(23rem,calc(100vw-1.5rem))] overflow-hidden p-1.5 shadow-2xl" style={{ left: pos.left, ...(pos.up ? { bottom: innerHeight - pos.top } : { top: pos.top }) }}>
         <p className="px-3 pb-1.5 pt-1 text-[12px] font-semibold text-ink-400">Your websites</p>
         <ul ref={list} role="listbox" tabIndex={-1} aria-label="Your websites" aria-activedescendant={`site-${orders[hi]?.num}`} onKeyDown={keys} className="flex max-h-80 flex-col gap-0.5 overflow-y-auto focus:outline-none">
           {orders.map((o, n) => { const on = o.num === cur; return (
@@ -1485,7 +1489,7 @@ function SiteSwitch({ cur, orders }: { cur: number; orders: NonNullable<Track["o
               {on ? <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-brand-400"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : <span className="w-4 shrink-0" />}
             </li>); })}
         </ul>
-      </div>}
+      </div>, document.body)}
     </div>
   );
 }

@@ -105,6 +105,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       return studio.loadIndex();
     }).then((i) => {
       setBootAt(2); setIndex(i);
+      // Paid Assist DIY orders move from DIY Studio to Projects by themselves (the DIY Studio list does the same as it refreshes).
+      if (!repo.demo && !studio.space) import("../pages/QueriesTab").then(({ adoptPaidOrders }) => adoptPaidOrders(studio, i, setIndex)).catch(() => {});
       // DIY projects already paid online but not yet marked: the database marks them Paid (once per session), then the list is read again.
       if (!repo.demo && i.projects.some((p) => p.diy && (!p.pay?.diy || !p.diy.plan))) {
         try { if (sessionStorage.getItem("site-studio:diy-paysync")) return; sessionStorage.setItem("site-studio:diy-paysync", "1"); } catch { /* private mode */ }

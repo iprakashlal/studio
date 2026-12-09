@@ -6,6 +6,7 @@ import { buildDesign, type Design } from "../lib/designer";
 import { deleteQuery, designHost, diyCode, diyWaive, linkQuery, listQueries, queryFiles, setQueryStatus, type DesignHost, type Query } from "../lib/designapi";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
+import { cfCall } from "../lib/cfdb";
 import { Empty, SkelRows, useConfirm, useToast } from "../ui/kit";
 import { Pager, usePage } from "../ui/Pager";
 import { PreviewPopup } from "./DesignPage";
@@ -18,12 +19,50 @@ const STATUS: Record<string, { label: string; cls: string }> = { new: { label: "
 /** How many requests are new (shown on the tab). It loads by itself and never blocks the page. */
 /** DIY numbers of Self edit orders that are already projects: looked after from Projects, so left out of DIY Studio. */
 const selfProjects = (index?: StudioIndex) => new Set((index?.projects || []).filter((p) => p.diy?.plan === "self").map((p) => p.diy!.num));
+/** A submission's website, rebuilt from its answers and files. */
+async function designOf(h: DesignHost, q: Query): Promise<Design> {
+  let logo = ""; let menu: { name: string; b64: string } | undefined; let pics: Record<string, string[]> | undefined;
+  if (q.has_logo || q.pdf_name || q.has_pics) { const f = await queryFiles(h, q.id); logo = f.logo || ""; if (f.pdf) menu = { name: f.pdf_name, b64: f.pdf }; if (f.pics && Object.keys(f.pics).length) pics = f.pics; }
+  const d = await buildDesign(q.answers, q.copy, { ...(logo ? { logo } : {}), ...(menu ? { menu } : {}), ...(pics ? { pics } : {}) });
+  if (!d) throw new Error("This request can't be rebuilt.");
+  return d;
+}
+/** "Make it a project": the project is created and linked, so the submission leaves DIY Studio (and shows as confirmed on
+ *  the customer's tracking page). `linked` is false when the project was made but the link couldn't be saved. */
+async function projectFrom(h: DesignHost, q: Query, studio: Studio, index: StudioIndex): Promise<{ index: StudioIndex; id: string; linked: boolean }> {
+  const d = await designOf(h, q);
+  const { index: i, id } = await studio.createProject({ name: q.name, template: d.kind, category: index.categories[0]?.id || "", client: q.person, content: d.content, summary: d.summary, ...(q.num ? { diy: { num: q.num } } : {}) });
+  try { await linkQuery(h, q.id, id); return { index: i, id, linked: true }; } catch { await setQueryStatus(h, q.id, "done").catch(() => {}); return { index: i, id, linked: false }; }
+}
+/** An Assist order ("we build it") moves to Projects by itself once it's paid: online, marked paid, or Payment received and
+ *  the customer pressed Proceed. (A Self edit order moves when its website is online: the database makes that project.) */
+const paidAssist = (q: Query) => !!q.num && !!(q as any).paid && (q as any).plan === "studio";
+const adopting = new Set<number>();
+export async function adoptPaidOrders(studio: Studio, index: StudioIndex, onIndex: (i: StudioIndex) => void, list?: Query[]): Promise<number[]> {
+  const h = await designHost(); if (!h) return [];
+  const l = list || (await listQueries(h).catch(() => [] as Query[]));
+  const have = new Set((index.projects || []).filter((p) => p.diy?.num).map((p) => p.diy!.num));
+  let idx = index; const moved: number[] = [];
+  for (const q of l) {
+    if (!paidAssist(q) || adopting.has(q.id)) continue;
+    adopting.add(q.id);
+    try {
+      // Already a project (made by hand earlier): only the link is saved, so it leaves the list.
+      const own = (idx.projects || []).find((p) => p.diy?.num === q.num);
+      if (own && have.has(q.num!)) { await linkQuery(h, q.id, own.id).catch(() => setQueryStatus(h, q.id, "done")); moved.push(q.id); continue; }
+      const r = await projectFrom(h, q, studio, idx); idx = r.index; onIndex(idx); moved.push(q.id);
+    } catch { adopting.delete(q.id); }
+  }
+  // The new projects are marked Paid, with their plan, as the database has them (the same sync the Studio runs as it opens).
+  if (moved.length) { try { await cfCall(h.api, `/dq/paysync?scope=${encodeURIComponent("studio:" + h.studio)}`, { method: "POST", body: "{}" }); onIndex(await studio.loadIndex()); } catch { /* marked on the next opening */ } }
+  return moved;
+}
 export function useNewQueries(index?: StudioIndex): number | null {
   const [n, setN] = useState<number | null>(null);
   useEffect(() => {
     let live = true, t: ReturnType<typeof setTimeout>;
-    const run = async () => { const h = await designHost(); if (h) { try { const l = await listQueries(h); if (live) { const skip = selfProjects(index); setN(l.filter((q) => q.status === "new" && !(q.num && skip.has(q.num))).length); } } catch { /* not signed in, or an older database */ } } if (live) t = setTimeout(run, 90_000); };
-    run(); return () => { live = false; clearTimeout(t); };
+    const run = async () => { const h = await designHost(); if (h) { try { const l = await listQueries(h); if (live) { const skip = selfProjects(index); setN(l.filter((q) => q.status === "new" && !(q.num && skip.has(q.num)) && !paidAssist(q)).length); } } catch { /* not signed in, or an older database */ } } if (live) t = setTimeout(run, 90_000); };
+    run(); addEventListener("studio:diy-sent", run); return () => { live = false; clearTimeout(t); removeEventListener("studio:diy-sent", run); };
   }, []);
   return n;
 }
@@ -39,26 +78,26 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
   const [open, setOpen] = useState<{ q: Query; design: Design; ver: number } | null>(null);
   const [busy, setBusy] = useState("");
   const mine = useRef(true);
+  const idxRef = useRef(index); idxRef.current = index;
 
   const load = useCallback(async (h: DesignHost, quiet = false) => {
     if (!quiet) setLoading(true);
     // A Self edit order that's already a project (built and online) is looked after from Projects, not from here.
-    try { const l = await listQueries(h), selfDone = selfProjects(index); if (mine.current) { setRows(l.filter((q) => !(q.num && selfDone.has(q.num)))); setErr(""); } }
+    try {
+      const l = await listQueries(h), selfDone = selfProjects(idxRef.current);
+      if (mine.current) { setRows(l.filter((q) => !(q.num && selfDone.has(q.num)) && !paidAssist(q))); setErr(""); }
+      // Paid Assist orders become projects (and leave this list) by themselves.
+      if (l.some(paidAssist)) adoptPaidOrders(studio, idxRef.current, onIndex, l).then((moved) => { if (moved.length && mine.current) toast(moved.length === 1 ? "A paid DIY order moved to Projects." : `${moved.length} paid DIY orders moved to Projects.`); }).catch(() => {});
+    }
     catch (e: any) { if (mine.current) setErr(e?.status === 404 || e?.status === 403 || e?.status === 401 ? (e?.status === 401 ? "Sign in to the Studio again to see the requests." : "The database doesn't have this yet. Update it once from Settings → Hosting accounts, then come back.") : explain(e)); }
     if (mine.current) setLoading(false);
   }, []);
   useEffect(() => { mine.current = true; designHost().then(setHost); return () => { mine.current = false; }; }, []);
   // It loads as the tab opens, then keeps itself fresh.
-  useEffect(() => { if (!host) return; load(host); const t = setInterval(() => load(host, true), 45_000); return () => clearInterval(t); }, [host]);
+  useEffect(() => { if (!host) return; load(host); const t = setInterval(() => load(host, true), 45_000); const f = () => load(host, true); addEventListener("studio:diy-sent", f); return () => { clearInterval(t); removeEventListener("studio:diy-sent", f); }; }, [host]);
 
   const act = async (id: string, fn: () => Promise<void>) => { setBusy(id); try { await fn(); } catch (e) { toast(explain(e), "bad"); } setBusy(""); };
-  const design = async (q: Query) => {
-    let logo = ""; let menu: { name: string; b64: string } | undefined; let pics: Record<string, string[]> | undefined;
-    if (q.has_logo || q.pdf_name || q.has_pics) { const f = await queryFiles(host!, q.id); logo = f.logo || ""; if (f.pdf) menu = { name: f.pdf_name, b64: f.pdf }; if (f.pics && Object.keys(f.pics).length) pics = f.pics; }
-    const d = await buildDesign(q.answers, q.copy, { ...(logo ? { logo } : {}), ...(menu ? { menu } : {}), ...(pics ? { pics } : {}) });
-    if (!d) throw new Error("This request can't be rebuilt.");
-    return d;
-  };
+  const design = (q: Query) => designOf(host!, q);
   const mark = async (q: Query, status: string) => { await setQueryStatus(host!, q.id, status); setRows((r) => (r || []).map((x) => (x.id === q.id ? { ...x, status: status as Query["status"] } : x))); };
 
   if (host === undefined) return <SkelRows n={2} label="Loading requests" />;
@@ -68,10 +107,9 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
   const buttons = (q: Query, slot = false) => { const S = (w: string, n: ReactNode) => (slot ? <span className={`inline-flex shrink-0 justify-center [&>button]:w-full ${w}`}>{n}</span> : n); return <>
     {S("w-[5.5rem]", <button type="button" className="btn btn-pri btn-sm" disabled={!!busy} onClick={() => act("pv" + q.id, async () => { const d = await design(q); setOpen({ q, design: d, ver: 1 }); if (q.status === "new") mark(q, "read").catch(() => {}); })}>{busy === "pv" + q.id ? "Opening…" : "Preview"}</button>)}
     {S("w-[8.75rem]", <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => act("mk" + q.id, async () => {
-      const d = await design(q); const { index: i, id } = await studio.createProject({ name: q.name, template: d.kind, category: index.categories[0]?.id || "", client: q.person, content: d.content, summary: d.summary, ...(q.num ? { diy: { num: q.num } } : {}) });
-      onIndex(i);
-      // Confirmed on the customer's tracking page, and off this list: the project has it now.
-      try { await linkQuery(host, q.id, id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); } catch { await mark(q, "done").catch(() => {}); toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
+      const { index: i, id, linked } = await projectFrom(host!, q, studio, index);
+      onIndex(i); setRows((r) => (r || []).filter((x) => x.id !== q.id));
+      if (!linked) { toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
       toast(q.num ? `Project created. ${diyCode(q.num)} shows as confirmed on the customer's tracking page.` : "Project created"); location.hash = `#/p/${id}`;
     })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>)}
     {S("w-[10.75rem]", !!q.num && !(q as any).paid && ((q as any).waived

@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 193;
+var CFDB_VERSION = 194;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -8289,7 +8289,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           const pay = /* @__PURE__ */ new Map();
           for (const t of (await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all()).results || []) {
             const d = diyData(t);
-            pay.set(+t.num, { waived: !!d.payWaived, paid: !!d.paidAt });
+            pay.set(+t.num, { waived: !!d.payWaived, paid: !!d.paidAt, plan: String(d.plan || "") });
           }
           return json(rows.map((r) => ({ ...r, answers: JSON.parse(r.answers || "{}"), copy: JSON.parse(r.copy || "{}"), has_logo: !!r.has_logo, has_pics: !!r.has_pics, ...r.num ? pay.get(+r.num) || {} : {} })));
         }

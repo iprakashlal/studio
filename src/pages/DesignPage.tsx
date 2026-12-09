@@ -126,23 +126,23 @@ function WaitPct({ label, secs = 9, card = false }: { label: string; secs?: numb
   // data-ac-off: the page's automatic contrast leaves it alone (it can't see the liquid behind the words).
   const words = <><span className="truncate">{label}</span><b className="shrink-0 tabular-nums">{p}%</b></>;
   // The words on the liquid: light on a dark liquid, dark on a light one (the theme's brand colour decides).
-  const box = useRef<HTMLSpanElement>(null), [pale, setPale] = useState(false), [w, setW] = useState(0), [h, setH] = useState(0);
+  const box = useRef<HTMLSpanElement>(null), [pale, setPale] = useState(false), [w, setW] = useState(0);
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
-    setW(el.clientWidth); setH(el.clientHeight); const ro = new ResizeObserver(([e]) => { setW(e.contentRect.width); setH(el.clientHeight); }); ro.observe(el);
+    setW(el.clientWidth); const ro = new ResizeObserver(([e]) => setW(e.contentRect.width)); ro.observe(el);
     const [r, g, b] = getComputedStyle(el).getPropertyValue("--brand-500").trim().split(/[\s,]+/).map(Number);
     if ([r, g, b].every((x) => Number.isFinite(x))) { const L = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; setPale(0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b) > 0.42); }
     return () => ro.disconnect();
   }, []);
   if (card) {
-    // How high the liquid stands, in pixels from the top of the card (mask positions and sizes then agree).
-    const level = Math.round((h * p) / 100), top = Math.max(-12, h - level - 10);
+    // How far the liquid has reached, in pixels from the card's left edge (mask positions and sizes then agree).
+    const reach = Math.round((w * p) / 100);
     return (
       <span ref={box} data-ac-off="" data-pale={pale || undefined} className="lq card w-full max-w-xl shadow-2xl" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} aria-label={label}
-        style={{ "--y": `${level}px`, "--top": `${top}px` } as React.CSSProperties}>
+        style={{ "--x": `${reach}px` } as React.CSSProperties}>
         <span className="lq-txt">{words}</span>
         <span className="lq-back" aria-hidden />
-        <span className="lq-fill" aria-hidden>{[12, 28, 47, 63, 81, 92].map((x, k) => <i key={k} style={{ left: `${x}%`, animationDelay: `${(k * 0.7) % 3}s`, width: 4 + (k % 3) * 2, height: 4 + (k % 3) * 2 }} />)}</span>
+        <span className="lq-fill" aria-hidden>{[0.12, 0.3, 0.48, 0.62, 0.78, 0.9].map((f, k) => <i key={k} style={{ left: `calc(var(--x) * ${f})`, animationDelay: `${(k * 0.7) % 3}s`, width: 4 + (k % 3) * 2, height: 4 + (k % 3) * 2 }} />)}</span>
         <span className="lq-txt lq-on" aria-hidden>{words}</span>
       </span>
     );

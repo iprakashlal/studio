@@ -66,31 +66,66 @@ export function siteDna(base: Dna, seed: string): Dna {
   return sensible(o as Dna);
 }
 
-/** A fresh draw for every gene not locked (never the same as now in at least one unlocked gene). */
-export function shuffleDna(cur: Dna, locked: GeneKey[] = []): Dna {
-  const free = GENES.filter((g) => !locked.includes(g.key));
+/** A fresh draw for every gene not locked, within the allowed options (never the same as now in at least one unlocked gene). */
+export function shuffleDna(cur: Dna, locked: GeneKey[] = [], p: DnaPrefs = dnaPrefs()): Dna {
+  // first every unlocked gene outside the allowed options moves into them (a gene with one option allowed takes that one)
+  const start: any = { ...cur };
+  for (const g of GENES) { const ok = allowedOf(g.key, p); if (!locked.includes(g.key) && !ok.includes(start[g.key])) start[g.key] = ok[0]; }
+  cur = start as Dna;
+  const free = GENES.filter((g) => !locked.includes(g.key) && allowedOf(g.key, p).length > 1);
   if (!free.length) return cur;
   for (let n = 0; n < 12; n++) {
     const o: any = { ...cur };
-    for (const g of free) o[g.key] = g.options[Math.floor(Math.random() * g.options.length)][0];
+    for (const g of free) { const ok = allowedOf(g.key, p); o[g.key] = ok[Math.floor(Math.random() * ok.length)]; }
     const s = sensible(o as Dna);
     if (free.some((g) => s[g.key] !== cur[g.key])) return s;
   }
   return cur;
 }
 
-/* ---- the Studio's choice (Project defaults → Page DNA), kept in this browser and in the Studio's prefs ---- */
+/* ---- the Studio's choice (Project defaults → Studio → Page DNA), kept in this browser, in the Studio's prefs, and with
+   the DIY settings (so DIY websites follow it too) ---- */
 const KEY = "site-studio:dna";
-export type DnaPrefs = { on: boolean; unique: boolean };
-export const dnaPrefs = (): DnaPrefs => { try { const j = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; return { on: j.on !== false, unique: j.unique !== false }; } catch { return { on: true, unique: true }; } };
-export const setDnaPrefs = (p: DnaPrefs) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } };
+/** allow: the options a gene may use (missing: all of them). */
+export type DnaPrefs = { on: boolean; unique: boolean; allow?: Partial<Record<GeneKey, string[]>> };
+/** A clean choice from whatever was stored (unknown genes and options dropped; a gene always keeps one option at least). */
+export function cleanDnaPrefs(x: any): DnaPrefs {
+  const o: DnaPrefs = { on: x?.on !== false, unique: x?.unique !== false };
+  if (x?.allow && typeof x.allow === "object") {
+    const a: Partial<Record<GeneKey, string[]>> = {};
+    for (const g of GENES) { const l = Array.isArray(x.allow[g.key]) ? g.options.map(([v]) => v).filter((v) => x.allow[g.key].includes(v)) : []; if (l.length && l.length < g.options.length) a[g.key] = l; }
+    if (Object.keys(a).length) o.allow = a;
+  }
+  return o;
+}
+let fromDesign: () => any = () => null;
+/** Where the DIY settings are read (lib/designs), set by that module, so a DIY page with no choice of its own follows the Studio's. */
+export const dnaPrefsFallback = (f: () => any) => { fromDesign = f; };
+export const dnaPrefs = (): DnaPrefs => {
+  try { const v = localStorage.getItem(KEY); if (v) return cleanDnaPrefs(JSON.parse(v)); } catch { /* none */ }
+  try { const d = fromDesign(); if (d && typeof d === "object") return cleanDnaPrefs(d); } catch { /* none */ }
+  return { on: true, unique: true };
+};
+export const setDnaPrefs = (p: DnaPrefs) => { try { localStorage.setItem(KEY, JSON.stringify(cleanDnaPrefs(p))); } catch { /* private mode */ } };
+/** The options a gene may use under the Studio's choice. */
+export const allowedOf = (g: GeneKey, p: DnaPrefs = dnaPrefs()): string[] => { const all = GENES.find((x) => x.key === g)!.options.map(([v]) => v); const l = p.allow?.[g]; return l && l.length ? all.filter((v) => l.includes(v)) : all; };
+/** A DNA kept within the allowed options: a gene outside them moves to an allowed one chosen by the seed (so it stays put). */
+export function restrictDna(d: Dna, seed: string, p: DnaPrefs = dnaPrefs()): Dna {
+  if (!p.allow) return d;
+  const o: any = { ...d };
+  for (const g of GENES) { const ok = allowedOf(g.key, p); if (!ok.includes(o[g.key])) o[g.key] = ok[hash(seed + ":allow:" + g.key) % ok.length]; }
+  const s = sensible(o as Dna);
+  // the pairing rules may only move a gene to an allowed value; otherwise the allowed choice stands
+  for (const g of GENES) if (!allowedOf(g.key, p).includes(s[g.key])) s[g.key] = o[g.key];
+  return s;
+}
 
-/** The DNA a site gets with a theme: the theme's own, varied by the site when "every site unique" is on; none when the
- *  Studio switched Page DNA off. `position` is the theme's place in its type's list (-1: unknown, then none). */
+/** The DNA a site gets with a theme: the theme's own, varied by the site when "every site unique" is on, within the allowed
+ *  options; none when the Studio switched Page DNA off. `position` is the theme's place by its code (-1: unknown, then none). */
 export function dnaForSite(position: number, seed: string, p: DnaPrefs = dnaPrefs()): Dna | null {
   if (!p.on || position < 0) return null;
   const base = themeDna(position);
-  return p.unique && seed ? siteDna(base, seed) : base;
+  return restrictDna(p.unique && seed ? siteDna(base, seed) : base, seed || "theme:" + position, p);
 }
 /** A seed for a site that doesn't have one yet (kept in content.theme.dnaSeed, so its DNA stays its own). */
 export const newSeed = () => Math.random().toString(36).slice(2, 10);

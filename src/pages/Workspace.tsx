@@ -104,7 +104,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   const limits = useMemo(() => limitsOf(client, index), [client, index]);
   useEffect(() => { if (index) setAiEngine(index.ai?.engine); }, [index?.ai?.engine]);
   useEffect(() => { if (client !== undefined && index) { setThemeLimit(limits.themes); setThemeAllow(limits.themeList); } }, [client, index, limits.themes, JSON.stringify(limits.themeList)]);
-  useEffect(() => { setStudioHidden(hid("festival") ? ["festival"] : []); }, [hid]);
+  useEffect(() => { setStudioHidden(["festival", "dna"].filter((k) => hid(k))); }, [hid]);
   const [err, setErr] = useState("");
   const [bootAt, setBootAt] = useState(0);
   // The loading shapes stay until everything the first screen needs is in: the projects, what this person's role and a

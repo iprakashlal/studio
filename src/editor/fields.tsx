@@ -13,8 +13,9 @@ import { clearPhotos, fillPhotos, findPhotos, photosUsed, photoWords, type Photo
 import { accentFromImage } from "../lib/tint";
 import { EVERY_THEME, Motifs, Natural, THEMES, type Theme } from "../themes/catalog";
 import { COLOUR_KEYS, darkBg, genresOf, savedStyle, styleOnly, themesOfGenre, uiChoice, uiLookOf, uiStylesOf } from "../themes/themestyle";
-import { GENES, cleanDna, dnaPrefs, newSeed, shuffleDna, type Dna, type GeneKey } from "../themes/dna";
-import { siteDnaFor } from "../themes/dnapos";
+import { GENES, allowedOf, cleanDna, cleanDnaPrefs, dnaPrefs, newSeed, shuffleDna, type Dna, type DnaPrefs, type GeneKey } from "../themes/dna";
+import { putDna, siteDnaFor } from "../themes/dnapos";
+import { studioHidden } from "../lib/features";
 import { limitThemes } from "../themes/limit";
 import { themeCode } from "../themes/codes";
 import type { Field as F, TemplateDef } from "../schema/types";
@@ -837,30 +838,37 @@ const keepSavedColours = (T: any) => { const base = savedStyle(T); for (const k 
 /** Theme & layout → Page DNA: the seven layout genes (themes/dna.ts, drawn by assets/dna.js). Each can be changed or
  *  locked; Shuffle draws the unlocked ones afresh; "Back to the theme's" gives the theme's DNA as this site wears it. */
 function DnaField() {
-  const { tpl, root, bump } = useCtx();
+  const { tpl, root, bump, site } = useCtx() as EditorCtx & { site?: boolean };
   const T = root.theme || (root.theme = {}), dna = cleanDna(T.dna);
+  // The options allowed: the Studio's choice here; in a site's own admin page, the ones the Studio gave this site.
+  const prefs: DnaPrefs = site ? cleanDnaPrefs({ on: true, unique: true, allow: T.dnaAllow }) : dnaPrefs();
   const lock: GeneKey[] = Array.isArray(T.dnaLock) ? T.dnaLock.filter((k: any) => GENES.some((g) => g.key === k)) : [];
   const theme = [...(tpl.themes || []), ...EVERY_THEME].find((t) => t.id === T.preset);
-  const fromTheme = () => { const seed = String(T.dnaSeed || newSeed()); T.dnaSeed = seed; return siteDnaFor(theme, seed) || cleanDna({})!; };
-  const set = (d: Dna | null) => { if (d) T.dna = d; else { delete T.dna; delete T.dnaLock; } bump(); };
+  const fromTheme = () => { const seed = String(T.dnaSeed || newSeed()); return { d: siteDnaFor(theme, seed, { ...prefs, on: true }) || cleanDna({})!, seed }; };
+  const set = (d: Dna | null, seed = String(T.dnaSeed || newSeed())) => {
+    if (d) { if (site) { T.dna = d; T.dnaSeed = seed; } else putDna(T, d, seed, prefs); } else { delete T.dna; delete T.dnaLock; }
+    bump();
+  };
   const toggleLock = (k: GeneKey) => { const n = lock.includes(k) ? lock.filter((x) => x !== k) : [...lock, k]; if (n.length) T.dnaLock = n; else delete T.dnaLock; bump(); };
   const classicOnly = tpl.id === "portfolio" && T.kit && T.kit !== "classic";
+  // A client Studio whose Studio Partner keeps Page DNA to themselves.
+  if (!site && studioHidden().has("dna")) return <p className="hint">Page DNA for this site is set by your Studio Partner.</p>;
   if (!dna) return (
     <div className="flex flex-col gap-2.5">
       <p className="text-[13.5px] text-ink-300">Page DNA rearranges this site's sections: where titles sit, how cards are laid out, which side pictures are on, their shapes, the rhythm and edges of the sections. This site keeps its classic layout until you turn it on.</p>
-      <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => set(fromTheme())}>Turn on Page DNA</button>
+      <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { const f = fromTheme(); set(f.d, f.seed); }}>Turn on Page DNA</button>
     </div>
   );
   return (
     <div className="flex flex-col gap-3">
       {classicOnly && <p className="hint">Page DNA arranges the Classic page layout. This site uses another page layout, so it shows once you switch to Classic.</p>}
       <div className="grid gap-x-4 gap-y-2.5 sm:grid-cols-2">
-        {GENES.map((g) => (
+        {GENES.map((g) => { const ok = allowedOf(g.key, prefs); return (
           <div key={g.key} className="flex flex-col gap-1">
             <label className="label" htmlFor={"dna-" + g.key}>{g.label}</label>
             <div className="flex items-center gap-1.5">
               <select id={"dna-" + g.key} className="input min-w-0 flex-1" value={dna[g.key]} title={g.hint} onChange={(e) => set({ ...dna, [g.key]: e.target.value })}>
-                {g.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {g.options.map(([v, l]) => <option key={v} value={v} disabled={!ok.includes(v) && v !== dna[g.key]}>{l}{ok.includes(v) ? "" : " (not allowed)"}</option>)}
               </select>
               <button type="button" className={`icon-btn h-9 w-9 shrink-0 ${lock.includes(g.key) ? "text-brand-300" : "text-ink-500"}`} aria-pressed={lock.includes(g.key)}
                 aria-label={(lock.includes(g.key) ? "Unlock " : "Lock ") + g.label} title={lock.includes(g.key) ? "Locked: Shuffle and theme changes keep it" : "Lock it"} onClick={() => toggleLock(g.key)}>
@@ -868,11 +876,11 @@ function DnaField() {
               </button>
             </div>
           </div>
-        ))}
+        ); })}
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-pri btn-sm" disabled={lock.length === GENES.length} onClick={() => set(shuffleDna(dna, lock))}>Shuffle{lock.length ? " the unlocked" : ""}</button>
-        <button type="button" className="btn btn-sm" onClick={() => set(fromTheme())}>Back to the theme's</button>
+        <button type="button" className="btn btn-pri btn-sm" disabled={lock.length === GENES.length} onClick={() => set(shuffleDna(dna, lock, prefs))}>Shuffle{lock.length ? " the unlocked" : ""}</button>
+        <button type="button" className="btn btn-sm" onClick={() => { const f = fromTheme(); set(f.d, f.seed); }}>Back to the theme's</button>
         <button type="button" className="btn btn-sm" onClick={() => set(null)}>Turn off</button>
       </div>
       <p className="hint">Your content stays as it is: only where things sit changes. Phones keep a clean single column. Locked genes stay when you shuffle or pick another theme.</p>
@@ -1070,8 +1078,7 @@ export function applyTheme(root: any, tpl: TemplateDef, th: Theme) {
     const seed = String(root.theme.dnaSeed || newSeed()), nd = siteDnaFor(th, seed);
     if (nd) {
       const cur = cleanDna(root.theme.dna), lock: GeneKey[] = Array.isArray(root.theme.dnaLock) ? root.theme.dnaLock : [];
-      root.theme.dna = { ...nd, ...(cur ? Object.fromEntries(lock.filter((k) => k in cur).map((k) => [k, cur[k]])) : {}) };
-      root.theme.dnaSeed = seed;
+      putDna(root.theme, { ...nd, ...(cur ? Object.fromEntries(lock.filter((k) => k in cur).map((k) => [k, cur[k]])) : {}) } as Dna, seed);
     }
   }
   for (const k of ["skin", "genre", "genreAt"]) delete root.theme[k]; // a new theme is worn as it is: no Theme style over it

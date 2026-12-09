@@ -290,7 +290,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
               <h2 className="text-lg font-extrabold">{only ? only.label : entry?.label}</h2>
               <p className="mt-1 text-sm text-ink-400">{only ? <>{only.where}. <button type="button" className="font-semibold text-brand-300 hover:underline" onClick={() => goCat(curId || cat)}>Show everything in {entry?.label}</button></> : entry?.desc}</p>
             </div>
-            {(only || !entry?.extra) && (() => { const shownPd = new Set<string>(), list = (only ? allCards.filter((x) => only.refs.some((r) => r.cat === x.cat && r.title === x.card.title)) : entry?.cards || []).filter(({ card }) => !(site && card.studio) && (!card.showIf || card.showIf(draft)));
+            {(only || !entry?.extra) && (() => { const shownPd = new Set<string>(), list = (only ? allCards.filter((x) => only.refs.some((r) => r.cat === x.cat && r.title === x.card.title)) : entry?.cards || []).filter(({ card }) => !(site && card.studio && !(card.siteIf && (Array.isArray(draft?.cms?.allow) ? draft.cms.allow : []).includes(card.siteIf))) && (!card.showIf || card.showIf(draft)));
               // Tabs by purpose (Content, Buttons & links, Graphics & media, Style) when a section has 4 cards or more in 2 kinds or more.
               const all = list, kinds = CARD_TABS.filter(([k]) => all.some((x) => cardTab(x.card.title) === k)), tabbed = !only && all.length >= 4 && kinds.length >= 2, tabKey = curId || cat;
               const curTab = kinds.some(([k]) => k === tabSel[tabKey]) ? tabSel[tabKey] : kinds[0]?.[0];

@@ -71,8 +71,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // The live preview is each project's own choice, off until switched on; without it the look settings are left out too.
   // A site's editor is always flat (Material-style), whatever layout the Studio wears; it goes back on leaving.
   useLayoutEffect(() => { setLayoutOverride("material"); return () => setLayoutOverride(null); }, []);
-  const [pvOn, setPvOn] = useState(!!project.preview);
-  const togglePreview = () => { const on = !pvOn; setPvOn(on); if (!on) setPane("edit"); studio.savePreviewOn(project.id, on).then(onIndex).catch(() => toast("Couldn't keep that choice for next time. It applies until you leave.", "bad")); };
+  // The live preview is always part of the editor (the site sits beside the form; Home and settings pages put it aside by themselves).
+  const pvOn = true;
   // Click-to-edit from the preview: on small screens, switch to the editor to show the field.
   useEffect(() => { const on = () => setPane("edit"); addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
   useEffect(() => { const on = () => setModal("pamphlet"); addEventListener(PAMPHLET_EVENT, on); return () => removeEventListener(PAMPHLET_EVENT, on); }, []);
@@ -343,12 +343,11 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const wide = pvOn && (openCat === AT_HOME || (setts && !settsPv));
   // Search first (Ctrl+K): the editor's actions and the project's tools, beside every section and setting.
   const cmdRef = useRef<Record<string, () => void>>({});
-  cmdRef.current = { home: () => dispatchEvent(new CustomEvent(HOME_EVENT)), save: () => { if (dirty && !saving) save(); else toast("Nothing new to save."); }, preview: togglePreview, ...Object.fromEntries(tools.map((t) => ["tool:" + t.id, () => setModal(t.id)])) };
+  cmdRef.current = { home: () => dispatchEvent(new CustomEvent(HOME_EVENT)), save: () => { if (dirty && !saving) save(); else toast("Nothing new to save."); }, ...Object.fromEntries(tools.map((t) => ["tool:" + t.id, () => setModal(t.id)])) };
   const cmdKey = tools.map((t) => t.id + ":" + t.label).join("|");
   const commands = useMemo<Command[]>(() => { const c = (id: string) => () => cmdRef.current[id]?.(); return [
     { id: "home", label: "Go to Home", hint: "The first screen's words, your most-used sections and what's left to finish", run: c("home") },
     { id: "save", label: "Save", hint: "Saves the project in the Studio", keys: /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘S" : "Ctrl S", run: c("save") },
-    { id: "preview", label: "Show or hide the preview", hint: "The live preview, with the theme and layout settings", run: c("preview") },
     ...tools.map((t) => ({ id: "tool:" + t.id, label: t.label, hint: t.hint, run: c("tool:" + t.id) })),
   ]; }, [cmdKey]);
   if (!draft) return <SkelEditor note={[`Loading the ${tpl.name} template`, "Reading the project's content", "Opening the editor and preview"][Math.min(2, openAt)]} />;
@@ -373,10 +372,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         </div>
         {/* The top bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
         <div ref={barRef} className="ml-auto flex flex-wrap justify-end gap-1.5">
-          <button type="button" className={`btn btn-sm ${pvOn ? "" : "btn-ghost"}`} aria-pressed={pvOn} onClick={togglePreview} title={pvOn ? "Hide the live preview (the theme and layout settings are hidden with it)" : "Show the live preview, with the theme and layout settings"}>{pvOn ? "Hide preview" : "Show preview"}</button>
           {pvOn && setts && openCat !== AT_HOME && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={settsPv} onClick={() => setSettsPv((x) => !x)} title={settsPv ? "Settings pages use the whole width again" : "Show the live preview beside these settings"}>{settsPv ? "Settings: whole width" : "Settings: with preview"}</button>}
           <button type="button" className="btn btn-sm" onClick={openPalette} title={`Find any setting, section or tool (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
-          {!pvOn && dirty && !saving && <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button>}
+          {/* (beside the preview, Discard is in the preview's own bar) */}
+          {wide && dirty && !saving && <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button>}
           {pvOn && !wide && <div className="flex rounded-lg border border-ink-600 lg:hidden" role="group" aria-label="Show">
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>

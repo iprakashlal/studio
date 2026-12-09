@@ -115,7 +115,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 199;
+var CFDB_VERSION = 200;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4452,7 +4452,14 @@ async function diyTrack(env, id, req) {
     const dd = diyData(t), gone = dd.declinedAt || (!await diyAlive(env, id, t, idx0) ? String(t.updated_at || t.created_at || (/* @__PURE__ */ new Date()).toISOString()) : "");
     if (gone) {
       if (email) return err(404, "We couldn't find that. Check the number and the email you used.");
-      return json({ num: num3, code: diyCode(num3), k, declined: gone, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null });
+      let next = null;
+      {
+        const rest = [];
+        for (const o2 of (await env.DB.prepare("select num, qid, email, data, created_at, updated_at from diy_track where studio = ? and lower(email) = ? and num <> ? order by num").bind(id, String(t.email).toLowerCase(), num3).all().catch(() => ({ results: [] }))).results || []) if (await diyAlive(env, id, o2, idx0)) rest.push(o2);
+        const o = rest.find((x) => +x.num > num3) || rest[0];
+        if (o) next = { num: +o.num, code: diyCode(+o.num), k: await diyKey(env, id, +o.num, String(o.email)) };
+      }
+      return json({ num: num3, code: diyCode(num3), k, declined: gone, ...next ? { next } : {}, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null });
     }
   }
   const d = await diyExpire(env, id, num3, diyData(t)), sub = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;

@@ -1553,7 +1553,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const [num, setNum] = useState(start.num), [mail, setMail] = useState("");
   const [t, setT] = useState<Track | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [pv, setPv] = useState<{ design: Design; a: Answers } | null>(null), [opening, setOpening] = useState(false);
-  const [declined, setDeclined] = useState<{ code: string; studio: string } | null>(null);
+  const [declined, setDeclined] = useState<{ code: string; studio: string; next?: { num: number; k: string } | null } | null>(null);
   // Opened with its number and key (Track my web and choose, an emailed link, a bookmark): it signs in by itself, so the
   // sign-in card waits blurred and untouchable behind "Opening your website…" until it has answered.
   const [autoOpen, setAutoOpen] = useState(!!(start.num && start.k));
@@ -1562,7 +1562,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     try {
       const r = await openTrack(h, q);
       // Declined (its project was deleted): the page is blurred behind the notice, and nothing else of it is shown.
-      if (r.declined) { setDeclined({ code: r.code || diyCode(r.num), studio: r.studio || "" }); setT(null); return; }
+      if (r.declined) { setDeclined({ code: r.code || diyCode(r.num), studio: r.studio || "", next: r.next || null }); setT(null); return; }
       setT(r);
       // The address keeps the key, so a reload (or a bookmark) opens it again without typing.
       history.replaceState(history.state, "", `#/design?track=${String(r.num).padStart(4, "0")}&k=${r.k}`);
@@ -1690,7 +1690,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full bg-rose-500/15 text-2xl">✕</span>
           <h1 id="diy-declined" className="font-display text-2xl font-extrabold">This project has been declined</h1>
           <p className="text-sm text-ink-300">{declined.studio || diyName()} has declined {declined.code}, so it isn't being built any more and can't be tracked. If you have questions, reply to our email.</p>
-          <div className="flex flex-wrap justify-center gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDeclined(null); setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button><a className="btn btn-pri btn-sm" href="#/design">Design a website</a></div>
+          <div className="flex flex-wrap justify-center gap-2"><button type="button" className="btn btn-ghost btn-sm" onClick={() => { const nx = declined.next; if (nx && host) { /* the same email has another website: open it */ setDeclined(null); setNum(String(nx.num)); look(host, { num: String(nx.num), k: nx.k }); return; } setDeclined(null); setT(null); setNum(""); setMail(""); history.replaceState(history.state, "", TRACK_HASH); }}>Track another website</button><a className="btn btn-pri btn-sm" href="#/design">Design a website</a></div>
         </section>
       </div>}
       <main aria-hidden={declined ? true : undefined} className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-8 sm:px-6 lg:py-12 ${t ? "max-w-6xl" : "max-w-3xl justify-center"} ${declined ? "pointer-events-none select-none blur-sm" : ""}`}>

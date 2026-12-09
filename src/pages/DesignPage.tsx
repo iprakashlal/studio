@@ -119,7 +119,7 @@ const NO_UPLOAD = ["banner", "bimage"];
 const toB64 = (buf: ArrayBuffer) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 
 /** How far a wait has got, in per cent. The work has no real measure, so it runs quickly at first and slows towards 95%, and the wait ends when the work does. */
-function WaitPct({ label, secs = 9, card = false }: { label: string; secs?: number; /** The whole card is the glass: the liquid rises from its bottom. */ card?: boolean }) {
+function WaitPct({ label, secs = 9, card = false }: { label: string; secs?: number; /** The whole card is the glass: the liquid fills it from the left. */ card?: boolean }) {
   const [p, setP] = useState(3);
   useEffect(() => { const t0 = performance.now(), id = setInterval(() => setP(Math.min(95, Math.round(3 + 92 * (1 - Math.exp(-(performance.now() - t0) / (secs * 1000)))))), 200); return () => clearInterval(id); }, [secs]);
   // The words sit on the liquid twice: in the page's text colour over the empty part, and light over the liquid, cut exactly
@@ -143,7 +143,7 @@ function WaitPct({ label, secs = 9, card = false }: { label: string; secs?: numb
         style={{ "--x": `${reach}px` } as React.CSSProperties}>
         <span className="lq-txt">{words}</span>
         <span className="lq-back" aria-hidden />
-        <span className="lq-fill" aria-hidden>{[0.12, 0.3, 0.48, 0.62, 0.78, 0.9].map((f, k) => <i key={k} style={{ left: `calc(var(--x) * ${f})`, animationDelay: `${(k * 0.7) % 3}s`, width: 4 + (k % 3) * 2, height: 4 + (k % 3) * 2 }} />)}</span>
+        <span className="lq-fill" aria-hidden>{[0.05, 0.22, 0.4, 0.55, 0.7, 0.82].map((f, k) => <i key={k} style={{ left: `calc(var(--x) * ${f} - 30px)`, top: `${[22, 70, 44, 84, 14, 60][k]}%`, animationDelay: `${(k * 0.7) % 3}s`, width: 4 + (k % 3) * 2, height: 4 + (k % 3) * 2 }} />)}</span>
         <span className="lq-txt lq-on" aria-hidden>{words}</span>
       </span>
     );

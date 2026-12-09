@@ -1,6 +1,7 @@
 import { StudioPageLinksHere } from "./StudioPage";
 import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
+import { BW_PAGE_CSS, BuildSteps, BuildView, TellMe, etaText, useBuildTab, useEta } from "./BuildWatch";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
@@ -1634,6 +1635,10 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
       .catch((e: any) => { if (isStaleChunk(e) && reloadForUpdate()) return; if (live) setAutoErr(isStaleChunk(e) ? "This page is from before an update. Press Try again to refresh it." : e?.message || "Something went wrong."); });
     return () => { live = false; };
   }, [host, t?.num, t?.plan, t?.deployed, autoGo]);
+  // While it's being built: about how long is left, and the tab shows how far it has got (see BuildWatch).
+  const stopped = !!t && t.plan === "self" && !t.deployed && (!!autoErr || t.auto?.state === "failed"), building = !!t && t.plan === "self" && !t.deployed && !stopped;
+  const eta = useEta(autoPct, building);
+  useBuildTab({ building, pct: autoPct, online: !!t?.deployed, name: t?.name || "Your website" });
   const go = (e: React.FormEvent) => { e.preventDefault(); if (host && num && mail.trim()) look(host, { num, email: mail.trim() }); };
   const openDesign = async () => {
     if (!t?.design) return; setOpening(true);
@@ -1737,12 +1742,21 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             </div>
           </section>
           {(payOk || payErr || paying === "check") && <p role={payErr ? "alert" : "status"} className={`rounded-lg border px-3 py-2.5 text-sm ${payErr ? "border-red-400/40 bg-red-400/5 text-red-200" : "border-emerald-400/40 bg-emerald-400/5 text-emerald-100"}`}>{paying === "check" ? "Checking your payment…" : payErr ? plain(payErr) : payOk}</p>}
-          {t.plan === "self" && !t.deployed && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Putting your website online">
-            <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{autoErr || t.auto?.state === "failed" ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
+          {t.plan === "self" && !t.deployed && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-5 p-7 sm:p-8" aria-label="Putting your website online">
+            <style>{BW_PAGE_CSS}</style>
+            <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{stopped ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
             <div className="h-2.5 overflow-hidden rounded-full bg-ink-800/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(autoPct)}><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${autoPct}%` }} /></div>
-            <p className="text-[13px] text-ink-300">{autoErr || t.auto?.state === "failed" ? plain(autoErr || t.auto?.err || "") : autoStep || t.auto?.step || "Starting…"}</p>
-            {(autoErr || t.auto?.state === "failed") ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { if (/from before an update/.test(autoErr)) { reloadForUpdate(true); return; } setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
-              : <p className="text-[12.5px] text-ink-400">It takes a few minutes. Keep this page open until it reaches 100%; if you close it, it carries on when you open it again.</p>}
+            {/* Their own website filling in, beside the steps in plain words and about how long is left. */}
+            <div className={`grid items-start gap-5 ${t.design ? "md:grid-cols-[minmax(0,1fr)_15.5rem]" : ""}`}>
+              <BuildView t={t} pct={autoPct} stopped={stopped} />
+              <div className="flex flex-col gap-4">
+                {!stopped && <p className="text-[13.5px] font-semibold text-ink-100" aria-live="off">{etaText(eta, autoPct)}</p>}
+                <BuildSteps pct={autoPct} stopped={stopped} />
+              </div>
+            </div>
+            <p className="text-[13px] text-ink-300">{stopped ? plain(autoErr || t.auto?.err || "") : autoStep || t.auto?.step || "Starting…"}</p>
+            {stopped ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { if (/from before an update/.test(autoErr)) { reloadForUpdate(true); return; } setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
+              : <TellMe mail={mail} />}
           </section>}
           {/* Wide screens: what to do now on the left, the timeline beside it. */}
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">

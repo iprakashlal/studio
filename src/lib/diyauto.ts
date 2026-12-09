@@ -67,7 +67,10 @@ export async function diyAutoBuild(h: DesignHost, t: Track, say: (step: string, 
       report(names[Math.min(3, Math.max(0, i))] + (detail ? ` (${detail})` : ""), Math.round(a + (b - a) * f));
     } });
     // A last 15 seconds before 100%: the new address settles on Cloudflare's network everywhere, so it opens at once when shown.
-    for (let i = 0; i < 15; i++) { report("Making sure your website is live everywhere", 96 + Math.floor(i / 5)); await new Promise((ok) => setTimeout(ok, 1000)); }
+    // One wait rather than fifteen one-second ones in a row: a tab left in the background slows chains of short waits a lot.
+    report("Making sure your website is live everywhere", 96);
+    await new Promise((ok) => setTimeout(ok, 15000));
+    report("Making sure your website is live everywhere", 98);
     report("Adding it to the Studio", 99);
     await diyAutoCall(h, { ...base, op: "done", url: r.url || site.url, admin: r.admin ? (r.url || site.url).replace(/\/?$/, "/") + r.admin.replace(/^\//, "") : "", content: d.content, summary: d.summary || "" });
     say("Online", 100);

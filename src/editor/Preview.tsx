@@ -9,6 +9,8 @@ import { GOTO_EVENT } from "./Editor";
 import { pageSlug } from "../schema/common";
 
 const EDIT_KEY = "site-studio:click-to-edit";
+const LABELS_KEY = "site-studio:edit-labels";
+const labelsPref = () => { try { return localStorage.getItem(LABELS_KEY) !== "off"; } catch { return true; } };
 const editPref = () => { try { return localStorage.getItem(EDIT_KEY) !== "off"; } catch { return true; } };
 
 /** The template page for this Studio build, so a Studio update never previews a cached older template. */
@@ -65,10 +67,13 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
   const latest = useRef({ content, assets });
   latest.current = { content: quiet(content), assets }; // the "Powered by" badge only belongs on a published site, not in a preview
   const [editOn, setEditOn] = useState(() => editable && editPref());
-  const live = useRef({ editOn, idx: contentIndex(content), tpl, content, assets, plain: overlay });
-  live.current = { editOn, idx: live.current.content === content && live.current.idx ? live.current.idx : contentIndex(content), tpl, content, assets, plain: overlay };
+  // Edit mode's labels: every editable thing on the page outlined and named at once (they can be put away; kept on this device).
+  const [labels, setLabels] = useState(labelsPref);
+  useEffect(() => { try { localStorage.setItem(LABELS_KEY, labels ? "on" : "off"); } catch { /* private mode */ } try { (frame.current?.contentWindow as any)?.__cteScan?.(); } catch { /* another origin */ } }, [labels, editOn]);
+  const live = useRef({ editOn, idx: contentIndex(content), tpl, content, assets, plain: overlay, labels: overlay && labelsPref() });
+  live.current = { editOn, idx: live.current.content === content && live.current.idx ? live.current.idx : contentIndex(content), tpl, content, assets, plain: overlay, labels: overlay && labels };
   useEffect(() => { live.current.idx = contentIndex(content); }, [version]);
-  useEffect(() => { if (editable) try { const was = localStorage.getItem(EDIT_KEY) !== "off"; localStorage.setItem(EDIT_KEY, editOn ? "on" : "off"); if (was !== editOn) pushPref({ clickToEdit: editOn }); } catch { /* private mode */ } if (!editOn) frame.current?.contentDocument?.getElementById("cms-edit-ui")?.remove(); }, [editOn]);
+  useEffect(() => { if (editable) try { const was = localStorage.getItem(EDIT_KEY) !== "off"; localStorage.setItem(EDIT_KEY, editOn ? "on" : "off"); if (was !== editOn) pushPref({ clickToEdit: editOn }); } catch { /* private mode */ } if (!editOn) { frame.current?.contentDocument?.getElementById("cms-edit-ui")?.remove(); frame.current?.contentDocument?.getElementById("cms-edit-marks")?.remove(); } }, [editOn]);
   // Opening a section in the editor brings it into view in the preview (when it's on the page shown).
   const followKey = (follow || []).join(",");
   const followed = useRef("");
@@ -207,6 +212,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
           <button type="button" aria-pressed={editOn} onClick={() => setEditOn(true)} title="Click anything on the site to open its setting (hold Alt to use a link once)" className={`rounded-md px-3 py-1 text-[13px] font-semibold ${editOn ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Edit</button>
           <button type="button" aria-pressed={!editOn} onClick={() => setEditOn(false)} title="Use the site as a visitor would: links, menus and sliders work" className={`rounded-md px-3 py-1 text-[13px] font-semibold ${!editOn ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Browse</button>
         </div> : <span className="text-xs font-bold uppercase tracking-wider text-ink-400">Live preview</span>}
+        {overlay && editable && editOn && <button type="button" aria-pressed={labels} onClick={() => setLabels(!labels)} title={labels ? "Put the labels away (pointing at something still names it)" : "Outline and name everything you can edit on this page"} className={`btn btn-sm ${labels ? "border-brand-500 text-brand-300" : ""}`}>Labels</button>}
         {note && <p role="note" className="m-0 min-w-0 flex-1 basis-[16rem] rounded-lg border border-yellow-400 bg-yellow-200 px-3 py-1.5 text-[12.5px] leading-snug text-yellow-950">{note}</p>}
         {!hidePages && pages.length > 1 && (
           <select aria-label="Preview page" className={`input w-auto max-w-[260px] py-1.5 text-[13px] ${overlay ? "max-md:min-w-0 max-md:flex-1" : ""}`} value={page} onChange={(e) => go(e.target.value)}>
@@ -232,7 +238,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
   );
 }
 
-type Live = { current: { /** A plain click edits (the site admin's Edit mode). */ plain?: boolean; editOn: boolean; idx: ReturnType<typeof contentIndex>; tpl: TemplateDef; content: any; assets: Record<string, string> } };
+type Live = { current: { /** A plain click edits (the site admin's Edit mode). */ plain?: boolean; /** Edit mode: outline and name everything editable at once. */ labels?: boolean; editOn: boolean; idx: ReturnType<typeof contentIndex>; tpl: TemplateDef; content: any; assets: Record<string, string> } };
 
 /** In the preview page: outline what's under the pointer (or a tap) and offer "✎ Section → Field" to jump to its field. */
 function clickToEdit(doc: Document, live: Live) {
@@ -259,6 +265,40 @@ function clickToEdit(doc: Document, live: Live) {
     const k = hit.path || "cat:" + hit.cat, now = Date.now(); if (k === lastGo && now - lastAt < 500) return; lastGo = k; lastAt = now;
     parent.dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: hit.path ? { path: hit.path } : { cat: hit.cat } }));
   };
+  // Edit mode's labels: everything editable on the page, outlined (dashed) and named at once. Drawn in the page's own
+  // coordinates, so they scroll with it; parts that stay put while the page scrolls (a fixed menu) or never stop moving (a ticker) are left to the pointer.
+  let marks: HTMLElement | null = null, scanT = 0;
+  const pinned = (el: Element) => { for (let n: Element | null = el; n && n !== doc.body; n = n.parentElement) { const c = w.getComputedStyle(n); if (c.position === "fixed" || c.position === "sticky" || (c.animationName !== "none" && c.animationIterationCount === "infinite")) return true; } return false; };
+  const scan = () => {
+    const L = live.current;
+    if (!L.plain || !L.editOn || !L.labels) { marks?.remove(); marks = null; return; }
+    if (!marks || !marks.isConnected) { marks = doc.createElement("div"); marks.id = "cms-edit-marks"; marks.setAttribute("style", "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483646"); doc.body.appendChild(marks); }
+    const found = new Map<string, { el: Element; label: string }>(), sx = w.scrollX, sy = w.scrollY;
+    const own = (e: Element) => [...e.childNodes].some((t) => t.nodeType === 3 && (t.textContent || "").trim());
+    for (const el of Array.from(doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,a,button,span,li,img,figcaption,blockquote,small,strong,b,em,label,dt,dd,td,th,div,[data-edit]"))) {
+      if (found.size >= 400) break;
+      if (el.closest("#cms-edit-ui,#cms-edit-marks,script,style,svg")) continue;
+      if (el.tagName !== "IMG" && !el.hasAttribute("data-edit") && !own(el)) continue;
+      const r0 = el.getBoundingClientRect(); if (r0.width < 8 || r0.height < 8) continue;
+      const hit = find(el); if (!hit || !hit.path || found.has(hit.path)) continue;
+      const cs = w.getComputedStyle(hit.el as Element); if (cs.visibility === "hidden" || +cs.opacity < 0.05 || pinned(hit.el)) continue;
+      found.set(hit.path, { el: hit.el, label: hit.label.split(" → ").pop() || hit.label });
+    }
+    // (the preview is zoomed out to fit: the names keep a readable size, as the pointer's label does)
+    const fw = (w.frameElement as HTMLElement | null)?.getBoundingClientRect().width || w.innerWidth, k = Math.max(1, Math.min(4, w.innerWidth / fw));
+    let html = "";
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
+    for (const { el, label } of found.values()) {
+      const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue;
+      const x = Math.max(2, r.left + sx - 3), y = r.top + sy - 3;
+      html += `<i style="position:absolute;left:${x}px;top:${y}px;width:${r.width + 6}px;height:${r.height + 6}px;border:${k}px dashed rgba(91,124,255,.75);border-radius:${5 * k}px;box-sizing:border-box"></i><b style="position:absolute;left:${x}px;top:${Math.max(0, y - 13 * k)}px;font:600 ${9 * k}px/${13 * k}px system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;background:rgba(74,103,240,.8);border-radius:${4 * k}px ${4 * k}px ${4 * k}px 0;padding:0 ${5 * k}px;white-space:nowrap;max-width:${190 * k}px;overflow:hidden;text-overflow:ellipsis">${esc(label)}</b>`;
+    }
+    marks.innerHTML = html;
+  };
+  const later = (ms = 350) => { w.clearTimeout(scanT); scanT = w.setTimeout(scan, ms); };
+  (w as any).__cteScan = () => later(0);
+  new MutationObserver((ms) => { if (ms.some((m) => !(m.target as Element)?.closest?.("#cms-edit-ui,#cms-edit-marks") && !(m.target.parentElement?.closest("#cms-edit-ui,#cms-edit-marks")))) later(); }).observe(doc.body, { childList: true, subtree: true, characterData: true });
+  w.addEventListener("resize", () => later(200)); w.addEventListener("load", () => later(600)); w.setInterval(() => { if (live.current.labels && live.current.editOn && !doc.hidden) scan(); }, 2500); later(700);
   /** Edit mode (the site admin): what was picked last stays outlined, so the form beside it and the site agree. */
   const place = () => {
     if (!ui || !selBox) return;

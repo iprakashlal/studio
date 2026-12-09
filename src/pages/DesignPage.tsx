@@ -1636,7 +1636,21 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
           <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-6 p-7 sm:p-8" aria-label="Your website">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
-                <span className="mb-1 block font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>
+                {t.orders && t.orders.length > 1
+                  // Several websites sent with the same email: each one opens from here, the one opened now chosen.
+                  ? <label className="mb-1.5 inline-flex max-w-full items-center gap-2">
+                      <span className="sr-only">Your websites</span>
+                      <span className="relative inline-flex max-w-full">
+                        <select className="max-w-full cursor-pointer appearance-none truncate rounded-lg border border-brand-400/50 bg-brand-500/10 py-1 pl-2.5 pr-8 font-mono text-sm font-bold tracking-wide text-brand-300 hover:border-brand-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                          value={String(t.num)} aria-label={`Your websites (${t.orders.length})`}
+                          onChange={(e) => { const o = t.orders!.find((x) => String(x.num) === e.target.value); if (!o || o.num === t.num) return; location.hash = `#/design?track=${String(o.num).padStart(4, "0")}&k=${o.k}`; location.reload(); }}>
+                          {t.orders.map((o) => <option key={o.num} value={String(o.num)}>{o.code} · {o.name}</option>)}
+                        </select>
+                        <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-brand-300">▼</span>
+                      </span>
+                      <span className="whitespace-nowrap text-[12px] text-ink-400">{t.orders.length} websites</span>
+                    </label>
+                  : <span className="mb-1 block font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>}
                 <h1 className="font-display text-2xl font-extrabold leading-tight">{t.name}</h1>
                 <p className="mt-1.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>
               </div>

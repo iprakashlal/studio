@@ -38,7 +38,7 @@ import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalett
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
 import { AccountPanel, Gate } from "../ui/gate";
-import { DiyPill, Logo, SkelEditor, useConfirm, useToast } from "../ui/kit";
+import { DiyPill, Logo, PreLoader, SkelEditor, useConfirm, useToast } from "../ui/kit";
 
 /** Where this admin page keeps its sign-in on this device: one per site, as several sites can share an address
  *  (github.io/<site-a>/ and github.io/<site-b>/), and one site's saved GitHub token must not open another's. */
@@ -166,7 +166,8 @@ export function SiteAdmin() {
   }, [session]);
 
   if (infoErr) return <div className="grid min-h-screen place-items-center px-4"><div className="card max-w-md p-6"><h1 className="text-lg font-extrabold">Picaffectz Web Studio can't start</h1><p className="mt-2 text-sm text-ink-300">{infoErr}</p></div></div>;
-  if (!info) return <SkelEditor note="Reading the site's settings" />;
+  // (before sign-in: a plain loader, not the editor's outlines)
+  if (!info) return <PreLoader label="Opening your site's studio" />;
   if (info.host?.kind === "cloudflare") {
     const cf: CfSiteCfg = { api: info.host.api, site: info.host.site };
     if (!sbIn) return <CfGate cf={cf} brand={`${info.name} · Picaffectz Web Studio`} onIn={() => setSbIn(true)} />;

@@ -175,6 +175,22 @@ export function SkelSettings({ note }: { note?: string }) {
     </main>
   );
 }
+/** Before anyone has signed in: a plain loader (the logo in a turning ring) on a dark, blurred backdrop. The page's
+ *  outlines (skeletons) are for people who are in: shown before sign-in they give away a layout the visitor can't use yet. */
+export function PreLoader({ label = "Loading" }: { label?: string }) {
+  return (
+    <div className="fixed inset-0 z-[90] grid place-items-center bg-black/55 backdrop-blur-xl" role="status" aria-live="polite" aria-label={label}>
+      <div className="flex flex-col items-center gap-4 px-8 py-7 text-white">
+        <span className="relative grid h-20 w-20 place-items-center">
+          <span className="absolute inset-0 rounded-full border-[3px] border-white/15" />
+          <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-brand-400 border-r-brand-400/60" style={{ animationDuration: ".9s" }} />
+          <span style={{ animation: "busyPulse 1.6s ease-in-out infinite" }}><Logo size={18} /></span>
+        </span>
+        <b className="max-w-[18rem] text-center text-[15px] text-white">{label}…</b>
+      </div>
+    </div>
+  );
+}
 /** The editor's shape while a site opens. It opens on Home, so this is Home's shape: the top bar, the menu (search, Home,
  *  the headings with their icons), then the greeting, the row of numbers and three columns of cards. */
 export function SkelEditor({ note }: { note?: string }) {

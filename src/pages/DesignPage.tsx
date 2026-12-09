@@ -1,7 +1,7 @@
 import { StudioPageLinksHere } from "./StudioPage";
 import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
-import { BW_PAGE_CSS, BuildSteps, BuildView, TellMe, etaText, useBuildTab, useEta } from "./BuildWatch";
+import { BW_PAGE_CSS, BuildSteps, BuildView, LP_TAB_CSS, LaunchPost, TellMe, etaText, useBuildTab, useEta, useLaunchSeen } from "./BuildWatch";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
 import { DevtoolsGuard, LoadVeil } from "../ui/PageGuard";
@@ -1652,6 +1652,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   // While it's being built: about how long is left, and the tab shows how far it has got (see BuildWatch).
   const stopped = !!t && t.plan === "self" && !t.deployed && (!!autoErr || t.auto?.state === "failed"), building = !!t && t.plan === "self" && !t.deployed && !stopped;
   const eta = useEta(autoPct, building);
+  const [bwTab, setBwTab] = useState<"site" | "post">("site"), [launchSeen, markLaunch] = useLaunchSeen(t?.num || 0);
   useBuildTab({ building, pct: autoPct, online: !!t?.deployed, name: t?.name || "Your website" });
   // The build's code is fetched as soon as a website that isn't online yet is opened, not when Proceed (or a payment) starts
   // it: a Studio update in between would otherwise leave this page asking for a file that no longer exists, and reloading.
@@ -1763,13 +1764,20 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <style>{BW_PAGE_CSS}</style>
             <div className="flex items-baseline gap-2"><h2 className="flex-1 text-[17px] font-extrabold">{stopped ? "Putting your website online stopped" : "Putting your website online"}</h2><span className="font-mono text-xl font-extrabold">{Math.round(autoPct)}%</span></div>
             <div className="h-2.5 overflow-hidden rounded-full bg-ink-800/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(autoPct)}><i className="block h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${autoPct}%` }} /></div>
-            {/* Their own website filling in, beside the steps in plain words and about how long is left. */}
-            <div className={`grid items-start gap-5 ${t.design ? "md:grid-cols-[minmax(0,1fr)_15.5rem]" : ""}`}>
+            <style>{LP_TAB_CSS}</style>
+            {/* Two tabs: their own website filling in (beside the steps and about how long is left), and their launch post. */}
+            {t.design && <div role="tablist" aria-label="While it's built" className="inline-flex self-start gap-1 rounded-full border border-ink-700 p-1 text-[13px]">
+              <button type="button" role="tab" id="bw-tab-site" aria-controls="bw-panel" aria-selected={bwTab === "site"} onClick={() => setBwTab("site")} className={`rounded-full px-3.5 py-1.5 font-semibold transition ${bwTab === "site" ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Your website</button>
+              <button type="button" role="tab" id="bw-tab-post" aria-controls="bw-panel" aria-selected={bwTab === "post"} onClick={() => { setBwTab("post"); markLaunch(); }} className={`rounded-full px-3.5 py-1.5 font-semibold transition ${bwTab === "post" ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"} ${launchSeen ? "" : "lp-new"}`}><span aria-hidden className={launchSeen ? "" : "lp-spark"}>✦</span> Your launch post{launchSeen ? "" : <span className="sr-only"> (new)</span>}</button>
+            </div>}
+            <div id="bw-panel" role={t.design ? "tabpanel" : undefined} aria-labelledby={t.design ? (bwTab === "post" ? "bw-tab-post" : "bw-tab-site") : undefined}>
+            {bwTab === "post" && t.design ? <LaunchPost t={t} url="" /> : <div className={`grid items-start gap-5 ${t.design ? "md:grid-cols-[minmax(0,1fr)_15.5rem]" : ""}`}>
               <BuildView t={t} pct={autoPct} stopped={stopped} />
               <div className="flex flex-col gap-4">
                 {!stopped && <p className="text-[13.5px] font-semibold text-ink-100" aria-live="off">{etaText(eta, autoPct)}</p>}
                 <BuildSteps pct={autoPct} stopped={stopped} />
               </div>
+            </div>}
             </div>
             <p className="text-[13px] text-ink-300">{stopped ? plain(autoErr || t.auto?.err || "") : autoStep || t.auto?.step || "Starting…"}</p>
             {stopped ? <button type="button" className="btn btn-pri btn-sm self-start" onClick={() => { if (/from before an update/.test(autoErr)) { reloadForUpdate(true); return; } setAutoErr(""); setAutoGo((n) => n + 1); }}>Try again</button>
@@ -1841,6 +1849,11 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             </div>}
             <div className="flex flex-wrap gap-3">{t.admin && <a className="btn btn-pri" href={t.admin} target="_blank" rel="noopener">Open my admin page ↗</a>}{(t.domain || t.url) && <a className="btn diy-out" href={t.domain ? `https://www.${t.domain}/` : t.url!} target="_blank" rel="noopener">View my website ↗</a>}</div>
             {!!t.deployed && !!t.admin && <p className="text-[12.5px] leading-relaxed text-ink-400">To sign in to your admin page, use the email address you gave us for this website{/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim()) ? <> (<b className="text-ink-200">{mail.trim()}</b>)</> : ""}. We email a one-time code (OTP) to it; enter that code to get in.</p>}
+          </section>}
+          {!!t.deployed && !!t.url && !!t.design && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Your launch post">
+            <style>{LP_TAB_CSS}</style>
+            <h2 className="flex items-center gap-2 text-[17px] font-extrabold"><span aria-hidden className={launchSeen ? "" : "lp-spark"}>✦</span>Share that you're live</h2>
+            <div onPointerDown={markLaunch} onFocusCapture={markLaunch}><LaunchPost t={t} url={t.url} /></div>
           </section>}
           {t.plan === "self" && !!t.deployed && !!host && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Your own domain">
             <h2 className="text-[17px] font-extrabold">Your own domain</h2>

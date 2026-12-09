@@ -46,7 +46,7 @@ export function TourHost({ intro, outro, delay = 1200 }: { intro: TourStep[]; ou
   useEffect(() => { const f = (e: Event) => { const d = (e as CustomEvent).detail || {}; if (d.play) start(); else if (d.on === false) setLive(null); }; addEventListener(EVENT, f); return () => removeEventListener(EVENT, f); }, [start]);
   const step = live ? live[i] : null;
   // Opening a section: the editor moves to it, then the highlight follows.
-  useEffect(() => { if (step?.home) dispatchEvent(new CustomEvent("studio:home")); const to = step?.open || (step?.first ? tourSections.list.find((x) => x.id !== "help")?.id : ""); if (to) dispatchEvent(new CustomEvent(GOTO, { detail: { cat: to } })); }, [step]);
+  useEffect(() => { if (step?.home) dispatchEvent(new CustomEvent("studio:home")); const to = step?.open || (step?.first ? (tourSections.list.find((x) => x.id !== "help" && !/^(settings|advanced|legal|insights|analytics)/i.test(x.group)) || tourSections.list.find((x) => x.id !== "help"))?.id : ""); if (to) dispatchEvent(new CustomEvent(GOTO, { detail: { cat: to } })); }, [step]);
   /** Where the target is now, and where the pop-up goes: beside it (below, above, right or left: the first with room), its arrow touching it. One state, only changed when something moved. */
   const measure = useCallback(() => {
     if (!step) return;

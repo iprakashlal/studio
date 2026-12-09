@@ -5,6 +5,7 @@
 // No two themes share the same mix. The styles match public/templates/events/assets/evt.css.
 import { type Axis, type Theme } from "./catalog";
 import { BIZ_AXES, BIZ_BASE_THEMES as BIZ_THEMES, businessThemeValues } from "./business";
+import { EFF, EFFORTLESS_TAG, effortlessPick as pick } from "./effortless";
 import { LOOK_AXIS, LOOK_TAGS, lookTheme } from "./looks";
 import { INDIAN_LOOKS, INDIAN_TAGS, indianTheme } from "./indian";
 import { ANIM_TAG, tagAnimated } from "./animthemes";
@@ -241,12 +242,33 @@ const indianThemes = (all: EvtTheme[]): EvtTheme[] => {
   });
 };
 const LOOKED = [...BUILT, ...lookThemes(BUILT)];
-export const EVT_THEMES: EvtTheme[] = tagAnimated([...LOOKED, ...indianThemes(LOOKED)]);
+/** The Effortless genre (themes/effortless.ts): 50 simple, modern looks, spread over the kinds of event (each takes that
+ *  kind's event sections from one of its themes), with calm cards and gentle motion. The structure is moved (picture frame,
+ *  then menu) until no other event theme is built the same way. They come last, so codes never move. */
+const effortlessThemes = (all: EvtTheme[]): EvtTheme[] => {
+  const sig = (t: EvtTheme) => [t.look || "", t.style.layout, t.style.heroArt, t.style.nav, t.style.cards, t.style.buttons, t.style.heading, t.style.shead, t.style.width, t.biz.bands, ...Object.values(t.evt)].join(" ");
+  const seen = new Set(all.map(sig)), arts = EVT_AXES.heroArt.options.map(([v]) => v), navs = EVT_AXES.nav.options.map(([v]) => v), o = (k: string) => EVT_AXES[k].options;
+  return EFF.map((e) => {
+    const i = e.i, [type] = T[(i * 7) % T.length], kin = all.filter((t) => t.evt.type === type && !t.look), base = kin[(i * 3) % kin.length];
+    const t: EvtTheme = {
+      ...base, id: `evt-eff-${e.slug}`, name: `${type} · ${e.name}`, tags: [...new Set([type, base.evt.group, ...e.tags])], dark: e.dark, blurb: `${type}: ${e.blurb.charAt(0).toLowerCase() + e.blurb.slice(1)}`,
+      colors: { ...e.colors }, display: e.display, body: e.body, radius: e.radius, look: undefined,
+      style: { ...base.style, layout: pick(o("layout"), ["split", "center", "editorial", "pile", "flip"], i, 3), cards: pick(o("cards"), ["outline", "flat", "elevated", "glass", "lined", "accent"], i, 5, 1),
+        buttons: pick(o("buttons"), ["pill", "rounded", "outline", "underline"], i, 1, 1), heading: ["normal", "light", "serif"][i % 3], pattern: pick(o("pattern"), ["none", "dots", "lines"], i, 1), motionStyle: i % 3 === 2 ? "fade" : "rise", ornament: "none" },
+      fx: { cursor: "none", loader: "none", textfx: "none", hoverfx: "lift", scrollfx: "none", overlay: "none" }, herofx: undefined,
+      biz: { bands: pick(o("bands"), ["soft", "none", "lines", "tint", "gradient"], i, 2, 1) }, evt: { ...base.evt },
+    };
+    for (let n = 0; seen.has(sig(t)) && n < arts.length * navs.length; n++) t.style = { ...t.style, heroArt: arts[(arts.indexOf(t.style.heroArt || "") + 1) % arts.length], ...(n % arts.length === arts.length - 1 ? { nav: navs[(navs.indexOf(t.style.nav) + 1) % navs.length] } : {}) };
+    seen.add(sig(t)); return t;
+  });
+};
+const WITH_INDIAN = [...LOOKED, ...indianThemes(LOOKED)];
+export const EVT_THEMES: EvtTheme[] = [...tagAnimated(WITH_INDIAN), ...effortlessThemes(WITH_INDIAN)];
 /** Stable IDs: E-0001 … in the order above (type by type). New types go at the end of the list only. */
 export const EVT_CODES: Record<string, string> = Object.fromEntries(EVT_THEMES.map((t, i) => [t.id, "E-" + String(i + 1).padStart(4, "0")]));
 export const isEvtTheme = (id: string) => id.startsWith("evt-");
 /** The filters on the Themes page: the groups and styles as buttons, the kinds of event in a menu. */
-export const EVT_TAGS = [...EVT_GROUPS, "Light", "Dark", ...LOOK_TAGS, ...INDIAN_TAGS, ANIM_TAG, ...STYLE_TAGS, ...EVT_TYPES];
+export const EVT_TAGS = [EFFORTLESS_TAG, ...EVT_GROUPS, "Light", "Dark", ...LOOK_TAGS, ...INDIAN_TAGS, ANIM_TAG, ...STYLE_TAGS, ...EVT_TYPES];
 export const evtThemesOf = (type: string) => EVT_THEMES.filter((t) => t.evt.type === type);
 
 /** Events content.theme values for a theme. */

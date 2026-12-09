@@ -30,7 +30,7 @@ export const BIZ_AXES: Record<string, Axis> = {
   width: { key: "width", label: "Page width", options: [["normal", "Standard"], ["wide", "Wide"], ["narrow", "Narrow"], ["xwide", "Extra wide"], ["full", "Full, edge to edge"]] },
 };
 
-export const BIZ_STYLE_TAGS = [...LOOK_TAGS, ...UI_TAGS, ...INDIAN_TAGS, ANIM_TAG, "Corporate", "Finance", "Legal", "Consulting", "Tech", "Health", "Creative", "Industry", "Property", "Hospitality", "Light", "Dark", "Classy", "Modern", "Bold", "Minimal", "Warm", "Calm", "Nature", "Luxury", "Factory", "Agency", "Education", "Picaffectz", "Gym", "Fitness", "Trainer", "Coach", "Wellness", "Yoga", "Meditation", "Nutrition", "Dietitian", "Weight-Loss", "Sports", "Bodybuilding", "Health-Club", "Doctor", "Clinic", "Dentist", "PCOS", "Ayurveda"];
+export const BIZ_STYLE_TAGS = [EFFORTLESS_TAG, ...LOOK_TAGS, ...UI_TAGS, ...INDIAN_TAGS, ANIM_TAG, "Corporate", "Finance", "Legal", "Consulting", "Tech", "Health", "Creative", "Industry", "Property", "Hospitality", "Light", "Dark", "Classy", "Modern", "Bold", "Minimal", "Warm", "Calm", "Nature", "Luxury", "Factory", "Agency", "Education", "Picaffectz", "Gym", "Fitness", "Trainer", "Coach", "Wellness", "Yoga", "Meditation", "Nutrition", "Dietitian", "Weight-Loss", "Sports", "Bodybuilding", "Health-Club", "Doctor", "Clinic", "Dentist", "PCOS", "Ayurveda"];
 /** What the Themes page offers as filters: the styles, then the kinds of business (see businessTypes.ts). */
 export const BIZ_TAGS = [...BIZ_STYLE_TAGS, ...BIZ_TYPES];
 export { BIZ_TYPES };
@@ -38,6 +38,7 @@ export { BIZ_TYPES };
 // id | name | tags | colours (bg surface deep text soft line c1 c2 c3) | display | body | radius |
 // style "layout nav cards buttons heading shead pattern bands heroArt motion width" | blurb
 import { HEALTH_ROWS } from "./businessHealth";
+import { EFF, EFFORTLESS_TAG, effortlessPick as pick } from "./effortless";
 import { BIZ_TYPES, TYPE_OF, TYPE_ROWS } from "./businessTypes";
 type Row = [string, string, string, string, string, string, number, string, string, string?];
 const BASE_ROWS: Row[] = [
@@ -162,7 +163,7 @@ const NO_FX = Object.fromEntries(FX_KEYS.map((k) => [k, "none"])) as Theme["fx"]
 
 export type BizTheme = Theme & { biz: { bands: string }; world?: string };
 /** The themes from the rows above (the events catalogue builds on these). */
-export const BIZ_BASE_THEMES: BizTheme[] = ROWS.map(([slug, name, tags, cols, display, body, radius, style, blurb, extra]) => {
+const fromRow = ([slug, name, tags, cols, display, body, radius, style, blurb, extra]: Row): BizTheme => {
   const c = cols.split(" "), s = style.split(" ");
   if (c.length !== 9 || s.length !== 11) throw new Error("Bad business theme row: " + slug);
   const [layout, nav, cards, buttons, heading, shead, pattern, bands, heroArt, motionStyle, width] = s;
@@ -178,7 +179,8 @@ export const BIZ_BASE_THEMES: BizTheme[] = ROWS.map(([slug, name, tags, cols, di
     fx: x.length ? { cursor: x[0], loader: x[1], textfx: x[2], hoverfx: x[3], scrollfx: x[4], overlay: x[5] } : NO_FX,
     motif: x[7] || "geometric", kit: "classic", ...(x[6] ? { herofx: x[6] } : {}), biz: { bands },
   };
-});
+};
+export const BIZ_BASE_THEMES: BizTheme[] = ROWS.map(fromRow);
 
 // Two business themes never share the same colours: a later one with an earlier one's palette gets its accents turned
 // round the colour wheel (fonts, layout and its code stay the same).
@@ -278,7 +280,20 @@ const INDIAN_BIZ: BizTheme[] = INDIAN_LOOKS.map((s, i) => {
   const base = kin.length ? kin[(n * 3 + i) % kin.length] : spreadPick(BIZ_BASE_THEMES, i, 23, 5);
   return indianTheme(base, s, `biz-in-${s.key}`, s.name, kin.length ? [s.biz] : []);
 });
-export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES, ...INDIAN_BIZ].map((t) => ({ ...t }));
+/** The Effortless genre (themes/effortless.ts): 50 simple, modern business looks with calm cards, bands and gentle motion.
+ *  Last, so the existing codes (B-xx) never move. */
+const EFF_ROWS: Row[] = EFF.map((e) => {
+  const i = e.i, o = (k: string) => BIZ_AXES[k].options;
+  const style = [
+    pick(o("layout"), ["split", "center", "editorial", "pile", "flip"], i, 3), pick(o("nav"), ["bar", "float", "line", "center", "pills", "glass"], i, 1, 2),
+    pick(o("cards"), ["outline", "flat", "elevated", "glass", "lined", "accent"], i, 5, 1), pick(o("buttons"), ["pill", "rounded", "outline", "underline"], i, 1, 1),
+    pick(o("heading"), ["normal", "serif", "light"], i, 1, 1), pick(o("shead"), ["label", "line", "center", "bar"], i, 3, 2), pick(o("pattern"), ["none", "tint", "paper", "linen"], i, 3),
+    pick(o("bands"), ["soft", "none", "lines", "tint", "gradient", "glow", "dots"], i, 2, 3), pick(o("heroArt"), ["default", "frame", "round", "arch", "offset", "double"], i, 5, 2),
+    pick(o("motionStyle"), ["fade", "rise"], i, 1), pick(o("width"), ["normal", "wide", "narrow"], i, 1, 2),
+  ].join(" ");
+  return ["eff-" + e.slug, e.name, e.tags.join(" "), Object.values(e.colors).join(" "), e.display, e.body, e.radius, style, e.blurb];
+});
+export const BIZ_THEMES: BizTheme[] = [...BIZ_BASE_THEMES, ...LOOK_THEMES, ...UI_THEMES, ...WORLD_THEMES, ...INDIAN_BIZ, ...EFF_ROWS.map(fromRow)].map((t) => ({ ...t }));
 /** What makes a business theme's layout its own (colours and fonts aside). */
 export const bizSignature = (t: BizTheme) => [t.look, (t as { world?: string }).world || "", t.style.layout, t.style.heroArt, t.style.nav, t.style.cards, t.style.buttons, t.style.heading, t.style.shead, t.biz?.bands || "", t.style.width].join(" ");
 // No two business themes share a layout: later look-alikes get a different frame, menu bar, section titles, cards…

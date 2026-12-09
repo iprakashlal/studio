@@ -10,6 +10,7 @@ import "../fx/motifs.js";
 import "../fx/natural.js";
 import "../fx/layouts.js";
 import { LOOK_AXIS } from "./looks";
+import { EFF, EFFORTLESS_TAG, effortlessPick as pick } from "./effortless";
 
 /** The page layouts (src/fx/layouts.js) the portfolio template can use instead of the classic page. */
 export const Layouts: { list: [string, string][]; has: (id: string) => boolean; plList?: [string, string][]; pl?: (id: string) => { name: string; values: Record<string, any>; live: string; clip: string; attrs: Record<string, string> } | null } = (globalThis as any).SiteLayouts;
@@ -480,7 +481,7 @@ const BASE_THEMES: Theme[] = ROWS.map((r0) => {
 /** True when a theme turns on any interaction effect. */
 export const hasFx = (t: Theme) => FX_KEYS.some((k) => t.fx[k] !== "none");
 
-export const THEME_TAGS = ["Immersive", "Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive", ANIM_TAG];
+export const THEME_TAGS = [EFFORTLESS_TAG, "Immersive", "Neumorphism", "Spatial UI", "Signature", "Modern", "Classy", "Dark", "Light", "Bold", "Minimal", "Elegant", "Playful", "Tech", "Calm", "Warm", "Nature", "Retro", "Luxury", "Motion", "YouTuber", "Influencer", "Model", "Sports", "Education", "Trading", "Products", "Craft", "Homemade", "Picaffectz", "Indian", "Festive", ANIM_TAG];
 
 /** Signature themes: a whole new portfolio layout, not just a restyle. */
 const VELOCITY: Theme = {
@@ -525,8 +526,32 @@ const NEW_THEMES: Theme[] = NEW_ROWS.filter((r) => Layouts.has(r[6])).map(([id, 
   return { ...base, id, name, tags: [...tags.split(" "), "Immersive", "Motion"], dark, colors: { bg: c[0], surface: c[1], deep: c[2], text: c[3], soft: c[4], line: c[5], c1: c[6], c2: c[7], c3: c[8] }, display, body, kit, motif: "tech", fx: { cursor: "none", loader: "none", textfx: "none", hoverfx: "none", scrollfx: "none", overlay: "none" } };
 });
 const SPREAD = tagAnimated(spreadPages([VELOCITY, ...BASE_THEMES, ...INDIAN_THEMES]));
+/** The Effortless genre (themes/effortless.ts): 50 simple, modern looks, each on its own page (every fifth on the classic
+ *  page), with calm cards, buttons and gentle motion. They come last, so no existing code moves. */
+const EFF_THEMES: Theme[] = (() => {
+  const base = BASE_THEMES.find((t) => t.id === "forest-night") || BASE_THEMES[0];
+  const pls = (Layouts.plList || []).map(([id]) => id).filter((id) => { const p = Layouts.pl && Layouts.pl(id); return p && p.attrs.hero !== "media" && p.attrs.bg !== "video"; });
+  const o = (k: string) => AXES[k].options, f = (k: string) => FX_AXES[k].options;
+  return EFF.map((e) => {
+    const i = e.i;
+    return {
+      ...base, id: "eff-" + e.slug, name: e.name, tags: e.tags, dark: e.dark, blurb: e.blurb, colors: { ...e.colors }, display: e.display, body: e.body, radius: e.radius, look: undefined, signature: undefined, only: undefined,
+      style: {
+        layout: pick(o("layout"), ["split", "center", "minimal", "stacked", "reverse"], i, 3), heroArt: pick(o("heroArt"), ["default", "circle", "arch", "frame"], i, 1, 1),
+        nav: pick(o("nav"), ["pill", "bar", "float", "line", "center"], i, 2, 1), cards: pick(o("cards"), ["soft", "outline", "flat", "elevated", "glass"], i, 3, 2),
+        buttons: pick(o("buttons"), ["pill", "rounded", "outline", "underline"], i, 1, 2), motionStyle: pick(o("motionStyle"), ["fade", "rise", "blur"], i, 1),
+        pattern: pick(o("pattern"), ["none", "tint", "paper", "linen"], i, 3, 1), ornament: "none", heading: pick(o("heading"), ["normal", "italic", "tight", "wide"], i, 1, 3),
+        shead: pick(o("shead"), ["plain", "dot", "line", "pill"], i, 3), width: pick(o("width"), ["normal", "narrow", "wide"], i, 2),
+      },
+      portfolio: { about: pick(PORTFOLIO_AXES.about.options, ["bento", "stack", "columns"], i, 1), skills: pick(PORTFOLIO_AXES.skills.options, ["grid", "rows", "cube"], i, 2), work: pick(PORTFOLIO_AXES.work.options, ["grid", "timeline", "stack"], i, 1, 1), glow: false, network: false, three: false, ticker: false },
+      store: { grid: "auto", product: pick(STORE_AXES.product.options, ["minimal", "float", "framed", "classic", "polaroid", "tall"], i, 1) },
+      fx: { cursor: "none", loader: "none", textfx: pick(f("textfx"), ["none", "lines", "words"], i, 1), hoverfx: pick(f("hoverfx"), ["lift", "none", "shine"], i, 2), scrollfx: pick(f("scrollfx"), ["none", "progress", "reveal"], i, 1, 1), overlay: "none" },
+      herofx: undefined, kit: pls.length && i % 5 !== 4 ? pls[(i * 11 + 3) % pls.length] : "classic",
+    } as Theme;
+  });
+})();
 /** Every theme ever offered (the newest first after Velocity), the retired ones included. */
-export const ALL_THEMES: Theme[] = [SPREAD[0], ...tagAnimated(NEW_THEMES), ...SPREAD.slice(1)];
+export const ALL_THEMES: Theme[] = [SPREAD[0], ...tagAnimated(NEW_THEMES), ...SPREAD.slice(1), ...EFF_THEMES];
 /** Retired: look-alikes that opened on the same page layout with the same hero as an earlier theme (only their colours
  *  and fonts differed). They are no longer offered; their ids and codes stay, and are never reused. */
 export const RETIRED_THEMES = new Set<string>([
@@ -571,7 +596,8 @@ const SHOP_ONLY: Theme[] = SHOP_ROWS.map(([id, name, tags, cols, display, body, 
  */
 export const SHOP_THEMES: Theme[] = (() => {
   const seen = new Set<string>();
-  return [...SHOP_ONLY, ...THEMES].filter((t) => { const k = [t.style.layout, t.store.product, t.dark, t.look || ""].join("|"); if (seen.has(k)) return false; seen.add(k); return true; });
+  // (Effortless themes are always offered: the shop has all 50 of the genre.)
+  return [...SHOP_ONLY, ...THEMES].filter((t) => { if ((t.tags || []).includes(EFFORTLESS_TAG)) return true; const k = [t.style.layout, t.store.product, t.dark, t.look || ""].join("|"); if (seen.has(k)) return false; seen.add(k); return true; });
 })();
 /** Every theme there is, for finding one by id or code (the shop-only ones included). */
 export const EVERY_THEME: Theme[] = [...ALL_THEMES, ...SHOP_ONLY];

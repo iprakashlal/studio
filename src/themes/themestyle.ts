@@ -18,7 +18,7 @@ export const darkBg = (hex: unknown) => { const n = /^#[0-9a-f]{6}$/i.test(Strin
 const NOT_GENRES = new Set(["Neumorphism", "Spatial UI", "Hero-Centric", "UI style", "Bento Grid", "Split-Screen", "Broken Grid", "Single-Column", "F-Pattern", "Z-Pattern", "Card Grid", "Masonry", "Sidebar",
   "Immersive", "Swiss Style", "Neubrutalism", "Glassmorphism", "Claymorphism", "Cyber-Tech", "Kinetic Type", "Scrollytelling", "Retro Y2K", "Organic Serif", "3D world", "Signature", "Picaffectz", "Motion", "Animated"]);
 /** Genres that describe a mood rather than a kind of site: listed first, in this order. */
-const MOODS = ["Light", "Dark", "Minimal", "Modern", "Bold", "Classy", "Classic", "Elegant", "Luxury", "Playful", "Calm", "Warm", "Nature", "Retro", "Tech", "Craft", "Indian", "Festive"];
+const MOODS = ["Effortless", "Light", "Dark", "Minimal", "Modern", "Bold", "Classy", "Classic", "Elegant", "Luxury", "Playful", "Calm", "Warm", "Nature", "Retro", "Tech", "Craft", "Indian", "Festive"];
 
 /** UI styles, worn as a skin (content.theme.skin → html[data-skin], drawn by assets/skins.js, and by assets/looks.js and
  *  assets/uistyles.js where they have richer rules): a whole visual language over the page style the site already has.

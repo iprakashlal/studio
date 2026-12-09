@@ -28,7 +28,7 @@ import { AiDraw } from "../ui/AiDraw";
 import { LogoMaker } from "../ui/LogoMaker";
 import { diyKind, diyStep, diyVisit } from "../lib/diyanalytics";
 import { diyPreset } from "../lib/diypresets";
-import { designHost, diyBriefSend, diyCode, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
+import { designHost, diyBriefSend, diyCode, diyCouponCheck, diyNoteSend, diyPayDone, diyPayStart, openTrack, otpCheck, otpSend, passLive, readPage, readPass, saveDraft, submitQuery, understandText, writePass, type DesignHost, type Pass, type Track } from "../lib/designapi";
 import { BRIEF_ACCEPT, BRIEF_LIMITS, fileB64, fmtSize } from "../lib/diybrief";
 import { RichEditor } from "../editor/RichEditor";
 import { mdToHtml } from "../lib/richtext";
@@ -1629,14 +1629,25 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
       await look(h, { num: start.num, k: start.k });
     }).finally(() => setAutoOpen(false));
   }, []);
+  // A coupon code (the first payment): checked by the database for the plan and package chosen; what it takes off is shown
+  // before paying. Changing the plan or package checks it again (the total changed).
+  const [cpIn, setCpIn] = useState(""), [cp, setCp] = useState<{ code: string; pct: number; full: number; off: number; pay: number; for: string } | null>(null), [cpErr, setCpErr] = useState(""), [cpBusy, setCpBusy] = useState(false);
+  const cpKey = `${plan || ""}:${pkg || ""}`;
+  const applyCoupon = async (code = cpIn) => {
+    if (!host || !t || !plan || !code.trim()) return; setCpBusy(true); setCpErr("");
+    try { const r = await diyCouponCheck(host, { num: t.num, k: t.k, code: code.trim(), plan, ...(pkg ? { pkg } : {}) }); setCp({ ...r, for: cpKey }); setCpIn(r.code); }
+    catch (e: any) { setCp(null); setCpErr(e?.message || "That coupon code isn't valid."); }
+    setCpBusy(false);
+  };
+  useEffect(() => { if (cp && cp.for !== cpKey) applyCoupon(cp.code); }, [cpKey]);
   /** Pays for the chosen plan: Razorpay opens over this page; the others go to their own page and come back here. */
   const pay = async (gw: string, as?: "upgrade" | "more") => {
     const pl = as || plan;
     if (!host || !t || !pl) return; setPaying(gw); setPayErr("");
     try {
-      const j = await diyPayStart(host, { num: t.num, k: t.k, plan: pl, gw, back: location.origin + location.pathname, ...(as ? {} : { pkg }) });
-      // Payment received by the Studio: Proceed starts the plan at once.
-      if (gw === "waived") { await look(host, { num: String(t.num), k: t.k }, true); setPaying(""); return; }
+      const j = await diyPayStart(host, { num: t.num, k: t.k, plan: pl, gw: gw === "coupon" ? "" : gw, back: location.origin + location.pathname, ...(as ? {} : { pkg, ...(cp && cp.for === cpKey ? { coupon: cp.code } : {}) }) });
+      // Payment received by the Studio, or a coupon that covers all of it: Proceed starts the plan at once.
+      if (gw === "waived" || j.done) { await look(host, { num: String(t.num), k: t.k }, true); setPaying(""); return; }
       if (gw === "rz") {
         await loadScript("https://checkout.razorpay.com/v1/checkout.js");
         await new Promise<void>((done) => {
@@ -1842,22 +1853,40 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               // The total, made unmissable: the amount large, what it's made of, and the ways to pay right under it.
               const base = plan === "self" ? t.prices.self : t.prices.studio, add = t.pkgs?.find((x) => x.id === pkg)?.price || 0, inr = (n: number) => "₹" + n.toLocaleString("en-IN");
               const pkgName = pkg ? ({ basic: "Basic", pro: "Pro", ultimate: "Ultimate" } as const)[pkg as "basic" | "pro" | "ultimate"] : "";
+              // (the coupon, once the database has checked it for this plan and package)
+              const on = cp && cp.for === cpKey ? cp : null, due = on ? on.pay : base + add;
               return <div className="flex flex-col gap-4 rounded-2xl border-2 border-brand-400/60 bg-brand-500/10 p-5 shadow-[0_18px_40px_-24px_rgba(91,108,255,.8)]" aria-label="Pay">
                 <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
                   <div className="min-w-0">
                     <span className="block text-[13px] font-semibold text-ink-300">Total to pay</span>
-                    <span className="block font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-ink-100 tabular-nums">{inr(base + add)}</span>
+                    {on ? <span className="flex flex-wrap items-baseline gap-x-3"><s className="font-display text-[1.5rem] font-bold leading-none text-ink-400 tabular-nums" aria-label={`Was ${inr(base + add)}`}>{inr(base + add)}</s><span className="block font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-ink-100 tabular-nums">{inr(on.pay)}</span></span>
+                      : <span className="block font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-ink-100 tabular-nums">{inr(base + add)}</span>}
                   </div>
                   <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 text-[12.5px] font-semibold text-emerald-200">One-time payment · no monthly fee</span>
                 </div>
                 <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t border-ink-700/70 pt-3 text-[13.5px]">
                   <dt className="text-ink-300">{plan === "self" ? "I'll edit it myself" : assist}</dt><dd className="text-right tabular-nums text-ink-100">{inr(base)}</dd>
                   {pkgName && <><dt className="text-ink-300">{pkgName} package</dt><dd className="text-right tabular-nums text-ink-100">{add ? "+ " + inr(add) : "Included"}</dd></>}
+                  {on && <><dt className="font-semibold text-emerald-300">Coupon {on.code} · {on.pct}% off</dt><dd className="text-right font-semibold tabular-nums text-emerald-300">− {inr(on.off)}</dd></>}
                 </dl>
-                <div className="flex flex-col gap-2">
+                {(t.coupons || on) && <div className="flex flex-col gap-1.5">
+                  <label htmlFor="diy-coupon" className="text-[13px] font-semibold text-ink-200">Have a coupon code?</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input id="diy-coupon" className="input h-11 w-48 font-mono uppercase tracking-wider" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={20} placeholder="Coupon code" value={cpIn} disabled={!!on || cpBusy} aria-invalid={!!cpErr} aria-describedby={cpErr ? "diy-coupon-err" : undefined}
+                      onChange={(e) => { setCpIn(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20)); setCpErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }} />
+                    {on ? <button type="button" className="btn btn-sm" disabled={!!paying} onClick={() => { setCp(null); setCpIn(""); }}>Remove</button>
+                      : <button type="button" className="btn btn-sm" disabled={!cpIn.trim() || cpBusy} aria-busy={cpBusy} onClick={() => applyCoupon()}>{cpBusy ? "Checking…" : "Apply"}</button>}
+                    {on && <span role="status" className="text-[13px] font-semibold text-emerald-300">Applied: you save {inr(on.off)}.</span>}
+                  </div>
+                  {cpErr && <p id="diy-coupon-err" role="alert" className="text-[13px] text-red-300">{cpErr}</p>}
+                </div>}
+                {on && due === 0 ? <div className="flex flex-col gap-2">
+                  <span className="text-[13px] font-semibold text-ink-200">Nothing to pay: your coupon covers all of it.</span>
+                  <div><button type="button" className="btn btn-pri min-w-[11rem] justify-center py-3 text-[15px]" disabled={!!paying} onClick={() => pay("coupon")}>{paying === "coupon" ? "Starting…" : "Proceed"}</button></div>
+                </div> : <div className="flex flex-col gap-2">
                   <span className="text-[13px] font-semibold text-ink-200">Pay securely with</span>
-                  <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri min-w-[11rem] justify-center py-3 text-[15px]" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : `Pay ${inr(base + add)} · ${GW_LABEL[g] || g}`}</button>)}</div>
-                </div>
+                  <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri min-w-[11rem] justify-center py-3 text-[15px]" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : `Pay ${inr(due)} · ${GW_LABEL[g] || g}`}</button>)}</div>
+                </div>}
               </div>;
             })() : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
           </section>}

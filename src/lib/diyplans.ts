@@ -35,6 +35,20 @@ export function cleanDiyPrices(x: any): DiyPrices | undefined {
   for (const p of DIY_PKGS) for (const k of DIY_KINDS) { const raw = x?.pkg?.[p]?.[k]; if (raw === undefined || raw === null || raw === "") continue; const v = Math.round(+raw); if (Number.isFinite(v) && v >= 0 && v <= 1_000_000) ((o.pkg ||= {})[p] ||= {})[k] = v; }
   return Object.keys(o).length ? o : undefined;
 }
+/** A coupon for DIY payments (Settings → DIY Studio → DIY payments): a code of letters and digits, and how much it takes
+ *  off the total (10% to 100%, in tens). 100% means nothing is paid: the customer just proceeds. */
+export type DiyCoupon = { code: string; pct: number };
+export const COUPON_PCTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+/** A code as it is kept and compared: capitals and digits only, 3 to 20 long ("" when it isn't one). */
+export const couponCode = (v: unknown): string => { const c = String(v ?? "").trim().toUpperCase().replace(/[\s-]/g, ""); return /^[A-Z0-9]{3,20}$/.test(c) ? c : ""; };
+export function cleanDiyCoupons(x: any): DiyCoupon[] | undefined {
+  if (!Array.isArray(x)) return undefined;
+  const out: DiyCoupon[] = [];
+  for (const r of x) { const code = couponCode(r?.code), pct = Math.round(+r?.pct); if (code && COUPON_PCTS.includes(pct) && !out.some((o) => o.code === code)) out.push({ code, pct }); if (out.length >= 50) break; }
+  return out.length ? out : undefined;
+}
+/** What a coupon does to a total (whole rupees): what comes off, and what is left to pay. Only a 100% coupon leaves nothing: any other leaves ₹1 or more. */
+export const couponOff = (total: number, pct: number) => { const off = pct >= 100 ? total : Math.max(0, Math.min(total - 1, Math.round((total * pct) / 100))); return { off, pay: total - off }; };
 /** What a plan costs for a website type: your price when you set one, else the standard one. */
 export const diyPrice = (plan: DiyPlan, kind: string, own?: DiyPrices | null): number => own?.[plan]?.[kind] || DIY_PRICES[plan]?.[kind] || 0;
 /** What an add-on package costs for a website type: your price when you set one (₹0 counts), else the standard one. */

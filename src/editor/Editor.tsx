@@ -155,9 +155,10 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [, poke] = useState(0);
   useEffect(() => {
+    // (told every time, also on a jump to a field: whether this is a settings page is only said here)
+    onCategory?.(atHome ? AT_HOME : cat, !atHome && isSettings);
     if (focus) return; // a jump scrolls to its field instead
     scroller.current?.scrollTo(0, 0);
-    onCategory?.(atHome ? AT_HOME : cat, !atHome && isSettings);
   }, [cat, atHome]);
   useEffect(() => {
     const on = (e: Event) => {

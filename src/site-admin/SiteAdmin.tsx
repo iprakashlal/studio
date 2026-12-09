@@ -33,6 +33,7 @@ import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel, siteBase } from "../lib/head";
 import { AT_HOME, Editor, HOME_EVENT, SECTIONS_EVENT } from "../editor/Editor";
 import { AdminHome } from "./AdminHome";
+import { changedPaths, nameChanges } from "../editor/changes";
 import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalette";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
@@ -503,6 +504,12 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
     { id: "maintenance", label: "Maintenance mode: switch on or off", hint: "Visitors see a maintenance page instead of the site, once published", run: c("maintenance") },
     { id: "tour", label: "Play the quick tour", hint: "A look around the admin", run: c("tour") },
   ]; }, []);
+  // The unsaved-changes bar names what changed: the content as it was when last clean (after the editor has filled in any
+  // newer keys), compared with now.
+  const clean = useRef<any>(null);
+  useEffect(() => { if (!dirty && draft) clean.current = clone(draft); }, [dirty, savedV, draft]);
+  const barOn = setts && wide && dirty && !phone;
+  const changes = useMemo(() => { if (!barOn || !clean.current || !draft) return null; const c = nameChanges(tpl, draft, changedPaths(draft, clean.current)); return c.named.length + c.other ? c : null; }, [barOn, v]);
   if (err) return <div className="grid min-h-screen place-items-center px-4"><div className="card flex max-w-md flex-col gap-3 p-6"><h1 className="text-lg font-extrabold">Couldn't load the site's content</h1><p className="text-sm text-ink-300">{err}</p><div className="flex gap-2"><button className="btn btn-pri" onClick={load}>Try again</button><button className="btn" onClick={onSignOut}>Sign out</button></div></div></div>;
   if (!draft) return <SkelEditor note="Loading the content" />;
 
@@ -579,9 +586,15 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
         </div>
       </div>
       {/* Settings pages: a bar that says there are unsaved changes, with the same Discard and Save as the top bar. */}
-      {setts && wide && dirty && !phone && <div role="status" className="flex flex-none flex-wrap items-center gap-3 border-t border-ink-700 bg-ink-900 px-4 py-2.5">
-        <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink-100"><span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" />You have unsaved changes</span>
-        <span className="text-[12.5px] text-ink-400">Save keeps a draft. Save &amp; publish, at the top, makes it live.</span>
+      {barOn && <div role="status" className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-ink-700 bg-ink-900 px-4 py-2.5">
+        {(() => { const n = changes ? changes.named.length + changes.other : 0, show = changes ? changes.named.slice(0, 3) : [], rest = n - show.length; return <>
+          <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink-100"><span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" />{n ? `${n} unsaved change${n === 1 ? "" : "s"}${show.length ? ":" : ""}` : "You have unsaved changes"}</span>
+          {show.length > 0 && <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-300">
+            {show.map((c, i) => <span key={c.path + c.label} className="flex items-center"><button type="button" className="max-w-[260px] truncate font-semibold text-brand-300 hover:underline" title="Show this setting" onClick={() => dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { path: c.path } }))}>{c.label}</button>{i < show.length - 1 && <span className="text-ink-400">{i === show.length - 2 && rest <= 0 ? "\u00a0and" : ","}</span>}</span>)}
+            {rest > 0 && <span className="text-ink-400">and {rest} more</span>}
+          </span>}
+          {!show.length && <span className="text-[12.5px] text-ink-400">Save keeps a draft. Save &amp; publish, at the top, makes it live.</span>}
+        </>; })()}
         <span className="flex-1" />
         <button type="button" className="btn btn-sm" onClick={async () => { if (await confirm("Discard unsaved changes?", draftSha ? "The editor goes back to your last saved draft." : "Your edits since the last save will be lost.", "Discard", true)) { setDraft(clone(base)); setV(0); setSavedV(0); } }}>Discard</button>
         <button type="button" className="btn btn-pri btn-sm" disabled={saving} aria-busy={saving} data-busy-label="Saving the draft…" onClick={saveDraft}>Save</button>

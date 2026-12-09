@@ -1,4 +1,4 @@
-// Readable text everywhere: text whose colour is too close to what is behind it (dark text on a dark panel, light text on
+// Readable text and icons everywhere: text whose colour is too close to what is behind it (dark text on a dark panel, light text on
 // a light one, as a custom colour, a theme or a mix of them can give) is switched to light or dark by itself. It looks at
 // what is on screen a moment after the page changes, never more than once a second or so, and only touches text whose
 // contrast is clearly too low; text over a picture or a gradient is left as it is.
@@ -11,7 +11,8 @@ const ratio = (a: RGBA, b: RGBA) => { const x = lum(a), y = lum(b); return (Math
 const over = (top: RGBA, under: RGBA): RGBA => { const a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; };
 
 const TEXT = "h1,h2,h3,h4,h5,h6,p,span,label,a,button,li,td,th,dt,dd,b,strong,em,small,summary,legend,figcaption,code,blockquote";
-const MIN = 2.3;   // below this the text is hard to read; the theme's own muted labels stay above it
+const MIN = 3;      // below this, text and icons are hard to read (the usual minimum for labels and icons)
+const TARGET = 3.6; // what a fixed colour is moved to: clearly readable, still softer than the main text when it was muted
 
 /** The colour behind `el`: its own background or the nearest one above it, see-through layers mixed in.
  *  Null when a picture or gradient is behind it (its colour can't be known here). */
@@ -35,6 +36,23 @@ function behind(el: Element, cache: Map<Element, RGBA | null>): RGBA | null {
   return out;
 }
 
+/** The colour nearest to `fg` (moved toward dark or light, whichever the backdrop needs) that reads at TARGET on `bg`:
+ *  muted text stays a little softer than the main text instead of all of it turning the same black or white. */
+function fixed(fg: RGBA, bg: RGBA): string {
+  const dark: RGBA = [15, 23, 42, 1], light: RGBA = [248, 250, 252, 1], to = ratio(dark, bg) >= ratio(light, bg) ? dark : light;
+  for (let t = 0.15; t < 1; t += 0.05) { const c: RGBA = [fg[0] + (to[0] - fg[0]) * t, fg[1] + (to[1] - fg[1]) * t, fg[2] + (to[2] - fg[2]) * t, 1]; if (ratio(c, bg) >= TARGET) return `rgb(${c.slice(0, 3).map(Math.round).join(" ")})`; }
+  return `rgb(${to.slice(0, 3).join(" ")})`;
+}
+function judge(el: Element, cache: Map<Element, RGBA | null>, from: Element) {
+  const h = el as HTMLElement | SVGElement;
+  if (h.dataset.ac) { delete h.dataset.ac; h.style.removeProperty("--ac"); }   // judge its own colour, not our fix
+  const fg = parse(getComputedStyle(el).color), bg = behind(from, cache);
+  if (!fg || !bg || fg[3] < 0.3) return;
+  const fgOn = over(fg, bg);
+  if (ratio(fgOn, bg) >= MIN) return;
+  h.style.setProperty("--ac", fixed(fgOn, bg)); h.dataset.ac = "1";
+}
+
 function pass() {
   const cache = new Map<Element, RGBA | null>();
   const list = document.querySelectorAll<HTMLElement>(TEXT);
@@ -44,26 +62,32 @@ function pass() {
     if (el.closest("[data-ac-off],canvas,svg,iframe,.fx-anim")) continue;
     // only elements that hold text of their own
     let own = false; for (const c of Array.from(el.childNodes)) if (c.nodeType === 3 && (c.textContent || "").trim()) { own = true; break; }
-    if (!own) { if (el.dataset.ac) delete el.dataset.ac; continue; }
+    if (!own) { if (el.dataset.ac) { delete el.dataset.ac; el.style.removeProperty("--ac"); } continue; }
     const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
-    const had = el.dataset.ac; if (had) delete el.dataset.ac;   // judge the text's own colour, not our fix
-    const fg = parse(getComputedStyle(el).color), bg = behind(el, cache);
-    if (!fg || !bg || fg[3] < 0.3) continue;
-    const fgOn = over(fg, bg);
-    if (ratio(fgOn, bg) >= MIN) continue;
-    el.dataset.ac = lum(bg) > 0.4 ? "dark" : "light";
+    judge(el, cache, el);
+  }
+  // Icons drawn in the text colour (stroke or fill "currentColor"): the rail, toolbars, icon buttons. Pictures and
+  // coloured drawings are left alone.
+  n = 0;
+  for (const svg of Array.from(document.querySelectorAll<SVGSVGElement>("svg"))) {
+    if (++n > 1500) break;
+    if (svg.parentElement?.closest("svg") || svg.closest("[data-ac-off],iframe,.fx-anim")) continue;
+    const r = svg.getBoundingClientRect(); if (!r.width || !r.height || r.width > 64 || r.height > 64) continue;
+    const cur = (svg.getAttribute("stroke") || svg.getAttribute("fill") || "") === "currentColor" || !!svg.querySelector('[stroke="currentColor"],[fill="currentColor"]');
+    if (!cur) continue;
+    judge(svg, cache, svg.parentElement || svg);
   }
 }
 
-let timer = 0, last = 0, on = false;
-function soon() { if (timer) return; const wait = Math.max(250, 1200 - (Date.now() - last)); timer = window.setTimeout(() => { timer = 0; last = Date.now(); const run = () => { try { pass(); } catch { /* never worth breaking the page */ } }; (window as any).requestIdleCallback ? (window as any).requestIdleCallback(run, { timeout: 800 }) : run(); }, wait); }
+let timer = 0, last = 0, on = false, mo: MutationObserver | null = null;
+function soon() { if (timer) return; const wait = Math.max(250, 1200 - (Date.now() - last)); timer = window.setTimeout(() => { timer = 0; last = Date.now(); const run = () => { try { pass(); } catch { /* never worth breaking the page */ } mo?.takeRecords(); /* its own changes don't start another pass */ }; (window as any).requestIdleCallback ? (window as any).requestIdleCallback(run, { timeout: 800 }) : run(); }, wait); }
 
 /** Starts watching the page (once). */
 export function startAutoContrast() {
   if (on || typeof document === "undefined") return; on = true;
   const st = document.createElement("style"); st.id = "auto-contrast";
-  st.textContent = "[data-ac=light]{color:#F8FAFC!important}[data-ac=dark]{color:#0F172A!important}";
+  st.textContent = "[data-ac]{color:var(--ac)!important}";
   document.head.appendChild(st);
-  new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "data-layout", "data-ui", "data-diy-t", "data-bg-tone"] });
+  mo = new MutationObserver(soon); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "data-layout", "data-ui", "data-diy-t", "data-bg-tone"] });
   addEventListener("resize", soon); soon();
 }

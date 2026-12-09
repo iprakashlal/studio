@@ -81,7 +81,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   img: EditorCtx["img"];
   extras?: ExtraPanel[];
   /** Told the open section; and, each time it settles, whether it is a site-wide settings section (Settings, Legal, Advanced configuration, Title & metadata), which the site admin shows as one open page. */
-  onCategory?: (id: string, settings?: boolean) => void;
+  onCategory?: (id: string, settings?: boolean, /** A panel of records or setup (orders, enquiries, customers, reviews, connections…): nothing on the site to look at beside it. */ panel?: boolean) => void;
   /** In the site's own admin page: hides Studio-only settings and limits themes to those the Studio allows. */
   site?: boolean;
   /** Renamed, reordered, regrouped or combined sections (Settings → Project defaults → Site Studio Menu). */
@@ -156,7 +156,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const [, poke] = useState(0);
   useEffect(() => {
     // (told every time, also on a jump to a field: whether this is a settings page is only said here)
-    onCategory?.(atHome ? AT_HOME : cat, !atHome && isSettings);
+    onCategory?.(atHome ? AT_HOME : cat, !atHome && isSettings, !atHome && !!entry?.extra && !only);
     if (focus) return; // a jump scrolls to its field instead
     scroller.current?.scrollTo(0, 0);
   }, [cat, atHome]);

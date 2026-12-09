@@ -79,6 +79,8 @@ export const CFDB_TABLES: string[] = [
   // WhatsApp and email links, forms sent, links out (out). key: the product, number or site; pv: the page view it happened on.
   "create table if not exists events (site text not null, day text not null, ts integer not null, kind text not null, key text not null default '', vh text not null default '', pv text not null default '')",
   "create index if not exists events_site_day on events (site, day, kind)",
+  // Analytics: the addresses (an owner's own computers) whose visits aren't counted, per site ("diy:<studio>" for the DIY Studio page). A JSON list.
+  "create table if not exists an_ignore (site text primary key, ips text not null default '[]', updated_at text not null default '')",
   // Database Management: an expiry date set on a record (any collection); it's deleted once the date passes. rid is the
   // row's rowid in the database that holds it (a site's own database for its tables); grp/col/site say where it is.
   "create table if not exists db_expiry (grp text not null, col text not null, site text not null default '', rid integer not null, exp text not null, sid text not null, primary key (grp, col, site, rid))",
@@ -104,7 +106,7 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 204;
+export const CFDB_VERSION = 205;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 

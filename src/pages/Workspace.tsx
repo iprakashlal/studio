@@ -89,6 +89,11 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     try { const h = await designHost(); if (!h) return; setDiyAddresses(await cfCall<{ site: string; service?: string; url: string }[]>(h.api, `/dq/addresses?scope=${encodeURIComponent("studio:" + h.studio)}`)); setAddrVer((v) => v + 1); } catch { /* links stay as they were */ }
   }, [repo.demo]);
   useEffect(() => { const f = () => { if (document.visibilityState === "visible") void loadDiyAddr(); }; addEventListener("focus", f); document.addEventListener("visibilitychange", f); return () => { removeEventListener("focus", f); document.removeEventListener("visibilitychange", f); }; }, [loadDiyAddr]);
+  // A DIY website that has just gone online (its project made by the database while the Studio is open) has its address
+  // from that moment: the list is read again as soon as a DIY project the Studio hasn't seen yet turns up.
+  const diySeen = useRef<string | null>(null);
+  const diyIds = (index?.projects || []).filter((p) => p.diy?.num).map((p) => p.id).sort().join(",");
+  useEffect(() => { if (!index) return; const was = diySeen.current; diySeen.current = diyIds; if (was !== null && diyIds !== was && diyIds.split(",").some((x) => x && !was.split(",").includes(x))) void loadDiyAddr(true); }, [diyIds]);
   // A client Studio (set up by a Studio Partner) hides what the partner chose, and never offers Migration or Studio Partners.
   const client = useClientStudio();
   // Role Management: what this person's role hides, on top of what a client Studio hides. An Administrator can look at someone else's projects.

@@ -115,7 +115,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 202;
+var CFDB_VERSION = 203;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4497,6 +4497,9 @@ async function diyTrack(env, id, req) {
       return DIY_PKGS.map((p) => ({ id: p, price: diyPkgPrice(p, t.kind, own), themes: pkgThemes(v, p) }));
     })(),
     pkg: d.paidAt && isPkg(d.pkg) ? d.pkg : null,
+    // The Studio's "Powered by" badge (Project defaults → Studio → Badge): a self-edit website is built by the tracking
+    // page, outside the Studio, so it takes the badge's look with it (nothing secret: text, link, size, colours, icon).
+    ...idx?.badge && typeof idx.badge === "object" ? { badge: idx.badge } : {},
     // A paid self-edit website is built by the tracking page: it takes the package's settings with it.
     ...d.paidAt && d.plan === "self" && isPkg(d.pkg) ? { pkgDef: (() => {
       const af = idx?.pdefs?.[t.kind]?.adminfeat;

@@ -34,6 +34,7 @@ export type Track = {
   prices: { self: number; studio: number }; gws: string[];
   /** The add-on packages for the admin page (price in rupees, added to the plan's; themes: 1 the current one, 0 all), the one
    *  paid for, and (a paid self-edit website, built by this page) the Studio's package settings for this website type. */
+  /** The Studio's "Powered by" badge (Project defaults → Studio → Badge), for the websites this page builds. */ badge?: any;
   pkgs?: { id: "basic" | "pro" | "ultimate"; price: number; themes: number }[]; pkg?: "basic" | "pro" | "ultimate" | null; pkgDef?: any;
   /** The plan paid for, and the payment. */ plan: "self" | "studio" | null; paid: { at: string; amount: number; gw: string } | null;
   /** Paid: each purchase (for Purchase details and the bill), the bill's look, and who it's billed to. */

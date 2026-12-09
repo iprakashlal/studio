@@ -53,7 +53,7 @@ const rawLabel = (f: string) => {
   return pv === "cart" ? `${name} (sample cart)` : pv === "signin" ? "Sign-in step (sample)" : pv === "account" ? "My account (sample)" : q ? `${name} (${decodeURIComponent(q)})` : name;
 };
 
-export function Preview({ follow, tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop", actions }: { /** Buttons of the page that holds the preview, set in its bar before the device sizes (the editor's Discard). */ actions?: React.ReactNode; /** The editor's open section: the content keys it edits (hero, services…); the preview scrolls to it when it changes. */ follow?: string[]; /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
+export function Preview({ follow, tpl, base, content, version, assets, editable = true, hidePages = false, onEditLink, hints, lite = false, note, startDevice = "desktop", actions, overlay = false }: { /** The site admin's Edit / Browse switch: in Edit a plain click (or tap) on the site opens that field and what was picked stays outlined; Browse (or holding Alt) lets links and sliders work. */ overlay?: boolean; /** Buttons of the page that holds the preview, set in its bar before the device sizes (the editor's Discard). */ actions?: React.ReactNode; /** The editor's open section: the content keys it edits (hero, services…); the preview scrolls to it when it changes. */ follow?: string[]; /** The screen size it opens on. */ startDevice?: "desktop" | "tablet" | "phone"; /** A notice shown in a yellow strip beside the title. */ note?: string; /** A still page (no animations or effects), for a phone showing a live preview. */ lite?: boolean; /** The answers the page was made from: hovering text that shows one gets a pencil that opens that answer. */ hints?: { id: string; text?: string; img?: string }[];  /** A note such as "(Edit:story)" in the preview becomes an Edit link that calls this with the answer it belongs to. */ onEditLink?: (id: string) => void; tpl: TemplateDef; base: string; content: any; version: number; assets: Record<string, string>; editable?: boolean; /** No page list (a single-site preview). */ hidePages?: boolean }) {
   const barRef = useEqualButtons<HTMLDivElement>();
   const frame = useRef<HTMLIFrameElement>(null);
   const pagesRef = useRef<{ file: string }[]>([]);
@@ -65,8 +65,8 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
   const latest = useRef({ content, assets });
   latest.current = { content: quiet(content), assets }; // the "Powered by" badge only belongs on a published site, not in a preview
   const [editOn, setEditOn] = useState(() => editable && editPref());
-  const live = useRef({ editOn, idx: contentIndex(content), tpl, content, assets });
-  live.current = { editOn, idx: live.current.content === content && live.current.idx ? live.current.idx : contentIndex(content), tpl, content, assets };
+  const live = useRef({ editOn, idx: contentIndex(content), tpl, content, assets, plain: overlay });
+  live.current = { editOn, idx: live.current.content === content && live.current.idx ? live.current.idx : contentIndex(content), tpl, content, assets, plain: overlay };
   useEffect(() => { live.current.idx = contentIndex(content); }, [version]);
   useEffect(() => { if (editable) try { const was = localStorage.getItem(EDIT_KEY) !== "off"; localStorage.setItem(EDIT_KEY, editOn ? "on" : "off"); if (was !== editOn) pushPref({ clickToEdit: editOn }); } catch { /* private mode */ } if (!editOn) frame.current?.contentDocument?.getElementById("cms-edit-ui")?.remove(); }, [editOn]);
   // Opening a section in the editor brings it into view in the preview (when it's on the page shown).
@@ -203,7 +203,10 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
     <div className="flex min-h-0 flex-1 flex-col bg-ink-950">
       {/* The bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
       <div ref={barRef} className="flex flex-wrap items-center gap-2 border-b border-ink-700 px-3 py-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-ink-400">Live preview</span>
+        {overlay && editable ? <div className="flex rounded-lg border border-ink-600 p-0.5" role="group" aria-label="What a click on the site does" data-tour="editmode">
+          <button type="button" aria-pressed={editOn} onClick={() => setEditOn(true)} title="Click anything on the site to open its setting (hold Alt to use a link once)" className={`rounded-md px-3 py-1 text-[13px] font-semibold ${editOn ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Edit</button>
+          <button type="button" aria-pressed={!editOn} onClick={() => setEditOn(false)} title="Use the site as a visitor would: links, menus and sliders work" className={`rounded-md px-3 py-1 text-[13px] font-semibold ${!editOn ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>Browse</button>
+        </div> : <span className="text-xs font-bold uppercase tracking-wider text-ink-400">Live preview</span>}
         {note && <p role="note" className="m-0 min-w-0 flex-1 basis-[16rem] rounded-lg border border-yellow-400 bg-yellow-200 px-3 py-1.5 text-[12.5px] leading-snug text-yellow-950">{note}</p>}
         {!hidePages && pages.length > 1 && (
           <select aria-label="Preview page" className="input w-auto max-w-[260px] py-1.5 text-[13px]" value={page} onChange={(e) => go(e.target.value)}>
@@ -217,7 +220,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
             <button key={d.id} type="button" aria-pressed={device === d.id} onClick={() => setDevice(d.id)} className={`btn btn-sm ${device === d.id ? "border-brand-500 text-brand-300" : ""}`}>{d.label}</button>
           ))}
           <button type="button" className="btn btn-sm" title="Reload preview" aria-label="Reload preview" onClick={() => go(page)}>↻</button>
-          {editable && <button type="button" aria-pressed={editOn} onClick={() => setEditOn(!editOn)} title="Point at text or a picture in the preview to see its field; Ctrl+click (⌘+click on a Mac), or press and hold on touch, to open it" className={`btn btn-sm ${editOn ? "border-brand-500 text-brand-300" : ""}`}>✎ Click to edit</button>}
+          {editable && !overlay && <button type="button" aria-pressed={editOn} onClick={() => setEditOn(!editOn)} title="Point at text or a picture in the preview to see its field; Ctrl+click (⌘+click on a Mac), or press and hold on touch, to open it" className={`btn btn-sm ${editOn ? "border-brand-500 text-brand-300" : ""}`}>✎ Click to edit</button>}
         </div>
       </div>
       <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
@@ -229,7 +232,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
   );
 }
 
-type Live = { current: { editOn: boolean; idx: ReturnType<typeof contentIndex>; tpl: TemplateDef; content: any; assets: Record<string, string> } };
+type Live = { current: { /** A plain click edits (the site admin's Edit mode). */ plain?: boolean; editOn: boolean; idx: ReturnType<typeof contentIndex>; tpl: TemplateDef; content: any; assets: Record<string, string> } };
 
 /** In the preview page: outline what's under the pointer (or a tap) and offer "✎ Section → Field" to jump to its field. */
 function clickToEdit(doc: Document, live: Live) {
@@ -238,11 +241,13 @@ function clickToEdit(doc: Document, live: Live) {
   w.__cte = true;
   // Which upload each picture is (path → address), for checking click-to-edit in tests.
   Object.defineProperty(w, "__cteAssets", { get: () => live.current.assets });
+  let sel: Element | null = null, selBox: HTMLElement;
   let ui: HTMLElement | null = null, box: HTMLElement, chip: HTMLElement, cur: { el: Element; path?: string; cat?: string } | null = null, raf = 0;
   const build = () => {
     ui = doc.createElement("div"); ui.id = "cms-edit-ui";
     ui.innerHTML = `<style>#cms-edit-ui{position:fixed;inset:0;pointer-events:none;z-index:2147483647}#cms-edit-ui .b{position:fixed;border:2px solid #5B7CFF;border-radius:6px;background:rgba(91,124,255,.07);box-shadow:0 0 0 4px rgba(91,124,255,.16);transition:all .08s}#cms-edit-ui .c{position:fixed;font:600 12px/1 system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;background:#4A67F0;border-radius:7px;padding:7px 10px;box-shadow:0 6px 18px rgba(0,0,0,.28);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;text-transform:none}#cms-edit-ui .c i{font-style:normal;opacity:.75;font-weight:500}</style><div class="b"></div><div class="c" role="status"></div>`;
     box = ui.querySelector(".b") as HTMLElement; chip = ui.querySelector(".c") as HTMLElement;
+    selBox = doc.createElement("div"); selBox.setAttribute("style", "position:fixed;display:none;border:2px solid #5B7CFF;border-radius:6px;box-shadow:0 0 0 4px rgba(91,124,255,.22)"); ui.insertBefore(selBox, box);
     doc.body.appendChild(ui);
   };
   // The label only names the field; Ctrl+click (⌘+click on a Mac) on the outlined item opens it. Touch: press and hold.
@@ -251,7 +256,15 @@ function clickToEdit(doc: Document, live: Live) {
     if (!hit) return;
     parent.dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: hit.path ? { path: hit.path } : { cat: hit.cat } }));
   };
-  const hide = () => { if (ui) ui.style.display = "none"; cur = null; };
+  /** Edit mode (the site admin): what was picked last stays outlined, so the form beside it and the site agree. */
+  const place = () => {
+    if (!ui || !selBox) return;
+    if (!sel || !sel.isConnected || !live.current.editOn || !live.current.plain) { selBox.style.display = "none"; sel = null; return; }
+    const r = sel.getBoundingClientRect(); if (r.width < 4 || r.height < 4) { selBox.style.display = "none"; return; }
+    Object.assign(selBox.style, { display: "", left: r.left - 4 + "px", top: r.top - 4 + "px", width: r.width + 8 + "px", height: r.height + 8 + "px" });
+  };
+  w.setInterval(place, 400);
+  const hide = () => { if (ui) { box.style.display = "none"; chip.style.display = "none"; if (!sel) ui.style.display = "none"; } cur = null; if (live.current.plain) doc.documentElement.style.cursor = ""; };
   /** The content section an element is in ("hero", "about"…), to prefer that section's values. */
   const sectionOf = (el: Element | null) => { const id = el?.closest("section[id], header[id], footer[id], [data-section]")?.getAttribute("data-section") || el?.closest("section[id], header[id], footer[id]")?.id || ""; return id === "top" ? "hero" : id; };
   const find = (el: Element | null): { el: Element; path?: string; cat?: string; label: string } | null => {
@@ -285,7 +298,8 @@ function clickToEdit(doc: Document, live: Live) {
     if (!ui || !ui.isConnected) build();
     const r = hit.el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return hide();
-    ui!.style.display = "";
+    ui!.style.display = ""; box.style.display = ""; chip.style.display = "";
+    if (live.current.plain) doc.documentElement.style.cursor = "pointer";
     // The preview is zoomed out to fit (a desktop page on a phone): keep the outline and button a readable size.
     const fw = (w!.frameElement as HTMLElement | null)?.getBoundingClientRect().width || w!.innerWidth, k = Math.max(1, Math.min(4, w!.innerWidth / fw));
     Object.assign(chip.style, { fontSize: 12 * k + "px", padding: `${7 * k}px ${10 * k}px`, borderRadius: 7 * k + "px", maxWidth: Math.min(460 * k, w!.innerWidth - 12) + "px" });
@@ -293,7 +307,7 @@ function clickToEdit(doc: Document, live: Live) {
     Object.assign(box.style, { left: r.left - 4 + "px", top: r.top - 4 + "px", width: r.width + 8 + "px", height: r.height + 8 + "px" });
     chip.innerHTML = "";
     chip.append("✎ " + hit.label + "  ");
-    const h = doc.createElement("i"); h.textContent = "· " + (coarse ? "press and hold to edit" : hint); chip.append(h);
+    const h = doc.createElement("i"); h.textContent = "· " + (live.current.plain ? (coarse ? "tap to edit" : "click to edit") : coarse ? "press and hold to edit" : hint); chip.append(h);
     const ch = chip.offsetHeight || 26 * k, top = r.top > ch + 8 ? r.top - ch - 6 : Math.min(r.bottom + 6, w!.innerHeight - ch - 4);
     chip.style.left = Math.max(6, Math.min(r.left - 4, w!.innerWidth - chip.offsetWidth - 6)) + "px"; chip.style.top = top + "px";
     cur = hit;
@@ -349,11 +363,12 @@ function clickToEdit(doc: Document, live: Live) {
   doc.addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; coarse = false; cursor(e.ctrlKey || e.metaKey); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => at(e.clientX, e.clientY, e.target)); }, { passive: true });
   // Ctrl+click / ⌘+click: open the field instead of following a link or button.
   const editClick = (e: MouseEvent) => {
-    if (!live.current.editOn || !(e.ctrlKey || e.metaKey) || e.button !== 0 && e.type === "click") return false;
+    // (Edit mode: a plain click opens the field, and Alt+click uses the link or button once instead)
+    if (!live.current.editOn || (live.current.plain ? e.altKey : !(e.ctrlKey || e.metaKey)) || e.button !== 0 && e.type === "click") return false;
     const hit = resolve(e.clientX, e.clientY, e.target);
     if (!hit) return false;
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-    go(hit); hide();
+    go(hit); if (live.current.plain) { sel = hit.el; if (!ui || !ui.isConnected) build(); ui!.style.display = ""; place(); } hide();
     return true;
   };
   doc.addEventListener("click", editClick, true);
@@ -375,5 +390,6 @@ function clickToEdit(doc: Document, live: Live) {
   doc.addEventListener("click", (e) => { if (held) { e.preventDefault(); e.stopPropagation(); held = false; } }, true);
   doc.addEventListener("contextmenu", (e) => { if (coarse && live.current.editOn) e.preventDefault(); }, true);
   doc.documentElement.addEventListener("mouseleave", () => hide());
+  doc.addEventListener("scroll", place, { passive: true, capture: true });
   doc.addEventListener("scroll", () => { if (cur) { const c = cur as any; cur = null; show(c); } }, { passive: true, capture: true });
 }

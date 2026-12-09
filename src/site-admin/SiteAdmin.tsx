@@ -119,8 +119,9 @@ const TOUR_INTRO: TourStep[] = [
   { sel: 'nav[aria-label="Content categories"]', title: "The menu", text: "Every part of your site is a section in this list. Pick one and its settings open in the middle." },
   { sel: "#menu-search", title: "Looking for something?", text: "Type a word, like “phone”, “logo” or “hours”, and the menu shows where that setting is." },
   { sel: '[data-tour="find"]', title: "Find anything, from anywhere", text: `Press ${PALETTE_KEYS} (or this button) and type: it finds any setting, any section, and actions like Save or View site.` },
-  { sel: '[data-tour="edit"]', title: "Change things here", text: "Edit the words, photos and choices. Nothing goes live yet: you only change a draft of the site." },
-  { sel: '[data-tour="preview"]', title: "See it as you type", text: "The preview shows your site with your changes straight away. On a phone, switch between Edit and Preview at the top." },
+  { sel: '[data-tour="form"]', title: "Change things here", text: "Edit the words, photos and choices of the section you picked. Everything is open: nothing to unfold. Nothing goes live yet: you only change a draft of the site." },
+  { sel: '[data-tour="preview"]', title: "Your site, as you type", text: "Your site shows your changes straight away. Click anything on it to open its setting. On a phone, switch between Edit and Preview at the top." },
+  { sel: '[data-tour="editmode"]', title: "Edit or Browse", text: "Edit: a click on the site opens that setting. Browse: the site works as it does for visitors, so you can follow its links and menus." },
 ];
 const TOUR_OUTRO: TourStep[] = [
   { sel: '[data-tour="save"]', title: "Save a draft", text: "Keeps your work safely without changing the live site, so you can carry on later or on another device." },
@@ -541,11 +542,12 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${pane === "edit" || wide ? "flex" : "hidden"}`}>
-          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} commands={commands} />
+        {/* On a laptop or bigger: the menu, then the site, then the form (the editor's own two parts are laid out here, around the site). */}
+        <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || wide ? "flex" : "hidden"}`}>
+          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} commands={commands} flow={wide || pvOff ? "whole" : "side"} />
         </div>
-        <div data-tour="preview" className={`min-h-0 flex-col border-l border-ink-700 lg:w-[46%] ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
-          <Preview follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
+        <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
+          <Preview overlay follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />
         </div>
       </div>
       <TourHost intro={TOUR_INTRO} outro={TOUR_OUTRO} />

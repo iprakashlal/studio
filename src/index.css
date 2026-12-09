@@ -43,6 +43,9 @@
 }
 
 /* Click-to-edit: the field the preview jumped to glows for a moment. */
+/* The site admin's flat form: a section's groups are plain headings that stay at the top while their settings scroll. */
+.flat-head { background: rgb(var(--ink-900, 15 20 29)); }
+.flat-sec + .flat-sec { margin-top: .25rem; }
 .jump-flash { animation: jumpflash 1.8s ease-out; }
 @keyframes jumpflash {
   0%, 35% { box-shadow: 0 0 0 3px rgba(91, 124, 255, 0.85), 0 0 0 8px rgba(91, 124, 255, 0.18); background: rgba(91, 124, 255, 0.08); }

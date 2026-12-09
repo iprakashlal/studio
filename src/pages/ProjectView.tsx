@@ -398,7 +398,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || !pvOn || wide ? "flex" : "hidden"}`}>
           <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={onCat} noLook={!pvOn} full={!pvOn} flow={!pvOn || wide ? "whole" : "side"} commands={commands}
-            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={project.name} state={dirty ? "dirty" : "saved"} viewUrl={project.host?.url || null} tour={false} />} />
+            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={project.name} state={dirty ? "dirty" : "saved"} viewUrl={project.host?.url || null} tour={false} cf={project.host?.cf || null} account={project.host?.account} />} />
         </div>
         {pvOn && <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview overlay follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}

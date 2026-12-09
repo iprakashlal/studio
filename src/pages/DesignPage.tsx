@@ -121,10 +121,24 @@ const toB64 = (buf: ArrayBuffer) => { const b = new Uint8Array(buf); let s = "";
 function WaitPct({ label, secs = 9 }: { label: string; secs?: number }) {
   const [p, setP] = useState(3);
   useEffect(() => { const t0 = performance.now(), id = setInterval(() => setP(Math.min(95, Math.round(3 + 92 * (1 - Math.exp(-(performance.now() - t0) / (secs * 1000)))))), 200); return () => clearInterval(id); }, [secs]);
+  // A pill that fills with liquid (a moving wave at its edge, a little slosh as it rises). The words sit on it: dark over the
+  // empty part, light over the liquid, cut exactly at the wave (see .liq in index.css).
+  const words = <><span className="truncate">{label}</span><b className="shrink-0 tabular-nums">{p}%</b></>;
+  // The words on the liquid: light on a dark liquid, dark on a light one (the theme's brand colour decides).
+  const box = useRef<HTMLSpanElement>(null), [pale, setPale] = useState(false), [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    setW(el.clientWidth); const ro = new ResizeObserver(([e]) => setW(e.contentRect.width)); ro.observe(el);
+    const [r, g, b] = getComputedStyle(el).getPropertyValue("--brand-500").trim().split(/[\s,]+/).map(Number);
+    if ([r, g, b].every((x) => Number.isFinite(x))) { const L = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; setPale(0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b) > 0.42); }
+    return () => ro.disconnect();
+  }, []);
   return (
-    <span className="flex min-w-[15rem] flex-col gap-1.5 text-sm" role="status">
-      <span className="flex items-baseline justify-between gap-4"><span>{label}</span><b className="tabular-nums">{p}%</b></span>
-      <span className="h-1.5 overflow-hidden rounded-full bg-ink-700" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} aria-label={label}><span className="block h-full rounded-full bg-brand-500 transition-[width] duration-200" style={{ width: p + "%" }} /></span>
+    <span ref={box} data-pale={pale || undefined} className="liq min-w-[15rem] text-sm" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} aria-label={label} style={{ "--x": `${Math.round((w * p) / 100)}px` } as React.CSSProperties}>
+      <span className="liq-txt">{words}</span>
+      <span className="liq-back" aria-hidden />
+      <span className="liq-fill" aria-hidden />
+      <span className="liq-txt liq-on" aria-hidden>{words}</span>
     </span>
   );
 }

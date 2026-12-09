@@ -31,7 +31,8 @@ import { adminFile, adminHeaders } from "../schema/common";
 import { feedFiles } from "../lib/feeds";
 import { pagesViaDb } from "../lib/pages";
 import { bakeHead, headChanged, pageLabel, siteBase } from "../lib/head";
-import { Editor } from "../editor/Editor";
+import { Editor, HOME_EVENT } from "../editor/Editor";
+import { AdminHome } from "./AdminHome";
 import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalette";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
@@ -116,12 +117,14 @@ markSiteAdmin();
 /** The quick tour shown after signing in (it can be turned off, and played again, in Settings → Help). */
 const TOUR_INTRO: TourStep[] = [
   { title: "Welcome to your site's admin", text: "A look around: where things are, how to change them, then every section of the menu in a line or two, and how to put your changes on the site. Skip any time." },
+  { sel: '[data-tour="home-page"]', home: true, later: true, title: "Home", text: "You start here: the lines visitors read first (change them right here), the sections you use most, and a short list of what your site still lacks." },
+  { sel: '[data-tour="home"]', title: "Back to Home", text: "This button brings you back here from anywhere." },
   { sel: 'nav[aria-label="Content categories"]', title: "The menu", text: "Every part of your site is a section in this list. Pick one and its settings open in the middle." },
   { sel: "#menu-search", title: "Looking for something?", text: "Type a word, like “phone”, “logo” or “hours”, and the menu shows where that setting is." },
   { sel: '[data-tour="find"]', title: "Find anything, from anywhere", text: `Press ${PALETTE_KEYS} (or this button) and type: it finds any setting, any section, and actions like Save or View site.` },
-  { sel: '[data-tour="form"]', title: "Change things here", text: "Edit the words, photos and choices of the section you picked. Everything is open: nothing to unfold. Nothing goes live yet: you only change a draft of the site." },
-  { sel: '[data-tour="preview"]', title: "Your site, as you type", text: "Your site shows your changes straight away. Click anything on it to open its setting. On a phone, switch between Edit and Preview at the top." },
-  { sel: '[data-tour="editmode"]', title: "Edit or Browse", text: "Edit: a click on the site opens that setting. Browse: the site works as it does for visitors, so you can follow its links and menus." },
+  { sel: '[data-tour="form"]', first: true, later: true, title: "Change things here", text: "Edit the words, photos and choices of the section you picked. Everything is open: nothing to unfold. Nothing goes live yet: you only change a draft of the site." },
+  { sel: '[data-tour="preview"]', later: true, title: "Your site, as you type", text: "Your site shows your changes straight away. Click anything on it to open its setting. On a phone, switch between Edit and Preview at the top." },
+  { sel: '[data-tour="editmode"]', later: true, title: "Edit or Browse", text: "Edit: a click on the site opens that setting. Browse: the site works as it does for visitors, so you can follow its links and menus." },
 ];
 const TOUR_OUTRO: TourStep[] = [
   { sel: '[data-tour="save"]', title: "Save a draft", text: "Keeps your work safely without changing the live site, so you can carry on later or on another device." },
@@ -249,9 +252,9 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
   // Click-to-edit from the preview: on small screens, switch to the editor to show the field.
   useEffect(() => { const on = () => setPane("edit"); addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
   const [assets, setAssets] = useState<Record<string, string>>({});
-  const [cat, setCat] = useState("");
+  const [cat, setCat] = useState("home"); // the admin opens on Home (see AdminHome)
   // Analytics needs the whole width: the preview steps aside while it is open.
-  const wide = cat === "analytics";
+  const wide = cat === "analytics" || cat === "home";
   // The preview can be put away on large screens (remembered on this device); the editor then uses the whole width.
   const [pvOff, setPvOff] = useState(() => { try { return localStorage.getItem("site-admin-pv-off") === "1"; } catch { return false; } });
   const togglePv = () => setPvOff((o) => { try { localStorage.setItem("site-admin-pv-off", o ? "0" : "1"); } catch { /* private mode */ } return !o; });
@@ -480,6 +483,7 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
   // Search first (Ctrl+K): the admin's own actions, offered beside every section and setting.
   const cmdRef = useRef<Record<string, () => void>>({});
   const commands = useMemo<Command[]>(() => { const c = (id: string) => () => cmdRef.current[id]?.(); return [
+    { id: "home", label: "Go to Home", hint: "Your words, your most-used sections and what's left to finish", run: c("home") },
     { id: "save", label: "Save a draft", hint: "Keeps your changes without changing the live site", keys: /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘S" : "Ctrl S", run: c("save") },
     { id: "publish", label: "Save & publish", hint: "Makes your changes live", run: c("publish") },
     { id: "view", label: "View site", hint: "Opens the live site in a new tab", run: c("view") },
@@ -497,6 +501,7 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
     preview: () => { if (matchMedia("(min-width:1024px)").matches) togglePv(); else setPane((p) => (p === "edit" ? "preview" : "edit")); },
     maintenance: () => { draft.maintenance = { ...(draft.maintenance || {}), on: !draft.maintenance?.on }; bump(); toast(draft.maintenance.on ? "Maintenance mode is on in this draft. Publish to show it to visitors." : "Maintenance mode is off in this draft."); },
     tour: () => tourPref.replay(),
+    home: () => dispatchEvent(new CustomEvent(HOME_EVENT)),
   };
   return (
     <div className="flex h-[100dvh] flex-col">
@@ -544,7 +549,8 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
       <div className="flex min-h-0 flex-1">
         {/* On a laptop or bigger: the menu, then the site, then the form (the editor's own two parts are laid out here, around the site). */}
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || wide ? "flex" : "hidden"}`}>
-          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} commands={commands} flow={wide || pvOff ? "whole" : "side"} />
+          <Editor site menu={siteMenu(cleanMenu(info.menu))} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={hosted && "api" in hosted ? hosted : null} extras={extras} onCategory={setCat} full={pvOff && !wide} commands={commands} flow={wide || pvOff ? "whole" : "side"}
+            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={info.name} state={dirty ? "dirty" : draftSha ? "draft" : "live"} />} />
         </div>
         <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide || pvOff ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
           <Preview overlay follow={catRoots(tpl, cat)} tpl={tpl} base="" content={draft} version={v} assets={assets} />

@@ -523,7 +523,7 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(360px,5fr)_7fr]">
         <div className="scroll-thin flex min-h-0 flex-col gap-4 overflow-y-auto border-ink-700 px-5 py-4 lg:border-r">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Project name" htmlFor="np-name"><input id="np-name" autoFocus className="input" value={f.name} placeholder="e.g. Asha's portfolio" onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+            <Field label="Project name" htmlFor="np-name"><input id="np-name" autoFocus className="input" value={f.name} placeholder="Project name, like the website's name" onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
             <Field label="Client (optional)" htmlFor="np-client"><input id="np-client" className="input" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} /></Field>
           </div>
           <div className="flex flex-col gap-2">

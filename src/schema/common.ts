@@ -985,7 +985,7 @@ export function legalCategory(): Category {
     cards: [
       { title: "Business identity", fields: [
         { t: "note", text: "The business behind this site, as registered. Visitors and payment providers expect to find this on the site, and the privacy policy and terms are written from it." },
-        g2({ t: "text", path: "legal.name", label: "Legal name", ph: "Acme Foods Private Limited" }, { t: "text", path: "legal.email", label: "Email for legal and privacy questions", check: "email" }),
+        g2({ t: "text", path: "legal.name", label: "Legal name", ph: "Your registered company name" }, { t: "text", path: "legal.email", label: "Email for legal and privacy questions", check: "email" }),
         { t: "textarea", path: "legal.address", label: "Registered address", rows: 2 },
         g2({ t: "text", path: "legal.phone", label: "Phone", check: "phone" }, { t: "text", path: "legal.gstin", label: "GSTIN (if registered for GST)", ph: "27ABCDE1234F1Z5" }),
         g2({ t: "text", path: "legal.cin", label: "CIN or other registration number (if any)", ph: "U12345MH2020PTC123456" }, { t: "toggle", path: "legal.footer", label: "Show these details at the bottom of every page", def: true }),

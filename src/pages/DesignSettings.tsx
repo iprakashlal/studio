@@ -180,7 +180,7 @@ function SubAddresses() {
       {!info.token && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100">The Studio's database has no Cloudflare token for its own account, so it can't set this up. Add one when you update the database (Settings → Hosting accounts).</p>}
       {msg && <p role="status" className={`rounded-lg border px-3 py-2 text-[13px] ${msg.ok ? "border-emerald-400/40 bg-emerald-400/5 text-emerald-100" : "border-red-400/40 bg-red-400/5 text-red-200"}`}>{msg.text}</p>}
       <ul className="flex list-disc flex-col gap-1 pl-5 text-[12.5px] leading-relaxed text-ink-400">
-        <li>Each DIY website gets one from its name when it goes online, like <b className="text-ink-300">meera-krishnan.{info.zone || zone || "picaffectz.com"}</b>, and it's shown on Track my web and in the emails.</li>
+        <li>Each DIY website gets one from its name when it goes online, like <b className="text-ink-300">website-name.{info.zone || zone || "picaffectz.com"}</b>, and it's shown on Track my web and in the emails.</li>
         <li>While the website has its own domain connected, its address is off; it comes back if the domain is removed. It's deleted with the project.</li>
         <li>The domain must be on the same Cloudflare account as the Studio's database, and the token it keeps needs Zone → DNS: Edit and Zone → Workers Routes: Edit for it. Names already in use on the domain (studio, www…) are left as they are.</li>
       </ul>

@@ -330,7 +330,9 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
             </div>
           ); })}
         </nav>
-        <div ref={scroller} data-tour="form" className={`scroll-thin min-w-0 flex-1 overflow-y-auto ${flow ? "lg:order-3" : ""} ${flow === "side" ? "lg:w-[38%] lg:min-w-[380px] lg:max-w-[540px] lg:flex-none" : ""}`}>
+        {/* The flat form has no cards of its own, so it carries the editor's background itself: in the Studio the page
+            behind is the Studio's (its own colour or picture), which a site's "own colours" for its editor don't change. */}
+        <div ref={scroller} data-tour="form" className={`scroll-thin min-w-0 flex-1 overflow-y-auto ${flow ? "bg-ink-950 lg:order-3" : ""} ${flow === "side" ? "lg:w-[38%] lg:min-w-[380px] lg:max-w-[540px] lg:flex-none" : ""}`}>
           {home && atHome ? home({ nav: nav.map((e: any) => ({ id: e.id, label: e.label, group: e.group, desc: e.desc, extra: !!e.extra, from: e.from })), go: (id) => { const to = entryOf(id)?.id || id; goCat(to); onCategory?.(to); scroller.current?.scrollTo({ top: 0 }); }, goPath: (path) => dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: { path } })), used }) :
           <div className={page ? "mx-auto flex w-full max-w-[1120px] flex-col gap-4 px-4 py-5 sm:px-6" : full ? "mx-auto grid w-full max-w-[1680px] grid-cols-1 content-start gap-4 px-4 py-5 sm:px-6 lg:px-8 xl:grid-cols-2 xl:gap-5" : `mx-auto flex w-full ${extra?.id === "analytics" ? "max-w-[1400px]" : ""} flex-col gap-4 px-4 py-5 sm:px-6`}>
             <div key={landed} data-tour="section-head" className={`${full ? "xl:col-span-2 " : ""}${landed ? "hub-landed -mx-2 rounded-lg px-2 py-1" : ""}`}>

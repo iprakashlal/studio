@@ -1,6 +1,7 @@
 import { StudioPageLinksHere } from "./StudioPage";
 import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
+import { setCurrentBadge } from "../lib/badge";
 import { BW_PAGE_CSS, BuildSteps, BuildView, LP_TAB_CSS, LaunchPost, TellMe, etaText, useBuildTab, useEta, useLaunchSeen } from "./BuildWatch";
 import { isStaleChunk, reloadForUpdate } from "../lib/staleChunk";
 import { DateField, TimeField } from "../ui/DateTime";
@@ -1590,6 +1591,8 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
     try {
       const r = await openTrack(h, q);
       // Declined (its project was deleted): the page is blurred behind the notice, and nothing else of it is shown.
+      // The Studio's badge goes on the website this page builds (see lib/badge: the look is a Studio-wide setting).
+      if (r.badge) setCurrentBadge(r.badge);
       if (r.declined) { setDeclined({ code: r.code || diyCode(r.num), studio: r.studio || "", next: r.next || null }); setT(null); return; }
       setT(r);
       // The address keeps the key, so a reload (or a bookmark) opens it again without typing.

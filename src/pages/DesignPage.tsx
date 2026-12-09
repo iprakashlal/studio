@@ -1440,6 +1440,55 @@ function ChatYou({ children, onEdit, label, locked }: { children: React.ReactNod
    DIY tracking: the customer opens their submission with its number (DIY_0001) and the email they sent it with (or
    straight from the emailed link), and sees their design and where it has got to.
    ============================================================ */
+/** Track my web: the websites sent with the same email, as a menu at the DIY number (the one open now ticked). */
+function SiteSwitch({ cur, orders }: { cur: number; orders: NonNullable<Track["orders"]> }) {
+  const [open, setOpen] = useState(false), [hi, setHi] = useState(0);
+  const box = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null);
+  const now = orders.find((o) => o.num === cur) || orders[0];
+  const go = (o: (typeof orders)[number]) => { setOpen(false); if (o.num === cur) return btn.current?.focus(); location.hash = `#/design?track=${String(o.num).padStart(4, "0")}&k=${o.k}`; location.reload(); };
+  const show = () => { setHi(Math.max(0, orders.findIndex((o) => o.num === cur))); setOpen(true); };
+  useEffect(() => {
+    if (!open) return;
+    list.current?.focus();
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", off); return () => document.removeEventListener("mousedown", off);
+  }, [open]);
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(orders.length - 1, h + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    else if (e.key === "Home") { e.preventDefault(); setHi(0); } else if (e.key === "End") { e.preventDefault(); setHi(orders.length - 1); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(orders[hi]); }
+    else if (e.key === "Escape" || e.key === "Tab") { setOpen(false); if (e.key === "Escape") btn.current?.focus(); }
+  };
+  const tplName = (k: string) => TEMPLATES[k]?.name || k;
+  return (
+    <div ref={box} className="relative mb-1.5 inline-flex max-w-full items-center gap-2.5">
+      <button ref={btn} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={`Your websites (${orders.length}): ${now.code}, ${now.name}`}
+        onClick={() => (open ? setOpen(false) : show())} onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); show(); } }}
+        className={`inline-flex max-w-full items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-left transition ${open ? "border-brand-400 bg-brand-500/15" : "border-brand-400/40 bg-brand-500/10 hover:border-brand-400"} focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400`}>
+        <span className="rounded-full bg-brand-500 px-2 py-0.5 font-mono text-[12px] font-bold tracking-wide text-white">{now.code}</span>
+        <span className="truncate text-[13.5px] font-semibold text-ink-100">{now.name}</span>
+        <svg aria-hidden viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-brand-300 transition-transform ${open ? "rotate-180" : ""}`}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      <span className="whitespace-nowrap text-[12.5px] text-ink-400">{orders.length} websites</span>
+      {open && <div className="card absolute left-0 top-full z-40 mt-2 w-[min(23rem,calc(100vw-3rem))] overflow-hidden p-1.5 shadow-2xl">
+        <p className="px-3 pb-1.5 pt-1 text-[12px] font-semibold text-ink-400">Your websites</p>
+        <ul ref={list} role="listbox" tabIndex={-1} aria-label="Your websites" aria-activedescendant={`site-${orders[hi]?.num}`} onKeyDown={keys} className="flex max-h-80 flex-col gap-0.5 overflow-y-auto focus:outline-none">
+          {orders.map((o, n) => { const on = o.num === cur; return (
+            <li key={o.num} id={`site-${o.num}`} role="option" aria-selected={on} onMouseEnter={() => setHi(n)} onClick={() => go(o)}
+              className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 transition-colors ${n === hi ? "bg-brand-500/15" : ""}`}>
+              <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11.5px] font-bold tracking-wide ${on ? "bg-brand-500 text-white" : "bg-ink-800 text-brand-300"}`}>{o.code}</span>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-[14px] ${on ? "font-bold text-ink-100" : "font-semibold text-ink-200"}`}>{o.name}</span>
+                <span className="block truncate text-[12px] text-ink-400">{tplName(o.kind)}{o.at ? ` · sent ${fmtDay(o.at)}` : ""}</span>
+              </span>
+              {on ? <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-brand-400"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : <span className="w-4 shrink-0" />}
+            </li>); })}
+        </ul>
+      </div>}
+    </div>
+  );
+}
 const fmtDay = (iso: string | null | undefined) => { if (!iso) return ""; try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
 /** Words for the customer: a message that names the Studio's services behind the scenes (hosting, database, email) is replaced by a plain one. */
 const plain = (m: string) => /cloudflare|resend|\bd1\b|\bworkers?\b|workers\.dev|pages\.dev|supabase|github|\btoken\b|\bapi\b|account|database/i.test(m) ? "Something went wrong on our side. Please try again in a moment. If it keeps happening, contact us." : m;
@@ -1638,18 +1687,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
               <div className="min-w-0 flex-1">
                 {t.orders && t.orders.length > 1
                   // Several websites sent with the same email: each one opens from here, the one opened now chosen.
-                  ? <label className="mb-1.5 inline-flex max-w-full items-center gap-2">
-                      <span className="sr-only">Your websites</span>
-                      <span className="relative inline-flex max-w-full">
-                        <select className="max-w-full cursor-pointer appearance-none truncate rounded-lg border border-brand-400/50 bg-brand-500/10 py-1 pl-2.5 pr-8 font-mono text-sm font-bold tracking-wide text-brand-300 hover:border-brand-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-                          value={String(t.num)} aria-label={`Your websites (${t.orders.length})`}
-                          onChange={(e) => { const o = t.orders!.find((x) => String(x.num) === e.target.value); if (!o || o.num === t.num) return; location.hash = `#/design?track=${String(o.num).padStart(4, "0")}&k=${o.k}`; location.reload(); }}>
-                          {t.orders.map((o) => <option key={o.num} value={String(o.num)}>{o.code} · {o.name}</option>)}
-                        </select>
-                        <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-brand-300">▼</span>
-                      </span>
-                      <span className="whitespace-nowrap text-[12px] text-ink-400">{t.orders.length} websites</span>
-                    </label>
+                  ? <SiteSwitch cur={t.num} orders={t.orders} />
                   : <span className="mb-1 block font-mono text-sm font-bold tracking-wide text-brand-300">{t.code}</span>}
                 <h1 className="font-display text-2xl font-extrabold leading-tight">{t.name}</h1>
                 <p className="mt-1.5 text-[13px] text-ink-400">{tpl?.name || t.kind}{themeId ? <> · Theme <b className="font-mono text-ink-200">{themeCode({ id: themeId })}</b></> : null} · sent {fmtDay(t.at)}</p>

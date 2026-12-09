@@ -10,6 +10,7 @@ import { cleanInvoice } from "./invoicecfg";
 import { cleanDiyPrices } from "./diyplans";
 import { cleanAi, cleanDomain, cleanGallery, cleanLook, cleanRefs, cleanThemes, KINDS, type DesignSettings } from "./designlook";
 import { cleanDiyLook } from "./diylook";
+import { cleanDnaPrefs, dnaPrefsFallback } from "../themes/dna";
 export type { DesignSettings };
 
 const LS = "site-studio:designs", SET = "site-studio:design-page";
@@ -32,6 +33,7 @@ export function cleanDesignSettings(x: any): DesignSettings {
   const pr = cleanDiyPrices(x.prices); if (pr) o.prices = pr;
   const inv = cleanInvoice(x.invoice); if (inv) o.invoice = inv;
   if (x.selfAcc && /^[\w-]{1,64}$/.test(String(x.selfAcc.id || ""))) o.selfAcc = { id: String(x.selfAcc.id), name: String(x.selfAcc.name || "").slice(0, 80) };
+  if (x.dna && typeof x.dna === "object") o.dna = cleanDnaPrefs(x.dna) as DesignSettings["dna"];
   if (x.help === false) o.help = false;
   if (x.phoneNotice === false) o.phoneNotice = false;
   const th = cleanThemes(x.themes); if (Object.keys(th).length) o.themes = th;
@@ -85,3 +87,6 @@ export function useDesignSettings(): DesignSettings {
   useEffect(() => { const f = () => setS(readDesignSettings()); addEventListener("studio:design-page", f); return () => removeEventListener("studio:design-page", f); }, []);
   return s;
 }
+
+// A DIY page has no Page DNA choice of its own: it follows the Studio's, which comes with the DIY settings.
+dnaPrefsFallback(() => readDesignSettings().dna);

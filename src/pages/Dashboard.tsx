@@ -1,5 +1,5 @@
 import { sampleFor } from "../lib/themesample";
-import { siteDnaFor } from "../themes/dnapos";
+import { putDna, siteDnaFor } from "../themes/dnapos";
 import { newSeed } from "../themes/dna";
 import { fillPhotos, findPhotos, photosUsed, photoWords } from "../lib/photoset";
 import { eventSample } from "../lib/eventcopy";
@@ -498,7 +498,7 @@ function NewProject({ studio, index, onClose, onCreated, templates }: { studio: 
       if (th) {
         content.theme = { ...(content.theme || {}), ...tpl.themeValues(th) };
         // Page DNA: the theme's layout genes, varied by this site so no two are the same (themes/dna.ts).
-        const seed = newSeed(), dna = siteDnaFor(th, seed); if (dna) { content.theme.dna = dna; content.theme.dnaSeed = seed; }
+        const seed = newSeed(), dna = siteDnaFor(th, seed); if (dna) putDna(content.theme, dna, seed);
       }
       // Real photos for the site's business in its empty picture slots (with the Studio's Unsplash or Pexels key; quietly skipped without one).
       try { const words = photoWords(f.template, th); const r = await findPhotos(words); photosUsed(fillPhotos(content, f.template, { words, src: r.src, list: r.list, at: new Date().toISOString() })); } catch { /* no key yet: the Photos panel in Theme says so */ }

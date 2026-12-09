@@ -37,6 +37,8 @@ export const NOTICE_TEXT = "Please note that this is just a preview to help you 
 export { DIY_BUBBLES, DIY_FONTS, DIY_WORDS, type DiyBg, type DiyUi, type DiyWord } from "./diylook";
 import type { DiyBg, DiyUi, DiyWord } from "./diylook";
 export type DesignSettings = {
+  /** Project defaults → Studio → Page DNA: so DIY websites follow the Studio's choice (themes/dna.ts). */
+  dna?: { on: boolean; unique: boolean; allow?: Record<string, string[]> };
   /** Project defaults → DIY → Invoice: the bill customers download from Track my web. */
   invoice?: import("./invoicecfg").InvoiceCfg;
   on?: boolean;

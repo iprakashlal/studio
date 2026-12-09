@@ -18,6 +18,7 @@ export const CLIENT_FEATURES: { key: string; label: string; hint?: string }[] = 
   { key: "analytics", label: "Analytics (visits to their sites)" },
   { key: "design", label: "DIY Studio page and previews" },
   { key: "festival", label: "Festival overlay on their sites" },
+  { key: "dna", label: "Page DNA (layout genes)", hint: "Theme & layout" },
   { key: "brand", label: "Studio name and logo", hint: "Settings" },
   { key: "badge", label: "“Powered by” badge", hint: "Settings" },
   { key: "pages", label: "The Studio's additional pages", hint: "Settings" },

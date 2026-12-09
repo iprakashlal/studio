@@ -16,7 +16,10 @@ import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
 import { Toggle, useToast } from "../ui/kit";
-import { dnaPrefs, setDnaPrefs, type DnaPrefs } from "../themes/dna";
+import { GENES, allowedOf, cleanDnaPrefs, dnaPrefs, newSeed, setDnaPrefs, type Dna, type DnaPrefs, type GeneKey } from "../themes/dna";
+import { putDna, siteDnaFor } from "../themes/dnapos";
+import { anyThemeById } from "../themes/codes";
+import { readDesignSettings, writeDesignSettings } from "../lib/designs";
 import { pushPref } from "../lib/prefs";
 import { RichEditor } from "../editor/RichEditor";
 import { StudioEmails } from "./StudioEmails";
@@ -94,7 +97,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
         <button type="button" className="btn btn-pri" disabled={!dirty || busy || demo} onClick={save}>{busy ? "Saving…" : "Save project defaults"}</button>
         </>}
       </div>
-      {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} where={studioW} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" extra={{ heading: "Bills", label: "Invoice (bill PDF)", render: () => <InvoiceCard demo={demo} /> }} /></div> :
+      {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} where={studioW} studio={studio} index={index} onIndex={onIndex} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" extra={{ heading: "Bills", label: "Invoice (bill PDF)", render: () => <InvoiceCard demo={demo} /> }} /></div> :
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <nav className="card relative flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label="Sections">
           {secs.map((id) => { const on = secOn(pd[kind]?.[id]), m = PD_SECTIONS.find((s) => s.id === id)!; return (
@@ -169,7 +172,7 @@ function Body({ kind, sec, S, where, bump, demo }: { kind: string; sec: PdId; S:
 /** Project defaults → Studio: what the Studio itself has — its emails, its own pages (privacy, terms…) and the
  *  “Powered by” badge every site shows. */
 const STUDIO_PARTS = [["mail", "Email (Resend)"], ["emails", "Emails"], ["pages", "Pages"], ["badge", "“Powered by” badge"], ["dna", "Page DNA"]] as const;
-function StudioTab({ repo, demo, badge, pages, where }: { repo: Repo; demo?: boolean; badge?: ReactNode; pages?: ReactNode; /** The Studio's database (its one Resend is kept there). */ where: Where | null | undefined }) {
+function StudioTab({ repo, demo, badge, pages, where, studio, index, onIndex }: { repo: Repo; demo?: boolean; badge?: ReactNode; pages?: ReactNode; /** The Studio's database (its one Resend is kept there). */ where: Where | null | undefined; studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
   const parts = STUDIO_PARTS.filter(([k]) => k === "emails" || k === "mail" || k === "dna" || (k === "pages" ? pages : badge));
   const [part, setPart0] = useState<string>(() => read("site-studio:pd-studio", "emails"));
   const here = parts.some(([k]) => k === part) ? part : "emails";
@@ -184,7 +187,7 @@ function StudioTab({ repo, demo, badge, pages, where }: { repo: Repo; demo?: boo
       {here === "emails" && <StudioEmails key="studio" repo={repo} demo={demo} group="studio" />}
       {here === "pages" && <div className="max-w-5xl">{pages}</div>}
       {here === "badge" && <div className="max-w-5xl">{badge}</div>}
-      {here === "dna" && <DnaPrefsCard />}
+      {here === "dna" && <DnaPrefsCard studio={studio} index={index} onIndex={onIndex} demo={demo} />}
     </div>
   );
 }
@@ -269,19 +272,80 @@ function PkgThemes({ kind, cap, list, label, onChange }: { kind: string; cap: nu
   );
 }
 
-/** Project defaults → Studio → Page DNA: whether sites get their theme's layout genes, and whether each site's are its own. */
-function DnaPrefsCard() {
+/** Project defaults → Studio → Page DNA: whether sites get their theme's layout genes, whether each site's are its own, which
+ *  options are allowed, and giving the sites that already exist theirs. Saved in this browser, in the Studio's prefs, and with
+ *  the DIY settings (so DIY websites follow it too). */
+export function DnaPrefsCard({ studio, index, onIndex, demo }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; demo?: boolean }) {
+  const toast = useToast();
   const [p, setP] = useState(dnaPrefs);
-  const change = (n: DnaPrefs) => { setP(n); setDnaPrefs(n); pushPref({ dna: n }); };
+  const change = (n: DnaPrefs) => {
+    const c = cleanDnaPrefs(n); setP(c); setDnaPrefs(c);
+    const d = { ...readDesignSettings(), dna: c }; writeDesignSettings(d); pushPref({ dna: c, design: d });
+  };
+  const flip = (g: GeneKey, v: string) => {
+    const cur = allowedOf(g, p), next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+    if (!next.length) { toast("Each part keeps one option at least."); return; }
+    change({ ...p, allow: { ...(p.allow || {}), [g]: next } });
+  };
+  // Sites that exist without a Page DNA: found first (nothing changes), then given theirs on request.
+  const [scan, setScan] = useState<{ id: string; name: string; dna: Dna; seed: string }[] | null>(null), [busy, setBusy] = useState("");
+  const find = async () => {
+    setBusy("Looking through your sites…"); const out: { id: string; name: string; dna: Dna; seed: string }[] = [];
+    try {
+      for (const pr of index.projects) {
+        const c = await studio.loadContent(pr.id).catch(() => null); const t = c?.theme;
+        if (!t || typeof t !== "object" || t.dna) continue;
+        const th = anyThemeById(String(t.preset || "")), seed = String(t.dnaSeed || newSeed()), dna = th ? siteDnaFor(th, seed, { ...p, on: true }) : null;
+        if (dna) out.push({ id: pr.id, name: pr.name, dna, seed });
+      }
+      setScan(out);
+    } finally { setBusy(""); }
+  };
+  const give = async () => {
+    if (!scan?.length) return; let n = 0, last: StudioIndex | null = null;
+    try {
+      for (const x of scan) {
+        setBusy(`Giving ${x.name} its Page DNA (${n + 1} of ${scan.length})…`);
+        const c = await studio.loadContent(x.id).catch(() => null); if (!c?.theme || c.theme.dna) continue;
+        putDna(c.theme, x.dna, x.seed, p); last = await studio.saveContent(x.id, c, "Page DNA"); n++;
+      }
+      if (last) onIndex(last);
+      toast(`${n} ${n === 1 ? "site has" : "sites have"} a Page DNA now. Each live site shows it after its next publish or Push update.`); setScan(null);
+    } catch (e: any) { toast(e?.message || "Couldn't save every site. Those done keep theirs; try again for the rest."); } finally { setBusy(""); }
+  };
   return (
-    <section className="card flex max-w-3xl flex-col gap-4 p-5" aria-label="Page DNA">
+    <section className="card flex max-w-4xl flex-col gap-4 p-5" aria-label="Page DNA">
       <div><h3 className="text-[15px] font-extrabold">Page DNA</h3>
         <p className="mt-1 text-[13.5px] text-ink-300">Seven layout genes that rearrange a site's sections: where titles sit, how cards and lists are laid out, which side pictures are on, their shapes, the rhythm and the edges of sections. Every theme brings its own; each site can change, lock or shuffle them under Theme &amp; layout → Page DNA.</p></div>
       <Toggle id="dna-on" label="Sites get their theme's Page DNA" checked={p.on} onChange={(v) => change({ ...p, on: v })} />
       <p className="hint -mt-2">When a theme is picked, and for every new project and DIY website. Off: picking a theme leaves a site's layout as it is (a site can still turn Page DNA on itself).</p>
       {p.on && <Toggle id="dna-unique" label="Every site unique" checked={p.unique} onChange={(v) => change({ ...p, unique: v })} />}
       {p.on && <p className="hint -mt-2">The theme's DNA, with four of its genes drawn from the site itself, so sites on the same theme come out different from each other. Off: every site on a theme gets exactly the theme's DNA.</p>}
-      <p className="hint">Sites that already exist keep their layout: nothing changes until a theme is picked or Page DNA is turned on for them.</p>
+      <div className="flex flex-col gap-2 border-t border-ink-700/70 pt-4">
+        <h4 className="text-[14px] font-bold">Options your sites may use</h4>
+        <p className="hint -mt-1">Untick what you never want. Themes, every-site variations, Shuffle and the theme gallery keep to the ones ticked; a site's own admin page too (where you allow it Page DNA).</p>
+        <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {GENES.map((g) => (
+            <fieldset key={g.key} className="flex flex-col gap-1.5"><legend className="label mb-1">{g.label}</legend>
+              <div className="flex flex-wrap gap-1.5">{g.options.map(([v, l]) => { const on = allowedOf(g.key, p).includes(v); return (
+                <button key={v} type="button" aria-pressed={on} onClick={() => flip(g.key, v)} className={`rounded-lg border px-2.5 py-1 text-[12.5px] transition ${on ? "border-brand-400/60 bg-brand-500/15 text-ink-100" : "border-ink-700 text-ink-400 line-through decoration-ink-500"}`}>{l}</button>
+              ); })}</div>
+            </fieldset>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-2 border-t border-ink-700/70 pt-4">
+        <h4 className="text-[14px] font-bold">Sites that already exist</h4>
+        <p className="hint -mt-1">They keep their layout until you choose. Find the ones without a Page DNA first (nothing changes), then give them their theme's, varied for each site.</p>
+        {scan === null ? <button type="button" className="btn btn-sm self-start" disabled={!!busy || demo} onClick={find}>{busy || "Find sites without a Page DNA"}</button>
+          : scan.length === 0 ? <p className="text-[13px] text-ink-300">Every site has a Page DNA (or uses a theme without a code).</p>
+          : <div className="flex flex-col gap-2">
+              <p className="text-[13px] text-ink-200">{scan.length} {scan.length === 1 ? "site" : "sites"} without one: {scan.slice(0, 12).map((x) => x.name).join(", ")}{scan.length > 12 ? ` and ${scan.length - 12} more` : ""}.</p>
+              <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri btn-sm" disabled={!!busy || demo} onClick={give}>{busy || `Give ${scan.length === 1 ? "it" : `these ${scan.length}`} their Page DNA`}</button>
+                <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => setScan(null)}>Cancel</button></div>
+              <p className="hint">Saved to each site's content; the live site shows it after its next publish or Push update.</p>
+            </div>}
+      </div>
     </section>
   );
 }

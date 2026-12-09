@@ -52,7 +52,7 @@ export function themeCards(extra: Axis[], note: string, layout: Axis = AXES.layo
       ] },
     ] },
     { title: "Layout & elements", fields: [g({ t: "themeStyle" }, sel(layout), sel(AXES.heroArt), sel(AXES.nav), NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, sel(AXES.width), sel(AXES.heading), sel(AXES.shead), ...extra.map(sel)), { t: "note", text: NAV_MODE_NOTE }] },
-    { title: "Page DNA", studio: true, fields: [{ t: "dna" }] },
+    { title: "Page DNA", studio: true, siteIf: "pageDna", fields: [{ t: "dna" }] },
     { title: "Cards, buttons & motion", fields: [g(sel(AXES.cards), sel(AXES.buttons), sel(AXES.motionStyle), sel(AXES.pattern), sel(AXES.ornament)), { t: "note", text: note }, ...ANIM_BG_FIELDS] },
     { title: "Interactions", fields: [
       { t: "note", text: "Award-style effects: a custom cursor, an intro that also animates links between pages, heading reveals, hover physics, smooth scrolling and a screen texture. Themes tagged Motion set these for you. Cursor and hover effects only run with a mouse; visitors who ask for reduced motion get a still page." },

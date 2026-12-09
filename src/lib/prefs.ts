@@ -4,6 +4,7 @@
 // later; when the Studio loads, what it holds is applied here.
 
 import { cleanDesignSettings, writeDesignSettings } from "./designs";
+import { cleanDnaPrefs } from "../themes/dna";
 
 export type SyncedPrefs = {
   explorer?: { on?: boolean; min?: boolean; corner?: "right" | "left"; content?: boolean; keys?: boolean };
@@ -22,7 +23,7 @@ export type SyncedPrefs = {
   /** Own links in the Studio's header (name + address), after the standard ones. */
   links?: { label: string; url: string }[];
   /** Page DNA (themes/dna.ts): sites get their theme's layout genes, and each site's are its own. */
-  dna?: { on: boolean; unique: boolean };
+  dna?: { on: boolean; unique: boolean; allow?: Record<string, string[]> };
 };
 
 /** Header links: a name (24 letters) and an address that is a web address (https://…), a mail link, or a page of this Studio (#/…). */
@@ -42,7 +43,7 @@ export function cleanPrefs(p: any): SyncedPrefs {
   if (typeof p.clickToEdit === "boolean") o.clickToEdit = p.clickToEdit;
   if (typeof p.logoLoader === "boolean") o.logoLoader = p.logoLoader;
   if (Array.isArray(p.links)) { const l = cleanNavLinks(p.links); if (l.length) o.links = l; }
-  if (p.dna && typeof p.dna === "object") o.dna = { on: p.dna.on !== false, unique: p.dna.unique !== false };
+  if (p.dna && typeof p.dna === "object") o.dna = cleanDnaPrefs(p.dna) as SyncedPrefs["dna"];
   if (p.design && typeof p.design === "object") { const d = cleanDesignSettings(p.design); if (Object.keys(d).length) o.design = d; }
   return o;
 }
@@ -96,7 +97,7 @@ export function applyPrefs(p: SyncedPrefs | undefined) {
   if (typeof p.clickToEdit === "boolean") put(KEYS.edit, p.clickToEdit ? "on" : "off");
   if (typeof p.logoLoader === "boolean") { put("site-studio:logo-loader", p.logoLoader ? "on" : "off"); dispatchEvent(new Event("studio:logo-loader")); }
   if (p.design) writeDesignSettings(cleanDesignSettings(p.design));
-  if (p.dna && typeof p.dna === "object") put("site-studio:dna", JSON.stringify({ on: p.dna.on !== false, unique: p.dna.unique !== false }));
+  if (p.dna && typeof p.dna === "object") put("site-studio:dna", JSON.stringify(cleanDnaPrefs(p.dna)));
   if (p.nav) {
     if (p.nav.view === "drawer" || p.nav.view === "list") put(KEYS.view, p.nav.view);
     if (typeof p.nav.wide === "boolean") put(KEYS.wide, p.nav.wide ? "1" : "0");

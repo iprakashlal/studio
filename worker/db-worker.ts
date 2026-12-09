@@ -1935,6 +1935,12 @@ async function dqDesignPub(d: any) {
   const out: any = { on: d?.on !== false }; if (!d || typeof d !== "object") return out;
   const HEX = /^#[0-9a-f]{6}$/i, KEY = /^[A-Za-z]{1,20}$/;
   if (typeof d.pick === "boolean") out.pick = d.pick;
+  // Page DNA (Project defaults → Studio): DIY websites follow it. Genes and options are short words.
+  if (d.dna && typeof d.dna === "object") {
+    const a: any = {}, al = d.dna.allow && typeof d.dna.allow === "object" ? d.dna.allow : {};
+    for (const k of ["head", "cards", "flow", "pics", "rhythm", "edge", "mark"]) if (Array.isArray(al[k])) { const l = al[k].filter((v: any) => typeof v === "string" && /^[a-z]{2,12}$/.test(v)).slice(0, 8); if (l.length) a[k] = l; }
+    out.dna = { on: d.dna.on !== false, unique: d.dna.unique !== false, ...(Object.keys(a).length ? { allow: a } : {}) };
+  }
   if (typeof d.domain === "string" && /^(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d.domain.trim().toLowerCase())) out.domain = d.domain.trim().toLowerCase();
   if (d.gallery && typeof d.gallery === "object") {
     const g = d.gallery, o: any = {}, tx = (v: any, n: number) => (typeof v === "string" ? v.replace(/[<>]/g, "").trim().slice(0, n) : "");

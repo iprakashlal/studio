@@ -280,6 +280,7 @@ export const ADMIN_EXTRAS: [string, string, string][] = [["analytics", "Analytic
 export const ADMIN_ALLOW: [string, string, string][] = [
   ["customEngine", "Custom engine for translations", "Lets the site's owner choose “Custom engine” under Languages → Translate with."],
   ["code", "Code Update", "Shows the “Code Update” section, so the owner can edit and run their own copy of the site's code."],
+  ["pageDna", "Page DNA", "Lets the owner change, lock and shuffle the layout genes under Theme & layout → Page DNA, within the options your Studio allows."],
 ];
 /** The features a site's admin page can show for a website type: [id, label, group]. With a site's content, the ones that site has. */
 export function adminFeatures(kind: string, root?: any): [string, string, string][] {
@@ -290,7 +291,7 @@ export function adminFeatures(kind: string, root?: any): [string, string, string
 /** The smallest package a feature comes with ("off": in none). Menu sections start in Basic; the extras start in none. */
 /** The standard package of each feature, until the Studio chooses (Settings › Project defaults › Site admin Features):
  *  the essentials in Basic, features that grow a site in Pro, advanced selling, data and code in Ultimate. */
-const STD_PRO = new Set(["menu", "video", "wall", "static-pages", "languages", "analytics", "festival", "enquiries", "linkedin", "gst", "coupons", "users", "warranty", "customers", "testimonials", "offers", "press", "clients", "work", "process", "pricing", "team", "stats", "chef", "events"]);
+const STD_PRO = new Set(["pageDna", "menu", "video", "wall", "static-pages", "languages", "analytics", "festival", "enquiries", "linkedin", "gst", "coupons", "users", "warranty", "customers", "testimonials", "offers", "press", "clients", "work", "process", "pricing", "team", "stats", "chef", "events"]);
 const STD_ULT = new Set(["feeds", "features", "customer-data", "warranty-records", "ordering", "selling", "customEngine"]);
 export function stdTier(kind: string, id: string): Pkg | "off" {
   if (id === "code") return "off";

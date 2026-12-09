@@ -29,7 +29,7 @@ const schema: Category[] = [
       { title: "Layout", fields: [g2({ t: "themeStyle" }, sel(BIZ_AXES.look), sel(BIZ_AXES.layout), sel(BIZ_AXES.heroArt), sel(BIZ_AXES.nav), NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, sel(BIZ_AXES.width), sel(BIZ_AXES.bands))] },
       { title: "Style", fields: [g2(sel(BIZ_AXES.heading), sel(BIZ_AXES.shead), sel(BIZ_AXES.cards), sel(BIZ_AXES.buttons), sel(BIZ_AXES.pattern), sel(BIZ_AXES.motionStyle)),
         { t: "note", text: "“Full-width photo” needs a hero image (Hero → Image); without one the hero uses the split layout. Visitors who ask their device for reduced motion always get a still page." }, ...ANIM_BG_FIELDS] },
-      { title: "Page DNA", studio: true, fields: [{ t: "dna" }] },
+      { title: "Page DNA", studio: true, siteIf: "pageDna", fields: [{ t: "dna" }] },
       { title: "Event parts", fields: [g2(sel(BIZ_AXES.dateBadge), sel(BIZ_AXES.count), sel(BIZ_AXES.sched), sel(BIZ_AXES.lineup), sel(BIZ_AXES.tix), sel(BIZ_AXES.reg))] },
       { title: "Section layouts", fields: [{ t: "note", text: "How the shared sections are laid out, and the order the page runs in. “As arranged” keeps the order you set under Sections & order." }, g2(sel(BIZ_AXES.flow), sel(BIZ_AXES.high), sel(BIZ_AXES.about), sel(BIZ_AXES.stat), sel(BIZ_AXES.quote), sel(BIZ_AXES.faq), sel(BIZ_AXES.cta))] },
       { title: "Interactions (optional)", fields: [{ t: "note", text: "Cursor, intro, heading and scroll effects. Set any of them to None for a calmer site." },

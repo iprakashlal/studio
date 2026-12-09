@@ -1693,10 +1693,28 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             {plan && t.waived ? <div className="flex flex-col gap-2" aria-label="Proceed">
               <p className="text-[13px] text-emerald-300">✓ Your payment has been received by {t.studio || diyName()}.</p>
               <button type="button" className="btn btn-pri self-start" disabled={!!paying} onClick={() => pay("waived")}>{paying === "waived" ? "Starting…" : "Proceed"}</button>
-            </div> : plan && (t.gws.length ? <div className="flex flex-col gap-2" aria-label="Pay">
-              <span className="label">Pay ₹{((plan === "self" ? t.prices.self : t.prices.studio) + (t.pkgs?.find((x) => x.id === pkg)?.price || 0)).toLocaleString("en-IN")} with</span>
-              <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : GW_LABEL[g] || g}</button>)}</div>
-            </div> : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
+            </div> : plan && (t.gws.length ? (() => {
+              // The total, made unmissable: the amount large, what it's made of, and the ways to pay right under it.
+              const base = plan === "self" ? t.prices.self : t.prices.studio, add = t.pkgs?.find((x) => x.id === pkg)?.price || 0, inr = (n: number) => "₹" + n.toLocaleString("en-IN");
+              const pkgName = pkg ? ({ basic: "Basic", pro: "Pro", ultimate: "Ultimate" } as const)[pkg as "basic" | "pro" | "ultimate"] : "";
+              return <div className="flex flex-col gap-4 rounded-2xl border-2 border-brand-400/60 bg-brand-500/10 p-5 shadow-[0_18px_40px_-24px_rgba(91,108,255,.8)]" aria-label="Pay">
+                <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                  <div className="min-w-0">
+                    <span className="block text-[13px] font-semibold text-ink-300">Total to pay</span>
+                    <span className="block font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-ink-100 tabular-nums">{inr(base + add)}</span>
+                  </div>
+                  <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 text-[12.5px] font-semibold text-emerald-200">One-time payment · no monthly fee</span>
+                </div>
+                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t border-ink-700/70 pt-3 text-[13.5px]">
+                  <dt className="text-ink-300">{plan === "self" ? "I'll edit it myself" : assist}</dt><dd className="text-right tabular-nums text-ink-100">{inr(base)}</dd>
+                  {pkgName && <><dt className="text-ink-300">{pkgName} package</dt><dd className="text-right tabular-nums text-ink-100">{add ? "+ " + inr(add) : "Included"}</dd></>}
+                </dl>
+                <div className="flex flex-col gap-2">
+                  <span className="text-[13px] font-semibold text-ink-200">Pay securely with</span>
+                  <div className="flex flex-wrap gap-2">{t.gws.map((g) => <button key={g} type="button" className="btn btn-pri min-w-[11rem] justify-center py-3 text-[15px]" disabled={!!paying} onClick={() => pay(g)}>{paying === g ? "Opening…" : `Pay ${inr(base + add)} · ${GW_LABEL[g] || g}`}</button>)}</div>
+                </div>
+              </div>;
+            })() : <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2.5 text-[13px] text-amber-100">Online payment isn't set up yet. We'll contact you about paying; your choice is noted when you tell us.</p>)}
           </section>}
           {t.plan === "self" && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-5 p-7 sm:p-8" aria-label="Your admin page">
             <h2 className="text-[17px] font-extrabold">Edit your website</h2>

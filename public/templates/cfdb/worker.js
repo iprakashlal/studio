@@ -115,7 +115,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 200;
+var CFDB_VERSION = 201;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4469,6 +4469,7 @@ async function diyTrack(env, id, req) {
   const own = await diyPrices(env, id);
   const gws = [];
   for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
+  if (d.deployedAt && !d.declinedAt && workersDevHost(d.url) && await subZone(env, id) && !await env.DB.prepare("select 1 from subdomains where studio = ? and num = ?").bind(id, num3).first().catch(() => null) && await subEnsure(env, id, num3).catch(() => "") && d.auto?.subNote) await diySet(env, id, num3, { auto: { ...d.auto, subNote: "" } }).catch(() => null);
   const pretty = d.deployedAt ? await subUrl(env, id, num3, "").catch(() => "") : "", shownUrl = d.deployedAt ? await diyAddr(env, id, num3, d).catch(() => "") : "";
   const orders = [];
   for (const o of (await env.DB.prepare("select num, qid, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) {
@@ -5242,7 +5243,13 @@ async function diyAuto(env, id, req) {
     const raw = content ? JSON.stringify(content) : "";
     if (raw.length > 8e6) return err(413, "The website's content is too large.");
     await diySet(env, id, t.num, { url }).catch(() => null);
-    const sub = await subEnsure(env, id, t.num).catch(() => ""), shown = sub ? `https://${sub}/` : url;
+    let subWhy = "";
+    let sub = await subEnsure(env, id, t.num, (w) => {
+      subWhy = w;
+    }).catch((e) => {
+      subWhy = "error: " + String(e?.message || e).slice(0, 160);
+      return "";
+    }), shown = sub ? `https://${sub}/` : url;
     let pid = String(d.project || "");
     const idx = await studioIndex(env, id).catch(() => null);
     if (idx && !pid) {
@@ -5254,6 +5261,16 @@ async function diyAuto(env, id, req) {
     if (t.qid) await env.DB.prepare("update design_queries set status = 'done' where studio = ? and id = ?").bind(id, t.qid).run().catch(() => {
     });
     const dd = await diySet(env, id, t.num, { project: pid || null, confirmedAt: d.confirmedAt || now, deployedAt: d.deployedAt || now, approvedAt: d.approvedAt || now, url, ...admin ? { admin } : {}, auto: { ...d.auto || {}, state: "done", pct: 100, step: "Online", err: "" } }) || {};
+    if (!sub) {
+      sub = await subEnsure(env, id, t.num, (w) => {
+        subWhy = w;
+      }).catch((e) => {
+        subWhy = "error: " + String(e?.message || e).slice(0, 160);
+        return "";
+      });
+      if (sub) shown = `https://${sub}/`;
+      else if (subWhy && subWhy !== "addresses are off" && subWhy !== "own domain connected") await diySet(env, id, t.num, { auto: { ...dd.auto || {}, subNote: subWhy } }).catch(() => null);
+    }
     const code = diyCode(t.num), E2 = await studioMails(env, id).catch(() => null), sn = oneLine(String(E2?.name || "")) || "our studio";
     await diyMail(
       env,
@@ -5594,17 +5611,24 @@ var workersDevHost = (url) => {
     return "";
   }
 };
-async function subEnsure(env, id, num3) {
+async function subEnsure(env, id, num3, why) {
   const z = await subZone(env, id);
-  if (!z || !num3) return "";
+  if (!z || !num3) {
+    why?.(!z ? "addresses are off" : "no number");
+    return "";
+  }
   const t = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num3).first().catch(() => null);
   const had = await env.DB.prepare("select host, state from subdomains where studio = ? and num = ?").bind(id, num3).first().catch(() => null);
   if (!t || !await diyAlive(env, id, t, await studioIndex(env, id).catch(() => null))) {
+    why?.(!t ? "order not found" : "order counted as deleted");
     if (had) await subDrop(env, id, num3);
     return "";
   }
   const d = diyData(t), target = workersDevHost(d.url);
-  if (!target) return had?.state === "on" ? String(had.host) : "";
+  if (!target) {
+    why?.("not on a workers.dev address: " + String(d.url || "none").slice(0, 120));
+    return had?.state === "on" ? String(had.host) : "";
+  }
   const state = d.domain && typeof d.domain === "object" && d.domain.status === "connected" ? "off" : "on";
   let host = String(had?.host || "");
   if (host) await env.DB.prepare("update subdomains set target = ?, site = ?, state = ? where host = ?").bind(target, String(d.site || ""), state, host).run();
@@ -5618,6 +5642,8 @@ async function subEnsure(env, id, num3) {
     }
   }
   if (host) SUB_CACHE.delete(host);
+  else why?.("no free name");
+  if (host && state !== "on") why?.("own domain connected");
   return host && state === "on" ? host : "";
 }
 async function subDrop(env, id, num3) {
@@ -8448,10 +8474,12 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await ensure(env);
         const sid = scope.slice(7);
         if (p === "/dq/addresses") {
-          const out = [];
+          const out = [], zoned = !!await subZone(env, sid);
+          const haveSub = new Set(((await env.DB.prepare("select num from subdomains where studio = ?").bind(sid).all().catch(() => ({ results: [] }))).results || []).map((x) => +x.num));
           for (const r of (await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all().catch(() => ({ results: [] }))).results || []) {
             const d = diyData(r);
             if (!d.deployedAt || d.declinedAt || !/^https:\/\//.test(String(d.url || ""))) continue;
+            if (zoned && !haveSub.has(+r.num) && await subEnsure(env, sid, +r.num).catch(() => "") && d.auto?.subNote) await diySet(env, sid, +r.num, { auto: { ...d.auto, subNote: "" } }).catch(() => null);
             out.push({ num: +r.num, site: String(d.site || ""), service: String(d.service || ""), url: await diyAddr(env, sid, +r.num, d) });
           }
           return json(out);

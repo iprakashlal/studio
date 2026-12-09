@@ -16,7 +16,7 @@ const SHEET_EXT = /\.(docx|xlsx|csv|txt)$/i;
 export function ClientDetails({ num, compact = false, kind, onFill, onReplied }: { num: number; compact?: boolean; kind?: string; onFill?: (f: File) => Promise<void>; /** After a reply or Re-submit (the card stops pulsing). */ onReplied?: () => void }) {
   const [fit, setFit] = useState<Record<number, { ok: boolean; why: string }>>({}), [filling, setFilling] = useState(-1);
   const [waived, setWaived] = useState(false);
-  const [dbNote, setDbNote] = useState(""), [dbOwn, setDbOwn] = useState(false);
+  const [dbNote, setDbNote] = useState(""), [dbOwn, setDbOwn] = useState(false), [subNote, setSubNote] = useState("");
   const [pay, setPay] = useState<{ paid: boolean; note: string } | null>(null), [maxReq, setMaxReq] = useState(3), [plan, setPlan] = useState<"self" | "studio">("studio"), [marking, setMarking] = useState(false);
   const [notes, setNotes] = useState<{ id?: number; who: string; body: string; at: string; files?: DiyFile[] }[]>([]), [reply, setReply] = useState(""), [sending, setSending] = useState(false);
   const [h, setH] = useState<DesignHost | null>(null), [b, setB] = useState<DiyBrief | null | undefined>(undefined), [who, setWho] = useState(""), [err, setErr] = useState(""), [dl, setDl] = useState(-1);
@@ -24,7 +24,7 @@ export function ClientDetails({ num, compact = false, kind, onFill, onReplied }:
     let live = true;
     designHost().then(async (x) => {
       if (!live) return; setH(x); if (!x) { setErr("The Studio's database isn't connected on this device."); return; }
-      try { const s = await diyGet(x, num); if (!live) return; const d: any = s.data || {}; setWho([s.name, s.email].filter(Boolean).join(" · ")); setMaxReq(3 + (+d.extraReq || 0)); setWaived(!!d.payWaived); setPlan(d.choice === "self" ? "self" : "studio"); setDbNote(d.plan === "self" && d.auto?.site && d.auto?.dbNote ? String(d.auto.dbNote) : ""); setDbOwn(d.auto?.db === "own");
+      try { const s = await diyGet(x, num); if (!live) return; const d: any = s.data || {}; setWho([s.name, s.email].filter(Boolean).join(" · ")); setMaxReq(3 + (+d.extraReq || 0)); setWaived(!!d.payWaived); setPlan(d.choice === "self" ? "self" : "studio"); setDbNote(d.plan === "self" && d.auto?.site && d.auto?.dbNote ? String(d.auto.dbNote) : ""); setDbOwn(d.auto?.db === "own"); setSubNote(d.auto?.subNote ? String(d.auto.subNote) : "");
         setPay({ paid: !!d.paidAt, note: d.paidAt ? (d.paid?.gw === "studio" && !(+d.paid?.amount) ? `Marked paid by the Studio · ${d.plan === "self" ? "Self edit" : "Assist"}` : `Paid ₹${(+d.paid?.amount || 0).toLocaleString("en-IN")} · ${d.plan === "self" ? "Self edit" : "Assist"}`) : "" }); setNotes(Array.isArray(s.notes) ? s.notes : []); setB(d.brief?.at ? { at: d.brief.at, body: String(d.brief.body || ""), files: Array.isArray(d.brief.files) ? d.brief.files : [] } : null); }
       catch (e: any) { if (live) setErr(e?.message || "Couldn't load it."); }
     });
@@ -68,6 +68,7 @@ export function ClientDetails({ num, compact = false, kind, onFill, onReplied }:
   const payment = pay && (
     <section className="flex flex-col gap-2 border-t border-ink-700 pt-3" aria-label="Payment">
       <h3 className="text-[13.5px] font-extrabold text-ink-100">Payment</h3>
+      {subNote && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100" role="status"><b>Website address note.</b> Its address wasn't made the moment it went online ({subNote}). It's made the next time the Studio or its tracking page is opened.</p>}
       {dbNote && <p className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-[13px] text-amber-100" role="status">{dbOwn ? <><b>Website setup note.</b> {dbNote}</> : <><b>Not on its own database.</b> {dbNote} If its data is in the Studio's main database, fix it in the project: Hosting → 2 · Database → “Copy its data into its own database”.</>}</p>}
       {pay.paid ? <p className="text-emerald-300">✓ {pay.note}</p> : <>
         <p className="text-ink-400">Not paid online yet.</p>

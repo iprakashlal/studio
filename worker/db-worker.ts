@@ -2196,6 +2196,7 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   const own = await diyPrices(env, id);
   const gws: string[] = []; for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
   // Its address (name.picaffectz.com) while that's on, in place of the workers.dev one.
+  if (d.deployedAt && !d.declinedAt && workersDevHost(d.url) && (await subZone(env, id)) && !(await env.DB.prepare("select 1 from subdomains where studio = ? and num = ?").bind(id, num).first().catch(() => null)) && (await subEnsure(env, id, num).catch(() => "")) && d.auto?.subNote) await diySet(env, id, num, { auto: { ...d.auto, subNote: "" } }).catch(() => null);
   const pretty = d.deployedAt ? await subUrl(env, id, num, "").catch(() => "") : "", shownUrl = d.deployedAt ? await diyAddr(env, id, num, d).catch(() => "") : "";
   // Every website sent with the same email that still exists (not declined or deleted): the page lists them all, so one sign-in shows each of them.
   const orders: any[] = [];
@@ -2809,7 +2810,8 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     if (raw.length > 8_000_000) return err(413, "The website's content is too large.");
     // Its address (name.picaffectz.com), when the Studio has them: shown on the project, in the emails and on the tracking page.
     await diySet(env, id, t.num, { url }).catch(() => null);
-    const sub = await subEnsure(env, id, t.num).catch(() => ""), shown = sub ? `https://${sub}/` : url;
+    let subWhy = "";
+    let sub = await subEnsure(env, id, t.num, (w) => { subWhy = w; }).catch((e: any) => { subWhy = "error: " + String(e?.message || e).slice(0, 160); return ""; }), shown = sub ? `https://${sub}/` : url;
     // The project in the Studio, linked to the live site (as if it had been published from the Studio).
     let pid = String(d.project || "");
     const idx: any = await studioIndex(env, id).catch(() => null);
@@ -2822,6 +2824,12 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     }
     if (t.qid) await env.DB.prepare("update design_queries set status = 'done' where studio = ? and id = ?").bind(id, t.qid).run().catch(() => {});
     const dd = (await diySet(env, id, t.num, { project: pid || null, confirmedAt: d.confirmedAt || now, deployedAt: d.deployedAt || now, approvedAt: d.approvedAt || now, url, ...(admin ? { admin } : {}), auto: { ...(d.auto || {}), state: "done", pct: 100, step: "Online", err: "" } })) || {};
+    // No address on the first try (the order is only counted as existing once its project is there): once more now it is.
+    if (!sub) {
+      sub = await subEnsure(env, id, t.num, (w) => { subWhy = w; }).catch((e: any) => { subWhy = "error: " + String(e?.message || e).slice(0, 160); return ""; });
+      if (sub) shown = `https://${sub}/`;
+      else if (subWhy && subWhy !== "addresses are off" && subWhy !== "own domain connected") await diySet(env, id, t.num, { auto: { ...(dd.auto || {}), subNote: subWhy } }).catch(() => null);
+    }
     const code = diyCode(t.num), E = await studioMails(env, id).catch(() => null), sn = oneLine(String(E?.name || "")) || "our studio";
     await diyMail(env, id,
       await dmail(env, id, "diyOnlineOwner", { name: String(t.name), code, url: String(shown) }, {}, { subject: `${code} is online by itself: ${t.name}`.slice(0, 150), html: WRAP(`<p style="margin:0 0 12px"><b>${hesc(t.name)}</b> (${code}, self edit) was built and published by itself at <a href="${hesc(shown)}">${hesc(shown)}</a>. It's now a project in your Studio.</p>`) }),
@@ -3112,12 +3120,12 @@ const subSlug = (s: string) => String(s || "").normalize("NFKD").replace(/[\u030
 const workersDevHost = (url: unknown) => { try { const h = new URL(String(url || "")).hostname; return /\.workers\.dev$/.test(h) ? h : ""; } catch { return ""; } };
 /** Makes, keeps or retires a DIY order's address to match the order: on while it's online on its workers.dev address and
  *  still exists; off while its own domain is connected; gone once it's declined or deleted. Gives the address while it's on. */
-async function subEnsure(env: Env, id: string, num: number): Promise<string> {
-  const z = await subZone(env, id); if (!z || !num) return "";
+async function subEnsure(env: Env, id: string, num: number, why?: (s: string) => void): Promise<string> {
+  const z = await subZone(env, id); if (!z || !num) { why?.(!z ? "addresses are off" : "no number"); return ""; }
   const t: any = await env.DB.prepare("select * from diy_track where studio = ? and num = ?").bind(id, num).first().catch(() => null);
   const had: any = await env.DB.prepare("select host, state from subdomains where studio = ? and num = ?").bind(id, num).first().catch(() => null);
-  if (!t || !(await diyAlive(env, id, t, await studioIndex(env, id).catch(() => null)))) { if (had) await subDrop(env, id, num); return ""; }
-  const d = diyData(t), target = workersDevHost(d.url); if (!target) return had?.state === "on" ? String(had.host) : "";
+  if (!t || !(await diyAlive(env, id, t, await studioIndex(env, id).catch(() => null)))) { why?.(!t ? "order not found" : "order counted as deleted"); if (had) await subDrop(env, id, num); return ""; }
+  const d = diyData(t), target = workersDevHost(d.url); if (!target) { why?.("not on a workers.dev address: " + String(d.url || "none").slice(0, 120)); return had?.state === "on" ? String(had.host) : ""; }
   const state = d.domain && typeof d.domain === "object" && d.domain.status === "connected" ? "off" : "on";
   let host = String(had?.host || "");
   if (host) await env.DB.prepare("update subdomains set target = ?, site = ?, state = ? where host = ?").bind(target, String(d.site || ""), state, host).run();
@@ -3130,7 +3138,8 @@ async function subEnsure(env: Env, id: string, num: number): Promise<string> {
       if (r?.host) host = cand;
     }
   }
-  if (host) SUB_CACHE.delete(host);
+  if (host) SUB_CACHE.delete(host); else why?.("no free name");
+  if (host && state !== "on") why?.("own domain connected");
   return host && state === "on" ? host : "";
 }
 async function subDrop(env: Env, id: string, num: number) {
@@ -5309,9 +5318,12 @@ export default {
         // Settings → DIY Studio → Website addresses (setting them up changes the Studio's Cloudflare domain: Administrators only).
         // Every DIY website's address now (its own domain, else name.picaffectz.com, else workers.dev), for the Studio's lists.
         if (p === "/dq/addresses") {
-          const out: any[] = [];
+          const out: any[] = [], zoned = !!(await subZone(env, sid));
+          const haveSub = new Set(((((await env.DB.prepare("select num from subdomains where studio = ?").bind(sid).all().catch(() => ({ results: [] }))).results || []) as any[]).map((x) => +x.num)));
           for (const r of (((await env.DB.prepare("select num, data from diy_track where studio = ?").bind(sid).all().catch(() => ({ results: [] }))).results || []) as any[])) {
             const d = diyData(r); if (!d.deployedAt || d.declinedAt || !/^https:\/\//.test(String(d.url || ""))) continue;
+            // Online but without an address yet (it should have had one when it went online): made now, as Update would.
+            if (zoned && !haveSub.has(+r.num) && (await subEnsure(env, sid, +r.num).catch(() => "")) && d.auto?.subNote) await diySet(env, sid, +r.num, { auto: { ...d.auto, subNote: "" } }).catch(() => null);
             out.push({ num: +r.num, site: String(d.site || ""), service: String(d.service || ""), url: await diyAddr(env, sid, +r.num, d) });
           }
           return json(out);

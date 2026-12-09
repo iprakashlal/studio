@@ -2151,6 +2151,21 @@ async function diyGrant(env: Env, d: any): Promise<{ ok: boolean; msg: string }>
 const diyLink = (origin: string, num: number, k: string) => `${origin.replace(/\/+$/, "")}/#/design?track=${String(num).padStart(4, "0")}&k=${k}`;
 const httpsOrigin = (req: Request) => { const o = req.headers.get("origin") || ""; return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) ? o : ""; };
 /** What the customer sees on the tracking page. Only their own submission, found by its number and their email (or the key). */
+/** Whether a DIY order still exists: made into a project, while that project is still in the Studio; otherwise, while its
+ *  submission is still there. (Deleting either used to leave the tracking row behind, and it could still be opened.) */
+async function diyAlive(env: Env, id: string, t: any, idx: any): Promise<boolean> {
+  const d = diyData(t); if (d.declinedAt) return false;
+  if (d.project) {
+    const has = (x: any) => !!x && Array.isArray(x.projects) && x.projects.some((p: any) => p && p.id === d.project);
+    if (!idx || has(idx)) return true;
+    // A project made by someone in their own space is listed in that space's studio.json.
+    const spaces = (((await env.DB.prepare("select path from files where scope = ? and path like 'users/%/studio.json'").bind("studio:" + id).all().catch(() => ({ results: [] }))).results || []) as any[]);
+    for (const r of spaces) { const f = await readFile(env, "studio:" + id, String(r.path)).catch(() => null); if (!f) continue; try { if (has(JSON.parse(new TextDecoder().decode(f.bytes)))) return true; } catch { /* unreadable: not counted */ } }
+    return false;
+  }
+  if (!t.qid) return false;
+  return !!(await env.DB.prepare("select 1 from design_queries where studio = ? and id = ?").bind(id, t.qid).first().catch(() => ({ 1: 1 })));
+}
 async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   await ensure(env);
   const ip = req.headers.get("cf-connecting-ip") || "x";
@@ -2167,17 +2182,18 @@ async function diyTrack(env: Env, id: string, req: Request): Promise<Response> {
   if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
   // Declined (its project was deleted, and the submission with it): it can't be opened again by number and email; a page
   // already open (it has the key) is told, so it can show the notice.
-  { const dd = diyData(t); if (dd.declinedAt) { if (email) return err(404, "We couldn't find that. Check the number and the email you used."); return json({ num, code: diyCode(num), k, declined: dd.declinedAt, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null }); } }
+  const idx0 = await studioIndex(env, id).catch(() => null);
+  { const dd = diyData(t), gone = dd.declinedAt || (!(await diyAlive(env, id, t, idx0)) ? String(t.updated_at || t.created_at || new Date().toISOString()) : ""); if (gone) { if (email) return err(404, "We couldn't find that. Check the number and the email you used."); return json({ num, code: diyCode(num), k, declined: gone, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null }); } }
   const d = await diyExpire(env, id, num, diyData(t)), sub: any = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
   const pics: Record<string, string[]> = {};
   if (sub) for (const x of ((await env.DB.prepare("select slot, data from design_pics where studio = ? and ref = ? order by slot, idx").bind(id, t.qid).all().catch(() => ({ results: [] }))).results || []) as any[]) (pics[x.slot] ||= []).push(x.data);
   const E = await studioMails(env, id).catch(() => null), idx = await studioIndex(env, id).catch(() => null);
   const own = await diyPrices(env, id);
   const gws: string[] = []; for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
-  // Every website sent with the same email (not declined): the page lists them all, so one sign-in shows each of them.
+  // Every website sent with the same email that still exists (not declined or deleted): the page lists them all, so one sign-in shows each of them.
   const orders: any[] = [];
-  for (const o of (((await env.DB.prepare("select num, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) as any[])) {
-    if (+o.num !== num && diyData(o).declinedAt) continue;
+  for (const o of (((await env.DB.prepare("select num, qid, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) as any[])) {
+    if (+o.num !== num && !(await diyAlive(env, id, o, idx0))) continue;
     orders.push({ num: +o.num, code: diyCode(+o.num), name: String(o.name || ""), kind: String(o.kind || ""), at: o.created_at, k: await diyKey(env, id, +o.num, String(o.email)) });
   }
   return json({

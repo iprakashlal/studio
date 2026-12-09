@@ -111,7 +111,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 195;
+var CFDB_VERSION = 196;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4411,6 +4411,26 @@ var httpsOrigin = (req) => {
   const o = req.headers.get("origin") || "";
   return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) ? o : "";
 };
+async function diyAlive(env, id, t, idx) {
+  const d = diyData(t);
+  if (d.declinedAt) return false;
+  if (d.project) {
+    const has = (x) => !!x && Array.isArray(x.projects) && x.projects.some((p) => p && p.id === d.project);
+    if (!idx || has(idx)) return true;
+    const spaces = (await env.DB.prepare("select path from files where scope = ? and path like 'users/%/studio.json'").bind("studio:" + id).all().catch(() => ({ results: [] }))).results || [];
+    for (const r of spaces) {
+      const f = await readFile(env, "studio:" + id, String(r.path)).catch(() => null);
+      if (!f) continue;
+      try {
+        if (has(JSON.parse(new TextDecoder().decode(f.bytes)))) return true;
+      } catch {
+      }
+    }
+    return false;
+  }
+  if (!t.qid) return false;
+  return !!await env.DB.prepare("select 1 from design_queries where studio = ? and id = ?").bind(id, t.qid).first().catch(() => ({ 1: 1 }));
+}
 async function diyTrack(env, id, req) {
   await ensure(env);
   const ip = req.headers.get("cf-connecting-ip") || "x";
@@ -4423,11 +4443,12 @@ async function diyTrack(env, id, req) {
   const ok = !!t && (email ? email === String(t.email).toLowerCase() : !!k && k === await diyKey(env, id, num3, String(t.email)));
   if (!ok) await dqRate(env, "dqtf:" + ip, 1e9, 3600);
   if (!ok) return err(404, "We couldn't find that. Check the number and the email you used.");
+  const idx0 = await studioIndex(env, id).catch(() => null);
   {
-    const dd = diyData(t);
-    if (dd.declinedAt) {
+    const dd = diyData(t), gone = dd.declinedAt || (!await diyAlive(env, id, t, idx0) ? String(t.updated_at || t.created_at || (/* @__PURE__ */ new Date()).toISOString()) : "");
+    if (gone) {
       if (email) return err(404, "We couldn't find that. Check the number and the email you used.");
-      return json({ num: num3, code: diyCode(num3), k, declined: dd.declinedAt, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null });
+      return json({ num: num3, code: diyCode(num3), k, declined: gone, studio: oneLine(String((await studioMails(env, id).catch(() => null))?.name || "")) || null });
     }
   }
   const d = await diyExpire(env, id, num3, diyData(t)), sub = t.qid ? await env.DB.prepare("select answers, copy, logo, note from design_queries where studio = ? and id = ?").bind(id, t.qid).first() : null;
@@ -4438,8 +4459,8 @@ async function diyTrack(env, id, req) {
   const gws = [];
   for (const g of Object.keys(PG)) if (pgReady(g, await getOwnSetting(env, "studio:" + id, g).catch(() => null))) gws.push(g);
   const orders = [];
-  for (const o of (await env.DB.prepare("select num, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) {
-    if (+o.num !== num3 && diyData(o).declinedAt) continue;
+  for (const o of (await env.DB.prepare("select num, qid, name, kind, created_at, email, data from diy_track where studio = ? and lower(email) = ? order by num").bind(id, String(t.email).toLowerCase()).all().catch(() => ({ results: [] }))).results || []) {
+    if (+o.num !== num3 && !await diyAlive(env, id, o, idx0)) continue;
     orders.push({ num: +o.num, code: diyCode(+o.num), name: String(o.name || ""), kind: String(o.kind || ""), at: o.created_at, k: await diyKey(env, id, +o.num, String(o.email)) });
   }
   return json({

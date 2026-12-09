@@ -1278,6 +1278,8 @@ export function ConnectPopup({ a, design, copy, files, host, sent, onSent, onClo
     try {
       const sent = await submitQuery(host, { ...(draft ? { draft } : {}), ...(pass && pass.email === mail ? (pass.otp ? { otp: pass.otp } : { skip: pass.skip }) : {}), kind: a.kind, name: a.name || "Untitled", person: f.person.trim(), phone: f.phone.trim(), email: f.email.trim(), note: f.note.trim(), answers: { ...a, ...(design?.themeId ? { themeid: design.themeId } : {}), ...(a.kind ? { look: resolvedLook(a.kind as LookKind, a.look, readDesignSettings()) } : {}) }, ...(copy ? { copy } : {}), ...(files.logo ? { logo: files.logo } : {}), ...(files.menu ? { pdf: files.menu } : {}), ...(files.pics && Object.keys(files.pics).length ? { pics: files.pics } : {}) }, member && !(pass && pass.email === mail));
       try { localStorage.setItem("diy-me", JSON.stringify({ person: f.person.trim(), phone: f.phone.trim() })); } catch { /* private window */ }
+      // The Studio's DIY Studio list and its count pick the new submission up at once.
+      dispatchEvent(new Event("studio:diy-sent"));
       if (sent?.num) {
         // Straight to its tracking page (it signs in by itself with the number and key), with nothing more to press.
         setBusy(false); onSent(); onClose();

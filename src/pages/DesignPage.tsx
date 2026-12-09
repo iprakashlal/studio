@@ -458,7 +458,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   // The quick start (a file or link given on the first screen): on until the person starts over or goes back to change an answer.
   // "all": from the first screen, everything is settled. "look": given after choosing the kind of website, the look (colour, style, and the type when the
   // document doesn't say it) is still asked, then the preview shows.
-  const [express, setExpressRaw] = useState<"" | "all" | "look">(""), [qlink, setQlink] = useState(""), [docErr, setDocErr] = useState("");
+  const [express, setExpressRaw] = useState<"" | "all" | "look">(""), [qlink, setQlink] = useState(""), [docErr, setDocErr] = useState(""), [linkNote, setLinkNote] = useState("");
   const expressRef = useRef<"" | "all" | "look">("");
   const setExpress = (v: "" | "all" | "look" | boolean) => { const x = v === true ? "all" : v === false ? "" : v; expressRef.current = x; setExpressRaw(x); };
   const qpick = useRef<HTMLInputElement>(null);
@@ -637,10 +637,24 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
   const readLink = async (raw: string) => {
     let url = raw.trim(); if (!/^https?:\/\//i.test(url)) url = "https://" + url.replace(/^\/+/, "");
     let host$ = ""; try { host$ = new URL(url).hostname.replace(/^www\./, ""); } catch { toast("That doesn't look like a web address.", "bad"); return; }
+    setLinkNote("");
+    // LinkedIn never lets other websites read a profile (it answers 999), so it isn't tried: the link is kept for the team,
+    // and the person is shown how to get their profile in as a PDF (LinkedIn's own Save to PDF), which is read here.
+    if (/(^|\.)linkedin\.com$/i.test(host$)) {
+      setA((o) => ({ ...o, how: "file", doc: "LinkedIn profile", doclink: url }));
+      setLinkNote("linkedin");
+      toast("LinkedIn doesn't let other websites read profiles. On LinkedIn, open your profile → Resources → Save to PDF, then upload that PDF here.");
+      return;
+    }
     setReading(true);
     const r = host ? await readPage(host, url) : { error: "no database" };
     if (r.text || r.title) { const text = [r.site || r.title || "", r.description || "", r.text || ""].filter(Boolean).join("\n"); setExpress("look"); applyDoc(host$, text, url, { name: (r.site || (r.title || "").split(/\s+[-–|·:]\s+/)[0] || "").trim(), about: r.description }, a.kind, readDoc(rowsOf(text))); }
-    else { setA((o) => ({ ...o, how: "file", doc: host$, doclink: url })); toast((r.error ? r.error + " " : "") + "We'll pass the link to our team instead.", "bad"); }
+    else {
+      setA((o) => ({ ...o, how: "file", doc: host$, doclink: url }));
+      // (a site that turns readers away answers 999, 403, 401 or 429: said in plain words, not as a number)
+      const why = /answered (999|403|401|429)\b/.test(String(r.error || "")) ? `${host$} doesn't let other websites read its pages.` : r.error ? String(r.error) : "";
+      toast((why ? why + " " : "") + "We've kept the link for our team. You can also upload a file with your details.", "bad");
+    }
     setReading(false);
   };
   /** A picture or PDF chosen for a file question. */
@@ -885,6 +899,15 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
                       <button type="button" className="btn btn-pri shrink-0 px-5" disabled={reading || !qlink.trim()} onClick={() => fromLink()}>Read my site</button>
                     </div>
                   </div>
+                  {linkNote === "linkedin" && <div role="status" className="flex flex-col gap-2 rounded-xl border border-brand-400/40 bg-brand-500/10 px-4 py-3 text-[13.5px] text-ink-200">
+                    <p className="m-0"><b className="text-ink-100">LinkedIn doesn't let other websites read profiles.</b> We've kept your link for our team. To fill your portfolio from it now, save your profile as a PDF and upload it:</p>
+                    <ol className="m-0 flex list-decimal flex-col gap-0.5 pl-5 text-[13px] text-ink-300">
+                      <li>On LinkedIn, open your profile.</li>
+                      <li>Press <b className="text-ink-100">Resources</b> (or <b className="text-ink-100">More</b>) under your name, then <b className="text-ink-100">Save to PDF</b>.</li>
+                      <li>Upload that PDF here, and we fill in your details from it.</li>
+                    </ol>
+                    <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri btn-sm" disabled={reading} onClick={() => qpick.current?.click()}>Upload the PDF</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLinkNote("")}>Close</button></div>
+                  </div>}
                   {docErr && <p role="alert" className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">{docErr}</p>}
                 </section>
                 <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-500"><span className="h-px flex-1 bg-ink-800" />or<span className="h-px flex-1 bg-ink-800" /></div>

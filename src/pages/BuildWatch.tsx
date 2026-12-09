@@ -6,7 +6,7 @@
 //  useBuildTab the tab's title shows the percentage, closing the tab asks first, and the notice goes out when it's online.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STUDIO_BUILD } from "../build-info";
-import { buildDesign, type Answers } from "../lib/designer";
+import { buildDesign, themeOf, type Answers } from "../lib/designer";
 import type { Track } from "../lib/designapi";
 import { TEMPLATES } from "../schema";
 
@@ -219,3 +219,104 @@ export function useBuildTab({ building, pct, online, name }: { building: boolean
   }, [building, online]);
   useEffect(() => () => { if (was.current && title.current) document.title = title.current; }, []);
 }
+
+/* ---------- your launch post (idea 5): a "We're live" picture from their own design, ready to share ---------- */
+type Fmt = "square" | "story";
+const wrap = (g: CanvasRenderingContext2D, text: string, max: number, lines: number): string[] => {
+  const out: string[] = []; let cur = "";
+  for (const w of text.split(/\s+/).filter(Boolean)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width > max && cur) { out.push(cur); cur = w; if (out.length === lines) break; } else cur = t; }
+  if (out.length < lines && cur) out.push(cur);
+  if (out.length === lines && text.split(/\s+/).join(" ").length > out.join(" ").length) out[lines - 1] = out[lines - 1].replace(/\s*\S*$/, "") + "…";
+  return out;
+};
+const seeded = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; };
+const hostOf = (u: string) => u.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+async function drawPost(cv: HTMLCanvasElement, t: Track, fmt: Fmt, url: string) {
+  const a = (t.design?.answers || {}) as Answers, th = themeOf(t.kind as any, String(a.themeid || a.theme || ""));
+  const C = th?.colors || { bg: "#0f1226", surface: "#1a1f3d", deep: "#090b18", text: "#f8fafc", soft: "#a5acc8", line: "#2a3060", c1: "#6b6af5", c2: "#23c4c4", c3: "#ffb020" };
+  const W = 1080, H = fmt === "story" ? 1920 : 1080; cv.width = W; cv.height = H;
+  const g = cv.getContext("2d")!, font = (th?.display ? `"${th.display}", ` : "") + "Inter, system-ui, sans-serif";
+  try { if (th?.display) await (document as any).fonts?.load?.(`800 80px "${th.display}"`); } catch { /* the fallback font is fine */ }
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  // shapes in the design's own colours
+  const blob = (x: number, y: number, r: number, c: string, o: number) => { g.globalAlpha = o; g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; };
+  blob(W * 0.92, H * 0.1, 380, C.c1, 0.9); blob(W * 0.05, H * 0.95, 300, C.c2, 0.75); blob(W * 0.8, H * 0.88, 90, C.c3, 0.85);
+  const rnd = seeded(t.name + fmt);
+  for (let i = 0; i < 34; i++) { g.save(); g.translate(rnd() * W, rnd() * H * 0.55 + 40); g.rotate(rnd() * Math.PI); g.fillStyle = [C.c1, C.c2, C.c3][i % 3]; g.globalAlpha = 0.85; g.fillRect(-9, -4, 18 + rnd() * 10, 8); g.restore(); }
+  g.globalAlpha = 1;
+  const x = 90; let y = fmt === "story" ? 640 : 300;
+  // their logo, top left
+  if (t.design?.logo) { try { const im = new Image(); im.src = t.design.logo; await im.decode(); const s = 120, k = Math.min(s / im.width, s / im.height); g.drawImage(im, x, 90, im.width * k, im.height * k); } catch { /* no logo then */ } }
+  // "We're live" pill
+  g.font = `800 38px ${font}`; const pill = "We're live!"; const pw = g.measureText(pill).width + 56;
+  g.fillStyle = C.c1; g.beginPath(); (g as any).roundRect ? (g as any).roundRect(x, y, pw, 72, 36) : g.rect(x, y, pw, 72); g.fill();
+  g.fillStyle = C.bg; g.textBaseline = "middle"; g.fillText(pill, x + 28, y + 37);
+  // the name, big
+  y += 130; g.fillStyle = C.text; g.textBaseline = "alphabetic";
+  let size = 128; g.font = `800 ${size}px ${font}`;
+  while (size > 72 && wrap(g, t.name, W - 2 * x, 3).some((l) => g.measureText(l).width > W - 2 * x)) { size -= 8; g.font = `800 ${size}px ${font}`; }
+  for (const l of wrap(g, t.name, W - 2 * x, 3)) { y += size; g.fillText(l, x, y); }
+  // what it is
+  const about = String(a.about || "").trim();
+  if (about) { y += 40; g.font = `500 40px ${font}`; g.fillStyle = C.soft; for (const l of wrap(g, about, W - 2 * x - 60, 3)) { y += 54; g.fillText(l, x, y); } }
+  // where to find it
+  const by = H - (fmt === "story" ? 300 : 150), label = url ? hostOf(url) : "Opening very soon";
+  g.font = `700 40px ${font}`; const bw = Math.min(W - 2 * x, g.measureText(label).width + 80);
+  g.fillStyle = C.surface; g.globalAlpha = 0.95; g.beginPath(); (g as any).roundRect ? (g as any).roundRect(x, by, bw, 88, 44) : g.rect(x, by, bw, 88); g.fill(); g.globalAlpha = 1;
+  g.fillStyle = C.text; g.textBaseline = "middle"; g.fillText(label, x + 40, by + 46, bw - 80);
+}
+
+export function LaunchPost({ t, url }: { t: Track; url: string }) {
+  const cv = useRef<HTMLCanvasElement>(null), [fmt, setFmt] = useState<Fmt>("square"), [note, setNote] = useState("");
+  const about = String((t.design?.answers as Answers | undefined)?.about || "").trim();
+  const auto = `We're live! ${t.name} is now online${url ? `: ${url.replace(/\/$/, "")}` : ""}.${about ? " " + about + "." : ""}`.replace(/\.\.$/, ".");
+  const [cap, setCap] = useState(auto), edited = useRef(false);
+  useEffect(() => { if (!edited.current) setCap(auto); }, [auto]);
+  useEffect(() => { if (cv.current) drawPost(cv.current, t, fmt, url).catch(() => {}); }, [t.num, fmt, url]);
+  const blob = () => new Promise<Blob | null>((ok) => cv.current ? cv.current.toBlob(ok, "image/png") : ok(null));
+  const fname = `${(t.name || "website").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "website"}-launch-post.png`;
+  const say = (s: string) => { setNote(s); setTimeout(() => setNote(""), 2200); };
+  const download = async () => { const b = await blob(); if (!b) return; const u = URL.createObjectURL(b), x = document.createElement("a"); x.href = u; x.download = fname; x.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); say("Picture saved"); };
+  const canShare = typeof navigator !== "undefined" && !!(navigator as any).canShare;
+  const share = async () => { const b = await blob(); if (!b) return; const f = new File([b], fname, { type: "image/png" }); try { if ((navigator as any).canShare({ files: [f] })) await navigator.share({ files: [f], text: cap }); else await navigator.share({ text: cap }); } catch { /* closed */ } };
+  const copy = async () => { try { await navigator.clipboard.writeText(cap); say("Caption copied"); } catch { say("Select the caption and copy it"); } };
+  return (
+    <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
+      <figure className="m-0 grid place-items-center overflow-hidden rounded-2xl border border-ink-700 bg-ink-900/60 p-3">
+        <canvas ref={cv} aria-label={`Your launch picture: We're live, ${t.name}`} role="img" className="h-auto max-h-[440px] w-auto max-w-full rounded-xl shadow-[0_20px_40px_-24px_rgba(0,0,0,.7)]" />
+      </figure>
+      <div className="flex flex-col gap-3.5">
+        <div><h3 className="text-[15px] font-extrabold text-ink-100">Your launch post, ready</h3>
+          <p className="mt-1 text-[13px] text-ink-300">Made from your design. Share it the moment your website is online.</p></div>
+        <div className="inline-flex self-start rounded-full border border-ink-700 p-0.5 text-[12.5px]" role="radiogroup" aria-label="Size">
+          {([["square", "Post (square)"], ["story", "Story"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={fmt === k} onClick={() => setFmt(k)} className={`rounded-full px-3 py-1 font-semibold ${fmt === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
+        </div>
+        <label className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-300">Caption</span>
+          <textarea className="input min-h-[6.5rem] text-[13.5px]" value={cap} onChange={(e) => { edited.current = true; setCap(e.target.value); }} /></label>
+        {!url && <p className="text-[12px] text-ink-400">Your website's link is added to the picture and the caption as soon as it's online.</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-pri btn-sm" onClick={download}>Save picture</button>
+          {canShare && <button type="button" className="btn btn-sm" onClick={share}>Share</button>}
+          <button type="button" className="btn btn-sm" onClick={copy}>Copy caption</button>
+        </div>
+        {note && <p role="status" className="text-[12.5px] font-semibold text-emerald-400">{note}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** The launch post tab: it sparkles until it's opened once (for this website, on this device). */
+export function useLaunchSeen(num: number): [boolean, () => void] {
+  const key = "diy-launch-seen:" + num;
+  const read = () => { try { return localStorage.getItem(key) === "1"; } catch { return false; } };
+  const [seen, setSeen] = useState(read);
+  useEffect(() => { setSeen(read()); }, [key]);
+  return [seen, () => { setSeen(true); try { localStorage.setItem(key, "1"); } catch { /* private mode */ } }];
+}
+export const LP_TAB_CSS = `.lp-new{position:relative}
+.lp-new::before{content:"";position:absolute;inset:-2px;padding:2px;border-radius:inherit;pointer-events:none;background:conic-gradient(from var(--lpa),#ff7ab6,#ffb020,#23c4c4,#6b6af5,#ff7ab6);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:lpSpin 2.4s linear infinite}
+.lp-spark{display:inline-block;animation:lpTwinkle 1.2s ease-in-out infinite}
+@property --lpa{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes lpSpin{to{--lpa:360deg}}@keyframes lpTwinkle{0%,100%{transform:scale(1) rotate(0);opacity:1}50%{transform:scale(1.35) rotate(25deg);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.lp-new::before,.lp-spark{animation:none}}`;

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { themeCode } from "../themes/codes";
 import { DIY_PKG_NAME } from "../lib/diyplans";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -112,11 +113,21 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
       if (!linked) { toast("Project created, but the customer's tracking page couldn't be updated. Update the database (Settings → Hosting accounts).", "bad"); location.hash = `#/p/${id}`; return; }
       toast(q.num ? `Project created. ${diyCode(q.num)} shows as confirmed on the customer's tracking page.` : "Project created"); location.hash = `#/p/${id}`;
     })}>{busy === "mk" + q.id ? "Creating…" : "Make it a project"}</button>)}
-    {S("w-[10.75rem]", !!q.num && !(q as any).paid && ((q as any).waived
+    {S("w-[9rem]", !!q.num && !(q as any).paid && ((q as any).waived
       ? <button type="button" className="btn btn-sm border-emerald-400/50 bg-emerald-500/10 text-emerald-200" disabled={!!busy} title="Their tracking page shows Proceed instead of the ways to pay. Press to undo." onClick={() => act("pr" + q.id, async () => { await diyWaive(host, q.num!, false); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: false } as any : x))); toast("Undone: their page shows the ways to pay again."); })}>✓ Payment received</button>
       : <PayReceived busy={!!busy} label={busy === "pr" + q.id ? "Saving…" : "Payment received"} onPick={(pkg) => act("pr" + q.id, async () => { await diyWaive(host, q.num!, true, pkg); setRows((rs) => (rs || []).map((x) => (x.id === q.id ? { ...x, waived: true } as any : x))); toast(`Payment received: ${diyCode(q.num!)}'s tracking page shows Proceed instead of the ways to pay.`); })} />))}
-    {S("w-[5.75rem]", q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>)}
-    {S("w-[4.25rem]", <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>)}
+    {slot
+      // In the table, the less-used actions sit behind ⋯ so the row fits without scrolling sideways.
+      ? S("w-[2.75rem]", <FloatMenu label="More actions" width="w-44" button={({ open, toggle }) => <button type="button" className="btn btn-ghost btn-sm w-full px-0 text-lg leading-none" disabled={!!busy} aria-haspopup="menu" aria-expanded={open} aria-label="More actions" title="More actions" onClick={toggle}>⋯</button>}>
+          {(close) => <>
+            <button type="button" role="menuitem" className="rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold hover:bg-ink-800" onClick={() => { close(); (() => act("st" + q.id, () => mark(q, q.status !== "done" ? "done" : "new")))(); }}>{q.status !== "done" ? "Mark done" : "Reopen"}</button>
+            <button type="button" role="menuitem" className="rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold text-red-300 hover:bg-ink-800 hover:text-red-200" onClick={() => { close(); (async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); })(); }}>Delete</button>
+          </>}
+        </FloatMenu>)
+      : <>
+      {S("w-[5.75rem]", q.status !== "done" ? <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "done"))}>Mark done</button> : <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("st" + q.id, () => mark(q, "new"))}>Reopen</button>)}
+      {S("w-[4.25rem]", <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={async () => { if (await confirm(`Delete the request from ${q.person}?`, "This removes it from the database for good.", "Delete", true)) act("rm" + q.id, async () => { await deleteQuery(host, q.id); setRows((r) => (r || []).filter((x) => x.id !== q.id)); toast("Request deleted"); }); }}>Delete</button>)}
+      </>}
   </>; };
   const table = index.dash?.view === "table";
   return (
@@ -133,11 +144,10 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
           legend={[{ color: PENDING_EDGE, label: "New, not opened yet", pulse: true }, { color: DIY_EDGE, label: "DIY submission" }]}
           edge={(q) => q.status === "new" ? { color: PENDING_EDGE, pulse: true, title: "New, not opened yet" } : { color: DIY_EDGE, title: "DIY submission" }}
           cols={[
-            { key: "name", label: "Website", w: "w-[13rem] max-w-[13rem]", sort: (q) => q.name.toLowerCase(), cell: (q) => <div className="min-w-0 max-w-[13rem]"><span className="block truncate font-bold text-ink-100" title={q.name}>{q.name}</span><span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-400">{q.num ? <span className="chip shrink-0 px-1.5 py-0 font-mono text-[10.5px]">{diyCode(q.num)}</span> : null}<span className="truncate">{TEMPLATES[q.kind]?.name || q.kind}{q.answers.city ? ` · ${q.answers.city}` : ""}</span></span></div> },
-            { key: "status", label: "Status", w: "w-[6.5rem]", sort: (q) => q.status, cell: (q) => { const st = STATUS[q.status] || STATUS.new; return <span className={`chip whitespace-nowrap ${st.cls}`}>{st.label}</span>; } },
-            { key: "person", label: "Customer", w: "w-[12rem] max-w-[12rem]", sort: (q) => q.person.toLowerCase(), cell: (q) => <div className="min-w-0 max-w-[12rem]"><b className="block truncate text-ink-100">{q.person}</b><span className="block truncate text-[12px]">{q.email ? <a className="text-brand-200 hover:underline" href={`mailto:${q.email}`}>{q.email}</a> : q.phone ? <a className="text-brand-200 hover:underline" href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}>{q.phone}</a> : <span className="text-ink-500">—</span>}{q.email && q.answers.emailverified === "yes" ? <span className="ml-1 text-emerald-300" title="Email verified">✓</span> : null}</span></div> },
-            { key: "theme", label: "Theme ID", w: "w-[6.5rem]", cell: (q) => (q.answers.themeid || q.answers.theme) ? <b className="whitespace-nowrap rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[12px] text-brand-200">{themeCode({ id: q.answers.themeid || q.answers.theme })}</b> : <span className="text-ink-500">—</span> },
-            { key: "at", label: "Received", w: "w-[6.5rem]", sort: (q) => q.created_at, cell: (q) => <span className="whitespace-nowrap tabular-nums text-ink-300">{ago(q.created_at)}</span> },
+            { key: "name", label: "Website", w: "w-[13rem] max-w-[13rem]", sort: (q) => q.name.toLowerCase(), cell: (q) => <div className="min-w-0 max-w-[13rem]"><span className="block truncate font-bold text-ink-100" title={q.name}>{q.name}</span><span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-400">{q.num ? <span className="chip shrink-0 px-1.5 py-0 font-mono text-[10.5px]">{diyCode(q.num)}</span> : null}{(q.answers.themeid || q.answers.theme) ? <b className="shrink-0 rounded bg-ink-800 px-1.5 font-mono text-[10.5px] text-brand-200" title="Theme ID">{themeCode({ id: q.answers.themeid || q.answers.theme })}</b> : null}<span className="truncate">{TEMPLATES[q.kind]?.name || q.kind}{q.answers.city ? ` · ${q.answers.city}` : ""}</span></span></div> },
+            { key: "status", label: "Status", w: "w-[5rem]", sort: (q) => q.status, cell: (q) => { const st = STATUS[q.status] || STATUS.new; return <span className={`chip whitespace-nowrap ${st.cls}`}>{st.label}</span>; } },
+            { key: "person", label: "Customer", w: "w-[10rem] max-w-[10rem]", sort: (q) => q.person.toLowerCase(), cell: (q) => <div className="min-w-0 max-w-[10rem]"><b className="block truncate text-ink-100">{q.person}</b><span className="block truncate text-[12px]">{q.email ? <a className="text-brand-200 hover:underline" href={`mailto:${q.email}`}>{q.email}</a> : q.phone ? <a className="text-brand-200 hover:underline" href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}>{q.phone}</a> : <span className="text-ink-500">—</span>}{q.email && q.answers.emailverified === "yes" ? <span className="ml-1 text-emerald-300" title="Email verified">✓</span> : null}</span></div> },
+            { key: "at", label: "Received", w: "w-[5.25rem]", sort: (q) => q.created_at, cell: (q) => <span className="whitespace-nowrap tabular-nums text-ink-300">{ago(q.created_at)}</span> },
           ]}
           details={(q) => { const bits = [q.phone && q.email ? <span key="ph">Phone: <a className="text-brand-200 hover:underline" href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}>{q.phone}</a></span> : null, q.note ? <span key="n" className="whitespace-pre-line">Note: {q.note}</span> : null, q.answers.about ? <span key="a">{q.answers.about}</span> : null, q.answers.doc ? <span key="d">Document: {q.answers.doc}{q.answers.doctext ? " (text read)" : ""}</span> : null, q.answers.doclink ? <span key="l">Link: <a className="underline" href={q.answers.doclink} target="_blank" rel="noopener noreferrer">{q.answers.doclink}</a></span> : null, (q.answers.theme || q.answers.accent || q.answers.mode) ? <span key="c">Chosen look: {[q.answers.theme, q.answers.accent, q.answers.mode].filter(Boolean).join(" · ")}</span> : null, (q.pdf_name || q.has_logo || q.has_pics) ? <span key="f">{[q.has_logo ? "Logo added" : "", q.has_pics ? "Pictures added" : "", q.pdf_name ? `Menu PDF: ${q.pdf_name}` : ""].filter(Boolean).join(" · ")}</span> : null, q.mail ? <span key="m" className="text-amber-200">{q.mail}</span> : null].filter(Boolean); return bits.length ? <div className="flex flex-col gap-1">{bits}</div> : null; }}
           actions={(q) => buttons(q, true)} />
@@ -180,16 +190,31 @@ export function QueriesTab({ studio, index, onIndex }: { studio: Studio; index: 
 }
 
 /** Payment received, with the package it's for: Basic, Pro or Ultimate (Proceed on the customer's page uses it). */
-function PayReceived({ busy, label, onPick }: { busy: boolean; label: string; onPick: (pkg: "basic" | "pro" | "ultimate") => void }) {
-  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!open) return; const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); }; document.addEventListener("mousedown", off); document.addEventListener("keydown", esc); return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); }; }, [open]);
+/** A small menu that floats above the page, anchored to its button: it never stretches or scrolls the table row it sits in. */
+function FloatMenu({ button, label, children, width = "w-56" }: { button: (p: { open: boolean; toggle: () => void }) => ReactNode; label: string; width?: string; children: (close: () => void) => ReactNode }) {
+  const [at, setAt] = useState<{ top: number; right: number; up: boolean } | null>(null);
+  const ref = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null);
+  const toggle = () => { if (at) return setAt(null); const r = ref.current?.getBoundingClientRect(); if (!r) return; const up = innerHeight - r.bottom < 200; setAt({ top: up ? r.top - 4 : r.bottom + 4, right: Math.max(8, innerWidth - r.right), up }); };
+  useEffect(() => {
+    if (!at) return;
+    const off = (e: MouseEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !menu.current?.contains(t)) setAt(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
+    const shut = (e: Event) => { if (!menu.current?.contains(e.target as Node)) setAt(null); };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc); addEventListener("scroll", shut, true); addEventListener("resize", shut);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); removeEventListener("scroll", shut, true); removeEventListener("resize", shut); };
+  }, [!!at]);
   return (
     <div ref={ref} className="relative">
-      <button type="button" className="btn btn-sm w-full" disabled={busy} aria-haspopup="menu" aria-expanded={open} title="A special customer: their tracking page shows Proceed instead of the ways to pay, with the package you pick" onClick={() => setOpen(!open)}>{label} ▾</button>
-      {open && <div role="menu" aria-label="Package" className="card absolute right-0 top-full z-30 mt-1 flex w-56 flex-col gap-1 p-2 shadow-xl">
-        <span className="px-2 pb-1 text-[11.5px] font-semibold text-ink-400">Which package is it for?</span>
-        {(["basic", "pro", "ultimate"] as const).map((k) => <button key={k} type="button" role="menuitem" className="rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold hover:bg-ink-800" onClick={() => { setOpen(false); onPick(k); }}>{DIY_PKG_NAME[k]}</button>)}
-      </div>}
+      {button({ open: !!at, toggle })}
+      {at && createPortal(<div ref={menu} role="menu" aria-label={label} className={`card fixed z-[90] flex ${width} flex-col gap-1 p-2 shadow-xl`} style={{ right: at.right, ...(at.up ? { bottom: innerHeight - at.top } : { top: at.top }) }}>{children(() => setAt(null))}</div>, document.body)}
     </div>
   );
+}
+function PayReceived({ busy, label, onPick }: { busy: boolean; label: string; onPick: (pkg: "basic" | "pro" | "ultimate") => void }) {
+  return <FloatMenu label="Package" button={({ open, toggle }) => <button type="button" className="btn btn-sm w-full" disabled={busy} aria-haspopup="menu" aria-expanded={open} title="A special customer: their tracking page shows Proceed instead of the ways to pay, with the package you pick" onClick={toggle}>{label} ▾</button>}>
+    {(close) => <>
+      <span className="px-2 pb-1 text-[11.5px] font-semibold text-ink-400">Which package is it for?</span>
+      {(["basic", "pro", "ultimate"] as const).map((k) => <button key={k} type="button" role="menuitem" className="rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold hover:bg-ink-800" onClick={() => { close(); onPick(k); }}>{DIY_PKG_NAME[k]}</button>)}
+    </>}
+  </FloatMenu>;
 }

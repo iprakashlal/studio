@@ -12,7 +12,8 @@ const over = (top: RGBA, under: RGBA): RGBA => { const a = top[3]; return [top[0
 
 const TEXT = "h1,h2,h3,h4,h5,h6,p,span,label,a,button,li,td,th,dt,dd,b,strong,em,small,summary,legend,figcaption,code,blockquote";
 const MIN = 3;      // below this, text and icons are hard to read (the usual minimum for labels and icons)
-const TARGET = 3.6; // what a fixed colour is moved to: clearly readable, still softer than the main text when it was muted
+const TARGET = 3.6;
+const PH_MIN = 2.6, PH_TARGET = 3.1; // a placeholder may stay softer than typed text, but must still be readable // what a fixed colour is moved to: clearly readable, still softer than the main text when it was muted
 
 /** The colour behind `el`: its own background or the nearest one above it, see-through layers mixed in.
  *  Null when a picture or gradient is behind it (its colour can't be known here). */
@@ -38,9 +39,9 @@ function behind(el: Element, cache: Map<Element, RGBA | null>): RGBA | null {
 
 /** The colour nearest to `fg` (moved toward dark or light, whichever the backdrop needs) that reads at TARGET on `bg`:
  *  muted text stays a little softer than the main text instead of all of it turning the same black or white. */
-function fixed(fg: RGBA, bg: RGBA): string {
+function fixed(fg: RGBA, bg: RGBA, target = TARGET): string {
   const dark: RGBA = [15, 23, 42, 1], light: RGBA = [248, 250, 252, 1], to = ratio(dark, bg) >= ratio(light, bg) ? dark : light;
-  for (let t = 0.15; t < 1; t += 0.05) { const c: RGBA = [fg[0] + (to[0] - fg[0]) * t, fg[1] + (to[1] - fg[1]) * t, fg[2] + (to[2] - fg[2]) * t, 1]; if (ratio(c, bg) >= TARGET) return `rgb(${c.slice(0, 3).map(Math.round).join(" ")})`; }
+  for (let t = 0.15; t < 1; t += 0.05) { const c: RGBA = [fg[0] + (to[0] - fg[0]) * t, fg[1] + (to[1] - fg[1]) * t, fg[2] + (to[2] - fg[2]) * t, 1]; if (ratio(c, bg) >= target) return `rgb(${c.slice(0, 3).map(Math.round).join(" ")})`; }
   return `rgb(${to.slice(0, 3).join(" ")})`;
 }
 function judge(el: Element, cache: Map<Element, RGBA | null>, from: Element) {
@@ -66,6 +67,20 @@ function pass() {
     const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
     judge(el, cache, el);
   }
+  // Boxes people type in (search, text, dropdowns): their typed text, and their placeholder (which isn't an element of
+  // its own: its colour is read from ::placeholder and fixed through --acph).
+  n = 0;
+  for (const f of Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]),textarea,select"))) {
+    if (++n > 600) break;
+    if (f.closest("[data-ac-off],iframe,.fx-anim")) continue;
+    const r = f.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    judge(f, cache, f);
+    if (f.tagName !== "SELECT") {
+      if (f.dataset.acph) { delete f.dataset.acph; f.style.removeProperty("--acph"); }
+      const ph = parse(getComputedStyle(f, "::placeholder").color), bg = behind(f, cache);
+      if (ph && bg && ph[3] >= 0.05) { const on = over(ph, bg); if (ratio(on, bg) < PH_MIN) { f.style.setProperty("--acph", fixed(on, bg, PH_TARGET)); f.dataset.acph = "1"; } }
+    }
+  }
   // Icons drawn in the text colour (stroke or fill "currentColor"): the rail, toolbars, icon buttons. Pictures and
   // coloured drawings are left alone.
   n = 0;
@@ -86,7 +101,7 @@ function soon() { if (timer) return; const wait = Math.max(250, 1200 - (Date.now
 export function startAutoContrast() {
   if (on || typeof document === "undefined") return; on = true;
   const st = document.createElement("style"); st.id = "auto-contrast";
-  st.textContent = "[data-ac]{color:var(--ac)!important}";
+  st.textContent = "[data-ac]{color:var(--ac)!important}[data-acph]::placeholder{color:var(--acph)!important;opacity:1!important}";
   document.head.appendChild(st);
   mo = new MutationObserver(soon); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "data-layout", "data-ui", "data-diy-t", "data-bg-tone"] });
   addEventListener("resize", soon); soon();

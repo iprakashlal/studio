@@ -232,19 +232,83 @@ const wrap = (g: CanvasRenderingContext2D, text: string, max: number, lines: num
 const seeded = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; };
 const hostOf = (u: string) => u.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
-async function drawPost(cv: HTMLCanvasElement, t: Track, fmt: Fmt, url: string) {
+type Pal = { bg: string; surface: string; deep: string; text: string; soft: string; line: string; c1: string; c2: string; c3: string };
+const postColors = (t: Track): Pal => { const a = (t.design?.answers || {}) as Answers, th = themeOf(t.kind as any, String(a.themeid || a.theme || "")); return th?.colors || { bg: "#0f1226", surface: "#1a1f3d", deep: "#090b18", text: "#f8fafc", soft: "#a5acc8", line: "#2a3060", c1: "#6b6af5", c2: "#23c4c4", c3: "#ffb020" }; };
+/** The launch post's backgrounds, all in the design's own colours. Patterns stay faint where the words go. */
+export const BGS = [["confetti", "Confetti"], ["gradient", "Soft gradient"], ["spotlight", "Spotlight"], ["stripes", "Stripes"], ["grid", "Grid paper"], ["dots", "Dots"], ["waves", "Waves"], ["sunburst", "Sunburst"], ["split", "Split"], ["rings", "Rings"]] as const;
+export type BgKind = typeof BGS[number][0];
+function drawBg(g: CanvasRenderingContext2D, W: number, H: number, C: Pal, kind: BgKind, rnd: () => number) {
+  const k = W / 1080, S = Math.max(W, H);
+  g.save(); g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  const circle = (x: number, y: number, r: number, c: string, o: number) => { g.globalAlpha = o; g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; };
+  const radial = (x: number, y: number, r: number, c: string, o: number) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); g.globalAlpha = o; gr.addColorStop(0, c); gr.addColorStop(1, "transparent"); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalAlpha = 1; };
+  switch (kind) {
+    case "confetti":
+      circle(W * 0.92, H * 0.1, 380 * k, C.c1, 0.9); circle(W * 0.05, H * 0.95, 300 * k, C.c2, 0.75); circle(W * 0.8, H * 0.88, 90 * k, C.c3, 0.85);
+      for (let i = 0; i < 34; i++) { g.save(); g.translate(rnd() * W, rnd() * H * 0.55 + 40 * k); g.rotate(rnd() * Math.PI); g.fillStyle = [C.c1, C.c2, C.c3][i % 3]; g.globalAlpha = 0.85; g.fillRect(-9 * k, -4 * k, (18 + rnd() * 10) * k, 8 * k); g.restore(); }
+      break;
+    case "gradient":
+      radial(W * 0.1, H * 0.05, S * 0.75, C.c1, 0.55); radial(W * 0.95, H * 0.35, S * 0.6, C.c2, 0.45); radial(W * 0.4, H * 1.05, S * 0.7, C.c3, 0.4);
+      break;
+    case "spotlight":
+      g.fillStyle = C.deep; g.fillRect(0, 0, W, H); radial(W * 0.5, -H * 0.1, S * 0.95, C.c1, 0.6); radial(W * 0.5, H * 0.2, S * 0.5, C.bg, 0.55);
+      for (let i = 0; i < 900 * k * k + 200; i++) { g.globalAlpha = 0.05; g.fillStyle = rnd() > 0.5 ? "#fff" : "#000"; g.fillRect(rnd() * W, rnd() * H, 2 * k + 0.5, 2 * k + 0.5); }
+      break;
+    case "stripes":
+      g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 5);
+      for (let x = -S * 1.2, n = 0; x < S * 1.2; x += 110 * k, n++) { g.globalAlpha = 0.16; g.fillStyle = [C.c1, C.c2, C.c3][n % 3]; g.fillRect(x, -S * 1.2, 52 * k, S * 2.4); }
+      g.restore(); circle(W * 0.95, H * 0.08, 200 * k, C.c1, 0.9);
+      break;
+    case "grid":
+      g.strokeStyle = C.line; g.lineWidth = Math.max(1, 2 * k); g.globalAlpha = 0.8;
+      for (let x = 0; x <= W; x += 60 * k) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+      for (let y = 0; y <= H; y += 60 * k) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+      g.globalAlpha = 1; g.fillStyle = C.c1; g.fillRect(W - 300 * k, 60 * k, 240 * k, 240 * k); circle(W - 300 * k, 300 * k, 70 * k, C.c3, 0.95);
+      break;
+    case "dots":
+      for (let y = 30 * k, r = 0; y < H; y += 54 * k, r++) for (let x = (r % 2 ? 57 : 30) * k; x < W; x += 54 * k) circle(x, y, 7 * k, [C.c1, C.c2, C.c3][(r + Math.round(x)) % 3], 0.22);
+      circle(W * 0.9, H * 0.12, 160 * k, C.c2, 0.85);
+      break;
+    case "waves":
+      for (let n = 0; n < 4; n++) {
+        const base = H * (0.81 + n * 0.05), amp = (24 - n * 4) * k; g.globalAlpha = 0.55 + n * 0.12; g.fillStyle = [C.c1, C.c2, C.c3, C.c1][n];
+        g.beginPath(); g.moveTo(0, H); g.lineTo(0, base);
+        for (let x = 0; x <= W; x += 10 * k) g.lineTo(x, base + Math.sin((x / W) * Math.PI * 2 * (1.2 + n * 0.3) + n) * amp);
+        g.lineTo(W, H); g.closePath(); g.fill();
+      }
+      g.globalAlpha = 1;
+      break;
+    case "sunburst":
+      g.save(); g.translate(W * 1.02, -H * 0.02);
+      for (let i = 0; i < 28; i++) { g.globalAlpha = i % 2 ? 0.14 : 0.06; g.fillStyle = i % 4 < 2 ? C.c1 : C.c2; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, S * 1.6, (i * Math.PI * 2) / 28, ((i + 1) * Math.PI * 2) / 28); g.closePath(); g.fill(); }
+      g.restore(); circle(W * 1.02, -H * 0.02, 230 * k, C.c3, 0.95);
+      break;
+    case "split":
+      g.fillStyle = C.c1; g.beginPath(); g.moveTo(W * 0.8, 0); g.lineTo(W, 0); g.lineTo(W, H); g.lineTo(W * 0.92, H); g.closePath(); g.fill();
+      g.globalAlpha = 0.85; g.fillStyle = C.c2; g.beginPath(); g.moveTo(W * 0.88, 0); g.lineTo(W, 0); g.lineTo(W, H * 0.4); g.closePath(); g.fill(); g.globalAlpha = 1;
+      break;
+    case "rings":
+      g.lineWidth = 26 * k;
+      for (let n = 0; n < 9; n++) { g.globalAlpha = 0.5 - n * 0.045; g.strokeStyle = [C.c1, C.c2, C.c3][n % 3]; g.beginPath(); g.arc(W * 0.92, H * 0.12, (90 + n * 62) * k, 0, Math.PI * 2); g.stroke(); }
+      g.globalAlpha = 1;
+      break;
+  }
+  g.restore();
+}
+/** A background's small picture, for its button. */
+function BgThumb({ t, kind }: { t: Track; kind: BgKind }) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { const c = cv.current; if (!c) return; c.width = 112; c.height = 112; drawBg(c.getContext("2d")!, 112, 112, postColors(t), kind, seeded(t.name + "square")); }, [t.num, kind]);
+  return <canvas ref={cv} aria-hidden className="h-full w-full" />;
+}
+
+async function drawPost(cv: HTMLCanvasElement, t: Track, fmt: Fmt, url: string, bg: BgKind) {
   const a = (t.design?.answers || {}) as Answers, th = themeOf(t.kind as any, String(a.themeid || a.theme || ""));
-  const C = th?.colors || { bg: "#0f1226", surface: "#1a1f3d", deep: "#090b18", text: "#f8fafc", soft: "#a5acc8", line: "#2a3060", c1: "#6b6af5", c2: "#23c4c4", c3: "#ffb020" };
+  const C = postColors(t);
   const W = 1080, H = fmt === "story" ? 1920 : 1080; cv.width = W; cv.height = H;
   const g = cv.getContext("2d")!, font = (th?.display ? `"${th.display}", ` : "") + "Inter, system-ui, sans-serif";
   try { if (th?.display) await (document as any).fonts?.load?.(`800 80px "${th.display}"`); } catch { /* the fallback font is fine */ }
-  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
-  // shapes in the design's own colours
-  const blob = (x: number, y: number, r: number, c: string, o: number) => { g.globalAlpha = o; g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; };
-  blob(W * 0.92, H * 0.1, 380, C.c1, 0.9); blob(W * 0.05, H * 0.95, 300, C.c2, 0.75); blob(W * 0.8, H * 0.88, 90, C.c3, 0.85);
-  const rnd = seeded(t.name + fmt);
-  for (let i = 0; i < 34; i++) { g.save(); g.translate(rnd() * W, rnd() * H * 0.55 + 40); g.rotate(rnd() * Math.PI); g.fillStyle = [C.c1, C.c2, C.c3][i % 3]; g.globalAlpha = 0.85; g.fillRect(-9, -4, 18 + rnd() * 10, 8); g.restore(); }
-  g.globalAlpha = 1;
+  drawBg(g, W, H, C, bg, seeded(t.name + fmt));
   const x = 90; let y = fmt === "story" ? 640 : 300;
   // their logo, top left
   if (t.design?.logo) { try { const im = new Image(); im.src = t.design.logo; await im.decode(); const s = 120, k = Math.min(s / im.width, s / im.height); g.drawImage(im, x, 90, im.width * k, im.height * k); } catch { /* no logo then */ } }
@@ -268,12 +332,12 @@ async function drawPost(cv: HTMLCanvasElement, t: Track, fmt: Fmt, url: string) 
 }
 
 export function LaunchPost({ t, url }: { t: Track; url: string }) {
-  const cv = useRef<HTMLCanvasElement>(null), [fmt, setFmt] = useState<Fmt>("square"), [note, setNote] = useState("");
+  const cv = useRef<HTMLCanvasElement>(null), [fmt, setFmt] = useState<Fmt>("square"), [note, setNote] = useState(""), [bg, setBg] = useState<BgKind>("confetti");
   const about = String((t.design?.answers as Answers | undefined)?.about || "").trim();
   const auto = `We're live! ${t.name} is now online${url ? `: ${url.replace(/\/$/, "")}` : ""}.${about ? " " + about + "." : ""}`.replace(/\.\.$/, ".");
   const [cap, setCap] = useState(auto), edited = useRef(false);
   useEffect(() => { if (!edited.current) setCap(auto); }, [auto]);
-  useEffect(() => { if (cv.current) drawPost(cv.current, t, fmt, url).catch(() => {}); }, [t.num, fmt, url]);
+  useEffect(() => { if (cv.current) drawPost(cv.current, t, fmt, url, bg).catch(() => {}); }, [t.num, fmt, url, bg]);
   const blob = () => new Promise<Blob | null>((ok) => cv.current ? cv.current.toBlob(ok, "image/png") : ok(null));
   const fname = `${(t.name || "website").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "website"}-launch-post.png`;
   const say = (s: string) => { setNote(s); setTimeout(() => setNote(""), 2200); };
@@ -291,6 +355,12 @@ export function LaunchPost({ t, url }: { t: Track; url: string }) {
           <p className="mt-1 text-[13px] text-ink-300">Made from your design. Share it the moment your website is online.</p></div>
         <div className="inline-flex self-start rounded-full border border-ink-700 p-0.5 text-[12.5px]" role="radiogroup" aria-label="Size">
           {([["square", "Post (square)"], ["story", "Story"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={fmt === k} onClick={() => setFmt(k)} className={`rounded-full px-3 py-1 font-semibold ${fmt === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
+        </div>
+        <div className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-300" id="lp-bg">Background</span>
+          <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-labelledby="lp-bg">
+            {BGS.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={bg === k} aria-label={l} title={l} onClick={() => setBg(k)}
+              className={`aspect-square overflow-hidden rounded-lg border-2 transition ${bg === k ? "border-brand-500 ring-2 ring-brand-500/30" : "border-ink-700 hover:border-ink-500"}`}><BgThumb t={t} kind={k} /></button>)}
+          </div>
         </div>
         <label className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-300">Caption</span>
           <textarea className="input min-h-[6.5rem] text-[13.5px]" value={cap} onChange={(e) => { edited.current = true; setCap(e.target.value); }} /></label>

@@ -2,11 +2,11 @@
 // pages report a view only when the visitor allows analytics; no cookie, nothing that names a visitor is kept).
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectMeta, StudioIndex } from "../lib/studio";
-import { cfSession, siteLive, siteStats, type LiveHit, type SiteStats, type StatsAsk } from "../lib/cfdb";
+import { anIgnoreGet, anIgnoreSet, anReset, cfSession, siteLive, siteStats, type LiveHit, type SiteStats, type StatsAsk } from "../lib/cfdb";
 import { ACTIONS, DEFAULT_CRITERIA, SECTIONS, buildReport, dur, filled, headline, pageName, type Criteria } from "../lib/analyticsreport";
 import { brand } from "../lib/brand";
 import { downloadBlob } from "../lib/exporter";
-import { useToast } from "../ui/kit";
+import { Modal, useConfirm, useToast } from "../ui/kit";
 import { loadHostConfig } from "../lib/studiohost";
 import { siteAddress } from "../lib/hosting";
 import { TEMPLATES } from "../schema";
@@ -14,6 +14,72 @@ import { readDesignSettings } from "../lib/designs";
 import { Skel } from "../ui/kit";
 
 type Src = { cf: { api: string; site: string }; account?: string };
+
+/** Today's date where the person is (the dates in the Reset dialog are their own days). */
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** Analytics → Reset: for one site, clear what was counted (all of it, or between two dates), and keep a list of addresses
+ *  (your own computers) whose visits aren't counted. Both are done by the site's database; only its Administrators may. */
+function ResetDialog({ sites, start, onClose, onDone }: { sites: { id: string; name: string; src: Src }[]; start?: string; onClose: () => void; onDone: () => void }) {
+  const toast = useToast(), confirm = useConfirm();
+  const [id, setId] = useState(() => (sites.some((x) => x.id === start) ? start! : sites[0]?.id || "")), site = sites.find((x) => x.id === id);
+  const [mode, setMode] = useState<"range" | "all">("range"), [from, setFrom] = useState(""), [to, setTo] = useState(localDay()), [busy, setBusy] = useState("");
+  const [ips, setIps] = useState<string[] | null>(null), [me, setMe] = useState(""), [add, setAdd] = useState(""), [err, setErr] = useState(""), [dirty, setDirty] = useState(false);
+  const why = (e: any) => (e?.status === 403 ? "Only an Administrator of this site can do this." : /Unknown|Not found|404/i.test(e?.message || "") ? "This site's database needs updating first (Settings → Hostings → update the database), then try again." : e?.message || "That didn't work. Try again.");
+  useEffect(() => {
+    if (!site) return; let live = true; setIps(null); setErr(""); setDirty(false);
+    anIgnoreGet(site.src.cf, site.src.account).then((r) => { if (live) { setIps(r.ips || []); setMe(r.me || ""); } }).catch((e) => { if (live) { setIps([]); setErr(why(e)); } });
+    return () => { live = false; };
+  }, [id]);
+  const okIp = (v: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v.split(".").every((n) => +n <= 255) : /^[0-9a-f:]{3,39}$/i.test(v) && v.includes(":");
+  const put = (v: string) => { const x = v.trim().toLowerCase(); if (!x) return; if (!okIp(x)) { setErr("That doesn't look like an address. It reads like 203.0.113.7, or 2001:db8:1:2:… for the newer kind."); return; } setErr(""); setIps((l) => ((l || []).includes(x) ? l : [...(l || []), x])); setAdd(""); setDirty(true); };
+  const saveIps = async () => { if (!site || !ips) return; setBusy("ips"); try { const r = await anIgnoreSet(site.src.cf, ips, site.src.account); setIps(r.ips || []); setDirty(false); setErr(""); toast(r.ips?.length ? "Saved. Visits from those addresses aren't counted from now on." : "Saved. Every visit is counted again."); } catch (e) { setErr(why(e)); } setBusy(""); };
+  const reset = async () => {
+    if (!site) return;
+    if (mode === "range" && (!from || !to)) { setErr("Choose both dates."); return; }
+    if (mode === "range" && from > to) { setErr("The first date is after the last one."); return; }
+    const what = mode === "all" ? "all of its analytics data" : from === to ? `its analytics data for ${from}` : `its analytics data from ${from} to ${to}`;
+    if (!(await confirm(`Delete ${site.name}'s analytics data?`, `This deletes ${what}: views, visitors, time on the site, and what visitors did. It can't be brought back. Orders, enquiries and the site itself are not touched.`, "Delete the data", true))) return;
+    setBusy("reset"); setErr("");
+    try { const r = await anReset(site.src.cf, mode === "all" ? null : { from, to }, site.src.account); toast(r.views || r.events ? `Deleted: ${r.views.toLocaleString()} view${r.views === 1 ? "" : "s"}${r.events ? ` and ${r.events.toLocaleString()} recorded action${r.events === 1 ? "" : "s"}` : ""}.` : "There was nothing counted in that period."); onDone(); } catch (e) { setErr(why(e)); }
+    setBusy("");
+  };
+  return (
+    <Modal title="Reset analytics" wide onClose={onClose} locked={!!busy}>
+      {sites.length > 1 && <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-300">Website
+        <select className="input" value={id} onChange={(e) => setId(e.target.value)}>{sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+      {!site ? <p className="text-[13px] text-ink-300">No site is counted yet, so there is nothing to reset.</p> : <>
+        {err && <p role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/5 px-4 py-2.5 text-[13px] text-amber-100">{err}</p>}
+        <section className="flex flex-col gap-3 rounded-xl border border-ink-700 p-4" aria-label="Delete counted data">
+          <div><h3 className="text-[14.5px] font-extrabold">Delete counted data</h3><p className="mt-0.5 text-[12.5px] text-ink-400">For {site.name}. Useful after testing, so your own trial visits don't stay in the numbers.</p></div>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="How much">
+            {([["range", "Between two dates"], ["all", "Everything"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k)} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${mode === k ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-700 text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
+          </div>
+          {mode === "range" && <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300">From<input type="date" className="input py-1.5" max={to || localDay()} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-300">To<input type="date" className="input py-1.5" min={from || undefined} max={localDay()} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <button type="button" className="btn btn-sm" onClick={() => { setFrom(localDay()); setTo(localDay()); }}>Today only</button>
+          </div>}
+          {mode === "all" && <p className="text-[13px] text-ink-300">Every view and action ever counted for this site is deleted. The counting itself carries on.</p>}
+          <div><button type="button" className="btn btn-sm border-rose-400/50 text-rose-200 hover:border-rose-400" disabled={!!busy} aria-busy={busy === "reset"} data-busy-label="Deleting…" onClick={reset}>Delete this data…</button></div>
+        </section>
+        <section className="flex flex-col gap-3 rounded-xl border border-ink-700 p-4" aria-label="Addresses that aren't counted">
+          <div><h3 className="text-[14.5px] font-extrabold">Don't count my own visits</h3><p className="mt-0.5 text-[12.5px] text-ink-400">Visits to {site.name} from these internet (IP) addresses aren't counted: your own computer, your office. Up to 25.</p></div>
+          {ips === null ? <Skel className="h-10 w-full rounded-lg" /> : <>
+            {ips.length > 0 && <ul className="flex flex-wrap gap-2">{ips.map((x) => <li key={x} className="flex items-center gap-1.5 rounded-full border border-ink-600 py-1 pl-3 pr-1.5 font-mono text-[12.5px] text-ink-100">{x}{x === me && <span className="font-sans text-[11px] font-semibold text-emerald-300">this device</span>}<button type="button" className="grid h-5 w-5 place-items-center rounded-full text-ink-400 hover:bg-ink-700 hover:text-ink-100" aria-label={`Remove ${x}`} onClick={() => { setIps(ips.filter((y) => y !== x)); setDirty(true); }}>✕</button></li>)}</ul>}
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="sr-only" htmlFor="an-ip">An address not to count</label>
+              <input id="an-ip" className="input min-w-[12rem] flex-1 py-1.5 font-mono text-[13px]" inputMode="text" autoComplete="off" spellCheck={false} placeholder="An IP address" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); put(add); } }} />
+              <button type="button" className="btn btn-sm" disabled={!add.trim()} onClick={() => put(add)}>Add</button>
+              {me && !ips.includes(me) && <button type="button" className="btn btn-sm" onClick={() => put(me)} title={me}>Add this device ({me.length > 22 ? me.slice(0, 20) + "…" : me})</button>}
+            </div>
+            <p className="text-[12.5px] leading-relaxed text-ink-400">An internet provider can change your address now and then (often after the router restarts): if your visits show up again, open this and add this device once more. Phones on mobile data have a different address from your Wi-Fi.</p>
+            <div><button type="button" className="btn btn-pri btn-sm" disabled={!dirty || !!busy} aria-busy={busy === "ips"} data-busy-label="Saving…" onClick={saveIps}>Save addresses</button></div>
+          </>}
+        </section>
+      </>}
+    </Modal>
+  );
+}
 type Entry = { p: ProjectMeta; src: Src | null; why?: string; stats?: SiteStats | null; err?: string; /** The site's address, when the project doesn't say it (a site's own admin page). */ url?: string };
 const RANGES: [string, string][] = [["d1", "Today"], ["d7", "7 days"], ["d30", "30 days"], ["d90", "90 days"], ["d365", "12 months"]];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -102,6 +168,7 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
     return () => { clearInterval(tick); document.removeEventListener("visibilitychange", back); };
   }, [busy, at, demo]);
 
+  const [tools, setTools] = useState(false);
   const counted = (list || []).filter((e) => e.src && e.stats !== null), off = (list || []).filter((e) => !e.src || e.stats === null);
   const one = pick ? (list || []).find((e) => e.p.id === pick) : null;
   const total = useMemo(() => combine(counted.map((e) => e.stats).filter(Boolean) as SiteStats[], rk), [list, rk]);
@@ -132,9 +199,13 @@ export function AnalyticsPage({ index, demo }: { index: StudioIndex; demo: boole
         {view === "dash" && <Period rk={rk} onRk={setRk} />}
         </div>
       </div>
-      <div role="tablist" aria-label="Analytics" className="-mb-2 flex gap-1 border-b border-ink-700">
-        {([["dash", "Dashboard"], ["reports", "Reports & downloads"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition ${view === k ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-200"}`}>{l}</button>)}
+      <div className="-mb-2 flex items-end gap-2 border-b border-ink-700">
+        <div role="tablist" aria-label="Analytics" className="flex min-w-0 flex-1 gap-1">
+          {([["dash", "Dashboard"], ["reports", "Reports & downloads"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition ${view === k ? "border-brand-400 text-ink-100" : "border-transparent text-ink-400 hover:text-ink-200"}`}>{l}</button>)}
+        </div>
+        {!demo && <button type="button" className="btn btn-sm mb-1.5 flex-none" disabled={!counted.length} onClick={() => setTools(true)} title="Delete counted data for a site (all of it, or between two dates), and stop counting your own visits">Reset</button>}
       </div>
+      {tools && <ResetDialog sites={counted.filter((e) => e.src).map((e) => ({ id: e.p.id, name: e.p.name, src: e.src! }))} start={pick || undefined} onClose={() => setTools(false)} onDone={() => setAgain((n) => n + 1)} />}
       {demo && <p className="rounded-xl border border-amber-400/40 bg-amber-400/5 px-4 py-2.5 text-[13px] text-amber-100">Demo: these numbers are made up, to show how the page looks.</p>}
 
       {view === "reports" ? <Reports list={counted} rk={rk} loading={loading || busy} /> : <>
@@ -757,7 +828,7 @@ export function SiteAnalytics({ cf, account, name, url, kind, demo }: { cf: { ap
   const p = useMemo(() => ({ id: cf?.site || "site", name, template: kind, client: "" }) as unknown as ProjectMeta, [cf?.site, name, kind]);
   const key = (rk: string) => `site-analytics:${cf?.site || "x"}:${rk}`;
   const read = (rk: string): { at: number; stats: SiteStats } | null => { try { return JSON.parse(localStorage.getItem(key(rk)) || "null"); } catch { return null; } };
-  const [rk, setRk] = useState("d30"), [view, setView] = useState<"dash" | "reports">("dash");
+  const [rk, setRk] = useState("d30"), [view, setView] = useState<"dash" | "reports">("dash"), [tools, setTools] = useState(false);
   const [stats, setStats] = useState<SiteStats | null | undefined>(() => (demo ? sample("d30", 1) : read("d30")?.stats));
   const [at, setAt] = useState<number | null>(() => read("d30")?.at ?? null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [again, setAgain] = useState(0);
   useEffect(() => {
@@ -783,8 +854,10 @@ export function SiteAnalytics({ cf, account, name, url, kind, demo }: { cf: { ap
         <div role="tablist" aria-label="Analytics" className="flex gap-1 rounded-full border border-ink-700 p-1">
           {([["dash", "Dashboard"], ["reports", "Reports & downloads"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${view === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
         </div>
-        {view === "dash" && <div className="flex flex-wrap items-center justify-end gap-3"><LiveStatus busy={busy} at={at} onRefresh={() => setAgain((n) => n + 1)} /><Period rk={rk} onRk={setRk} /></div>}
+        <div className="flex flex-wrap items-center justify-end gap-3">{view === "dash" && <><LiveStatus busy={busy} at={at} onRefresh={() => setAgain((n) => n + 1)} /><Period rk={rk} onRk={setRk} /></>}
+          {cf && !demo && <button type="button" className="btn btn-sm" onClick={() => setTools(true)} title="Delete counted data (all of it, or between two dates), and stop counting your own visits">Reset</button>}</div>
       </div>
+      {tools && cf && <ResetDialog sites={[{ id: cf.site, name, src: { cf, account } }]} onClose={() => setTools(false)} onDone={() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith(`site-analytics:${cf.site}:`)) localStorage.removeItem(k); } catch { /* private mode */ } setAgain((n) => n + 1); }} />}
       {err && <p role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/5 px-4 py-2.5 text-[13px] text-amber-100">{err}</p>}
       {view === "reports" ? (e ? <Reports list={[e]} rk={rk} loading={busy} /> : <SkelPage />) : !e ? <SkelPage /> : <SiteView e={e} head={false} />}
       <p className="text-[12.5px] text-ink-400">A visitor is counted once a day (an address and browser, scrambled with the day, so nobody can be followed from one day to the next), and only when they allow analytics under the site's cookie consent. No cookies are set.</p>

@@ -500,6 +500,18 @@ export async function siteStats(cf: { api: string; site: string }, ask: StatsAsk
   const q = new URLSearchParams({ scope: diy ? "studio:" + cf.site.slice(4) : "site:" + cf.site, ...(diy ? { page: "diy" } : {}), tz: String(tz), ...(o.from && o.to ? { from: o.from, to: o.to } : { days: String(o.days || 30) }), ...(o.top ? { top: String(o.top) } : {}) });
   return cfCall<SiteStats>(cf.api, `/a/stats?${q}`);
 }
+/** Analytics housekeeping for one site (or the Studio's "DIY Studio" page, "diy:<studio>"): the addresses whose visits
+ *  aren't counted (an owner's own computers; `me` is this device's address as the database sees it), and clearing what
+ *  was counted (everything, or between two days). Reached the same two ways as siteStats. */
+async function anCall<T>(cf: { api: string; site: string }, account: string | undefined, sub: "ignore-get" | "ignore-set" | "reset", body: Record<string, unknown>): Promise<T> {
+  const l = !cfSession.load(cf.api) && account ? await studioLink(cf.api) : null;
+  if (l) { const r = await cfCall<any>(l.api, `/cfx/db?scope=${encodeURIComponent("studio:" + l.studio)}`, { method: "POST", body: JSON.stringify({ account, api: cf.api, site: cf.site, db: dbIds.get(account!), op: "an", sub, ...body }) }); if (r?.db) dbIds.set(account!, r.db); return r as T; }
+  const diy = cf.site.startsWith("diy:"), q = new URLSearchParams({ scope: diy ? "studio:" + cf.site.slice(4) : "site:" + cf.site, ...(diy ? { page: "diy" } : {}) });
+  return cfCall<T>(cf.api, `/a/${sub === "reset" ? "reset" : "ignore"}?${q}`, sub === "ignore-get" ? undefined : { method: "POST", body: JSON.stringify(body) });
+}
+export const anIgnoreGet = (cf: { api: string; site: string }, account?: string) => anCall<{ ips: string[]; me: string }>(cf, account, "ignore-get", {});
+export const anIgnoreSet = (cf: { api: string; site: string }, ips: string[], account?: string) => anCall<{ ips: string[]; me: string }>(cf, account, "ignore-set", { ips });
+export const anReset = (cf: { api: string; site: string }, range: { from: string; to: string } | null, account?: string) => anCall<{ ok: boolean; views: number; events: number }>(cf, account, "reset", range ? { ...range, tz: -new Date().getTimezoneOffset() } : {});
 /** One message of a site's live analytics: new page views, and/or how many are on the site now. */
 export type LiveHit = { ts: number; path: string; cc: string; dev: string; ref: string; src: string };
 export type LiveMsg = { hits?: LiveHit[]; now?: number; cur?: number; active?: number; views5?: number; views30?: number; end?: number; beat?: number };

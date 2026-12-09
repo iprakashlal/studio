@@ -94,6 +94,8 @@ var CFDB_TABLES = [
   // WhatsApp and email links, forms sent, links out (out). key: the product, number or site; pv: the page view it happened on.
   "create table if not exists events (site text not null, day text not null, ts integer not null, kind text not null, key text not null default '', vh text not null default '', pv text not null default '')",
   "create index if not exists events_site_day on events (site, day, kind)",
+  // Analytics: the addresses (an owner's own computers) whose visits aren't counted, per site ("diy:<studio>" for the DIY Studio page). A JSON list.
+  "create table if not exists an_ignore (site text primary key, ips text not null default '[]', updated_at text not null default '')",
   // Database Management: an expiry date set on a record (any collection); it's deleted once the date passes. rid is the
   // row's rowid in the database that holds it (a site's own database for its tables); grp/col/site say where it is.
   "create table if not exists db_expiry (grp text not null, col text not null, site text not null default '', rid integer not null, exp text not null, sid text not null, primary key (grp, col, site, rid))"
@@ -115,7 +117,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 204;
+var CFDB_VERSION = 205;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -2605,6 +2607,64 @@ async function anTarget(env, b, check = true) {
   return !check || await siteKnown(env, site) ? site : "";
 }
 var visitorHash = async (env, req, site, day2) => b64u(await hmac(env.SECRET, "v:" + site + ":" + day2 + ":" + (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "") + ":" + (req.headers.get("User-Agent") || ""))).slice(0, 16);
+var AN_IGNORE_SQL = "create table if not exists an_ignore (site text primary key, ips text not null default '[]', updated_at text not null default '')";
+var ipOf = (req) => (req.headers.get("CF-Connecting-IP") || "").trim().toLowerCase();
+function ipKey(ip) {
+  const v = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return v.split(".").every((n) => +n <= 255) ? v : "";
+  if (!/^[0-9a-f:]{2,39}$/.test(v) || !v.includes(":")) return "";
+  const [head, tail = ""] = v.split("::"), h = head ? head.split(":") : [], t = v.includes("::") ? tail ? tail.split(":") : [] : [];
+  if (h.length + t.length > 8 || !v.includes("::") && h.length !== 8) return "";
+  const all = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t].map((x) => (x || "0").replace(/^0+(?=.)/, ""));
+  return all.slice(0, 4).join(":") + "::/64";
+}
+var cleanIps = (list) => [...new Set((Array.isArray(list) ? list : []).map((x) => String(x || "").trim().toLowerCase().replace(/^\[|\]$/g, "")).filter((x) => ipKey(x)))].slice(0, 25);
+var anIgnoreCache = /* @__PURE__ */ new Map();
+async function anIgnored(env, req, site) {
+  const k = ipKey(ipOf(req));
+  if (!k) return false;
+  let c = anIgnoreCache.get(site);
+  if (!c || Date.now() - c.at > 6e4) {
+    let ips = [];
+    try {
+      const r = await (env.RAW || env.DB).prepare("select ips from an_ignore where site = ?").bind(site).first();
+      ips = cleanIps(JSON.parse(r?.ips || "[]"));
+    } catch {
+    }
+    c = { at: Date.now(), keys: new Set(ips.map(ipKey)) };
+    anIgnoreCache.set(site, c);
+  }
+  return c.keys.has(k);
+}
+async function anHousekeeping(q, target, op, b, me) {
+  const day2 = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "";
+  if (op === "ignore-get" || op === "ignore-set") {
+    await q(AN_IGNORE_SQL, []);
+    if (op === "ignore-set") {
+      const ips2 = cleanIps(b.ips);
+      await q("insert into an_ignore (site, ips, updated_at) values (?, ?, ?) on conflict (site) do update set ips = excluded.ips, updated_at = excluded.updated_at", [target, JSON.stringify(ips2), (/* @__PURE__ */ new Date()).toISOString()]);
+      anIgnoreCache.delete(target);
+    }
+    let ips = [];
+    try {
+      ips = cleanIps(JSON.parse((await q("select ips from an_ignore where site = ?", [target]))[0]?.ips || "[]"));
+    } catch {
+    }
+    return { ips, me };
+  }
+  if (op === "reset") {
+    const from = day2(b.from), to = day2(b.to), ranged = !!(from && to);
+    if ((b.from || b.to) && !ranged) throw Object.assign(new Error("Give both dates, like 2026-01-31."), { status: 400 });
+    if (ranged && from > to) throw Object.assign(new Error("The first date is after the last one."), { status: 400 });
+    const tz = Math.max(-840, Math.min(840, Math.round(+b.tz || 0))), t0 = Date.parse(from + "T00:00:00Z") - tz * 6e4, t1 = Date.parse(to + "T00:00:00Z") + 864e5 - tz * 6e4;
+    const w = ranged ? " and day >= ? and day <= ? and ts >= ? and ts < ?" : "", a = ranged ? [target, dayOf(t0), dayOf(t1), t0, t1] : [target];
+    const views = +((await q("select count(*) n from hits where site = ?" + w, a))[0]?.n || 0), events = +((await q("select count(*) n from events where site = ?" + w, a).catch(() => [{ n: 0 }]))[0]?.n || 0);
+    await q("delete from hits where site = ?" + w, a);
+    await q("delete from events where site = ?" + w, a).catch(() => []);
+    return { ok: true, views, events, ...ranged ? { from, to } : {} };
+  }
+  throw Object.assign(new Error("Unknown operation."), { status: 400 });
+}
 var none = () => new Response(null, { status: 204, headers: cors });
 var pvOk = (v) => /^[a-z0-9]{4,16}$/.test(String(v || "")) ? String(v) : "";
 async function recordHit(env, req) {
@@ -2619,6 +2679,7 @@ async function recordHit(env, req) {
   await ensure(env);
   const site = await anTarget(env, b);
   if (!site) return none();
+  if (await anIgnored(env, req, site)) return none();
   const now = Date.now(), day2 = dayOf(now), vh = await visitorHash(env, req, site, day2);
   let path = aclip(b.path, 200) || "/";
   if (!path.startsWith("/")) path = "/" + path;
@@ -2722,6 +2783,7 @@ async function recordEvents(env, req) {
   await ensure(env);
   const site = await anTarget(env, b);
   if (!site) return none();
+  if (await anIgnored(env, req, site)) return none();
   const now = Date.now(), day2 = dayOf(now), vh = await visitorHash(env, req, site, day2);
   const rows = list.map((e) => ({ k: String(e?.k || ""), key: aclip(e?.key, 120) })).filter((e) => EV_KINDS.includes(e.k));
   if (rows.length) await env.DB.batch(rows.map((e) => env.DB.prepare("insert into events (site, day, ts, kind, key, vh, pv) values (?, ?, ?, ?, ?, ?, ?)").bind(site, day2, now, e.k, e.key, vh, pv)));
@@ -4963,6 +5025,14 @@ async function cfxDbCall(env, b) {
         return json({ db: dbId, ok: true });
       }
       return err(400, "Unknown operation.");
+    }
+    if (op === "an") {
+      try {
+        return json({ db: dbId, ...await anHousekeeping(q, site, String(b.sub || ""), b, String(b._me || "")) });
+      } catch (e) {
+        if (e?.status) return err(e.status, e.message);
+        throw e;
+      }
     }
     if (op === "stats") return json({ db: dbId, stats: await siteStats(q, site, { days: +b.days || 30, from: b.from, to: b.to, tz: +b.tz || 0, top: +b.top || 15 }) });
     if (op === "live") {
@@ -7804,6 +7874,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
       let role = await roleOf(env, scope, email);
       if (!role && scope.startsWith("site:") && (p === "/a/stats" || p === "/a/live") && await studioOwnsSite(env, email, scope.slice(5))) role = "member";
       if (!role && scope.startsWith("site:") && p === "/sdb/purge" && await studioOwnsSite(env, email, scope.slice(5))) role = "owner";
+      if (!role && scope.startsWith("site:") && (p === "/a/ignore" || p === "/a/reset") && await studioOwnsSite(env, email, scope.slice(5))) role = "owner";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
       let privCache = null;
@@ -8172,7 +8243,9 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           return json({ ok: true });
         }
         if (p === "/cfx/db" && req.method === "POST") {
-          return cfxDbCall(env, await req.json());
+          const bd = await req.json();
+          if (bd?.op === "an" && bd.sub !== "ignore-get" && !admin) return err(403, "Only an Administrator can change this.");
+          return cfxDbCall(env, { ...bd, _me: ipOf(req) });
         }
         if (p === "/cfx/import" && req.method === "POST") {
           const b = await req.json(), a = String(b.account || ""), site = String(b.site || ""), step = String(b.step || "start");
@@ -8760,6 +8833,23 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         await ensure(env);
         return liveStream(env, scope.startsWith("site:") ? scope.slice(5) : "diy:" + scope.slice(7), +(u.searchParams.get("since") || 0));
       }
+      if ((p === "/a/ignore" || p === "/a/reset") && (scope.startsWith("site:") || scope.startsWith("studio:") && u.searchParams.get("page") === "diy")) {
+        await ensure(env);
+        const target = scope.startsWith("site:") ? scope.slice(5) : "diy:" + scope.slice(7), write = req.method === "POST";
+        if (write && !isAdminRole(role)) return err(403, "Only an Administrator can change this.");
+        const body = write ? await req.json().catch(() => ({})) : {};
+        const D = env.RAW || env.DB;
+        const q = async (sql, args) => {
+          const d = /\ban_ignore\b/.test(sql) ? D : env.DB;
+          return (await d.prepare(sql).bind(...args).all()).results || [];
+        };
+        try {
+          return json(await anHousekeeping(q, target, p === "/a/reset" ? "reset" : write ? "ignore-set" : "ignore-get", body, ipOf(req)));
+        } catch (e) {
+          if (e?.status) return err(e.status, e.message);
+          throw e;
+        }
+      }
       if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
         await ensure(env);
         await upgradedTo(env, "hits.engaged");
@@ -8784,7 +8874,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           await del(env.RAW, t, col);
         }
         for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await del(env.RAW, t, "scope");
-        for (const t of ["site_repos", "site_dbs"]) await del(env.RAW, t, "site");
+        for (const t of ["site_repos", "site_dbs", "an_ignore"]) await del(env.RAW, t, "site");
         siteReady = { at: 0, set: /* @__PURE__ */ new Set() };
         return json({ ok: true, removed: n });
       }

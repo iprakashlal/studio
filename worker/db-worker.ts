@@ -901,6 +901,56 @@ async function anTarget(env: Env, b: any, check = true): Promise<string> {
   return !check || (await siteKnown(env, site)) ? site : "";
 }
 const visitorHash = async (env: Env, req: Request, site: string, day: string) => b64u(await hmac(env.SECRET, "v:" + site + ":" + day + ":" + (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "") + ":" + (req.headers.get("User-Agent") || ""))).slice(0, 16);
+/* Analytics housekeeping: addresses that aren't counted (the owner's own computers), and clearing what was counted. */
+const AN_IGNORE_SQL = "create table if not exists an_ignore (site text primary key, ips text not null default '[]', updated_at text not null default '')";
+const ipOf = (req: Request) => (req.headers.get("CF-Connecting-IP") || "").trim().toLowerCase();
+/** An address as it is compared: IPv4 whole; IPv6 by its first four groups (a home connection keeps those and changes the rest). */
+function ipKey(ip: string): string {
+  const v = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return v.split(".").every((n) => +n <= 255) ? v : "";
+  if (!/^[0-9a-f:]{2,39}$/.test(v) || !v.includes(":")) return "";
+  const [head, tail = ""] = v.split("::"), h = head ? head.split(":") : [], t = v.includes("::") ? (tail ? tail.split(":") : []) : [];
+  if (h.length + t.length > 8 || (!v.includes("::") && h.length !== 8)) return "";
+  const all = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t].map((x) => (x || "0").replace(/^0+(?=.)/, ""));
+  return all.slice(0, 4).join(":") + "::/64";
+}
+const cleanIps = (list: unknown): string[] => [...new Set((Array.isArray(list) ? list : []).map((x) => String(x || "").trim().toLowerCase().replace(/^\[|\]$/g, "")).filter((x) => ipKey(x)))].slice(0, 25);
+const anIgnoreCache = new Map<string, { at: number; keys: Set<string> }>();
+/** Is this request from an address the site asked not to count? (Read once a minute per site.) */
+async function anIgnored(env: Env, req: Request, site: string): Promise<boolean> {
+  const k = ipKey(ipOf(req)); if (!k) return false;
+  let c = anIgnoreCache.get(site);
+  if (!c || Date.now() - c.at > 60_000) {
+    let ips: string[] = [];
+    try { const r: any = await ((env as any).RAW || env.DB).prepare("select ips from an_ignore where site = ?").bind(site).first(); ips = cleanIps(JSON.parse(r?.ips || "[]")); } catch { /* an older database: nothing is ignored */ }
+    c = { at: Date.now(), keys: new Set(ips.map(ipKey)) }; anIgnoreCache.set(site, c);
+  }
+  return c.keys.has(k);
+}
+/** Reading and saving the list, and clearing counted data, for one target ("<site>" or "diy:<studio>"), with any way of running SQL
+ *  (this database, or another account's through Cloudflare's API). */
+async function anHousekeeping(q: (sql: string, args: unknown[]) => Promise<any[]>, target: string, op: string, b: any, me: string): Promise<any> {
+  const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+  if (op === "ignore-get" || op === "ignore-set") {
+    await q(AN_IGNORE_SQL, []);
+    if (op === "ignore-set") { const ips = cleanIps(b.ips); await q("insert into an_ignore (site, ips, updated_at) values (?, ?, ?) on conflict (site) do update set ips = excluded.ips, updated_at = excluded.updated_at", [target, JSON.stringify(ips), new Date().toISOString()]); anIgnoreCache.delete(target); }
+    let ips: string[] = []; try { ips = cleanIps(JSON.parse((await q("select ips from an_ignore where site = ?", [target]))[0]?.ips || "[]")); } catch { /* none */ }
+    return { ips, me };
+  }
+  if (op === "reset") {
+    const from = day(b.from), to = day(b.to), ranged = !!(from && to);
+    if ((b.from || b.to) && !ranged) throw Object.assign(new Error("Give both dates, like 2026-01-31."), { status: 400 });
+    if (ranged && from > to) throw Object.assign(new Error("The first date is after the last one."), { status: 400 });
+    // The dates are the asker's own days (tz: minutes east of UTC), as on the Analytics page; the stored day is UTC, so
+    // the exact times decide, and the days around them only narrow the search.
+    const tz = Math.max(-840, Math.min(840, Math.round(+b.tz || 0))), t0 = Date.parse(from + "T00:00:00Z") - tz * 60_000, t1 = Date.parse(to + "T00:00:00Z") + 864e5 - tz * 60_000;
+    const w = ranged ? " and day >= ? and day <= ? and ts >= ? and ts < ?" : "", a = ranged ? [target, dayOf(t0), dayOf(t1), t0, t1] : [target];
+    const views = +((await q("select count(*) n from hits where site = ?" + w, a))[0]?.n || 0), events = +((await q("select count(*) n from events where site = ?" + w, a).catch(() => [{ n: 0 }]))[0]?.n || 0);
+    await q("delete from hits where site = ?" + w, a); await q("delete from events where site = ?" + w, a).catch(() => []);
+    return { ok: true, views, events, ...(ranged ? { from, to } : {}) };
+  }
+  throw Object.assign(new Error("Unknown operation."), { status: 400 });
+}
 const none = () => new Response(null, { status: 204, headers: cors });
 const pvOk = (v: unknown) => (/^[a-z0-9]{4,16}$/.test(String(v || "")) ? String(v) : "");
 async function recordHit(env: Env, req: Request): Promise<Response> {
@@ -909,6 +959,7 @@ async function recordHit(env: Env, req: Request): Promise<Response> {
   let b: any = {}; try { b = JSON.parse(await req.text()); } catch { return none(); }
   await ensure(env);
   const site = await anTarget(env, b); if (!site) return none();
+  if (await anIgnored(env, req, site)) return none();
   const now = Date.now(), day = dayOf(now), vh = await visitorHash(env, req, site, day);
   // One visitor's own reloads count once a minute per page, so a stuck refresh can't pump the numbers.
   let path = aclip(b.path, 200) || "/"; if (!path.startsWith("/")) path = "/" + path;
@@ -974,6 +1025,7 @@ async function recordEvents(env: Env, req: Request): Promise<Response> {
   const pv = pvOk(b.pv), list = Array.isArray(b.ev) ? b.ev.slice(0, 30) : [];
   if (!pv || !list.length) return none();
   await ensure(env); const site = await anTarget(env, b); if (!site) return none();
+  if (await anIgnored(env, req, site)) return none();
   const now = Date.now(), day = dayOf(now), vh = await visitorHash(env, req, site, day);
   const rows = list.map((e: any) => ({ k: String(e?.k || ""), key: aclip(e?.key, 120) })).filter((e: any) => EV_KINDS.includes(e.k));
   if (rows.length) await env.DB.batch(rows.map((e: any) => env.DB.prepare("insert into events (site, day, ts, kind, key, vh, pv) values (?, ?, ?, ?, ?, ?, ?)").bind(site, day, now, e.k, e.key, vh, pv)));
@@ -2563,6 +2615,8 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
           if (sub === "delete") { await q("delete from enquiries where id = ? and site = ?", [id, site]); return json({ db: dbId, ok: true }); }
           return err(400, "Unknown operation.");
         }
+        // Analytics housekeeping for a site on another account: its not-counted addresses, and clearing what was counted.
+        if (op === "an") { try { return json({ db: dbId, ...(await anHousekeeping(q, site, String(b.sub || ""), b, String(b._me || ""))) }); } catch (e: any) { if (e?.status) return err(e.status, e.message); throw e; } }
         if (op === "stats") return json({ db: dbId, stats: await siteStats(q, site, { days: +b.days || 30, from: b.from, to: b.to, tz: +b.tz || 0, top: +b.top || 15 }) });
         if (op === "live") {
           // Live analytics for a site on another account (no stream through here: one answer, the page asks again shortly).
@@ -4739,6 +4793,8 @@ export default {
       if (!role && scope.startsWith("site:") && (p === "/a/stats" || p === "/a/live") && (await studioOwnsSite(env, email, scope.slice(5)))) role = "member";
       // Taking a site down (Delete & remove): also for the owners of the Studio that publishes it.
       if (!role && scope.startsWith("site:") && p === "/sdb/purge" && (await studioOwnsSite(env, email, scope.slice(5)))) role = "owner";
+      // Analytics housekeeping (not-counted addresses, clearing counted data): also for the owners of the Studio that publishes the site.
+      if (!role && scope.startsWith("site:") && (p === "/a/ignore" || p === "/a/reset") && (await studioOwnsSite(env, email, scope.slice(5)))) role = "owner";
       if (!role) return err(403, `${email} isn't a member of this ${scope.startsWith("site:") ? "site" : "Studio"}.`);
       // Role Management: Administrators (and a Studio Partner) may do everything; the other roles what their privileges say.
       const admin = isAdminRole(role), inStudio = scope.startsWith("studio:");
@@ -5015,7 +5071,9 @@ export default {
           return json({ ok: true });
         }
         if (p === "/cfx/db" && req.method === "POST") {
-          return cfxDbCall(env, (await req.json()) as any);
+          const bd = (await req.json()) as any;
+          if (bd?.op === "an" && bd.sub !== "ignore-get" && !admin) return err(403, "Only an Administrator can change this.");
+          return cfxDbCall(env, { ...bd, _me: ipOf(req) });
         }
         if (p === "/cfx/import" && req.method === "POST") {
           // Copies a site from the Studio's database on another Cloudflare account into this one, with that account's
@@ -5545,6 +5603,18 @@ export default {
         await ensure(env);
         return liveStream(env, scope.startsWith("site:") ? scope.slice(5) : "diy:" + scope.slice(7), +(u.searchParams.get("since") || 0));
       }
+      // Analytics housekeeping, for a site or the Studio's own "DIY Studio" page: the addresses that aren't counted (an
+      // owner's own computers), and clearing what was counted (all of it, or between two dates). Administrators only.
+      if ((p === "/a/ignore" || p === "/a/reset") && (scope.startsWith("site:") || (scope.startsWith("studio:") && u.searchParams.get("page") === "diy"))) {
+        await ensure(env);
+        const target = scope.startsWith("site:") ? scope.slice(5) : "diy:" + scope.slice(7), write = req.method === "POST";
+        if (write && !isAdminRole(role)) return err(403, "Only an Administrator can change this.");
+        const body = write ? ((await req.json().catch(() => ({}))) as any) : {};
+        const D = (env as any).RAW || env.DB;
+        // (the list is kept in the main database; views and events are in the site's own database when it has one)
+        const q = async (sql: string, args: unknown[]) => { const d = /\ban_ignore\b/.test(sql) ? D : env.DB; return ((await d.prepare(sql).bind(...args).all()).results || []) as any[]; };
+        try { return json(await anHousekeeping(q, target, p === "/a/reset" ? "reset" : write ? "ignore-set" : "ignore-get", body, ipOf(req))); } catch (e: any) { if (e?.status) return err(e.status, e.message); throw e; }
+      }
       if (p === "/a/stats" && scope.startsWith("studio:") && u.searchParams.get("page") === "diy") {
         await ensure(env);
         await upgradedTo(env, "hits.engaged");
@@ -5562,7 +5632,7 @@ export default {
         const del = async (d: any, t: string, col: "site" | "scope") => { try { const r = await d.prepare(`delete from ${t} where ${col} = ?`).bind(col === "scope" ? scope : site).run(); n[t] = (n[t] || 0) + (+r?.meta?.changes || 0); } catch { /* table not here */ } };
         for (const [t, col] of Object.entries(SITE_TABLES)) { await del(env.DB, t, col as any); await del(env.RAW, t, col as any); }
         for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await del(env.RAW, t, "scope");
-        for (const t of ["site_repos", "site_dbs"]) await del(env.RAW, t, "site");
+        for (const t of ["site_repos", "site_dbs", "an_ignore"]) await del(env.RAW, t, "site");
         siteReady = { at: 0, set: new Set() };
         return json({ ok: true, removed: n });
       }

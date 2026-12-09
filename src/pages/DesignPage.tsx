@@ -914,8 +914,12 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
                 <button type="button" data-tour="diy-manual" className="diy-chip card mx-auto w-full max-w-5xl rounded-2xl px-4 py-3 text-left transition hover:border-brand-400 hover:bg-ink-800" disabled={reading} onClick={() => answer(cur, "type")}><b className="text-[14.5px] text-ink-100">Enter manually</b><span className="block text-[12.5px] leading-snug text-ink-400">Answer a few short questions instead.</span></button>{cardBar}</> : <>{(cur.type === "choice" || cur.type === "many") && chips(cur)}{cardBar}</>}
             </>
   ) : null;
+  // While the text is being written: the page behind the progress card is blurred and can't be used (no clicks, typing or
+  // Tab), so nothing is changed halfway through.
+  const pageEl = useRef<HTMLDivElement>(null), busyWriting = finished && writing;
+  useEffect(() => { const el = pageEl.current; if (!el) return; if (busyWriting) { el.setAttribute("inert", ""); el.setAttribute("aria-busy", "true"); (document.activeElement as HTMLElement | null)?.blur?.(); } else { el.removeAttribute("inert"); el.removeAttribute("aria-busy"); } }, [busyWriting]);
   return (
-    <div data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : chatBg}>
+    <div ref={pageEl} data-sec="diy" className="diy-page flex min-h-screen flex-col bg-ink-950 text-ink-100" style={readDesignSettings().bg?.on ? undefined : chatBg}>
       {xbg && <ExplodedBg a={a} p={total ? answered.length / total : 0} done={finished} strength={xbg.kind === "anim" && xbg.anim !== "exploded" ? 90 : xbg.animStrength || 90} shade={xbg.shade === "light" ? "light" : ""} dim={xbg.dim || 0} over={!!underExploded(xbg).kind} />}
       <DevtoolsGuard /><LoadVeil title="Loading DIY Studio" steps={["Loading the designer", "Reading the Studio's settings"]} done={(fontsOk ? 1 : 0) + (hostDone ? 1 : 0)} />
       <header className={`sticky top-0 z-20 flex w-full items-center gap-3 border-b border-ink-800 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6 ${showSteps ? "diy-hs" : ""}`}>
@@ -975,7 +979,6 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
                         {deckEdit !== c.x.id && <div><button type="button" className="btn btn-sm" disabled={updating} onClick={() => (c.x!.type === "file" ? rewind(c.x!.id) : setDeckEdit(c.x!.id))}>✎ Change this answer</button></div>}
                         {justEdited === c.x.id && updating && <div className="max-w-sm"><WaitPct label="Updating your preview" secs={6} /></div>}
                       </> : <>
-                        {writing && <WaitPct label={word("writing")} />}
                         {ready && readyBody}
                       </>}
                     </article>
@@ -1030,7 +1033,6 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
             </div>
           ))}
           {!needMail && chatStarted && cur && <ChatBot><section aria-live="polite"><h2 className="m-0 text-[15px] font-semibold leading-snug">{cur.ask(a)}</h2>{cur.help && cur.help(a) && <p className="mb-0 mt-1 text-[13px] leading-relaxed text-ink-400">{cur.help(a)}</p>}{reading && <p className="mb-0 mt-2 inline-flex items-center gap-2 text-sm text-ink-300"><Spinner />Reading it…</p>}</section></ChatBot>}
-          {finished && writing && <ChatBot><WaitPct label={word("writing")} /></ChatBot>}
           {ready && <ChatBot>{readyBody}</ChatBot>}
           <div ref={endRef} />
         </div>
@@ -1060,6 +1062,9 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
         </div>
       )}
       {connect && <ConnectPopup member={!!studio} from={connectFrom} pass={pass} draft={savedId} a={a} design={design} copy={copy} files={files} host={host} sent={sent} onSent={() => { setSent(true); if (!studio) diyStep("sent"); }} onClose={() => setConnect(false)} />}
+      {busyWriting && createPortal(<div className="fixed inset-0 z-[95] grid place-items-center bg-ink-950/40 p-4 backdrop-blur-md" aria-live="polite">
+        <div className="card w-full max-w-xl p-6 shadow-2xl"><WaitPct label={word("writing")} /></div>
+      </div>, document.body)}
     </div>
   );
 }

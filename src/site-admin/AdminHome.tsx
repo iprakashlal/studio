@@ -53,9 +53,9 @@ function HomeNumbers({ cf, account, kind, api }: { cf: { api: string; site: stri
     ...(kind !== "store" && typeof s.enquiries === "number" ? [{ k: "e", n: s.enquiries, label: kind === "events" ? "Messages, last 7 days" : "Enquiries, last 7 days", run: to(["enquiries"]) }] : []),
   ];
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="The last 7 days">
+    <ul className="grid gap-4" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${tiles.length > 3 ? 180 : 210}px, 1fr))` }} aria-label="The last 7 days">
       {tiles.slice(0, 4).map((t) => { const body = <><span className="block text-[26px] font-extrabold leading-none tracking-tight text-ink-100 tabular-nums">{t.n.toLocaleString()}</span><span className="mt-1.5 block text-[13px] font-semibold text-ink-200">{t.label}</span>{t.sub && <span className={`mt-0.5 block text-[12px] ${t.tone || "text-ink-400"}`}>{t.sub}</span>}</>;
-        return <li key={t.k} className="min-w-0">{t.run ? <button type="button" onClick={t.run} className="card block h-full w-full p-4 text-left transition hover:border-brand-400/60">{body}</button> : <div className="card h-full p-4">{body}</div>}</li>; })}
+        return <li key={t.k} className="min-w-0">{t.run ? <button type="button" onClick={t.run} className="card flex h-full w-full flex-col items-start justify-start p-4 text-left transition hover:border-brand-400/60 sm:p-5">{body}</button> : <div className="card flex h-full flex-col items-start p-4 sm:p-5">{body}</div>}</li>; })}
     </ul>
   );
 }
@@ -96,29 +96,36 @@ export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour =
         <p className="mt-1 text-sm text-ink-300"><b className="text-ink-100">{name}</b> · {state === "dirty" ? "You have changes that aren't saved yet." : state === "draft" ? "A saved draft is waiting. Visitors see it once you press Save & publish." : state === "saved" ? "Everything is saved in the Studio. Publish it from the tools at the top." : "Everything is published. What visitors see is what you see here."}</p>
       </header>
       {cf && <HomeNumbers cf={cf} account={account} kind={tpl.id} api={api} />}
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        {words && box("Your words", "The lines visitors read first. Change them right here.", <>
-          <div className="flex min-w-0 flex-col gap-4">{words.fields.map((f, i) => <FieldView key={i} f={f} obj={draft} base={"home-" + words.cat.id} />)}</div>
-          <button type="button" className="self-start text-[13px] font-semibold text-brand-300 hover:underline" onClick={() => api.go(words.cat.id)}>Everything in {words.cat.label} ›</button>
-        </>, "lg:row-span-2")}
-        {box(top.length ? "Where you work most" : "Start here", top.length ? "The sections you change most on this device." : "The main parts of your site.", <ul className="-mx-2.5 flex flex-col">{starts.map((n) => row(n.id, n.label, n.label, n.group, () => api.go(n.id)))}</ul>)}
-        {todo.length > 0 && box(`Finish your site · ${doneN} of ${todo.length}`, doneN === todo.length ? "Nothing is missing. Nicely done." : "Small things that make your site look complete.", <>
-          <div className="h-1.5 overflow-hidden rounded-full bg-ink-800/70" aria-hidden><i className="block h-full rounded-full bg-emerald-400 transition-[width] duration-500" style={{ width: `${(doneN / todo.length) * 100}%` }} /></div>
-          <ul className="flex flex-col">{todo.map((t) => (
-            <li key={t.id} className="flex items-center gap-2.5 border-b border-ink-700/60 py-2 last:border-b-0">
-              <span aria-hidden className={`grid h-5 w-5 flex-none place-items-center rounded-md border text-[12px] font-bold ${t.done ? "border-emerald-400 bg-emerald-400 text-ink-950" : "border-ink-500 text-transparent"}`}>✓</span>
-              <span className={`min-w-0 flex-1 text-[13.5px] ${t.done ? "text-ink-400" : "text-ink-100"}`}>{t.label}<span className="sr-only">{t.done ? " (done)" : " (to do)"}</span></span>
-              <button type="button" className="flex-none text-[13px] font-semibold text-brand-300 hover:underline" onClick={() => api.goPath(t.path)}>{t.done ? "Change" : "Add"} ›</button>
-            </li>
-          ))}</ul>
-        </>)}
-        {records.length > 0 && box("What came in", "Messages, orders and visits.", <ul className="-mx-2.5 flex flex-col">{records.slice(0, 5).map((n) => row(n.id, n.label, n.label, "", () => api.go(n.id)))}</ul>)}
-        {box("Quick jobs", "", <ul className="-mx-2.5 flex flex-col">
-          {look && row("look", "theme", "Change the look", "Theme, colours and layout", () => api.go(look.id))}
-          {row("find", "search", "Find any setting", "Type a word, like “phone” or “logo”", openPalette, PALETTE_KEYS)}
-          {viewUrl && row("view", "domain", "View your site", "Opens the live site in a new tab", () => { window.open(viewUrl, "_blank", "noopener"); })}
-          {tour && row("tour", "help", "Take the quick tour", "A look around the admin", () => tourPref.replay())}
-        </ul>)}
+      {/* Three columns, each stacked on its own, so a short card never leaves a hole beside a tall one. Without first-screen words to show: two. */}
+      <div className={`grid items-start gap-4 ${words ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+        {words && <div className="flex min-w-0 flex-col gap-4">
+          {box("Your words", "The lines visitors read first. Change them right here.", <>
+            <div className="flex min-w-0 flex-col gap-4">{words.fields.map((f, i) => <FieldView key={i} f={f} obj={draft} base={"home-" + words.cat.id} />)}</div>
+            <button type="button" className="self-start text-[13px] font-semibold text-brand-300 hover:underline" onClick={() => api.go(words.cat.id)}>Everything in {words.cat.label} ›</button>
+          </>)}
+        </div>}
+        <div className="flex min-w-0 flex-col gap-4">
+          {box(top.length ? "Where you work most" : "Start here", top.length ? "The sections you change most on this device." : "The main parts of your site.", <ul className="-mx-2.5 flex flex-col">{starts.map((n) => row(n.id, n.label, n.label, n.group, () => api.go(n.id)))}</ul>)}
+          {records.length > 0 && box("What came in", "Messages, orders and visits.", <ul className="-mx-2.5 flex flex-col">{records.slice(0, 5).map((n) => row(n.id, n.label, n.label, "", () => api.go(n.id)))}</ul>)}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {todo.length > 0 && box(`Finish your site · ${doneN} of ${todo.length}`, doneN === todo.length ? "Nothing is missing. Nicely done." : "Small things that make your site look complete.", <>
+            <div className="h-1.5 overflow-hidden rounded-full bg-ink-800/70" aria-hidden><i className="block h-full rounded-full bg-emerald-400 transition-[width] duration-500" style={{ width: `${(doneN / todo.length) * 100}%` }} /></div>
+            <ul className="flex flex-col">{todo.map((t) => (
+              <li key={t.id} className="flex items-center gap-2.5 border-b border-ink-700/60 py-2 last:border-b-0">
+                <span aria-hidden className={`grid h-5 w-5 flex-none place-items-center rounded-md border text-[12px] font-bold ${t.done ? "border-emerald-400 bg-emerald-400 text-ink-950" : "border-ink-500 text-transparent"}`}>✓</span>
+                <span className={`min-w-0 flex-1 text-[13.5px] ${t.done ? "text-ink-400" : "text-ink-100"}`}>{t.label}<span className="sr-only">{t.done ? " (done)" : " (to do)"}</span></span>
+                <button type="button" className="flex-none text-[13px] font-semibold text-brand-300 hover:underline" onClick={() => api.goPath(t.path)}>{t.done ? "Change" : "Add"} ›</button>
+              </li>
+            ))}</ul>
+          </>)}
+          {box("Quick jobs", "", <ul className="-mx-2.5 flex flex-col">
+            {look && row("look", "theme", "Change the look", "Theme, colours and layout", () => api.go(look.id))}
+            {row("find", "search", "Find any setting", "Type a word, like “phone” or “logo”", openPalette, PALETTE_KEYS)}
+            {viewUrl && row("view", "domain", "View your site", "Opens the live site in a new tab", () => { window.open(viewUrl, "_blank", "noopener"); })}
+            {tour && row("tour", "help", "Take the quick tour", "A look around the admin", () => tourPref.replay())}
+          </ul>)}
+        </div>
       </div>
     </div>
   );

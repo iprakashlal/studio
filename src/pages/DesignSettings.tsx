@@ -167,7 +167,7 @@ function SubAddresses() {
       {info.on
         ? <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-400/40 bg-emerald-400/5 px-4 py-3">
             <span className="h-2 w-2 flex-none rounded-full bg-emerald-400" aria-hidden />
-            <p className="min-w-0 flex-1 text-[13.5px] text-ink-200">On: DIY websites open at <b className="text-ink-100">name.{info.zone}</b>. {info.sites === 1 ? "1 website has its address." : `${info.sites} websites have theirs.`}</p>
+            <p className="min-w-0 flex-1 text-[13.5px] text-ink-200">On: DIY websites and Studio projects on Cloudflare open at <b className="text-ink-100">name.{info.zone}</b>. {info.sites === 1 ? "1 website has its address." : `${info.sites} websites have theirs.`}</p>
             <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => run("on")} title="Runs the setup again: picks up names added to the domain since, and gives addresses to websites that don't have one">{busy === "on" ? "Updating…" : "Update"}</button>
             <button type="button" className="btn btn-ghost btn-sm text-red-300 hover:text-red-200" disabled={!!busy} onClick={() => run("off")}>{busy === "off" ? "Turning off…" : "Turn off"}</button>
           </div>
@@ -680,7 +680,7 @@ export function DesignLookTab({ session, studio, index, onIndex, part, lead }: {
             </div>}
           </li>; })}</ul>
       </Block>
-      <Block title="Website addresses" note="Every DIY website on your own domain, like name.picaffectz.com, instead of its workers.dev link.">
+      <Block title="Website addresses" note="Every DIY website, and every Studio project published to Cloudflare, on your own domain, like name.picaffectz.com, instead of its workers.dev link. Update gives the ones already online theirs (a project's address can be turned off in its Hosting window).">
         <SubAddresses />
       </Block>
       <Block title="Track my web" note="The page where customers follow their website with their DIY number. Put it under maintenance while you work on it: customers see a short card instead, and nothing else changes.">

@@ -18,7 +18,8 @@ import { explain } from "../lib/repo";
 import { slugify } from "../lib/util";
 import { Netlify, checkDns, cleanDomain, dnsRecords, domainOk, type DnsRecord } from "../lib/netlify";
 import { cleanUrl, isAdmin, sbUrlOk, sendCode, setupSql, signedInEmail, siteIdOk, verifyCode, type CfSiteCfg, type HostCfg, type SbCfg } from "../lib/supa";
-import { netlifyToken, publishHosted, siteAddress } from "../lib/hosting";
+import { netlifyToken, publishHosted, setDiyAddresses, siteAddress } from "../lib/hosting";
+import { cfCall } from "../lib/cfdb";
 import { moveSbToCf, sbEditors, type MoveResult } from "../lib/movedb";
 import { getHelper } from "../lib/relay";
 import { isHosted } from "../lib/backend";
@@ -112,6 +113,8 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
   // page serves both the pages and the database.
   const [pagesKind, setPagesKind] = useState<PagesKind>(host?.kind || "cloudflare");
   const kindMoving = !!host && host.kind !== pagesKind;
+  // Its own address (name.picaffectz.com): Studio projects on Cloudflare (DIY websites get theirs from DIY).
+  const sub = useSubAddr(project.id, pagesKind === "cloudflare" && !project.diy);
   // A site whose content is in Supabase can move it to the Cloudflare database (copied, Supabase is left as it is).
   const canMoveDb = !!host?.sb && !host.cf;
   const dbMoving = canMoveDb && dbKind === "cloudflare";
@@ -442,7 +445,10 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       onIndex(index);
       // Made from a DIY submission: its customer's tracking page shows the website as online (and where it is).
       if (project.diy && pagesKind === "cloudflare") designHost().then((dh) => dh && diySync(dh, project.diy!.num, diySite(h, draft))).catch(() => {});
-      setDone({ url: siteAddress(h), admin: r.admin, warnings: [...r.warnings, ...(moved?.missing || []).map((x) => `Photo not found in Supabase: ${x}`)], moved });
+      // Its address (name.picaffectz.com), as chosen above: set up now that the site is online (never holds the publish up).
+      let subOn: SubInfo | null = null;
+      if (pagesKind === "cloudflare" && !project.diy && sub.info?.zone) { setStep({ i: -1, detail: "Setting up its website address" }); subOn = await sub.apply().catch(() => null); }
+      setDone({ url: subOn?.state === "on" && subOn.host ? `https://${subOn.host}/` : siteAddress(h), admin: r.admin, warnings: [...r.warnings, ...(moved?.missing || []).map((x) => `Photo not found in Supabase: ${x}`)], moved });
     } catch (e) {
       // Remember a newly created site even if the first deploy failed, so trying again uses it.
       if (!host || moving) { try { onIndex(await studio.updateMeta(project.id, { host: h }, `Link ${pages.label} site`)); } catch { /* keep the first error */ } }
@@ -674,6 +680,7 @@ export function HostDialog({ studio, project, tpl, draft, dirty, save, onIndex, 
       {host && !dbMoving && <Toggle id="hd-content" label="Replace the site's content with this version" checked={withContent} onChange={setWithContent} />}
       {host && !dbMoving && <p className="hint">{withContent ? "Overwrites the live content in the database, including edits made in the site's own Picaffectz Web Studio. Photos it already has aren't uploaded again." : "Updates pages, design code and the Picaffectz Web Studio only. Content edited in the site's own Picaffectz Web Studio is kept."}</p>}
 
+      {pagesKind === "cloudflare" && !project.diy && <SubAddrPick sub={sub} published={!!host && host.kind === "cloudflare"} busy={busy === "publish"} />}
       <Field label="Version note (optional)" htmlFor="hd-note"><input id="hd-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       <button type="button" className="btn btn-pri hidden w-full justify-center xl:flex" disabled={!!busy || !pagesOk || !dbOk || (mustFix && !anyway)} onClick={publish}>{busy === "publish" ? "Publishing…" : dbMoving ? `Move to Cloudflare and publish v${project.version + 1}` : host && !moving ? `Publish v${project.version + 1}` : `Move the site and publish v${project.version + 1}`}</button>
       {/* What publishing is doing: right under the Publish button that started it. */}
@@ -892,5 +899,43 @@ export function CfDomainCard({ host, acc, onHost, plain }: { host: HostCfg; acc:
         <div className="flex gap-2"><input aria-label="New Cloudflare token" className="input min-w-0 flex-1 font-mono text-xs" type="password" autoComplete="off" value={newTok} onChange={(e) => setNewTok(e.target.value)} placeholder="New Cloudflare API token" /><button type="button" className="btn btn-sm" disabled={!!busy || newTok.trim().length < 20} onClick={useNewToken}>{busy === "token" ? "Checking…" : "Use it"}</button></div>
       </div>}
     </DomBox>
+  );
+}
+
+/* ---- A Studio project's address (name.picaffectz.com), when the Studio has website addresses set up (Settings → DIY Studio). ---- */
+type SubInfo = { zone: string; host: string; state: string; suggest?: string };
+async function subCall(project: string, body?: { on: boolean; name: string }): Promise<SubInfo | null> {
+  const h = await designHost().catch(() => null); if (!h) return null;
+  const q = `/dq/subproj?scope=${encodeURIComponent("studio:" + h.studio)}`;
+  const r = body ? await cfCall<SubInfo>(h.api, q, { method: "POST", body: JSON.stringify({ project, ...body }) }) : await cfCall<SubInfo>(h.api, q + "&project=" + encodeURIComponent(project));
+  // the Studio's lists show the address from now on
+  if (body) cfCall<{ site: string; service?: string; url: string }[]>(h.api, `/dq/addresses?scope=${encodeURIComponent("studio:" + h.studio)}`).then(setDiyAddresses).catch(() => {});
+  return r;
+}
+function useSubAddr(project: string, on: boolean) {
+  const [info, setInfo] = useState<SubInfo | null>(null), [want, setWant] = useState(true), [name, setName] = useState("");
+  useEffect(() => {
+    if (!on) return; let live = true;
+    subCall(project).then((r) => { if (!live || !r?.zone) return; setInfo(r); setWant(r.state !== "no"); setName((r.host ? r.host.slice(0, -(r.zone.length + 1)) : r.suggest) || ""); }).catch(() => {});
+    return () => { live = false; };
+  }, [project, on]);
+  const apply = async () => { if (!info?.zone) return null; const r = await subCall(project, { on: want, name: name.trim() }); if (r) { setInfo(r); setName(r.host ? r.host.slice(0, -(r.zone.length + 1)) : name); } return r; };
+  return { info, want, setWant, name, setName, apply };
+}
+function SubAddrPick({ sub, published, busy }: { sub: ReturnType<typeof useSubAddr>; published: boolean; busy: boolean }) {
+  const [saving, setSaving] = useState(false), [err, setErr] = useState("");
+  const { info, want, setWant, name, setName, apply } = sub;
+  if (!info?.zone) return null;
+  const cur = info.host ? info.host.slice(0, -(info.zone.length + 1)) : "", changed = want !== (info.state !== "no") || (want && name.trim() !== cur);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-ink-700 p-3">
+      <Toggle id="hd-sub" label="Website address" checked={want} onChange={setWant} />
+      {want && <label className="flex items-center gap-0 rounded-lg border border-ink-600 bg-ink-950 text-[13px] focus-within:ring-2 focus-within:ring-brand-500/25">
+        <input aria-label="Address name" className="min-w-0 flex-1 bg-transparent px-2.5 py-2 outline-none" value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").slice(0, 40))} placeholder="website-name" />
+        <span className="shrink-0 pr-2.5 text-ink-400">.{info.zone}</span></label>}
+      <p className="hint">{info.state === "off" && want ? "Off while its own domain is connected; it comes back if the domain is removed." : !want ? "It opens on its workers.dev link only." : info.host && info.state === "on" && !changed ? <>Opens at <a className="text-brand-300 underline" href={`https://${info.host}/`} target="_blank" rel="noopener">{info.host}</a></> : published ? "Press Apply to use it now." : "It's set up when you publish."}</p>
+      {published && changed && <button type="button" className="btn btn-sm self-start" disabled={saving || busy || (want && !name.trim())} onClick={async () => { setSaving(true); setErr(""); try { await apply(); } catch (e: any) { setErr(e?.message || "Couldn't change it."); } setSaving(false); }}>{saving ? "Applying…" : "Apply"}</button>}
+      {err && <p role="alert" className="text-[12.5px] text-red-300">{err}</p>}
+    </div>
   );
 }

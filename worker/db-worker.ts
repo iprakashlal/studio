@@ -3146,6 +3146,44 @@ async function subDrop(env: Env, id: string, num: number) {
   for (const r of (((await env.DB.prepare("select host from subdomains where studio = ? and num = ?").bind(id, num).all().catch(() => ({ results: [] }))).results || []) as any[])) SUB_CACHE.delete(String(r.host));
   await env.DB.prepare("delete from subdomains where studio = ? and num = ?").bind(id, num).run().catch(() => {});
 }
+/* ---- Studio projects (not DIY) published to Cloudflare can have an address too: rows with num 0 and site "project:<id>". ---- */
+/** A Studio project from the Studio's list, or from the list of someone's own space. */
+async function subFindProject(env: Env, id: string, pid: string): Promise<any | null> {
+  const has = (x: any) => (Array.isArray(x?.projects) ? x.projects.find((p: any) => p && p.id === pid) : null);
+  const idx: any = await studioIndex(env, id).catch(() => null); const hit = has(idx); if (hit) return hit;
+  for (const r of (((await env.DB.prepare("select path from files where scope = ? and path like 'users/%/studio.json'").bind("studio:" + id).all().catch(() => ({ results: [] }))).results || []) as any[])) {
+    const f = await readFile(env, "studio:" + id, String(r.path)).catch(() => null); if (!f) continue;
+    try { const h = has(JSON.parse(new TextDecoder().decode(f.bytes))); if (h) return h; } catch { /* unreadable */ }
+  }
+  return null;
+}
+/** Makes, keeps, renames or turns off a project's address. `on: false` keeps it off (Update leaves it off); a connected
+ *  domain turns it off while connected. Gives { host, state }. */
+async function subProject(env: Env, id: string, pid: string, o: { on?: boolean; name?: string } = {}): Promise<{ host: string; state: string }> {
+  const z = await subZone(env, id); if (!z || !/^[\w-]{1,80}$/.test(pid)) return { host: "", state: "" };
+  const key = "project:" + pid, had: any = await env.DB.prepare("select host, state from subdomains where studio = ? and num = 0 and site = ?").bind(id, key).first().catch(() => null);
+  const p = await subFindProject(env, id, pid);
+  if (!p || p.diy) { if (had) { await env.DB.prepare("delete from subdomains where host = ?").bind(had.host).run().catch(() => {}); SUB_CACHE.delete(String(had.host)); } return { host: "", state: "" }; }
+  const target = p.host?.kind === "cloudflare" ? workersDevHost(p.host?.url) : "";
+  if (!target) return { host: had?.host || "", state: had?.state || "" };
+  const chose = o.on === false ? "no" : o.on === true ? "" : had?.state === "no" ? "no" : "";
+  const state = chose || (p.host?.domain ? "off" : "on");
+  let host = String(had?.host || "");
+  const want = o.name ? subSlug(o.name) : "";
+  if (host && want && host !== `${want}.${z.zone}`) { await env.DB.prepare("delete from subdomains where host = ?").bind(host).run().catch(() => {}); SUB_CACHE.delete(host); host = ""; }
+  if (host) await env.DB.prepare("update subdomains set target = ?, state = ? where host = ?").bind(target, state, host).run();
+  else {
+    const base = want || subSlug(String(p.name || pid));
+    for (let i = 1; i < 60 && !host; i++) {
+      const name = i === 1 ? base : `${base.slice(0, 36)}-${i}`, cand = `${name}.${z.zone}`;
+      if (SUB_RESERVED.has(name)) continue;
+      const r: any = await env.DB.prepare("insert into subdomains (host, studio, num, site, target, state, created_at) values (?, ?, 0, ?, ?, ?, ?) on conflict (host) do nothing returning host").bind(cand, id, key, target, state, new Date().toISOString()).first().catch(() => null);
+      if (r?.host) host = cand;
+    }
+  }
+  if (host) SUB_CACHE.delete(host);
+  return { host, state };
+}
 /** The address to show for an order: https://name.picaffectz.com/ while it's on, else the one given. */
 async function subUrl(env: Env, id: string, num: number, fallback: string): Promise<string> {
   if (!(await subZone(env, id))) return fallback;   // (addresses turned off: the rows wait, unused, for them to come back)
@@ -3236,6 +3274,11 @@ async function subSetup(env: Env, id: string, req: Request): Promise<Response> {
     // 4. The DIY websites already online get theirs now.
     let made = 0;
     for (const r of (((await env.DB.prepare("select num from diy_track where studio = ?").bind(id).all().catch(() => ({ results: [] }))).results || []) as any[])) if (await subEnsure(env, id, +r.num).catch(() => "")) made++;
+    // Studio projects published to Cloudflare get theirs too (except those whose address was turned off).
+    const projs: any[] = [], seenP = new Set<string>(), addP = (x: any) => { for (const p of (Array.isArray(x?.projects) ? x.projects : [])) if (p?.id && !p.diy && p.host?.kind === "cloudflare" && !seenP.has(p.id)) { seenP.add(p.id); projs.push(p); } };
+    addP(await studioIndex(env, id).catch(() => null));
+    for (const r of (((await env.DB.prepare("select path from files where scope = ? and path like 'users/%/studio.json'").bind("studio:" + id).all().catch(() => ({ results: [] }))).results || []) as any[])) { const f = await readFile(env, "studio:" + id, String(r.path)).catch(() => null); if (f) try { addP(JSON.parse(new TextDecoder().decode(f.bytes))); } catch { /* unreadable */ } }
+    for (const p of projs) if ((await subProject(env, id, String(p.id)).catch(() => ({ state: "" }))).state === "on") made++;
     return json({ ok: true, on: true, zone, sites: made, kept });
   } catch (e: any) { return why(e); }
 }
@@ -4502,7 +4545,7 @@ export default {
       if (/^\/dqt\/[a-z0-9-]+$/.test(p) && req.method === "POST") { const id = studioId(p.split("/")[2] || ""); if (!id) return err(404, "Not found."); return diyTrack(env, id, req); }
       if (p.startsWith("/dq/draft/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqDraft(env, id, req); }
       if (p.startsWith("/dq/write/") && req.method === "POST") { const id = studioId(p.split("/")[3] || ""); if (!id) return err(404, "Not found."); return dqWrite(env, id, req); }
-      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/addresses", "/dq/subzone", "/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
+      if (/^\/dq\/[a-z0-9-]+$/.test(p) && !["/dq/addresses", "/dq/subproj", "/dq/subzone", "/dq/paysync", "/dq/list", "/dq/get", "/dq/status", "/dq/delete", "/dq/drafts", "/dq/draft-delete", "/dq/link", "/dq/track", "/dq/sync", "/dq/approve", "/dq/note", "/dq/briefs", "/dq/bfile", "/dq/markpaid", "/dq/waive", "/dq/decline"].includes(p) && req.method === "POST") { const id = studioId(p.split("/")[2]); if (!id) return err(404, "Not found."); return dqSubmit(env, id, req, ctx); }
 
       if (p.startsWith("/enquire/") && req.method === "POST") {
         const site = p.split("/")[2]; if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site)) return err(404, "Not found.");
@@ -5312,7 +5355,7 @@ export default {
         const b: any = await req.json().catch(() => ({}));
         await env.DB.prepare("delete from design_drafts where studio = ? and id = ?").bind(sid, String(b.id || "")).run(); return json({ ok: true });
       }
-      if (p === "/dq/addresses" || p === "/dq/subzone" || p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
+      if (p === "/dq/addresses" || p === "/dq/subproj" || p === "/dq/subzone" || p === "/dq/list" || p === "/dq/get" || p === "/dq/status" || p === "/dq/delete" || p === "/dq/link" || p === "/dq/track" || p === "/dq/sync" || p === "/dq/approve" || p === "/dq/note" || p === "/dq/paysync" || p === "/dq/briefs" || p === "/dq/bfile" || p === "/dq/markpaid" || p === "/dq/waive" || p === "/dq/decline") {
         if (!scope.startsWith("studio:")) return err(400, "Unknown scope.");
         await ensure(env); const sid = scope.slice(7);
         // Settings → DIY Studio → Website addresses (setting them up changes the Studio's Cloudflare domain: Administrators only).
@@ -5326,7 +5369,24 @@ export default {
             if (zoned && !haveSub.has(+r.num) && (await subEnsure(env, sid, +r.num).catch(() => "")) && d.auto?.subNote) await diySet(env, sid, +r.num, { auto: { ...d.auto, subNote: "" } }).catch(() => null);
             out.push({ num: +r.num, site: String(d.site || ""), service: String(d.service || ""), url: await diyAddr(env, sid, +r.num, d) });
           }
+          // Studio projects with an address: shown with it in the Studio's lists (and dropped once their project is gone).
+          if (zoned) for (const r of (((await env.DB.prepare("select host, site, state from subdomains where studio = ? and num = 0 and site like 'project:%'").bind(sid).all().catch(() => ({ results: [] }))).results || []) as any[])) {
+            const pr = await subFindProject(env, sid, String(r.site).slice(8)).catch(() => undefined);
+            if (pr === null) { await env.DB.prepare("delete from subdomains where host = ?").bind(r.host).run().catch(() => {}); SUB_CACHE.delete(String(r.host)); continue; }
+            if (r.state !== "on" || !pr?.host) continue;
+            out.push({ num: 0, project: String(pr.id), site: String(pr.host.siteId || ""), service: String(pr.host.cf?.site || ""), url: `https://${r.host}/` });
+          }
           return json(out);
+        }
+        // A Studio project's address (Hosting → Publish): GET what it is now; POST { project, on, name } sets it.
+        if (p === "/dq/subproj") {
+          const sb: any = req.method === "POST" ? await req.json().catch(() => ({})) : {}, pid = String((req.method === "GET" ? u.searchParams.get("project") : sb?.project) || "");
+          if (!/^[\w-]{1,80}$/.test(pid)) return err(400, "Which project?");
+          const z = await subZone(env, sid); if (!z) return json({ zone: "", host: "", state: "" });
+          if (req.method === "GET") { const r: any = await env.DB.prepare("select host, state from subdomains where studio = ? and num = 0 and site = ?").bind(sid, "project:" + pid).first().catch(() => null); return json({ zone: z.zone, host: r?.host || "", state: r?.state || "", suggest: subSlug(String((await subFindProject(env, sid, pid).catch(() => null))?.name || "")) }); }
+          if (!(await can("edit"))) return err(403, "Your role can't change this. Ask an Administrator (Role Management).");
+          const r = await subProject(env, sid, pid, { on: sb?.on === false ? false : sb?.on === true ? true : undefined, name: typeof sb?.name === "string" ? sb.name : undefined });
+          return json({ zone: z.zone, ...r });
         }
         if (p === "/dq/subzone") { if (req.method !== "GET" && !admin) return err(403, "Only an Administrator can set up website addresses."); return subSetup(env, sid, req); }
         // DIY projects paid before the Studio marked payments by itself (or paid while it couldn't): their cards show Paid.

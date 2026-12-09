@@ -260,14 +260,16 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
   const [sheet, setSheet] = useState<"closed" | "half" | "full">("closed"), quiet = useRef(0), pull = useRef<number | null>(null), [more, setMore] = useState(false);
   // (a tap on the site opens the sheet even when its section is already the open one)
   useEffect(() => { const on = () => { if (Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }; addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
-  const onCat = useCallback((id: string, settings?: boolean) => { setCat(id); if (settings !== undefined) setSetts(settings); if (id !== AT_HOME && id !== "analytics" && Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }, []);
+  const onCat = useCallback((id: string, settings?: boolean, pan?: boolean) => { setCat(id); if (settings !== undefined) setSetts(settings); if (pan !== undefined) setPanel(pan); if (id !== AT_HOME && id !== "analytics" && Date.now() > quiet.current) setSheet((s) => (s === "closed" ? "half" : s)); }, []);
   const [assets, setAssets] = useState<Record<string, string>>({});
   const [cat, setCat] = useState(AT_HOME); // the admin opens on Home (see AdminHome)
   // Analytics needs the whole width: the preview steps aside while it is open.
   // Site-wide settings (Settings, Legal, Advanced configuration, Title & metadata) open as one page, the preview put away
   // until it is asked for (Show preview, for this visit).
-  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false);
-  const wide = cat === "analytics" || cat === AT_HOME || (setts && !settsPv);
+  // Panels of records and setup (orders, enquiries, customers, reviews, connections…) always use the whole width: there
+  // is nothing on the site to look at beside them.
+  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false), [panel, setPanel] = useState(false);
+  const wide = cat === "analytics" || cat === AT_HOME || panel || (setts && !settsPv);
   // The preview can be put away on large screens (remembered on this device); the editor then uses the whole width.
   const [pvOff, setPvOff] = useState(() => { try { return localStorage.getItem("site-admin-pv-off") === "1"; } catch { return false; } });
   const togglePv = () => setPvOff((o) => { try { localStorage.setItem("site-admin-pv-off", o ? "0" : "1"); } catch { /* private mode */ } return !o; });
@@ -535,7 +537,7 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>
-          {setts && cat !== AT_HOME && cat !== "analytics"
+          {setts && !panel && cat !== AT_HOME && cat !== "analytics"
             ? <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={settsPv} onClick={() => setSettsPv((x) => !x)} title={settsPv ? "Put the preview away: settings use the whole width" : "Show the live preview beside these settings"}>{settsPv ? "Hide preview" : "Show preview"}</button>
             : !wide && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={!pvOff} onClick={togglePv} title={pvOff ? "Show the live preview beside the editor" : "Put the preview away and use the whole width for editing"}>{pvOff ? "Show preview" : "Hide preview"}</button>}
           <button type="button" className="btn btn-sm max-md:hidden" data-tour="find" onClick={openPalette} title={`Find any setting, section or action (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>

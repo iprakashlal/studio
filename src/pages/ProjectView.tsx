@@ -198,8 +198,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const [openCat, setOpenCat] = useState(AT_HOME); // the editor opens on Home (see AdminHome)
   // The same layout as a site's own admin: the menu, the site, then a flat form; site-wide settings as one open page (the
   // preview steps aside there until "Settings: with preview" is pressed, for this visit).
-  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false);
-  const onCat = useCallback((id: string, settings?: boolean) => { setOpenCat(id); if (settings !== undefined) setSetts(settings); }, []);
+  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false), [panel, setPanel] = useState(false);
+  const onCat = useCallback((id: string, settings?: boolean, pan?: boolean) => { setOpenCat(id); if (settings !== undefined) setSetts(settings); if (pan !== undefined) setPanel(pan); }, []);
   const [pv, setPv] = useState<PreviewState>(null), pvDb = useRef<{ api: string; studio: string } | null>(null);
   useEffect(() => { if (studio.repo.demo) return; loadStudioHost().then(async (h) => { if (!h || h.kind !== "cloudflare") return; pvDb.current = { api: h.api, studio: h.studio }; setPv(await pvGet(h.api, h.studio, project.id).catch(() => null)); }).catch(() => {}); }, [project.id]);
   // Ctrl+S (⌘S on a Mac) saves, as in any editor, instead of the browser saving the page as a file.
@@ -340,7 +340,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // _wallHost: where the social wall's own feed is (this project's database), so the preview can fill the wall as the live site will. It is not saved.
   const wallHost = studioApi ? { api: studioApi, site: wallSid(project.id) } : project.host?.cf ? { api: project.host.cf.api, site: project.host.cf.site } : null;
   const previewContent = useMemo(() => (draft ? { ...draft, poweredBy: { ...(draft.poweredBy || {}), design: currentBadge() }, ...(wallHost ? { _wallHost: wallHost } : {}) } : draft), [draft, v, index.badge, wallHost?.api, wallHost?.site]);
-  const wide = pvOn && (openCat === AT_HOME || (setts && !settsPv));
+  // (panels of records and setup, such as orders or enquiries, always use the whole width: nothing on the site to look at beside them)
+  const wide = pvOn && (openCat === AT_HOME || panel || (setts && !settsPv));
   // Search first (Ctrl+K): the editor's actions and the project's tools, beside every section and setting.
   const cmdRef = useRef<Record<string, () => void>>({});
   cmdRef.current = { home: () => dispatchEvent(new CustomEvent(HOME_EVENT)), save: () => { if (dirty && !saving) save(); else toast("Nothing new to save."); }, ...Object.fromEntries(tools.map((t) => ["tool:" + t.id, () => setModal(t.id)])) };
@@ -372,7 +373,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         </div>
         {/* The top bar's buttons are all the same width (the widest one's) on a laptop or bigger screen. */}
         <div ref={barRef} className="ml-auto flex flex-wrap justify-end gap-1.5">
-          {pvOn && setts && openCat !== AT_HOME && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={settsPv} onClick={() => setSettsPv((x) => !x)} title={settsPv ? "Settings pages use the whole width again" : "Show the live preview beside these settings"}>{settsPv ? "Settings: whole width" : "Settings: with preview"}</button>}
+          {pvOn && setts && !panel && openCat !== AT_HOME && <button type="button" className="btn btn-sm hidden lg:inline-flex" aria-pressed={settsPv} onClick={() => setSettsPv((x) => !x)} title={settsPv ? "Settings pages use the whole width again" : "Show the live preview beside these settings"}>{settsPv ? "Settings: whole width" : "Settings: with preview"}</button>}
           <button type="button" className="btn btn-sm" onClick={openPalette} title={`Find any setting, section or tool (${PALETTE_KEYS})`} aria-keyshortcuts="Control+K Meta+K">Find <kbd className="ml-1 rounded border border-ink-600 px-1 text-[10.5px] font-semibold text-ink-400">{PALETTE_KEYS}</kbd></button>
           {/* (beside the preview, Discard is in the preview's own bar) */}
           {wide && dirty && !saving && <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button>}

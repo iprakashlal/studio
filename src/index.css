@@ -133,6 +133,17 @@
 :root[data-bg-tone] main :where(p, small, span, a, button:not(.btn)):is([class*="text-ink-3"], [class*="text-ink-4"], [class*="text-ink-5"], .hint):not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, .btn *, table *, main [class*="bg-"] *)) { color: var(--bg-ink-soft) !important; }
 :root[data-bg-tone="dark"] { --bg-ink: #f8fafc; --bg-ink-soft: rgba(248, 250, 252, .78); }
 :root[data-bg-tone="light"] { --bg-ink: #0f172a; --bg-ink-soft: rgba(15, 23, 42, .72); }
+/* Buttons, chips and fields straight on the Studio's own background follow it as well, when the Studio's light/dark mode
+   doesn't match the background: a light-on-dark glass on a dark background, a dark-on-light one on a light background.
+   (In panels, bars and dialogs they keep the mode's own look.) */
+:root[data-bg-tone="dark"][data-ui="light"] main :where(.btn:not(.btn-pri):not(.btn-danger), .icon-btn, .chip, .input, select.input, [role="tablist"][class*="bg-"]):not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)) { background-color: rgb(255 255 255 / .1) !important; border-color: rgb(255 255 255 / .32) !important; color: #f8fafc !important; }
+:root[data-bg-tone="dark"][data-ui="light"] main :where(.btn:not(.btn-pri):not(.btn-danger), .icon-btn):not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)):hover { background-color: rgb(255 255 255 / .18) !important; border-color: rgb(255 255 255 / .5) !important; }
+:root[data-bg-tone="light"]:not([data-ui="light"]) main :where(.btn:not(.btn-pri):not(.btn-danger), .icon-btn, .chip, .input, select.input, [role="tablist"][class*="bg-"]):not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)) { background-color: rgb(255 255 255 / .72) !important; border-color: rgb(15 23 42 / .18) !important; color: #0f172a !important; }
+:root[data-bg-tone="light"]:not([data-ui="light"]) main :where(.btn:not(.btn-pri):not(.btn-danger), .icon-btn):not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)):hover { background-color: rgb(255 255 255 / .9) !important; border-color: rgb(15 23 42 / .32) !important; }
+:root[data-bg-tone="dark"][data-ui="light"] main [role="tablist"][class*="bg-"]:not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)) > [role="tab"]:not([aria-selected="true"]),
+:root[data-bg-tone="light"]:not([data-ui="light"]) main [role="tablist"][class*="bg-"]:not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)) > [role="tab"]:not([aria-selected="true"]) { color: var(--bg-ink-soft) !important; }
+/* (the page a button opens stays marked: its brand tint is kept) */
+:root[data-bg-tone][data-ui] main .btn[aria-current="page"]:not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)), :root[data-bg-tone="light"]:not([data-ui]) main .btn[aria-current="page"]:not(:where(.card *, aside *, header *, nav *, [role="dialog"] *, table *)) { background-color: rgb(var(--brand-500, 91 108 255) / .22) !important; border-color: rgb(var(--brand-400, 124 140 255)) !important; }
 :root[data-layout="glass"] body { background: transparent; }
 :root[data-layout="glass"] { background: rgb(var(--ink-950, 11 15 23)); }
 :root[data-layout="glass"]::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none; filter: blur(40px) saturate(1.3);

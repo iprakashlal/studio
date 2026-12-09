@@ -20,6 +20,8 @@ function behind(el: Element, cache: Map<Element, RGBA | null>): RGBA | null {
   while (n) {
     if (cache.has(n)) { const c = cache.get(n)!; if (!c) { seen.forEach((s) => cache.set(s, null)); return null; } let out = c; for (let i = layers.length - 1; i >= 0; i--) out = over(layers[i], out); return out; }
     const cs = getComputedStyle(n);
+    // The Studio's own background (a gradient or a picture on the page itself): judged by how bright it is (dark or light).
+    if (n === document.documentElement && (n as HTMLElement).dataset.bgTone) { const tone: RGBA = (n as HTMLElement).dataset.bgTone === "dark" ? [17, 24, 39, 1] : [241, 245, 249, 1]; let out = tone; cache.set(n, tone); for (let i = layers.length - 1; i >= 0; i--) out = over(layers[i], out); return out; }
     if (cs.backgroundImage && cs.backgroundImage !== "none") { seen.concat(n).forEach((s) => cache.set(s, null)); return null; }
     const c = parse(cs.backgroundColor);
     seen.push(n);
@@ -62,6 +64,6 @@ export function startAutoContrast() {
   const st = document.createElement("style"); st.id = "auto-contrast";
   st.textContent = "[data-ac=light]{color:#F8FAFC!important}[data-ac=dark]{color:#0F172A!important}";
   document.head.appendChild(st);
-  new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "data-layout", "data-ui", "data-diy-t"] });
+  new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "data-layout", "data-ui", "data-diy-t", "data-bg-tone"] });
   addEventListener("resize", soon); soon();
 }

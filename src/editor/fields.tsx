@@ -769,6 +769,14 @@ function GrowText({ id, value, ph, onChange }: { id: string; value: string; ph?:
     el.style.height = "auto";
     el.style.height = el.scrollHeight + 2 + "px";
   }, [value]);
+  // Its width can change without its text changing (the layout around it settles, a panel opens): measured again then,
+  // so a box sized while it was narrow doesn't stay tall.
+  useEffect(() => {
+    const el = ref.current; if (!el || typeof ResizeObserver === "undefined") return;
+    let w = el.clientWidth;
+    const ro = new ResizeObserver(() => { if (el.clientWidth === w) return; w = el.clientWidth; el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; });
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
   return <textarea ref={ref} id={id} rows={1} className="input resize-none overflow-hidden leading-snug" value={value} placeholder={ph} onChange={(e) => onChange(e.target.value)} />;
 }
 

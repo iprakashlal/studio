@@ -50,7 +50,20 @@ export const CONDS: Record<string, [label: string, pair: string]> = {
 };
 export const condsFor = (kind: FlowKind, j: Journey): string[] => j === "purchase" ? (kind === "store" ? ["signedout", "signedin", "online", "cod"] : []) : j === "booking" && kind === "events" ? ["paid", "free"] : [];
 
-export type FlowStep = { k: string; when?: string };
+/** A step, or a split (k: "@if"): on `when` the visitor takes the `yes` steps, otherwise the `no` steps, then both rejoin.
+ *  A step on the main line may wait on a condition of its own (`when`); steps inside a split are plain. */
+export type FlowStep = { k: string; when?: string; yes?: FlowStep[]; no?: FlowStep[] };
+export const SPLIT = "@if";
+export const isSplit = (s: FlowStep) => s.k === SPLIT;
+/** What tells one entry of a flow from another: a step's name, or a split's condition (one split per condition). */
+export const stepId = (s: FlowStep) => (isSplit(s) ? SPLIT + ":" + s.when : s.k);
+/** Every step of a flow, wherever it sits (the main line and both sides of every split). */
+export const allSteps = (f: Flow): FlowStep[] => f.steps.flatMap((s) => (isSplit(s) ? [...(s.yes || []), ...(s.no || [])] : [s]));
+export const inFlow = (f: Flow, k: string) => allSteps(f).some((s) => s.k === k);
+/** The line one visitor walks: each split resolved by what is true of them (a step's own condition stays with it). */
+export const pathOf = (f: Flow, facts: string[]): FlowStep[] => f.steps.flatMap((s) => (isSplit(s) ? (facts.includes(s.when || "") ? s.yes || [] : s.no || []) : [s]));
+/** The steps that visitor really meets. */
+export const walks = (f: Flow, facts: string[]): string[] => pathOf(f, facts).filter((s) => !s.when || facts.includes(s.when)).map((s) => s.k);
 export type Flow = { steps: FlowStep[] };
 export type Flows = Partial<Record<FlowKind, Partial<Record<Journey, Flow>>>>;
 
@@ -67,10 +80,17 @@ export function recipes(kind: FlowKind, j: Journey): { name: string; about: stri
     ? [f("Standard registration", "A ticket, their details, payment online when the ticket has a price, or later at the venue.", ["ticket", "contact", ["pay", "paid"], "paylater", "confirm", "tellme", "mailcust"]), f("Pay online only", "A ticket with a price is paid for before the registration is taken.", ["ticket", "contact", ["pay", "paid"], "confirm", "tellme", "mailcust"]), f("Free events only", "No payment step at all.", ["ticket", "contact", "confirm", "tellme", "mailcust"])]
     : [f("Standard booking", "When, how many, who, and what it is for; both sides are told.", ["bdate", "btime", "guests", "contact", "bemail", "occasion", "btype", "confirm", "tellme", "mailcust"]), f("Quickest booking", "Only when, how many and who.", ["bdate", "btime", "guests", "contact", "confirm", "tellme"])];
 }
-/** A flow with only steps and conditions that exist for this type and journey, each step once. */
+/** A flow with only steps and conditions that exist for this type and journey. A step is on the main line or inside
+ *  splits, never both; it may be on both sides of a split; a split with nothing on either side is dropped, and there is
+ *  one split per condition (a condition and its opposite count as one). */
 export function cleanFlow(kind: FlowKind, j: Journey, f: unknown): Flow {
-  const ok = new Set(stepsFor(kind, j)), cs = new Set(condsFor(kind, j)), seen = new Set<string>(), steps: FlowStep[] = [];
-  for (const s of Array.isArray((f as any)?.steps) ? (f as any).steps : []) { const k = String(s?.k || ""); if (!ok.has(k) || seen.has(k)) continue; seen.add(k); steps.push(typeof s.when === "string" && cs.has(s.when) ? { k, when: s.when } : { k }); }
+  const ok = new Set(stepsFor(kind, j)), cs = new Set(condsFor(kind, j)), line = new Set<string>(), sides = new Set<string>(), asked = new Set<string>(), steps: FlowStep[] = [];
+  const side = (a: unknown): FlowStep[] => { const seen = new Set<string>(), out: FlowStep[] = []; for (const x of Array.isArray(a) ? a : []) { const k = String(x?.k || ""); if (!ok.has(k) || seen.has(k) || line.has(k)) continue; seen.add(k); out.push({ k }); } return out; };
+  for (const s of Array.isArray((f as any)?.steps) ? (f as any).steps : []) {
+    const k = String(s?.k || "");
+    if (k === SPLIT) { const w = String(s.when || ""); if (!cs.has(w) || asked.has(w) || asked.has(CONDS[w][1])) continue; const yes = side(s.yes), no = side(s.no); if (!yes.length && !no.length) continue; asked.add(w); [...yes, ...no].forEach((x) => sides.add(x.k)); steps.push({ k: SPLIT, when: w, yes, no }); continue; }
+    if (!ok.has(k) || line.has(k) || sides.has(k)) continue; line.add(k); steps.push(typeof s.when === "string" && cs.has(s.when) ? { k, when: s.when } : { k });
+  }
   return { steps };
 }
 export function cleanFlows(v: unknown): Flows {
@@ -83,6 +103,14 @@ export const flowOf = (all: Flows | undefined, kind: FlowKind, j: Journey): Flow
 
 /** The rules a flow must keep, whatever is dragged where. Each: what it says, and whether this flow keeps it. */
 export function checks(kind: FlowKind, j: Journey, f: Flow): { text: string; ok: boolean }[] {
+  // a flow with splits is several lines, one per kind of visitor: every one of them must keep every rule
+  const asks = f.steps.filter(isSplit).map((s) => s.when || "");
+  const combos = asks.reduce<string[][]>((all, w) => all.flatMap((c) => [[...c, w], [...c, CONDS[w][1]]]), [[]]);
+  const each = combos.map((facts) => lineChecks(kind, j, { steps: pathOf(f, facts) }, facts));
+  return each[0].map((c, i) => { const bad = each.findIndex((l) => !l[i].ok); return bad < 0 ? c : { text: c.text + (combos[bad].length ? ` (not when ${combos[bad].map((x) => CONDS[x][0]).join(" and ")})` : ""), ok: false }; });
+}
+/** The rules, on one line of plain steps (`facts`: what is true of the visitor who walks it). */
+function lineChecks(kind: FlowKind, j: Journey, f: Flow, facts: string[]): { text: string; ok: boolean }[] {
   const at = (k: string) => f.steps.findIndex((s) => s.k === k), has = (k: string) => at(k) >= 0, always = (k: string) => has(k) && !f.steps[at(k)].when;
   const before = (a: string, b: string) => !has(a) || !has(b) || at(a) < at(b);
   const L = (k: string) => STEPS[j][k][0];
@@ -90,9 +118,9 @@ export function checks(kind: FlowKind, j: Journey, f: Flow): { text: string; ok:
   const order = (a: string, b: string) => ({ text: `“${L(a)}” comes before “${L(b)}”`, ok: before(a, b) });
   if (j === "purchase") return [
     { text: "“Cart” is the first step", ok: at("cart") === 0 && always("cart") },
-    { text: "Every order is paid for or marked pay-on-delivery: “Payment” is there, and only ever skipped for pay on delivery", ok: has("pay") && [undefined, "online"].includes(f.steps[at("pay")].when) },
+    { text: "Every order is paid for or marked pay-on-delivery: “Payment” is there, and only ever skipped for pay on delivery", ok: has("pay") ? [undefined, "online"].includes(f.steps[at("pay")].when) : facts.includes("cod") },
     need("tellme", "an order you never hear about is lost"), order("pay", "thanks"), order("pay", "tellme"), order("contact", "verify"),
-    ...(kind === "store" ? [{ text: "The shop knows who is ordering: “Contact details” or “Sign in” is there", ok: always("contact") || has("signin") }] : [need("contact", "you need to know who ordered")]),
+    ...(kind === "store" ? [{ text: "The shop knows who is ordering: “Contact details” or “Sign in” is there", ok: always("contact") || has("signin") || facts.includes("signedin") }] : [need("contact", "you need to know who ordered")]),
   ];
   if (j === "account") return [need("askmail", "it is how an account starts"), need("code", "it proves the email is theirs"), order("askmail", "code"), order("code", "profile"), order("code", "orders")];
   if (j === "enquiry") return [need("form", "there is nothing to send without it"), need("tellme", "an enquiry you never see is lost"), order("form", "tellme"), order("consent", "tellme"), order("spam", "tellme")];
@@ -102,4 +130,8 @@ export function checks(kind: FlowKind, j: Journey, f: Flow): { text: string; ok:
 }
 export const flowOk = (kind: FlowKind, j: Journey, f: Flow) => checks(kind, j, f).every((c) => c.ok);
 /** The steps one visitor would meet, given what is true of them (condition ids). */
-export const runFlow = (f: Flow, facts: string[]): { k: string; met: boolean }[] => f.steps.map((s) => ({ k: s.k, met: !s.when || facts.includes(s.when) }));
+export const runFlow = (f: Flow, facts: string[]): { k: string; met: boolean }[] => f.steps.flatMap((s) => {
+  if (!isSplit(s)) return [{ k: s.k, met: !s.when || facts.includes(s.when) }];
+  const yes = facts.includes(s.when || ""), taken = yes ? s.yes || [] : s.no || [], other = (yes ? s.no || [] : s.yes || []).filter((x) => !taken.some((t) => t.k === x.k));
+  return [...taken.map((x) => ({ k: x.k, met: true })), ...other.map((x) => ({ k: x.k, met: false }))];
+});

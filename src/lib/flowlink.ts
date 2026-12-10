@@ -26,7 +26,7 @@
 //   Special instructions per dish ↔ ordering.dishNotes, Tip for the team ↔ ordering.tips, Cutlery question ↔ ordering.cutlery,
 //   Order notes ↔ ordering.notes (all on until switched off), Abandoned-cart reminder ↔ recovery.on.
 //   Verifying the number or email is left to Project defaults: which code can be sent depends on the restaurant's accounts.
-import type { Flow, FlowKind, FlowStep, Journey } from "./flows";
+import { allSteps, inFlow, isSplit, walks, type Flow, type FlowKind, type FlowStep, type Journey } from "./flows";
 import { getP, setP } from "./util";
 
 /** What a connected journey is connected to: the Project defaults sections it reads and writes, its steps that sites
@@ -55,12 +55,15 @@ const notOff = (v: any, p: string) => getP(v, p) !== false && getP(v, p) !== "fa
 /** The parts of the checkout form whose order a shop follows, in their usual order. */
 const PARTS = ["contact", "address", "notes", "pay"];
 const partsOf = (order: unknown) => { const o = String(order || "").split(",").map((x) => x.trim()).filter((k, i, a) => PARTS.includes(k) && a.indexOf(k) === i); return [...o, ...PARTS.filter((k) => !o.includes(k))]; };
-/** Steps in or out as wanted (a missing one goes back to its usual place), and the always-there steps put back. */
+/** Steps in or out as wanted (a missing one goes back to its usual place on the main line), and the always-there steps put
+ *  back. A step counts as in the flow wherever it sits: on the main line or on either side of a split. */
 function settle(flow: Flow, standard: Flow, l: FlowLink, want: Record<string, boolean>): FlowStep[] {
-  let steps = flow.steps.map((s) => ({ ...s }));
+  let steps: FlowStep[] = JSON.parse(JSON.stringify(flow.steps));
+  const has = (k: string) => inFlow({ steps }, k);
+  const drop = (k: string) => { steps = steps.filter((s) => s.k !== k).map((s) => (isSplit(s) ? { ...s, yes: (s.yes || []).filter((x) => x.k !== k), no: (s.no || []).filter((x) => x.k !== k) } : s)); };
   const put = (k: string) => { const after = l.usual.slice(0, l.usual.indexOf(k)).reverse().find((x) => steps.some((s) => s.k === x)); steps.splice(after ? steps.findIndex((s) => s.k === after) + 1 : 0, 0, { k }); };
-  for (const k of Object.keys(want)) { const has = steps.some((s) => s.k === k); if (has && !want[k]) steps = steps.filter((s) => s.k !== k); if (!has && want[k]) put(k); }
-  for (const k of l.fixed) if (!steps.some((s) => s.k === k) && standard.steps.some((s) => s.k === k) && !(k === "contact" && steps.some((s) => s.k === "signin"))) put(k);
+  for (const k of Object.keys(want)) { if (has(k) && !want[k]) drop(k); if (!has(k) && want[k]) put(k); }
+  for (const k of l.fixed) if (!has(k) && standard.steps.some((s) => s.k === k) && !(k === "contact" && has("signin"))) put(k);
   return steps;
 }
 
@@ -72,23 +75,30 @@ export function flowFromDefaults(kind: FlowKind, j: Journey, flow: Flow, standar
   const checkout = vals.checkout, pay = vals.pay;
   let steps = settle(flow, standard, l, { address: on(checkout, SWITCH.address), notes: on(checkout, SWITCH.notes), remind: on(checkout, SWITCH.remind), verify: on(checkout, "checkout.verifyPhone") || on(checkout, "checkout.verifyEmail") });
   // the four parts of the form, in the order the defaults give
-  const seats = steps.map((s, i) => (PARTS.includes(s.k) ? i : -1)).filter((i) => i >= 0), inOrder = partsOf(getP(checkout, "checkout.order")).filter((k) => steps.some((s) => s.k === k));
-  const moved = inOrder.map((k) => steps.find((s) => s.k === k)!); seats.forEach((at, n) => { steps[at] = moved[n]; });
+  // (when one of them sits inside a split the main line is left as it is: the order is then the flow's own)
+  if (!allSteps({ steps }).some((x) => PARTS.includes(x.k) && !steps.includes(x))) {
+    const seats = steps.map((s, i) => (PARTS.includes(s.k) ? i : -1)).filter((i) => i >= 0), inOrder = partsOf(getP(checkout, "checkout.order")).filter((k) => steps.some((s) => s.k === k));
+    const moved = inOrder.map((k) => steps.find((s) => s.k === k)!); seats.forEach((at, n) => { steps[at] = moved[n]; });
+  }
+  // Payment on the main line waits on "they pay online" exactly when pay on delivery is offered (inside a split, the split says it)
   steps = steps.map((s) => (s.k === "pay" ? (on(pay, "payments.cod.enabled") ? { k: "pay", when: "online" } : { k: "pay" }) : s));
   return { steps };
 }
 /** Writes a flow into copies of the defaults it is connected to. Only the connected switches are touched. */
 export function flowToDefaults(kind: FlowKind, j: Journey, flow: Flow, vals: Record<string, any>): Record<string, any> {
-  const l = linkOf(kind, j), copy = (v: any) => JSON.parse(JSON.stringify(v ?? {})), has = (k: string) => flow.steps.some((s) => s.k === k); if (!l) return {};
+  const l = linkOf(kind, j), copy = (v: any) => JSON.parse(JSON.stringify(v ?? {})), has = (k: string) => inFlow(flow, k); if (!l) return {};
+  // Sites switch a step on or off for everyone: they can't yet send visitors down the two sides of a split. So a step
+  // anywhere in the flow, on either side, is switched on.
   if (l.switches) { const f = copy(vals[l.sections[0]]); for (const k of Object.keys(l.switches)) setP(f, l.switches[k][0], has(k)); return { [l.sections[0]]: f }; }
   const c = copy(vals.checkout), p = copy(vals.pay);
   for (const k of Object.keys(SWITCH)) setP(c, SWITCH[k], has(k));
   if (!has("verify")) { setP(c, "checkout.verifyPhone", false); setP(c, "checkout.verifyEmail", false); }
   else if (!on(c, "checkout.verifyPhone") && !on(c, "checkout.verifyEmail")) setP(c, "checkout.verifyEmail", true); // the email code needs no WhatsApp or SMS account
   // the order of the form's parts: as in the flow; a part not in the flow keeps its usual place after the one before it
-  const mine = flow.steps.map((s) => s.k).filter((k) => PARTS.includes(k));
+  const mine = allSteps(flow).map((s) => s.k).filter((k, i, a) => PARTS.includes(k) && a.indexOf(k) === i);
   for (const k of PARTS) if (!mine.includes(k)) { const before = PARTS.slice(0, PARTS.indexOf(k)).reverse().find((x) => mine.includes(x)); mine.splice(before ? mine.indexOf(before) + 1 : 0, 0, k); }
   if (mine.join() === PARTS.join()) { if (c.checkout && "order" in c.checkout) delete c.checkout.order; } else setP(c, "checkout.order", mine.join(","));
-  setP(p, "payments.cod.enabled", flow.steps.find((s) => s.k === "pay")?.when === "online");
+  // pay on delivery is offered exactly when someone who chooses it doesn't meet Payment (its own condition, or a split)
+  setP(p, "payments.cod.enabled", walks(flow, ["online"]).includes("pay") && !walks(flow, ["cod"]).includes("pay"));
   return { checkout: c, pay: p };
 }

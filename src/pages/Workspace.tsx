@@ -37,7 +37,7 @@ import { NetlifyAccount } from "./HostDialog";
 import { GitHubPublishAccount } from "./GitHubAccount";
 import { HostFold, SetupAccounts } from "./SetupAccounts";
 import { ghPublish } from "../lib/ghpublish";
-import { Field, Logo, Skel, SkelDashboard, SkelEditor, SkelHome, SkelRows, SkelSettings, lastView, useToast, Dock } from "../ui/kit";
+import { Field, Logo, Toggle, Skel, SkelDashboard, SkelEditor, SkelHome, SkelRows, SkelSettings, lastView, useToast, Dock } from "../ui/kit";
 import { accentFromImage, applyTint, SCHEMES, tintPalette } from "../lib/tint";
 import { setCurrentMenus } from "../lib/menus";
 import { setCurrentPdefs } from "../lib/projdefaults";
@@ -659,7 +659,7 @@ function fitImage(file: Blob, px: number): Promise<string> {
 }
 
 // Ready-made colour schemes for the Studio. Each is one accent colour; the buttons, links and backgrounds follow it.
-function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioIndex) => void }) {
+export function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast();
   const b = useBrand();
   const [name, setName] = useState(b.name);
@@ -685,6 +685,19 @@ function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioInd
   const setBg = (n: StudioBg | undefined) => { setBgS(n); setBrand({ bg: n }); };
   useEffect(() => () => { setBrand({ bg: bgShown.current }); }, []); // leaving without saving: the saved one again
   const same = tint.toLowerCase() === (b.tint || "").toLowerCase() && mode === (b.mode || "dark") && anim === (b.anim || "") && (layout === "classic" ? "" : layout) === (b.layout || "") && JSON.stringify(bg || null) === JSON.stringify(bgShown.current || null);
+  // The look studio: colours and Dark / Light are shown live too (the layout and background already were), on this whole
+  // screen and on the sample beside the controls. Nothing is kept until Save; leaving puts the saved look back (above).
+  const live = useRef(false), [saved, setSaved] = useState(false), [narrow, setNarrow] = useState(false);
+  const applyLive = () => { setBrand({ bg }); if (layout === "classic") delete document.documentElement.dataset.layout; else document.documentElement.dataset.layout = layout; applyTint(chosen || null, LAYOUT_MODE[layout] || mode); };
+  useEffect(() => {
+    if (waiting) return;
+    if (saved) { setBrand({ bg: bgShown.current }); return; } // "Saved look" is held: the Studio as it was last saved
+    if (!same || live.current) { applyLive(); live.current = !same; }
+  }, [chosen, mode, layout, bg, waiting, saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  // choosing something while the saved look is held goes back to showing the choices
+  useEffect(() => { setSaved(false); }, [chosen, mode, layout, bg, anim]);
+  const dirty = !(name.trim() === b.name && logo === null && same);
+  const discard = () => { setName(b.name); setLogo(null); setMode(b.mode === "light" ? "light" : "dark"); setAnim(b.anim || ""); setLayout(b.layout || "classic"); setPick(!b.tint ? "standard" : SCHEMES.find((x) => x.hex.toLowerCase() === b.tint!.toLowerCase())?.id || "custom"); setCustom(b.tint || "#4A67F0"); setBgS(bgShown.current); setSaved(false); live.current = true; };
   const save = async () => {
     setBusy(true);
     try {
@@ -698,8 +711,10 @@ function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioInd
     setBusy(false);
   };
   return (
-    <section className="card flex flex-col gap-4 p-5">
+    <section className="card set-wide flex flex-col gap-4 p-5">
       <h3 className="text-[15px] font-extrabold">Studio name & logo</h3>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] xl:items-start">
+      <div className="flex min-w-0 flex-col gap-4">
       <Field label="Studio name" htmlFor="b-name" hint="Shown in the header, the browser tab, the sign-in screen and the shareable theme gallery."><input id="b-name" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></Field>
       <div className="flex flex-wrap items-center gap-3">
         <div className="grid h-16 w-16 place-items-center rounded-xl border border-ink-600 bg-ink-950"><span data-logo-anim={anim || undefined} className="grid h-full w-full place-items-center overflow-hidden rounded-xl">{shown ? <img src={shown} alt="Studio logo" className="h-full w-full object-cover" /> : <Logo size={10} />}</span></div>
@@ -746,8 +761,56 @@ function BrandCard({ studio, onIndex }: { studio: Studio; onIndex: (i: StudioInd
             </div>}
       </div>
       <Field label="Logo animation" htmlFor="b-anim" hint="A quiet movement on the Studio's logo in the header and on the sign-in screen. The little preview above shows it. Still for anyone who asks their device for less motion."><select id="b-anim" className="input" value={anim} onChange={(e) => setAnim(e.target.value)}>{LOGO_ANIMS.map(([k, l]) => <option key={k || "none"} value={k}>{l}</option>)}</select></Field>
-      <button type="button" className="btn btn-pri self-start" disabled={busy || waiting || (name.trim() === b.name && logo === null && same)} onClick={save}>{busy ? "Saving…" : "Save name & look"}</button>
+      <button type="button" className="btn btn-pri self-start xl:hidden" disabled={busy || waiting || !dirty} onClick={save}>{busy ? "Saving…" : "Save name & look"}</button>
+      </div>
+      <aside className="flex min-w-0 flex-col gap-3 rounded-2xl border border-ink-700 p-3 xl:sticky xl:top-6" aria-label="Live preview">
+        <div className="flex flex-wrap items-center gap-2">
+          <b className="text-[13px] text-ink-100">Live preview</b>
+          <div className="ml-auto flex rounded-lg border border-ink-600" role="radiogroup" aria-label="Preview width">{([[false, "Laptop"], [true, "Phone"]] as const).map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={narrow === k} onClick={() => setNarrow(k)} className={`btn btn-sm border-0 ${narrow === k ? "bg-ink-700" : "bg-transparent"}`}>{l}</button>)}</div>
+          <button type="button" className={`btn btn-sm ${saved ? "border-brand-400 bg-ink-700" : ""}`} aria-pressed={saved} disabled={same} title={same ? "Nothing has been changed yet" : "Switch between the look you are choosing and the one in use"} onClick={() => setSaved((v) => !v)}>{saved ? "Showing the saved look" : "Compare with saved"}</button>
+        </div>
+        <LookSample name={saved ? b.name : name.trim() || DEFAULT_NAME} logo={saved ? b.logo : shown} anim={saved ? b.anim || "" : anim} narrow={narrow} />
+        <p className="hint">These are real Studio parts, drawn with the look {saved ? "in use now" : "you are choosing"}. The rest of this screen wears it too.</p>
+        <div className="flex flex-wrap items-center gap-2 border-t border-ink-700 pt-3">
+          <span className="min-w-0 flex-1 text-[13px] text-ink-300" role="status">{busy ? "Saving…" : dirty ? "Not saved yet. Leaving this page puts the saved look back." : "This is the look in use."}</span>
+          <button type="button" className="btn btn-sm" disabled={busy || !dirty} onClick={discard}>Discard</button>
+          <button type="button" className="btn btn-pri btn-sm" disabled={busy || waiting || !dirty} onClick={save}>{busy ? "Saving…" : "Save name & look"}</button>
+        </div>
+      </aside>
+      </div>
     </section>
+  );
+}
+
+/** A sample of real Studio parts (a header, numbers, a card with a field, buttons, a switch), so a look can be judged
+ *  without leaving Customize. It uses the Studio's own classes, so it wears whatever look is applied to the page. */
+function LookSample({ name, logo, anim, narrow }: { name: string; logo: string; anim: string; narrow: boolean }) {
+  const [on, setOn] = useState(true);
+  return (
+    <div className={`mx-auto flex w-full flex-col gap-3 overflow-hidden rounded-2xl border border-ink-700 bg-ink-950/40 p-3 transition-[max-width] duration-300 ${narrow ? "max-w-[22rem]" : "max-w-none"}`} data-look-sample>
+      <div className="card flex items-center gap-2.5 px-3 py-2">
+        <span data-logo-anim={anim || undefined} className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-ink-600 bg-ink-950">{logo ? <img src={logo} alt="" className="h-full w-full object-cover" /> : <Logo size={5} />}</span>
+        <b className="min-w-0 flex-1 truncate text-[14px] text-ink-100">{name}</b>
+        <span className="chip hidden sm:inline-flex">Projects</span><span className="chip border-brand-400/60 text-brand-200">Settings</span>
+      </div>
+      <div className={`grid gap-2 ${narrow ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}>
+        {[["Projects", "18"], ["Published", "14"], ["Enquiries", "27"], ["Visits, 7 days", "3.2k"]].map(([l, v]) => <div key={l} className="card flex flex-col px-3 py-2.5"><span className="text-[11.5px] text-ink-400">{l}</span><b className="font-display text-2xl font-extrabold text-ink-100">{v}</b></div>)}
+      </div>
+      <div className={`grid gap-2 ${narrow ? "" : "sm:grid-cols-[1.4fr_1fr]"}`}>
+        <div className="card flex flex-col gap-2.5 p-3.5">
+          <b className="text-[14px] text-ink-100">A card with a field</b>
+          <label className="flex flex-col gap-1.5"><span className="label">Website name</span><input className="input" readOnly value="Website name" aria-label="Sample field" /></label>
+          <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-pri btn-sm">Main button</button><button type="button" className="btn btn-sm">Other button</button></div>
+        </div>
+        <div className="card flex flex-col gap-2.5 p-3.5">
+          <b className="text-[14px] text-ink-100">Small parts</b>
+          <Toggle id="look-sample-t" label="A switch" checked={on} onChange={setOn} />
+          <div className="flex flex-wrap gap-1.5"><span className="chip">A chip</span><span className="chip border-emerald-400/50 text-emerald-200">Published</span></div>
+          <a className="text-[13px] font-semibold text-brand-300 underline" href="#/settings/customize" onClick={(e) => e.preventDefault()}>A link</a>
+          <span className="hint">Small grey help text.</span>
+        </div>
+      </div>
+    </div>
   );
 }
 

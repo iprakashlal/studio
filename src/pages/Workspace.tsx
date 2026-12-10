@@ -28,7 +28,7 @@ import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
-import { SettingsHome, SettingsMenu, SUB_TABS, setHref } from "./SettingsShell";
+import { SetChip, SettingsHome, SettingsMenu, SUB_TABS, setHref } from "./SettingsShell";
 import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
 import { setDiyAddresses, siteRepoFor } from "../lib/hosting";
@@ -289,12 +289,12 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       <main className="mx-auto w-full max-w-[1680px] px-4 pb-20 pt-8 sm:px-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         <aside className="flex flex-col gap-4 lg:card lg:sticky lg:top-6 lg:p-4">
           <h1 className="font-display text-3xl font-extrabold lg:px-1 lg:text-2xl">Settings</h1>
+          <SettingsFind tab={tab} tabs={tabList} />
           {/* Phones: one dropdown, so the tabs never wrap onto a second row. */}
           <label className="flex flex-col gap-1.5 sm:hidden"><span className="label">Settings section</span>
             <select className="input" aria-label="Settings section" value={here} onChange={(e) => { location.hash = setHref(e.target.value); }}>{tabList.map(([k, l]) => <option key={k} value={k}>{SUB_TABS.includes(k) ? "General › " + l : l}</option>)}</select>
           </label>
           <SettingsMenu tabs={tabList} tab={tab} />
-          <SettingsFind tab={tab} tabs={tabList} />
         </aside>
         <div className="mt-4 flex min-w-0 flex-col gap-4 lg:mt-0" data-settings-body>{body}</div>
       </main></>;
@@ -454,17 +454,16 @@ const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = 
 ];
 /** Finds a setting. While something is typed it lists the matching sections from every tab (press one to go there), and on the
  *  open tab it puts away the cards that don't mention the words. */
-function SettingsFind({ tab, tabs }: { tab: string; tabs: [string, string][] }) {
+export function SettingsFind({ tab, tabs }: { tab: string; tabs: [string, string][] }) {
   const [q, setQ] = useState(""), [note, setNote] = useState(""), jump = useRef(false);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const label = (k: string) => tabs.find((t) => t[0] === k)?.[1] || "";
-  const hits = !words.length ? [] : SET_INDEX.filter(([t, title, extra]) => label(t) && words.every((w) => `${title} ${extra} ${label(t)}`.toLowerCase().includes(w))).slice(0, 8);
   useEffect(() => {
     const cards = () => [...document.querySelectorAll<HTMLElement>("[data-settings-body] .card")].filter((c) => !c.parentElement?.closest(".card") && !c.classList.contains("sticky"));
     const clear = () => cards().forEach((c) => c.removeAttribute("data-find-hide"));
     const w = q.toLowerCase().split(/\s+/).filter(Boolean);
     const apply = () => {
-      const all = cards(); if (!w.length) { clear(); setNote(""); return; }
+      // (Overview is tiles, not settings: nothing is put away there)
+      const all = cards(); if (!w.length || tab === "overview") { clear(); setNote(""); return; }
       const on = all.filter((c) => w.every((x) => (c.textContent || "").toLowerCase().includes(x)));
       // nothing on this tab mentions it: the tab is left whole (the list above says where it is)
       all.forEach((c) => c.toggleAttribute("data-find-hide", !!on.length && !on.includes(c)));
@@ -478,21 +477,56 @@ function SettingsFind({ tab, tabs }: { tab: string; tabs: [string, string][] }) 
     if (body && w.length) mo.observe(body, { childList: true, subtree: true });
     return () => { t.forEach(clearTimeout); clearTimeout(later); mo.disconnect(); clear(); };
   }, [q, tab]);
-  const go = (t: string, find: string) => { jump.current = true; setQ(find); if (t !== tab) location.hash = setHref(t); };
+  const go = (t: string, find: string) => { jump.current = true; setQ(find); setOpen(false); if (t !== tab) location.hash = setHref(t); };
+  // The find box itself: a panel over the page, opened by its button or the "/" key. Typed words list the matching settings
+  // (from every section) and sections; nothing typed lists every section, so it is also the quickest way around.
+  const [open, setOpen] = useState(false), [typed, setTyped] = useState(""), [at, setAt] = useState(0);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return; e.preventDefault(); setTyped(""); setAt(0); setOpen(true); };
+    addEventListener("keydown", on); return () => removeEventListener("keydown", on);
+  }, []);
+  const tw = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  type Hit = { key: string; tab: string; title: string; sub: string; run: () => void };
+  const setHits: Hit[] = !tw.length ? [] : SET_INDEX.filter(([t, title, extra]) => label(t) && tw.every((w) => `${title} ${extra} ${label(t)}`.toLowerCase().includes(w)))
+    // a setting named by the words comes before one that only mentions them
+    .sort((a, b) => +tw.every((w) => b[1].toLowerCase().includes(w)) - +tw.every((w) => a[1].toLowerCase().includes(w))).slice(0, 7).map(([t, title, , find]) => ({ key: "s:" + t + title, tab: t, title, sub: label(t) + (t === tab ? " · this section" : ""), run: () => go(t, find || title) }));
+  const secHits: Hit[] = tabs.filter(([k, l]) => !tw.length || tw.every((w) => l.toLowerCase().includes(w))).map(([k, l]) => ({ key: "t:" + k, tab: k, title: l, sub: k === tab ? "You are here" : "Open this section", run: () => { setQ(""); setOpen(false); location.hash = setHref(k); } }));
+  const list = [...setHits, ...secHits], cur = Math.min(at, Math.max(0, list.length - 1));
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setAt((cur + 1) % Math.max(1, list.length)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAt((cur - 1 + list.length) % Math.max(1, list.length)); }
+    else if (e.key === "Enter" && list[cur]) { e.preventDefault(); list[cur].run(); }
+  };
+  const Rows = ({ rows, from }: { rows: Hit[]; from: number }) => <>{rows.map((h, i) => <li key={h.key} role="option" aria-selected={from + i === cur} ref={from + i === cur ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onMouseMove={() => { if (cur !== from + i) setAt(from + i); }} onClick={h.run}
+    className={`flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 ${from + i === cur ? "bg-brand-500/20 ring-1 ring-inset ring-brand-400/50" : ""}`}>
+    <SetChip k={h.tab} size={30} /><span className="min-w-0 flex-1"><b className="block truncate text-[14px] text-ink-100">{h.title}</b><span className="block truncate text-[12px] text-ink-400">{h.sub}</span></span>
+    {from + i === cur && <kbd className="hidden rounded border border-ink-600 px-1.5 py-0.5 font-mono text-[10.5px] text-ink-300 sm:block">Enter</kbd>}</li>)}</>;
   return (
-    <div className="hidden flex-col gap-1.5 lg:flex">
-      <label className="flex flex-col gap-1.5"><span className="label">Find a setting</span>
-        <span className="relative flex">
-          <input type="text" inputMode="search" autoComplete="off" className="input py-2 pr-8 text-sm" placeholder="e.g. WhatsApp, badge" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); if (e.key === "Enter" && hits[0]) { e.preventDefault(); go(hits[0][0], hits[0][3] || hits[0][1]); } }} />
-          {q && <button type="button" aria-label="Clear the search" className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-ink-400 hover:bg-ink-800 hover:text-ink-100" onClick={() => setQ("")}>×</button>}
-        </span>
-      </label>
-      {words.length > 0 && <div className="flex flex-col gap-0.5" role="list" aria-label="Matching settings">
-        {hits.map(([t, title, , find]) => <button key={t + title} type="button" role="listitem" onClick={() => go(t, find || title)} className="flex flex-col rounded-lg px-2 py-1.5 text-left transition hover:bg-ink-800">
-          <span className="text-[13px] font-semibold text-ink-100">{title}</span><span className="text-[11px] text-ink-400">{label(t)}{t === tab ? " · this tab" : ""}</span></button>)}
-        {!hits.length && <span className="hint px-2">No section is listed under those words.</span>}
+    <div className="flex flex-col gap-1.5" data-settings-find>
+      <button type="button" className="input flex items-center gap-2 py-2 text-left text-sm text-ink-400 hover:border-ink-500" aria-haspopup="dialog" aria-keyshortcuts="/" onClick={() => { setTyped(""); setAt(0); setOpen(true); }}>
+        <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4" /></svg>
+        <span className="flex-1">Find a setting</span><kbd className="hidden rounded border border-ink-600 px-1.5 font-mono text-[11px] lg:block">/</kbd></button>
+      {q && tab !== "overview" && <div className="flex flex-col gap-1 rounded-xl border border-brand-400/40 bg-brand-500/10 px-2.5 py-2">
+        <span className="flex items-center gap-2 text-[12.5px] text-ink-100"><span className="min-w-0 flex-1 truncate">Showing “{q}”</span><button type="button" className="shrink-0 font-semibold underline" onClick={() => setQ("")}>Show all</button></span>
+        <span className="hint" role="status">{note}</span></div>}
+      {open && <div className="fixed inset-0 z-[70] flex items-start justify-center bg-ink-950/60 p-3 backdrop-blur-md sm:p-6 sm:pt-[12vh]" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <div role="dialog" aria-modal="true" aria-label="Find a setting" className="flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-ink-600 bg-ink-900/95 shadow-2xl" onKeyDown={onKey}>
+          <div className="flex items-center gap-3 border-b border-ink-700 px-4 py-3.5">
+            <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0 text-ink-400"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4" /></svg>
+            <input autoFocus type="text" inputMode="search" autoComplete="off" role="combobox" aria-expanded="true" aria-controls="set-find-list" aria-label="Find a setting" className="min-w-0 flex-1 bg-transparent text-lg text-ink-100 outline-none placeholder:text-ink-500" placeholder="A setting, or a section" value={typed} onChange={(e) => { setTyped(e.target.value); setAt(0); }} />
+            <button type="button" className="rounded border border-ink-600 px-1.5 py-0.5 font-mono text-[10.5px] text-ink-300" onClick={() => setOpen(false)}>Esc</button>
+          </div>
+          <ul id="set-find-list" role="listbox" aria-label="Results" className="scroll-thin flex flex-col gap-0.5 overflow-y-auto p-2">
+            {setHits.length > 0 && <li role="presentation" className="px-2.5 pb-1 pt-2 text-[11px] font-bold text-ink-400">Settings</li>}
+            <Rows rows={setHits} from={0} />
+            {secHits.length > 0 && <li role="presentation" className="px-2.5 pb-1 pt-2 text-[11px] font-bold text-ink-400">{tw.length ? "Sections" : "Jump to a section"}</li>}
+            <Rows rows={secHits} from={setHits.length} />
+            {!list.length && <li role="presentation" className="px-3 py-6 text-center text-sm text-ink-300">Nothing is listed under those words. Try one word, such as “logo” or “PIN”.</li>}
+          </ul>
+          <div className="hidden items-center gap-4 border-t border-ink-700 px-4 py-2.5 text-[11.5px] text-ink-400 sm:flex"><span>↑ ↓ to move</span><span>Enter to open</span><span className="ml-auto">{tw.length ? `${setHits.length} setting${setHits.length === 1 ? "" : "s"}, ${secHits.length} section${secHits.length === 1 ? "" : "s"}` : `${secHits.length} sections`}</span></div>
+        </div>
       </div>}
-      <span className="hint min-h-[1rem] px-2" role="status">{note}</span>
     </div>
   );
 }

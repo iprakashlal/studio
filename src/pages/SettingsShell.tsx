@@ -17,6 +17,7 @@ export const SUB_TABS = ["social", "login"];
 export const SET_ICONS: Record<string, string> = {
   overview: "M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   history: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
+  all: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   pdefs: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   roles: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   social: "M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM17.2 6.8h.01",
@@ -34,13 +35,13 @@ export const SET_ICONS: Record<string, string> = {
 };
 /** The groups the sections are listed in, in order, and each section's own colour. A section not named here goes last. */
 export const SET_GROUPS: [name: string, tabs: string[]][] = [
-  ["", ["overview"]],
+  ["", ["overview", "all"]],
   ["Studio", ["general", "customize", "login", "roles"]],
   ["Connections", ["social", "ai", "hostings", "dbm"]],
   ["Websites", ["design", "themes", "pdefs"]],
   ["System", ["update", "history", "migration", "help"]],
 ];
-export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea" };
+export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea", all: "#0f766e" };
 export const setHref = (k: string) => "#/settings" + (k === "overview" ? "" : "/" + k);
 
 /** A section's mark: its icon in white on its own colour. */
@@ -79,7 +80,7 @@ const SET_ABOUT: Record<string, string> = {
   general: "WhatsApp, header links, dashboard numbers and your account", customize: "Name, logo, colours, layout and background", login: "The sign-in email, PIN and who may sign in",
   roles: "People, their roles and what each role may do", social: "Instagram photos and signing in with Google", ai: "The engine that writes, reads and draws", hostings: "Hosting accounts and where each site lives",
   dbm: "Every record the Studio keeps, by kind", design: "The DIY Studio page: questions, look, payments", themes: "The shareable theme gallery", pdefs: "Emails, policies, payments and menus every new project starts with",
-  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo",
+  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo", all: "Every setting in one list, with a filter",
 };
 type Check = { level: "need" | "worth" | "good"; title: string; why: string; tab: string; act: string };
 const ENGINES: Record<string, string> = { system: "Picaffectz system", cloudflare: "Cloudflare AI", custom: "Your own AI key" };
@@ -123,7 +124,7 @@ export function SettingsHome({ tabs, index, hosted, api, scope, people: peopleIn
     return SET_ABOUT[k] || "";
   };
   const upd = need.filter((c) => c.tab === "update").length;
-  const tiles = groupTabs(tabs).flatMap(([, ts]) => ts).filter(([k]) => k !== "overview");
+  const tiles = groupTabs(tabs).flatMap(([, ts]) => ts).filter(([k]) => k !== "overview" && k !== "all");
   const Row = ({ c }: { c: Check }) => <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-ink-700 px-3.5 py-3">
     <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.level === "need" ? "#ef4444" : "#f59e0b", boxShadow: `0 0 0 4px ${c.level === "need" ? "#ef444433" : "#f59e0b33"}` }} />
     <span className="min-w-0 flex-1 basis-56"><b className="block text-[14px] text-ink-100">{c.title}</b><span className="text-[12.5px] text-ink-300">{c.why}</span></span>
@@ -150,7 +151,7 @@ export function SettingsHome({ tabs, index, hosted, api, scope, people: peopleIn
       {/* A phone: the sections as grouped rows, each with how it stands. Wider: the board below. */}
       <div className="flex flex-col gap-3 sm:hidden" aria-label="Settings sections">
         {groupTabs(tabs.filter(([k]) => k !== "overview")).map(([name, ts]) => <div key={name} className="flex flex-col gap-1.5">
-          <h3 className="px-2 text-[11.5px] font-bold text-ink-400">{name}</h3>
+          {name && <h3 className="px-2 text-[11.5px] font-bold text-ink-400">{name}</h3>}
           <ul className="card flex flex-col divide-y divide-ink-700 overflow-hidden p-0">
             {ts.map(([k, l]) => <li key={k}><a href={setHref(k)} className="flex min-h-[3.25rem] items-center gap-3 px-3 py-2 active:bg-ink-800">
               <SetChip k={k} size={30} />
@@ -248,6 +249,93 @@ export function SettingsHistory({ studio, onIndex, load }: { studio: Studio; onI
         <button type="button" className="btn btn-pri" disabled={busy || !plan?.undo.length} onClick={restore}>{busy ? "Working…" : "Put settings back to then"}</button>
         <p className="hint">You are asked before anything changes, and the restore is listed here so it can be undone. The last 80 changes are kept.</p>
       </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ All settings: one dense list */
+
+/** A line of the find index (Workspace's SET_INDEX): the section, the setting's title, other words for it, the word that finds its card. */
+export type SetRow = [tab: string, title: string, words: string, find?: string];
+/** Asks the find box to open a setting: its section, with the cards that aren't about it put away. */
+export const openSetting = (tab: string, find: string) => dispatchEvent(new CustomEvent("settings:find", { detail: { tab, find } }));
+/** Which recorded part (lib/history.ts) a listed setting belongs to, for its "Changed" column. */
+const HIST_OF: Record<string, string> = { "customize|Studio name & logo": "brand", "pdefs|“Powered by” badge": "badge", "pdefs|Site Studio Menu": "menus", "pdefs|Project defaults": "pdefs", "ai|AI engine": "ai", "general|Dashboard numbers": "dash" };
+
+/** Settings → All settings. Every setting in one list: where it lives, how it stands where the Studio knows, and when it last
+ *  changed where History records it. Filter by typing or by group; move with the arrow keys (or J and K), Enter opens. */
+export function SettingsAll({ tabs, rows, index, studio, load }: { tabs: [string, string][]; rows: SetRow[]; index: StudioIndex; studio?: Studio; load?: () => Promise<History> }) {
+  const st = useUpdateStatus(), b = useBrand();
+  const [q, setQ] = useState(""), [group, setGroup] = useState("all"), [at, setAt] = useState(0), [hist, setHist] = useState<History | null>(null);
+  useEffect(() => { (load ? load() : studio ? studio.loadHistory() : Promise.resolve(null)).then(setHist).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = (k: string) => tabs.find((t) => t[0] === k)?.[1] || "";
+  const groups = groupTabs(tabs).filter(([n]) => n);
+  const groupOf = (k: string) => groups.find(([, ts]) => ts.some((t) => t[0] === k))?.[0] || "";
+  const pub = index.projects.filter((p) => p.publish || p.host).length, pend = st.dbs.filter((d) => d.state === "pending").length;
+  const layout = UI_LAYOUTS.find(([k]) => k === (b.layout || "classic"))?.[1] || "Classic";
+  /** How a setting stands, where the Studio knows without asking anything; "" where it doesn't. */
+  const now = (tab: string, title: string): [string, "" | "ok" | "warn"] => {
+    if (tab === "customize" && title.startsWith("Studio name")) return [`${b.name} · ${layout} · ${b.mode === "light" ? "Light" : "Dark"}`, ""];
+    if (tab === "ai" && title === "AI engine") return [ENGINES[index.ai?.engine || "cloudflare"] || "", ""];
+    if (tab === "hostings" && title.startsWith("Sites")) return [pub ? `${pub} published` : "None published", ""];
+    if (tab === "update" && title === "Studio updates") return st.studio === "pending" ? ["Update waiting", "warn"] : st.studio === "current" ? ["Up to date", "ok"] : ["", ""];
+    if (tab === "update" && title === "Update everything") return pend ? [`${pend} database${pend === 1 ? "" : "s"} behind`, "warn"] : st.dbs.length ? ["Databases up to date", "ok"] : ["", ""];
+    if (tab === "pdefs" && title.includes("badge")) return [index.badge ? "Set" : "Standard", ""];
+    return ["", ""];
+  };
+  const changed = (tab: string, title: string) => { const key = HIST_OF[tab + "|" + title]; const c = key ? hist?.changes.find((x) => x.key === key) : undefined; return c ? { at: c.at, who: c.who } : null; };
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  // in the menu's order, a section's settings together
+  const order = groupTabs(tabs).flatMap(([, ts]) => ts.map((t) => t[0]));
+  const mine = rows.filter(([t]) => label(t)).map((r, i) => [r, i] as const).sort((a, b) => order.indexOf(a[0][0]) - order.indexOf(b[0][0]) || a[1] - b[1]).map(([r]) => r);
+  const list = mine.filter(([t, title, extra]) => (group === "all" || (group === "changed" ? !!changed(t, title) : groupOf(t) === group)) && words.every((w) => `${title} ${extra} ${label(t)}`.toLowerCase().includes(w)));
+  const cur = Math.min(at, Math.max(0, list.length - 1)), sel = list[cur];
+  const open = (r: SetRow) => openSetting(r[0], r[3] || r[1]);
+  const onKey = (e: React.KeyboardEvent) => {
+    const typing = (e.target as HTMLElement).tagName === "INPUT";
+    if (e.key === "ArrowDown" || (!typing && e.key.toLowerCase() === "j")) { e.preventDefault(); setAt(Math.min(list.length - 1, cur + 1)); }
+    else if (e.key === "ArrowUp" || (!typing && e.key.toLowerCase() === "k")) { e.preventDefault(); setAt(Math.max(0, cur - 1)); }
+    else if (e.key === "Enter" && sel) { e.preventDefault(); open(sel); }
+  };
+  const when = (t: number) => `${dayOf(t)}, ${timeOf(t)}`;
+  const chips: [string, string, number][] = [["all", "All", mine.length], ...groups.map(([n]) => [n, n, mine.filter(([t]) => groupOf(t) === n).length] as [string, string, number]), ...(hist ? [["changed", "Changed lately", mine.filter(([t, title]) => !!changed(t, title)).length] as [string, string, number]] : [])];
+  let lastSec = "";
+  return (
+    <div className="card flex min-w-0 flex-col overflow-hidden p-0" data-settings-all onKeyDown={onKey}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-ink-700 px-4 py-3">
+        <h2 className="mr-1 text-[15px] font-extrabold text-ink-100">All settings <span className="font-normal text-ink-400">{list.length}</span></h2>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">{chips.map(([k, l, n]) => <button key={k} type="button" role="radio" aria-checked={group === k} onClick={() => { setGroup(k); setAt(0); }} className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold ${group === k ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`}>{l} <span className="font-normal text-ink-400">{n}</span></button>)}</div>
+        <input type="text" inputMode="search" autoComplete="off" aria-label="Filter the list" placeholder="Filter" className="input ml-auto w-full py-1.5 text-sm sm:w-48" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
+      </div>
+      <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="min-w-0" role="listbox" aria-label="Settings" tabIndex={0}>
+          <div aria-hidden className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_7.5rem] gap-3 border-b border-ink-700 px-4 py-1.5 text-[11px] font-bold text-ink-400 sm:grid"><span>Setting</span><span>Now</span><span className="text-right">Changed</span></div>
+          {list.map((r, i) => { const [t, title] = r, [val, tone] = now(t, title), ch = changed(t, title), head = t !== lastSec; lastSec = t;
+            return <div key={t + title} role="presentation">
+              {head && <div className="flex items-center gap-2 border-b border-ink-800 bg-ink-950/40 px-4 py-1.5 text-[11.5px] font-bold text-ink-300"><SetChip k={t} size={18} />{label(t)}</div>}
+              <div role="option" aria-selected={i === cur} ref={i === cur && at ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onClick={() => setAt(i)} onDoubleClick={() => open(r)}
+                className={`grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-ink-800 px-4 py-2 text-[13px] sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_7.5rem] ${i === cur ? "bg-brand-500/15 shadow-[inset_2px_0_0_rgb(var(--brand-400,128_153_255))]" : "hover:bg-ink-800/60"}`}>
+                <span className="truncate font-semibold text-ink-100">{title}</span>
+                <span className={`hidden truncate font-mono text-[11.5px] sm:block ${tone === "warn" ? "text-amber-300" : tone === "ok" ? "text-emerald-300" : "text-ink-300"}`}>{val || "—"}</span>
+                <span className="hidden truncate text-right text-[11.5px] text-ink-400 sm:block">{ch ? dayOf(ch.at) : ""}</span>
+                <button type="button" className="text-[12px] font-semibold text-brand-300 underline sm:hidden" onClick={(e) => { e.stopPropagation(); open(r); }}>Open</button>
+              </div></div>; })}
+          {!list.length && <p className="px-4 py-8 text-center text-sm text-ink-300">No setting is listed under that. Clear the filter, or choose All.</p>}
+        </div>
+        <aside className="hidden border-l border-ink-700 bg-ink-950/30 lg:block" aria-label="The chosen setting"><div className="sticky top-4 flex flex-col gap-3 p-4">
+          {sel ? <>
+            <span className="flex items-center gap-2 text-[12px] font-bold text-ink-300"><SetChip k={sel[0]} size={20} />{label(sel[0])}</span>
+            <h3 className="text-lg font-extrabold leading-tight text-ink-100">{sel[1]}</h3>
+            <dl className="flex flex-col divide-y divide-ink-700 text-[13px]">
+              <div className="flex gap-3 py-2"><dt className="w-20 shrink-0 text-ink-400">Now</dt><dd className="min-w-0 break-words text-ink-100">{now(sel[0], sel[1])[0] || "Shown in its section"}</dd></div>
+              <div className="flex gap-3 py-2"><dt className="w-20 shrink-0 text-ink-400">Changed</dt><dd className="min-w-0 text-ink-100">{(() => { const c = changed(sel[0], sel[1]); return c ? `${when(c.at)}${c.who ? " · " + c.who : ""}` : HIST_OF[sel[0] + "|" + sel[1]] ? "Not since History began" : "Not recorded for this setting"; })()}</dd></div>
+              <div className="flex gap-3 py-2"><dt className="w-20 shrink-0 text-ink-400">Found by</dt><dd className="min-w-0 break-words text-ink-300">{sel[2].split(/\s+/).slice(0, 9).join(", ")}</dd></div>
+            </dl>
+            <button type="button" className="btn btn-pri" onClick={() => open(sel)}>Open this setting</button>
+            <p className="hint">↑ ↓ or J K to move · Enter to open · double-click a row</p>
+          </> : <p className="text-sm text-ink-300">Choose a setting to see where it lives.</p>}
+        </div></aside>
+      </div>
     </div>
   );
 }

@@ -38,7 +38,7 @@ import { NetlifyAccount } from "./HostDialog";
 import { GitHubPublishAccount } from "./GitHubAccount";
 import { HostFold, SetupAccounts } from "./SetupAccounts";
 import { ghPublish } from "../lib/ghpublish";
-import { Field, Logo, Toggle, Skel, SkelDashboard, SkelEditor, SkelHome, SkelRows, SkelSettings, lastView, useToast, Dock } from "../ui/kit";
+import { Field, Logo, Toggle, Skel, SkelDashboard, SkelEditor, SkelHome, SkelRows, SkelSettings, SkelSettingsBody, lastView, useToast, Dock } from "../ui/kit";
 import { accentFromImage, applyTint, SCHEMES, tintPalette } from "../lib/tint";
 import { setCurrentMenus } from "../lib/menus";
 import { setCurrentPdefs } from "../lib/projdefaults";
@@ -244,7 +244,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   if (!ready) { const note = index ? (client === undefined ? "Checking what your role shows" : "Getting your websites' addresses") : [repo.demo ? "Starting the demo" : "Unlocking your publishing token on this device", repo.demo ? "Loading the sample projects" : "Reading your projects", "Preparing the dashboard"][Math.min(2, bootAt)];
     // The loading shape follows the screen that is opening.
     if (projectId) return <SkelEditor note={note} />;
-    return <>{header}{isHome ? <SkelHome note={note} /> : route.startsWith("settings") ? <SkelSettings note={note} /> : <SkelDashboard note={note} />}</>;
+    return <>{header}{isHome ? <SkelHome note={note} /> : route.startsWith("settings") ? <SkelSettings note={note} tab={route.split("/")[1] || "overview"} /> : <SkelDashboard note={note} />}</>;
   }
   // The Projects page's layout, remembered for the next loading shape.
   if (index.dash?.view !== lastView.get() && (index.dash?.view || "cards") !== lastView.get()) lastView.set(index.dash?.view || "cards");
@@ -304,7 +304,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // Website flows: the journeys of each website type (Administrators).
     if (here === "flows") return shell(<SettingsFlows studio={studio} index={index} onIndex={setIndex} />);
     if (tab === "overview") return shell(<SettingsHome tabs={tabList} index={index} hosted={!!index.hosted?.siteId} api={role.api} scope={role.scope} />);
-    if (client === undefined && tab !== "general") return shell(<SkelRows n={3} label="Loading settings" />);
+    if (client === undefined && tab !== "general") return shell(<SkelSettingsBody tab={tab} />);
     // AI: the Studio's engine and (when DIY Studio is offered) the AI choices of DIY Studio, kept in this one place.
     if (tab === "ai") return shell(<><FoldAll /><FoldCards scope="ai">{showDesign
       ? <DesignLookTab session={session} studio={studio} index={index} onIndex={setIndex} part="ai" lead={<AiEngineCard studio={studio} index={index} onIndex={setIndex} />} />

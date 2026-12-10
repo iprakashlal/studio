@@ -9,7 +9,7 @@ import { cfCall } from "../lib/cfdb";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { HIST_KEYS, canUndo, restorePlan, type Change, type History } from "../lib/history";
 import { explain } from "../lib/repo";
-import { useConfirm, useToast } from "../ui/kit";
+import { Skel, useConfirm, useToast } from "../ui/kit";
 
 /** Parts of General, listed under it in the phone's section menu. */
 export const SUB_TABS = ["social", "login"];
@@ -223,7 +223,7 @@ export function SettingsHistory({ studio, onIndex, load }: { studio: Studio; onI
         <h2 className="text-lg font-extrabold text-ink-100">What changed</h2>
         <p className="text-sm text-ink-300">Changes to the Studio's name and look, the “Powered by” badge, the Site Studio Menu, Project defaults, the AI engine, dashboard numbers and pinned tools, from the day this page was added. Sign-in, people and roles, keys, hosting and DIY Studio settings are not recorded here.</p>
         {err && <p className="text-sm text-amber-200" role="alert">{err}</p>}
-        {!h && !err && <p className="hint" role="status">Reading the history…</p>}
+        {!h && !err && <div role="status" aria-label="Reading the history" className="flex flex-col gap-2"><Skel className="h-3 w-20" /><div className="flex flex-col gap-2 border-l-2 border-ink-700 pl-4">{[0, 1, 2].map((i) => <div key={i} className="flex flex-col gap-2 rounded-xl border border-ink-700 px-3.5 py-3"><div className="flex items-center gap-2.5"><Skel className="h-4 w-40" /><Skel className="h-5 w-12 rounded-full" /><span className="flex-1" /><Skel className="h-3 w-24" /></div><Skel className="h-3 w-1/2" /><Skel className="h-8 w-16 rounded-lg" /></div>)}</div></div>}
         {h && !h.changes.length && <p className="rounded-xl border border-dashed border-ink-600 px-4 py-6 text-center text-sm text-ink-300">Nothing has been changed since this page was added. The next change to one of those settings is listed here, with who made it and what it was before.</p>}
         {days.map(([d, cs]) => <div key={d} className="flex flex-col gap-2">
           <h3 className="text-[12.5px] font-bold text-ink-400">{d}</h3>

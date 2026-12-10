@@ -9,7 +9,7 @@ import { flowFromDefaults, flowToDefaults, isLinked, linkOf, stepLink } from "..
 import { cleanPdefs, secOn, withSeeds, type ProjectDefaults } from "../lib/projdefaults";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
-import { useToast } from "../ui/kit";
+import { SkelSettingsBody, useToast } from "../ui/kit";
 import { FlowCanvas, StepMark } from "./FlowCanvas";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -77,6 +77,8 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const Slot = ({ i }: { i: number }) => <li aria-hidden className={`rounded-lg text-center text-[11.5px] font-semibold transition-all ${drag && over === i ? "my-1 border border-dashed border-brand-400 bg-brand-500/15 py-1.5 text-brand-200" : "h-1.5"}`}>{drag && over === i ? "It goes here" : ""}</li>;
   const half = (e: React.DragEvent, i: number) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? i : i + 1; };
   const onRow = (i: number) => ({ onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); setOver(half(e, i)); }, onDrop: (e: React.DragEvent) => { e.preventDefault(); drop(half(e, i)); } });
+  // Until the Studio's defaults are read the flows can't be shown as sites have them: the page's outline meanwhile.
+  if (!defs) return <SkelSettingsBody tab="flows" label="Reading the flows" />;
   const SplitBlock = ({ s: sp, i }: { s: FlowStep; i: number }) => {
     const when = sp.when || "", other = CONDS[when][1];
     const Side = ({ side, title }: { side: "yes" | "no"; title: string }) => { const mine = sp[side] || [], can = [...flow.steps.filter((x) => !isSplit(x)).map((x) => x.k), ...spare, ...(sp[side === "yes" ? "no" : "yes"] || []).map((x) => x.k)].filter((k, n, a) => a.indexOf(k) === n && !mine.some((x) => x.k === k));

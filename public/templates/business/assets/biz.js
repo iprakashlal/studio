@@ -682,7 +682,8 @@ function video() {
 /** The footer's link that reopens the consent choices (while the banner is on). */
 /* Legal & privacy: the privacy policy's address, and the words of the consent tick box on forms (content.privacy). */
 const policyUrl = () => { const K = C.consent || {}; if (safeUrl(K.policyUrl)) return safeUrl(K.policyUrl); const L = spList(), p = L.find((x) => x.id === K.policyPage) || L.find((x) => x.id === "pg-privacy" || /privacy/i.test(String(x.title || ""))); return p ? spHref(p) : ""; };
-const consentWords = (own) => String(own || "").trim() || ((C.privacy || {}).formConsent === false ? "" : String((C.privacy || {}).formText || "").trim() || "I agree to my details being used to respond to me, as described in the Privacy policy.");
+/* (switched off under Form consent: no tick box at all, whatever wording a form has of its own) */
+const consentWords = (own) => (C.privacy || {}).formConsent === false ? "" : String(own || "").trim() || String((C.privacy || {}).formText || "").trim() || "I agree to my details being used to respond to me, as described in the Privacy policy.";
 const ckOn = () => !!(C.consent && C.consent.on && C.consent.footerLink !== false);
 /* Regional languages (assets/lang.js): the chosen language is put into the content before the page is drawn, then
    the page's fixed wording is translated and the language switcher added. */

@@ -995,7 +995,7 @@ export function legalCategory(): Category {
         { t: "toggle", path: "privacy.formConsent", label: "Ask visitors to agree before they send a form or place an order", def: true },
         { t: "when", path: "privacy.formConsent", not: "false", fields: [
           { t: "text", path: "privacy.formText", label: "Words next to the tick box", ph: "I agree to my details being used to respond to me, as described in the Privacy policy." },
-          { t: "note", text: "A tick box, never ticked in advance, is added to the enquiry or booking form and to the checkout, with a link to your privacy policy. The entry is saved with the words the visitor agreed to and the time. A form that already has its own consent text keeps that text." }] },
+          { t: "note", text: "A tick box, never ticked in advance, is added to the enquiry or booking form and to the checkout, with a link to your privacy policy. The entry is saved with the words the visitor agreed to and the time. A form that already has its own consent text keeps that text. Switched off, no form on the site shows a tick box, whatever text it has." }] },
       ] },
       { title: "Before consent", fields: [
         g2({ t: "toggle", path: "privacy.blockFonts", label: "Load Google Fonts only after consent" }, { t: "toggle", path: "privacy.blockMaps", label: "Load Google Maps only after consent or a tap" }),

@@ -28,6 +28,7 @@ import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
+import { SettingsFlows } from "./SettingsFlows";
 import { SetChip, SettingsAll, SettingsMap, SettingsHistory, SettingsHome, SettingsMenu, setHref } from "./SettingsShell";
 import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
@@ -280,8 +281,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // "social" and "login" are parts of General: they are listed under it, set in a little
     // Tabs a role may be given in Role Management (Settings group); the rest stay with Administrators.
     const PRIV_TAB: Record<string, string> = { hostings: "hostings", migration: "migration", roles: "roles", dbm: "dbm" };
-    const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs", "history"].includes(k));
-    const tabList = ([["overview", "Overview"], ["all", "All settings"], ["map", "Studio map"], ["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ["history", "History"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs", "history", "flows"].includes(k));
+    const tabList = ([["overview", "Overview"], ["all", "All settings"], ["map", "Studio map"], ["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["flows", "Website flows"], ["update", "Updates"], ["history", "History"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -300,6 +301,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     if (here === "history") return shell(<SettingsHistory studio={studio} onIndex={setIndex} />);
     if (tab === "all") return shell(<SettingsAll tabs={tabList} rows={SET_INDEX} index={index} studio={adminTab("history") ? studio : undefined} />);
     if (tab === "map") return shell(<SettingsMap tabs={tabList} index={index} hosted={!!index.hosted?.siteId} />);
+    // Website flows: the journeys of each website type (Administrators).
+    if (here === "flows") return shell(<SettingsFlows studio={studio} index={index} onIndex={setIndex} />);
     if (tab === "overview") return shell(<SettingsHome tabs={tabList} index={index} hosted={!!index.hosted?.siteId} api={role.api} scope={role.scope} />);
     if (client === undefined && tab !== "general") return shell(<SkelRows n={3} label="Loading settings" />);
     // AI: the Studio's engine and (when DIY Studio is offered) the AI choices of DIY Studio, kept in this one place.
@@ -453,6 +456,7 @@ export const SET_INDEX: [tab: string, title: string, words: string, find?: strin
   ["update", "Studio updates", "update version push live sites database worker latest", "update"],
   ["migration", "Move the Studio", "migration migrate move github cloudflare supabase files where runs", "Studio"],
   ["map", "Studio map", "map diagram depends dependency uses what breaks connections picture", "Studio map"],
+  ["flows", "Website flows", "flow journey steps order condition purchase checkout account enquiry booking drag drop store restaurant events", "The steps"],
   ["history", "What changed", "history changes undo revert restore back in time who when log", "What changed"],
   ["history", "Go back in time", "restore settings earlier date undo all", "Go back in time"],
   ["help", "Guided tours", "help tour guide walkthrough how"],
@@ -468,7 +472,7 @@ export function SettingsFind({ tab, tabs }: { tab: string; tabs: [string, string
     const w = q.toLowerCase().split(/\s+/).filter(Boolean);
     const apply = () => {
       // (Overview is tiles, not settings: nothing is put away there)
-      const all = cards(); if (!w.length || tab === "overview" || tab === "all" || tab === "map") { clear(); setNote(""); return; }
+      const all = cards(); if (!w.length || tab === "overview" || tab === "all" || tab === "map" || tab === "flows") { clear(); setNote(""); return; }
       const on = all.filter((c) => w.every((x) => (c.textContent || "").toLowerCase().includes(x)));
       // nothing on this tab mentions it: the tab is left whole (the list above says where it is)
       all.forEach((c) => c.toggleAttribute("data-find-hide", !!on.length && !on.includes(c)));
@@ -514,7 +518,7 @@ export function SettingsFind({ tab, tabs }: { tab: string; tabs: [string, string
       <button type="button" className="input flex items-center gap-2 py-2 text-left text-sm text-ink-400 hover:border-ink-500" aria-haspopup="dialog" aria-keyshortcuts="/" onClick={() => { setTyped(""); setAt(0); setOpen(true); }}>
         <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4" /></svg>
         <span className="flex-1">Find a setting</span><kbd className="hidden rounded border border-ink-600 px-1.5 font-mono text-[11px] lg:block">/</kbd></button>
-      {q && tab !== "overview" && tab !== "all" && tab !== "map" && <div className="flex flex-col gap-1 rounded-xl border border-brand-400/40 bg-brand-500/10 px-2.5 py-2">
+      {q && tab !== "overview" && tab !== "all" && tab !== "map" && tab !== "flows" && <div className="flex flex-col gap-1 rounded-xl border border-brand-400/40 bg-brand-500/10 px-2.5 py-2">
         <span className="flex items-center gap-2 text-[12.5px] text-ink-100"><span className="min-w-0 flex-1 truncate">Showing “{q}”</span><button type="button" className="shrink-0 font-semibold underline" onClick={() => setQ("")}>Show all</button></span>
         <span className="hint" role="status">{note}</span></div>}
       {open && <div className="fixed inset-0 z-[70] flex items-start justify-center bg-ink-950/60 p-3 backdrop-blur-md sm:p-6 sm:pt-[12vh]" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>

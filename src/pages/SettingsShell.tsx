@@ -17,6 +17,7 @@ export const SUB_TABS = ["social", "login"];
 export const SET_ICONS: Record<string, string> = {
   overview: "M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   history: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
+  flows: "M5 4h5v5H5zM14 15h5v5h-5zM7.5 9v4a3 3 0 003 3H14M14 6.5h2.500a2.500 2.500 0 012.500 2.500V11",
   all: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   map: "M6 8a2 2 0 100-4 2 2 0 000 4zM18 8a2 2 0 100-4 2 2 0 000 4zM12 20a2 2 0 100-4 2 2 0 000 4zM7.7 7.2l3.3 9M16.3 7.2l-3.3 9M8 6h8",
   live: "M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.600-3.8-5.600-3.8-9S9.500 5.600 12 3z",
@@ -40,10 +41,10 @@ export const SET_GROUPS: [name: string, tabs: string[]][] = [
   ["", ["overview", "all", "map"]],
   ["Studio", ["general", "customize", "login", "roles"]],
   ["Connections", ["social", "ai", "hostings", "dbm"]],
-  ["Websites", ["design", "themes", "pdefs"]],
+  ["Websites", ["design", "themes", "pdefs", "flows"]],
   ["System", ["update", "history", "migration", "help"]],
 ];
-export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea", all: "#0f766e", map: "#be185d", live: "#16a34a" };
+export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea", flows: "#c026d3", all: "#0f766e", map: "#be185d", live: "#16a34a" };
 export const setHref = (k: string) => "#/settings" + (k === "overview" ? "" : "/" + k);
 
 /** A section's mark: its icon in white on its own colour. */
@@ -82,7 +83,7 @@ const SET_ABOUT: Record<string, string> = {
   general: "WhatsApp, header links, dashboard numbers and your account", customize: "Name, logo, colours, layout and background", login: "The sign-in email, PIN and who may sign in",
   roles: "People, their roles and what each role may do", social: "Instagram photos and signing in with Google", ai: "The engine that writes, reads and draws", hostings: "Hosting accounts and where each site lives",
   dbm: "Every record the Studio keeps, by kind", design: "The DIY Studio page: questions, look, payments", themes: "The shareable theme gallery", pdefs: "Emails, policies, payments and menus every new project starts with",
-  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo", all: "Every setting in one list, with a filter", map: "The Studio and what it depends on, as a picture",
+  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo", flows: "The journey of each website type: purchase, account, enquiry, booking", all: "Every setting in one list, with a filter", map: "The Studio and what it depends on, as a picture",
 };
 type Check = { level: "need" | "worth" | "good"; title: string; why: string; tab: string; act: string };
 const ENGINES: Record<string, string> = { system: "Picaffectz system", cloudflare: "Cloudflare AI", custom: "Your own AI key" };

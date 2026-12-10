@@ -1,0 +1,103 @@
+// Settings → Website flows. For each website type, the journeys a visitor takes (lib/flows.ts): pick a ready-made flow or
+// arrange the steps yourself (drag a row, or use its arrows), say when a step applies, and walk a pretend visitor through.
+// The rules a flow must keep are checked as you go, and a flow that breaks one can't be saved.
+import { useMemo, useState } from "react";
+import { FLOW_KINDS, FLOW_KIND_LABEL, JOURNEY_LABEL, KIND_JOURNEYS, STEPS, CONDS, checks, cleanFlows, condsFor, flowOf, recipes, runFlow, stepsFor, type Flow, type FlowKind, type Flows, type Journey } from "../lib/flows";
+import type { Studio, StudioIndex } from "../lib/studio";
+import { explain } from "../lib/repo";
+import { useToast } from "../ui/kit";
+
+const ICON: Record<string, string> = {
+  cart: "M4 5h2l2 10h9l2-7H7M9 19h.01M17 19h.01", plus: "M12 5v14M5 12h14", user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0", ask: "M4 5h16v11H9l-5 4zM9 9.5h6M9 12.5h3", pin: "M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.800 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4z",
+  note: "M6 3h9l4 4v14H6zM9 12h7M9 16h5", shield: "M12 3l7 3v6c0 4.400-3 7.400-7 9-4-1.600-7-4.600-7-9V6zM9 12l2 2 4-4", pay: "M3 7h18v11H3zM3 11h18M7 15h3", ok: "M5 12.5l4.5 4.500L19 7.500", bell: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
+  mail: "M4 6h16v12H4zM4 7l8 6 8-6", wait: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2", pick: "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z",
+};
+const HUE: Record<string, string> = { pay: "#059669", tellme: "#d97706", mailcust: "#db2777", signin: "#7c3aed", code: "#7c3aed", verify: "#7c3aed", thanks: "#16a34a", confirm: "#16a34a", remind: "#0891b2", spam: "#64748b", consent: "#64748b" };
+function StepMark({ j, k, size = 28 }: { j: Journey; k: string; size?: number }) {
+  return <span aria-hidden className="grid shrink-0 place-items-center rounded-lg text-white" style={{ width: size, height: size, background: HUE[k] || "#4f5fe8" }}><svg width={size * 0.58} height={size * 0.58} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[STEPS[j][k]?.[2]] || ICON.ok} /></svg></span>;
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
+  const toast = useToast();
+  const saved = useMemo(() => cleanFlows(index.flows), [index.flows]);
+  const [work, setWork] = useState<Flows>(saved), [kind, setKind] = useState<FlowKind>("store"), [jRaw, setJ] = useState<Journey>("purchase"), [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState<{ k: string; from: "list" | "box" } | null>(null), [over, setOver] = useState(-1), [facts, setFacts] = useState<string[]>([]);
+  const j = KIND_JOURNEYS[kind].includes(jRaw) ? jRaw : KIND_JOURNEYS[kind][0];
+  const flow = flowOf(work, kind, j), list = checks(kind, j, flow), good = list.every((c) => c.ok);
+  const set = (f: Flow) => setWork((w) => ({ ...w, [kind]: { ...(w[kind] || {}), [j]: f } }));
+  const L = (k: string) => STEPS[j][k][0];
+  const spare = stepsFor(kind, j).filter((k) => !flow.steps.some((s) => s.k === k)), conds = condsFor(kind, j);
+  const move = (k: string, to: number) => { const rest = flow.steps.filter((s) => s.k !== k), cur = flow.steps.find((s) => s.k === k) || { k }; rest.splice(Math.max(0, Math.min(rest.length, to)), 0, cur); set({ steps: rest }); };
+  const drop = (i: number) => { if (drag) { const at = flow.steps.findIndex((s) => s.k === drag.k); move(drag.k, at >= 0 && at < i ? i - 1 : i); } setDrag(null); setOver(-1); };
+  const dirty = !same(cleanFlows(work), saved);
+  // every flow that was changed must keep its rules, not only the one on screen
+  const broken = FLOW_KINDS.flatMap((k) => KIND_JOURNEYS[k].filter((x) => work[k]?.[x] && !checks(k, x, work[k]![x]!).every((c) => c.ok)).map((x) => `${FLOW_KIND_LABEL[k]} · ${JOURNEY_LABEL[x]}`));
+  const save = async () => {
+    setBusy(true);
+    try { const next = cleanFlows(work); onIndex(await studio.updateIndex((i) => { if (Object.keys(next).length) i.flows = next; else delete i.flows; }, "Update website flows")); toast("Saved. The flows are kept with the Studio's settings."); } catch (e) { toast(explain(e), "bad"); }
+    setBusy(false);
+  };
+  // a pretend visitor: one side of each pair of conditions
+  const pairs = conds.filter((c) => conds.indexOf(CONDS[c][1]) > conds.indexOf(c)).map((c) => [c, CONDS[c][1]] as const);
+  const fact = (a: string, b: string) => (facts.includes(b) ? b : a);
+  const path = runFlow(flow, pairs.map(([a, b]) => fact(a, b)));
+  // Where a dragged step would land is shown as a line between rows. A row takes the drop itself: its top half puts the
+  // step before it, its bottom half after, so there is no thin target to hit.
+  const Slot = ({ i }: { i: number }) => <li aria-hidden className={`rounded-lg text-center text-[11.5px] font-semibold transition-all ${drag && over === i ? "my-1 border border-dashed border-brand-400 bg-brand-500/15 py-1.5 text-brand-200" : "h-1.5"}`}>{drag && over === i ? "It goes here" : ""}</li>;
+  const half = (e: React.DragEvent, i: number) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? i : i + 1; };
+  const onRow = (i: number) => ({ onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); setOver(half(e, i)); }, onDrop: (e: React.DragEvent) => { e.preventDefault(); drop(half(e, i)); } });
+  return (
+    <div className="flex flex-col gap-4" data-settings-flows>
+      <p className="text-sm text-ink-300">The journey a visitor takes on each type of website: buying, an account, an enquiry, a booking. Choose a ready-made flow, or drag the steps into the order you want (or use a step's arrows) and say when a step applies.</p>
+      <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>This is the first step.</b> Flows are saved here with the Studio's settings. Sites don't follow them yet: each website type is connected to its flow in the steps that come next, and until then sites keep working as they do today.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="Website type">{FLOW_KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${kind === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{FLOW_KIND_LABEL[k]}</button>)}</div>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Journey">{KIND_JOURNEYS[kind].map((x) => <button key={x} type="button" role="radio" aria-checked={j === x} onClick={() => setJ(x)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${j === x ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`}>{JOURNEY_LABEL[x]}{work[kind]?.[x] && !same(work[kind]![x], recipes(kind, x)[0].flow) ? " ·" : ""}</button>)}</div>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
+        <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="The steps">
+          <h2 className="text-lg font-extrabold text-ink-100">{FLOW_KIND_LABEL[kind]} · {JOURNEY_LABEL[j]}</h2>
+          <ol className="flex flex-col" aria-label="Steps, in order" onDragOver={(e) => { if (drag && e.target === e.currentTarget) { e.preventDefault(); setOver(flow.steps.length); } }} onDrop={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); drop(flow.steps.length); } }}>
+            <Slot i={0} />
+            {flow.steps.map((s, i) => <li key={s.k} className="contents"><div draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.k); setDrag({ k: s.k, from: "list" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} {...onRow(i)}
+              className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-ink-900 px-3 py-2.5 ${drag?.k === s.k ? "border-brand-400 opacity-50" : s.when ? "border-amber-400/50" : "border-ink-700"}`}>
+              <span aria-hidden title="Drag to move" className="cursor-grab select-none px-0.5 text-ink-500">⋮⋮</span>
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink-800 text-[11.5px] font-bold text-ink-200">{i + 1}</span>
+              <StepMark j={j} k={s.k} />
+              <span className="min-w-0 flex-1 basis-40"><b className="block text-[14px] text-ink-100">{L(s.k)}</b><span className="block text-[12px] text-ink-400">{STEPS[j][s.k][1]}</span></span>
+              {conds.length > 0 && <select aria-label={`When “${L(s.k)}” applies`} className="input w-auto py-1.5 text-[12.5px]" value={s.when || ""} onChange={(e) => set({ steps: flow.steps.map((x) => (x.k === s.k ? (e.target.value ? { k: x.k, when: e.target.value } : { k: x.k }) : x)) })}><option value="">Always</option>{conds.map((c) => <option key={c} value={c}>Only when {CONDS[c][0]}</option>)}</select>}
+              <span className="flex shrink-0 gap-1">
+                <button type="button" className="btn btn-sm px-2" aria-label={`Move “${L(s.k)}” up`} disabled={i === 0} onClick={() => move(s.k, i - 1)}>↑</button>
+                <button type="button" className="btn btn-sm px-2" aria-label={`Move “${L(s.k)}” down`} disabled={i === flow.steps.length - 1} onClick={() => move(s.k, i + 1)}>↓</button>
+                <button type="button" className="btn btn-sm px-2" aria-label={`Take “${L(s.k)}” out`} onClick={() => set({ steps: flow.steps.filter((x) => x.k !== s.k) })}>×</button>
+              </span>
+            </div><ol className="contents"><Slot i={i + 1} /></ol></li>)}
+          </ol>
+          {spare.length > 0 && <div className="flex flex-col gap-2 border-t border-ink-700 pt-3"><h3 className="text-[13px] font-extrabold text-ink-100">Steps not in this flow <span className="font-normal text-ink-400">drag one in, or press it to add it at the end</span></h3>
+            <div className="flex flex-wrap gap-2">{spare.map((k) => <div key={k} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set({ steps: [...flow.steps, { k }] }); } }} draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", k); setDrag({ k, from: "box" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} onClick={() => set({ steps: [...flow.steps, { k }] })}
+              className="flex cursor-grab select-none items-center gap-2 rounded-xl border border-dashed border-ink-600 px-2.5 py-1.5 text-[13px] font-semibold text-ink-200 hover:border-brand-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400" title={STEPS[j][k][1]}><StepMark j={j} k={k} size={22} />{L(k)}</div>)}</div></div>}
+        </section>
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className="card flex flex-col gap-2 p-5" aria-label="Ready-made flows"><h2 className="text-[15px] font-extrabold text-ink-100">Ready-made flows</h2>
+            {recipes(kind, j).map((r) => { const on = same(r.flow, flow); return <button key={r.name} type="button" aria-pressed={on} onClick={() => set(r.flow)} className={`flex flex-col gap-0.5 rounded-xl border px-3 py-2.5 text-left ${on ? "border-brand-400 bg-brand-500/15" : "border-ink-700 hover:bg-ink-800"}`}><b className="text-[13.5px] text-ink-100">{r.name}{on && <span className="ml-2 text-[11px] font-semibold text-brand-300">In use</span>}</b><span className="text-[12px] text-ink-300">{r.about}</span></button>; })}
+          </section>
+          <section className={`card flex flex-col gap-2 p-5 ${good ? "" : "border-amber-400/60"}`} aria-label="Checks" aria-live="polite"><h2 className="text-[15px] font-extrabold text-ink-100">{good ? "This flow keeps every rule" : "This flow breaks a rule"}</h2>
+            <ul className="flex flex-col gap-1.5 text-[12.5px]">{list.map((c) => <li key={c.text} className={`flex gap-2 ${c.ok ? "text-ink-300" : "font-semibold text-amber-200"}`}><span aria-hidden className={c.ok ? "text-emerald-400" : "text-amber-300"}>{c.ok ? "✓" : "!"}</span><span>{c.text}{c.ok ? "" : ". Not as it stands."}</span></li>)}</ul>
+          </section>
+          <section className="card flex flex-col gap-2.5 p-5" aria-label="Test run"><h2 className="text-[15px] font-extrabold text-ink-100">Test run</h2>
+            {pairs.length > 0 ? <div className="flex flex-col gap-1.5"><span className="text-[12px] text-ink-400">A pretend visitor. Nothing is ordered, charged or sent.</span>{pairs.map(([a, b]) => <div key={a} className="flex rounded-lg border border-ink-600 p-0.5 text-[12px]" role="radiogroup" aria-label="About the visitor">{[a, b].map((c) => <button key={c} type="button" role="radio" aria-checked={fact(a, b) === c} onClick={() => setFacts((f) => [...f.filter((x) => x !== a && x !== b), c])} className={`flex-1 rounded-md px-2 py-1 font-semibold ${fact(a, b) === c ? "bg-ink-700 text-ink-100" : "text-ink-400"}`}>{CONDS[c][0].replace(/^the visitor |^they |^the ticket /, "")}</button>)}</div>)}</div>
+              : <span className="text-[12px] text-ink-400">Every visitor meets the same steps in this journey.</span>}
+            <ol className="ml-1.5 flex flex-col border-l-2 border-ink-700">{path.map((p, i) => <li key={p.k} className={`relative py-1 pl-4 text-[13px] ${p.met ? "text-ink-100" : "text-ink-500 line-through"}`}><span aria-hidden className={`absolute -left-[7px] top-2 h-3 w-3 rounded-full border-2 ${p.met ? "border-emerald-400 bg-emerald-400" : "border-dashed border-ink-500 bg-ink-900"}`} />{L(p.k)}{!p.met && <span className="ml-2 text-[11px] no-underline">skipped</span>}<span className="sr-only">{`, step ${i + 1}`}</span></li>)}</ol>
+          </section>
+        </div>
+      </div>
+      <div className="card sticky bottom-3 z-10 flex flex-wrap items-center gap-2 px-4 py-3">
+        <span className="min-w-0 flex-1 basis-56 text-[13px] text-ink-300" role="status">{broken.length ? `Can't be saved yet: ${broken.join(", ")} ${broken.length === 1 ? "breaks" : "break"} a rule.` : dirty ? "Changed, not saved yet." : "Saved."}</span>
+        <button type="button" className="btn btn-sm" disabled={busy || same(flow, recipes(kind, j)[0].flow)} onClick={() => set(recipes(kind, j)[0].flow)}>Back to standard</button>
+        <button type="button" className="btn btn-sm" disabled={busy || !dirty} onClick={() => setWork(saved)}>Discard changes</button>
+        <button type="button" className="btn btn-pri btn-sm" disabled={busy || !dirty || broken.length > 0} onClick={save}>{busy ? "Saving…" : "Save flows"}</button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,102 @@
+// Settings → Website flows: for each website type, the journeys a visitor takes on a site (buying, an account, an enquiry,
+// a booking) as an ordered list of steps, some of them only under a condition. Saved with the Studio's settings
+// (StudioIndex.flows, so in the Studio's database on a hosted Studio) and recorded in Settings → History.
+// This file is the vocabulary and the rules: which steps exist (each one is something sites can already do), which
+// conditions a step can wait on, ready-made flows, the checks a flow must pass, and a test run.
+// Sites do not read these yet: wiring each journey to its site template is done type by type, after this.
+
+export const FLOW_KINDS = ["store", "restaurant", "events", "business", "portfolio"] as const;
+export type FlowKind = (typeof FLOW_KINDS)[number];
+export const FLOW_KIND_LABEL: Record<FlowKind, string> = { store: "Store", restaurant: "Restaurant", events: "Events", business: "Business", portfolio: "Portfolio" };
+export type Journey = "purchase" | "account" | "enquiry" | "booking";
+export const JOURNEY_LABEL: Record<Journey, string> = { purchase: "Purchase", account: "Account", enquiry: "Enquiry", booking: "Booking" };
+/** Which journeys a website type has. */
+export const KIND_JOURNEYS: Record<FlowKind, Journey[]> = { store: ["purchase", "account"], restaurant: ["booking", "purchase", "enquiry"], events: ["booking", "enquiry"], business: ["enquiry"], portfolio: ["enquiry"] };
+
+/** A step a journey can have: what it is called, what it does, and its icon (ui: SettingsFlows). */
+export const STEPS: Record<Journey, Record<string, [label: string, about: string, icon: string]>> = {
+  purchase: {
+    cart: ["Cart", "The visitor reviews what they are buying.", "cart"], extras: ["Cart extras", "Add-ons offered in the cart.", "plus"], signin: ["Sign in", "An account, with an emailed code.", "user"],
+    contact: ["Contact details", "Name, email and phone.", "ask"], address: ["Delivery address", "Where the order goes.", "pin"], notes: ["Order notes", "A box for anything they want to add.", "note"],
+    verify: ["Verify phone or email", "A code proves the contact is theirs.", "shield"], pay: ["Payment", "They choose a way to pay and pay.", "pay"], thanks: ["Thank-you message", "What the page says after ordering.", "ok"],
+    tellme: ["Tell you about the order", "The order reaches you by WhatsApp or email.", "bell"], mailcust: ["Email the customer", "Their copy of the order.", "mail"], remind: ["Abandoned-cart reminder", "A nudge when a cart is left behind.", "wait"],
+  },
+  account: {
+    askmail: ["Ask for their email", "The only thing needed to start.", "ask"], code: ["Send a 6-digit code", "They type it to prove the email is theirs.", "shield"],
+    profile: ["Name and phone", "Kept so checkout is quicker next time.", "user"], orders: ["Show their orders", "Past orders and their state.", "cart"],
+  },
+  enquiry: {
+    form: ["The form's questions", "What the visitor is asked.", "ask"], consent: ["Consent tick box", "They agree to how their details are used.", "ok"], spam: ["Spam check", "Stops forms filled by robots.", "shield"],
+    tellme: ["Send it to you", "The enquiry reaches you by email or WhatsApp.", "bell"], thanks: ["Thank-you on the page", "What the page says after sending.", "ok"], mailcust: ["Thank-you note by email", "A copy to the visitor.", "mail"],
+  },
+  booking: {
+    slot: ["Date, time and party size", "When they are coming, and how many.", "wait"], ticket: ["Choose a ticket", "Which ticket, and how many.", "pick"], contact: ["Contact details", "Name, email and phone.", "ask"],
+    pay: ["Payment", "They pay for the booking or ticket.", "pay"], confirm: ["Confirmation on the page", "What the page says once it is booked.", "ok"], tellme: ["Tell you about it", "The booking reaches you.", "bell"], mailcust: ["Email the visitor", "Their confirmation.", "mail"],
+  },
+};
+/** Steps a website type doesn't have in a journey (a restaurant has no tickets; an event has no table to pick). */
+const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { restaurant: { booking: ["ticket", "pay"], purchase: ["signin", "address", "verify"] }, events: { booking: ["slot"] } };
+export const stepsFor = (kind: FlowKind, j: Journey) => Object.keys(STEPS[j]).filter((k) => !NOT_FOR[kind]?.[j]?.includes(k));
+
+/** What a step can wait on. Conditions come in pairs: a visitor is one or the other. */
+export const CONDS: Record<string, [label: string, pair: string]> = {
+  signedout: ["the visitor isn't signed in", "signedin"], signedin: ["the visitor is signed in", "signedout"],
+  online: ["they pay online", "cod"], cod: ["they pay on delivery", "online"],
+  paid: ["the ticket has a price", "free"], free: ["the ticket is free", "paid"],
+};
+export const condsFor = (kind: FlowKind, j: Journey): string[] => j === "purchase" ? [...(kind === "store" ? ["signedout", "signedin"] : []), "online", "cod"] : j === "booking" && kind === "events" ? ["paid", "free"] : [];
+
+export type FlowStep = { k: string; when?: string };
+export type Flow = { steps: FlowStep[] };
+export type Flows = Partial<Record<FlowKind, Partial<Record<Journey, Flow>>>>;
+
+/** Ready-made flows for a journey (the first is what a type starts with). */
+export function recipes(kind: FlowKind, j: Journey): { name: string; about: string; flow: Flow }[] {
+  const f = (name: string, about: string, steps: (string | [string, string])[]) => ({ name, about, flow: cleanFlow(kind, j, { steps: steps.map((s) => (typeof s === "string" ? { k: s } : { k: s[0], when: s[1] })) }) });
+  if (j === "purchase") return kind === "restaurant"
+    ? [f("Standard order", "Cart, who is ordering, payment, and both sides are told.", ["cart", "contact", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Quickest order", "The fewest steps to an order.", ["cart", "contact", "pay", "thanks", "tellme"]), f("With extras", "Add-ons are offered in the cart first.", ["cart", "extras", "contact", "notes", "pay", "thanks", "tellme", "mailcust"])]
+    : [f("Standard checkout", "Details, address, payment, and both sides are told.", ["cart", "contact", "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Guest checkout, quickest", "No account, no notes: the fewest steps to an order.", ["cart", "contact", "address", "pay", "thanks", "tellme"]),
+       f("Account first", "Visitors who aren't signed in sign in before checkout.", ["cart", ["signin", "signedout"], "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Verified orders", "The phone or email is proved before the order is taken, and left carts get a reminder.", ["cart", "contact", "verify", "address", "pay", "thanks", "tellme", "mailcust", "remind"])];
+  if (j === "account") return [f("Email code", "An email and a code: nothing to remember.", ["askmail", "code", "orders"]), f("With a profile", "Also keeps their name and phone for next time.", ["askmail", "code", "profile", "orders"])];
+  if (j === "enquiry") return [f("Standard enquiry", "The form, the checks, and it reaches you.", ["form", "consent", "spam", "tellme", "thanks"]), f("With a note back", "The visitor also gets a thank-you by email.", ["form", "consent", "spam", "tellme", "thanks", "mailcust"])];
+  const first = kind === "events" ? "ticket" : "slot";
+  return kind === "events"
+    ? [f("Standard registration", "A ticket, their details, payment when the ticket has a price.", [first, "contact", ["pay", "paid"], "confirm", "tellme", "mailcust"]), f("Free events only", "No payment step at all.", [first, "contact", "confirm", "tellme", "mailcust"])]
+    : [f("Standard booking", "When and how many, their details, and both sides are told.", [first, "contact", "confirm", "tellme", "mailcust"]), f("Quickest booking", "No email to the visitor.", [first, "contact", "confirm", "tellme"])];
+}
+/** A flow with only steps and conditions that exist for this type and journey, each step once. */
+export function cleanFlow(kind: FlowKind, j: Journey, f: unknown): Flow {
+  const ok = new Set(stepsFor(kind, j)), cs = new Set(condsFor(kind, j)), seen = new Set<string>(), steps: FlowStep[] = [];
+  for (const s of Array.isArray((f as any)?.steps) ? (f as any).steps : []) { const k = String(s?.k || ""); if (!ok.has(k) || seen.has(k)) continue; seen.add(k); steps.push(typeof s.when === "string" && cs.has(s.when) ? { k, when: s.when } : { k }); }
+  return { steps };
+}
+export function cleanFlows(v: unknown): Flows {
+  const out: Flows = {};
+  for (const kind of FLOW_KINDS) for (const j of KIND_JOURNEYS[kind]) { const f = (v as any)?.[kind]?.[j]; if (f && Array.isArray(f.steps)) (out[kind] ||= {})[j] = cleanFlow(kind, j, f); }
+  return out;
+}
+/** The flow in use for a type and journey: the saved one, or the standard one. */
+export const flowOf = (all: Flows | undefined, kind: FlowKind, j: Journey): Flow => all?.[kind]?.[j] || recipes(kind, j)[0].flow;
+
+/** The rules a flow must keep, whatever is dragged where. Each: what it says, and whether this flow keeps it. */
+export function checks(kind: FlowKind, j: Journey, f: Flow): { text: string; ok: boolean }[] {
+  const at = (k: string) => f.steps.findIndex((s) => s.k === k), has = (k: string) => at(k) >= 0, always = (k: string) => has(k) && !f.steps[at(k)].when;
+  const before = (a: string, b: string) => !has(a) || !has(b) || at(a) < at(b);
+  const L = (k: string) => STEPS[j][k][0];
+  const need = (k: string, why: string) => ({ text: `“${L(k)}” is always there: ${why}`, ok: always(k) });
+  const order = (a: string, b: string) => ({ text: `“${L(a)}” comes before “${L(b)}”`, ok: before(a, b) });
+  if (j === "purchase") return [
+    { text: "“Cart” is the first step", ok: at("cart") === 0 && always("cart") },
+    { text: "Every order is paid for or marked pay-on-delivery: “Payment” is there, and only ever skipped for pay on delivery", ok: has("pay") && [undefined, "online"].includes(f.steps[at("pay")].when) },
+    need("tellme", "an order you never hear about is lost"), order("pay", "thanks"), order("pay", "tellme"), order("contact", "verify"),
+    ...(kind === "store" ? [{ text: "The shop knows who is ordering: “Contact details” or “Sign in” is there", ok: always("contact") || has("signin") }] : [need("contact", "you need to know who ordered")]),
+  ];
+  if (j === "account") return [need("askmail", "it is how an account starts"), need("code", "it proves the email is theirs"), order("askmail", "code"), order("code", "profile"), order("code", "orders")];
+  if (j === "enquiry") return [need("form", "there is nothing to send without it"), need("tellme", "an enquiry you never see is lost"), order("form", "tellme"), order("consent", "tellme"), order("spam", "tellme")];
+  const first = kind === "events" ? "ticket" : "slot";
+  return [need(first, "it is what is being booked"), need("contact", "you need to know who booked"), need("tellme", "a booking you never see is lost"), order(first, "confirm"), order("contact", "confirm"), order("pay", "confirm"),
+    ...(kind === "events" ? [{ text: "A ticket with a price is paid for: “Payment” is there, and only ever skipped for a free ticket", ok: has("pay") ? [undefined, "paid"].includes(f.steps[at("pay")].when) : true }] : [])];
+}
+export const flowOk = (kind: FlowKind, j: Journey, f: Flow) => checks(kind, j, f).every((c) => c.ok);
+/** The steps one visitor would meet, given what is true of them (condition ids). */
+export const runFlow = (f: Flow, facts: string[]): { k: string; met: boolean }[] => f.steps.map((s) => ({ k: s.k, met: !s.when || facts.includes(s.when) }));

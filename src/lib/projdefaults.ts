@@ -34,7 +34,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "gst", label: "GST invoices & tax", desc: "Tax on prices, GST invoice settings, and the invoice's look and wording. Each business's own GSTIN, name, address, PAN, logo, signature and bank details stay its own." },
   { id: "docs", label: "PDF templates", desc: "An event's ticket and invoice: whether each is offered to download, its wording, and its template code." },
   { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
-  { id: "accounts", label: "Customer accounts", desc: "Whether shoppers sign in before checkout, and what their profile asks for. Off until you switch it on here: until then every shop keeps its own." },
+  { id: "accounts", label: "Customer accounts", desc: "Whether customers sign in before checkout (a shop or a restaurant), and what their profile asks for. Off until you switch it on here: until then every site keeps its own." },
   { id: "selling", label: "Selling online", desc: "What the payment page of a business site that sells asks its customers (phone, address, notes, consent). Off until you switch it on here: until then every site keeps its own." },
   { id: "booking", label: "Booking form", desc: "What the booking or registration form asks. Off until you switch it on here: until then every site keeps its own." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
@@ -63,8 +63,8 @@ const BOOKING_CARDS: Record<string, Card[]> = {
 /** Customer accounts: whether shoppers are asked to sign in before checkout, and what the profile asks. How the code is
  *  sent (email or the phone) stays each shop's own. The shop's database only offers sign-in when a code can be sent, so
  *  switching it on here can't block the checkout of a shop that can't. */
-const ACCOUNT_CARDS: Card[] = [{ title: "Signing in", fields: [{ t: "toggle", path: "account.on", label: "Ask every shopper to sign in (or sign up) before checkout" },
-  { t: "note", text: "A shop only asks when it can send the code (its own database, and email or WhatsApp / SMS set up): a shop that can't simply doesn't ask, and its checkout works as before. How the code is sent stays each shop's own choice." }] }, { title: "What the profile asks for", fields: [
+const ACCOUNT_CARDS: Card[] = [{ title: "Signing in", fields: [{ t: "toggle", path: "account.on", label: "Ask every customer to sign in (or sign up) before checkout" },
+  { t: "note", text: "A site only asks when it can send the code (its own database, and email or WhatsApp / SMS set up): a site that can't simply doesn't ask, and its checkout works as before. How the code is sent stays each site's own choice." }] }, { title: "What the profile asks for", fields: [
   { t: "toggle", path: "account.addresses", label: "Let shoppers keep several addresses (up to 6)", def: true }, { t: "toggle", path: "account.dob", label: "Ask for the date of birth" }, { t: "toggle", path: "account.gender", label: "Ask for the gender" }] }];
 /** The cards of a template's own editor that a section stands for (what the Studio edits, and what a site's admin locks). */
 export function pdCards(kind: string, sec: PdId): Card[] {
@@ -79,7 +79,7 @@ export function pdCards(kind: string, sec: PdId): Card[] {
   if (sec === "booking") return BOOKING_CARDS[kind] || [];
   if (sec === "selling") return kind === "business" ? cards("selling", ["What the customer fills in"]) : [];
   if (sec === "docs") return cards("docs").filter((c) => c.title !== "How they work");
-  if (sec === "accounts") return kind === "store" ? ACCOUNT_CARDS : [];
+  if (sec === "accounts") return kind === "store" || kind === "restaurant" ? ACCOUNT_CARDS : [];
   if (sec === "checkout") return kind === "store" ? cards("checkout") : kind === "restaurant" ? cards("checkout", ["Cart extras", "Contact details before checkout", "Abandoned carts"]) : [];
   return [];
 }

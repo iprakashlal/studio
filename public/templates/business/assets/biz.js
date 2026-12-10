@@ -901,10 +901,12 @@ if (PREVIEW) {
   let shownTxt = "";
   let early = 0, cached = false, fromCache = () => {};
   // The copy from this tab's last visit is drawn only when the fresh content is slow (450 ms): an older look never shows first and is then swapped.
-  try { const c = sessionStorage.getItem(CKEY); if (c) { const j = JSON.parse(c); if (SC && SC.take(j, SCO)) HAND = true; else { cached = true; fromCache = () => { if (shownTxt) return; C = norm(merge(DEFAULT, j)); render(); shownTxt = c; }; early = setTimeout(fromCache, 450); } } } catch (e) {}
+  try { const c = sessionStorage.getItem(CKEY); if (c) { const j = JSON.parse(c); if (SC && SC.take(j, SCO)) { HAND = true; if (window.SiteLoader) window.SiteLoader.hide(); } else { cached = true; fromCache = () => { if (shownTxt) return; C = norm(merge(DEFAULT, j)); render(); shownTxt = c; done(); }; early = setTimeout(fromCache, 450); } } } catch (e) {}
   // A first visit: the page's outline shows while the content is fetched (the first render replaces it).
-  if (!shownTxt && !cached && !HAND && window.SiteSkeleton) window.SiteSkeleton.show($("#app"));
-  const giveUp = setTimeout(() => { if (!shownTxt && !HAND) { render(); shownTxt = "default"; } }, 6000);
+  if (!shownTxt && !cached && !HAND && window.SiteLoader) window.SiteLoader.show();
+  const done = () => { if (window.SiteLoader) window.SiteLoader.hide(); }, fail = () => { if (window.SiteLoader) window.SiteLoader.fail(); else location.reload(); };
+  // The template's sample content is never drawn on a live site: the Picaffectz loader stays until the site's own content is in.
+  const giveUp = 0;
   const fromFile = () => fetch("content.json", { cache: "no-store" }).then((r) => (r.ok ? r.text() : null));
   // Hosted on the Studio's Cloudflare database: content is a public file there.
   const fromCf = () => fetch(HOST.api + "/p/" + encodeURIComponent(HOST.site) + "/content.json", { cache: "no-store" }).then((r) => (r.ok ? r.text() : null)).catch(() => null).then((t) => t || fromFile());
@@ -912,12 +914,12 @@ if (PREVIEW) {
     .then((r) => (r.ok ? r.json() : null)).then((j) => (j && j[0] && j[0].content ? JSON.stringify(j[0].content) : null)).catch(() => null).then((t) => t || fromFile());
   if (!HAND) (HOST ? fromDb() : fromFile()).then((txt) => {
     clearTimeout(giveUp); clearTimeout(early);
-    if (!txt) { if (cached) fromCache(); if (!shownTxt) render(); return; }
+    if (!txt) { if (cached) fromCache(); if (!shownTxt) fail(); return; }
     try { sessionStorage.setItem(CKEY, txt); } catch (e) {}
-    if (txt === shownTxt) return;
-    const j = JSON.parse(txt); if (SC && SC.take(j, { ...SCO, drawn: !!shownTxt, text: txt })) return;
-    C = norm(merge(DEFAULT, j)); render();
-  }).catch(() => { clearTimeout(giveUp); clearTimeout(early); if (cached) fromCache(); if (!shownTxt) render(); });
+    if (txt === shownTxt) { done(); return; }
+    const j = JSON.parse(txt); if (SC && SC.take(j, { ...SCO, drawn: !!shownTxt, text: txt })) { done(); return; }
+    C = norm(merge(DEFAULT, j)); render(); done();
+  }).catch(() => { clearTimeout(giveUp); clearTimeout(early); if (cached) fromCache(); if (!shownTxt) fail(); });
 }
 if (SC) SC.untrack();
 })();

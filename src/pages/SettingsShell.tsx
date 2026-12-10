@@ -1,10 +1,18 @@
-// The Settings screen's own furniture: its menu (sections in named groups, each with a coloured mark).
+// The Settings screen's own furniture: its menu (sections in named groups, each with a coloured mark) and its front door
+// (Overview: what needs you, then a board with one tile per section showing how it stands).
 // The sections themselves, and who may see which, are decided in Workspace: this only draws what it is given.
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useUpdateStatus } from "../lib/autodb";
+import { UI_LAYOUTS, useBrand } from "../lib/brand";
+import { cfCall } from "../lib/cfdb";
+import type { StudioIndex } from "../lib/studio";
 
 /** Parts of General, listed under it in the phone's section menu. */
 export const SUB_TABS = ["social", "login"];
 /** A small line icon for each settings section. */
 export const SET_ICONS: Record<string, string> = {
+  overview: "M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   pdefs: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   roles: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   social: "M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM17.2 6.8h.01",
@@ -22,13 +30,14 @@ export const SET_ICONS: Record<string, string> = {
 };
 /** The groups the sections are listed in, in order, and each section's own colour. A section not named here goes last. */
 export const SET_GROUPS: [name: string, tabs: string[]][] = [
+  ["", ["overview"]],
   ["Studio", ["general", "customize", "login", "roles"]],
   ["Connections", ["social", "ai", "hostings", "dbm"]],
   ["Websites", ["design", "themes", "pdefs"]],
   ["System", ["update", "migration", "help"]],
 ];
-export const SET_HUES: Record<string, string> = { general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b" };
-export const setHref = (k: string) => "#/settings" + (k === "general" ? "" : "/" + k);
+export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b" };
+export const setHref = (k: string) => "#/settings" + (k === "overview" ? "" : "/" + k);
 
 /** A section's mark: its icon in white on its own colour. */
 export function SetChip({ k, size = 24 }: { k: string; size?: number }) {
@@ -50,11 +59,103 @@ export function SettingsMenu({ tabs, tab }: { tabs: [string, string][]; tab: str
   return (
     <nav className="hidden flex-wrap gap-1 border-b border-ink-700 sm:flex lg:flex-col lg:flex-nowrap lg:gap-0 lg:border-b-0" role="tablist" aria-label="Settings" aria-orientation="vertical">
       {groupTabs(tabs).map(([name, ts], gi) => <div key={name} className="contents lg:flex lg:flex-col lg:gap-0.5" role="presentation">
-        <span aria-hidden className={`hidden px-2 pb-1 text-[11px] font-bold text-ink-500 lg:block ${gi ? "lg:pt-3.5" : ""}`}>{name}</span>
+        {name && <span aria-hidden className={`hidden px-2 pb-1 text-[11px] font-bold text-ink-500 lg:block ${gi ? "lg:pt-3.5" : ""}`}>{name}</span>}
         {ts.map(([k, l]) => <a key={k} href={setHref(k)} role="tab" aria-selected={tab === k}
           className={`-mb-px flex items-center gap-2.5 border-b-2 px-3 py-2 text-sm font-semibold transition lg:mb-0 lg:rounded-xl lg:border-b-0 lg:px-2 lg:py-1.5 ${tab === k ? "border-brand-400 text-ink-100 lg:bg-brand-500/15" : "border-transparent text-ink-400 hover:text-ink-100 lg:hover:bg-ink-800"}`}>
           <span className="hidden lg:block"><SetChip k={k} /></span>{l}</a>)}
       </div>)}
     </nav>
+  );
+}
+
+/* ------------------------------------------------------------------ Overview: the front door */
+
+/** What each section is for, in a line (shown on its tile when there is nothing livelier to say). */
+const SET_ABOUT: Record<string, string> = {
+  general: "WhatsApp, header links, dashboard numbers and your account", customize: "Name, logo, colours, layout and background", login: "The sign-in email, PIN and who may sign in",
+  roles: "People, their roles and what each role may do", social: "Instagram photos and signing in with Google", ai: "The engine that writes, reads and draws", hostings: "Hosting accounts and where each site lives",
+  dbm: "Every record the Studio keeps, by kind", design: "The DIY Studio page: questions, look, payments", themes: "The shareable theme gallery", pdefs: "Emails, policies, payments and menus every new project starts with",
+  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio",
+};
+type Check = { level: "need" | "worth" | "good"; title: string; why: string; tab: string; act: string };
+const ENGINES: Record<string, string> = { system: "Picaffectz system", cloudflare: "Cloudflare AI", custom: "Your own AI key" };
+
+/** Settings → Overview. First what needs the owner (worked out from what the Studio already knows: nothing is guessed), then a
+ *  board with one tile per section. Only sections this person may open are shown. */
+export function SettingsHome({ tabs, index, hosted, api, scope, people: peopleIn }: { tabs: [string, string][]; index: StudioIndex; hosted?: boolean; api?: string; scope?: string; people?: number }) {
+  const st = useUpdateStatus(), b = useBrand();
+  const has = (k: string) => tabs.some((t) => t[0] === k), label = (k: string) => tabs.find((t) => t[0] === k)?.[1] || "";
+  // How many people can sign in (asked once; a role that may not ask simply has no line about it).
+  const [people, setPeople] = useState<number | undefined>(peopleIn);
+  useEffect(() => { if (peopleIn !== undefined || !api || !has("roles")) return; let on = true; cfCall<any>(api, "/roles?scope=" + encodeURIComponent(scope || "")).then((r) => { if (on && Array.isArray(r?.members)) setPeople(r.members.length); }).catch(() => {}); return () => { on = false; }; }, [api, scope]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const checks: Check[] = [];
+  const pend = st.dbs.filter((d) => d.state === "pending").length, dead = st.dbs.filter((d) => d.state === "unreachable").length;
+  if (has("update")) {
+    if (hosted && st.studio === "pending") checks.push({ level: "need", title: "A Studio update is waiting", why: "New features and fixes are not on this Studio until it runs.", tab: "update", act: "Open Updates" });
+    else if (hosted && st.studio === "current") checks.push({ level: "good", title: "Studio build", why: "", tab: "update", act: "" });
+    if (pend || (!st.dbs.length && st.db === "pending")) checks.push({ level: "need", title: pend > 1 ? `${pend} databases are on an older build` : "The database is on an older build", why: "Newer features that keep their data there won't work until it is updated.", tab: "update", act: "Open Updates" });
+    else if (st.dbs.length ? !dead : st.db === "current") checks.push({ level: "good", title: "Databases", why: "", tab: "update", act: "" });
+    if (dead) checks.push({ level: "need", title: dead > 1 ? `${dead} databases don't answer` : "A database doesn't answer", why: "The sites that use it can't save or read their records.", tab: "update", act: "See which" });
+  }
+  if (has("customize")) checks.push(b.logo ? { level: "good", title: "Studio logo", why: "", tab: "customize", act: "" } : { level: "worth", title: "The Studio has no logo of its own", why: "It is shown in the header, the browser tab and on the sign-in screen.", tab: "customize", act: "Add a logo" });
+  if (people !== undefined && has("roles")) checks.push(people > 1 ? { level: "good", title: "More than one person can sign in", why: "", tab: "roles", act: "" } : { level: "worth", title: "Only one person can sign in", why: "Add a second person, so the Studio can still be opened if one sign-in is lost.", tab: "roles", act: "Add a person" });
+  const need = checks.filter((c) => c.level === "need"), worth = checks.filter((c) => c.level === "worth"), good = checks.filter((c) => c.level === "good");
+  const waiting = has("update") && ((hosted && st.studio === "unknown") || (!st.dbs.length && st.db === "unknown"));
+  const C = 2 * Math.PI * 42, part = checks.length ? good.length / checks.length : 1;
+  const tone = need.length ? "#ef4444" : worth.length ? "#f59e0b" : "#22c55e";
+  const head = need.length ? (need.length === 1 ? "One thing needs you" : `${need.length} things need you`) : worth.length ? "Nothing is wrong" : checks.length ? "Everything checked is in order" : "Nothing to check yet";
+  const sub = need.length ? "Each one says what it holds up, and takes you to where it is fixed." : worth.length ? (worth.length === 1 ? "One thing is worth doing when you have a minute." : `${worth.length} things are worth doing when you have a minute.`) : "This page looks at updates, databases, your logo and who can sign in.";
+
+  // The board: one tile per section, in the menu's order, with how that section stands where the Studio knows.
+  const pub = index.projects.filter((p) => p.publish || p.host).length, own = index.projects.filter((p) => p.host?.cf?.api).length;
+  const layout = UI_LAYOUTS.find(([k]) => k === (b.layout || "classic"))?.[1] || "Classic";
+  const line = (k: string): string => {
+    if (k === "ai") return ENGINES[index.ai?.engine || "cloudflare"] || SET_ABOUT.ai;
+    if (k === "hostings") return pub ? `${pub} of ${index.projects.length} sites published${own ? ` · ${own} with a database of ${own === 1 ? "its" : "their"} own` : ""}` : "No site is published yet";
+    if (k === "roles" && people !== undefined) return people === 1 ? "1 person can sign in" : `${people} people can sign in`;
+    if (k === "design" && index.designs?.length) return `${index.designs.length} preview${index.designs.length === 1 ? "" : "s"} made by visitors`;
+    if (k === "dbm" && st.dbs.length) return dead ? `${dead} of ${st.dbs.length} not answering` : pend ? `${pend} of ${st.dbs.length} on an older build` : st.dbs.length === 1 ? "Up to date" : `All ${st.dbs.length} up to date`;
+    return SET_ABOUT[k] || "";
+  };
+  const upd = need.filter((c) => c.tab === "update").length;
+  const tiles = groupTabs(tabs).flatMap(([, ts]) => ts).filter(([k]) => k !== "overview");
+  const Row = ({ c }: { c: Check }) => <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-ink-700 px-3.5 py-3">
+    <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.level === "need" ? "#ef4444" : "#f59e0b", boxShadow: `0 0 0 4px ${c.level === "need" ? "#ef444433" : "#f59e0b33"}` }} />
+    <span className="min-w-0 flex-1 basis-56"><b className="block text-[14px] text-ink-100">{c.title}</b><span className="text-[12.5px] text-ink-300">{c.why}</span></span>
+    <a href={setHref(c.tab)} className={`btn btn-sm ${c.level === "need" ? "btn-pri" : ""}`}>{c.act}</a></li>;
+  return (
+    <div className="flex flex-col gap-4" data-settings-home>
+      <section className="card grid gap-5 p-5 md:grid-cols-[15rem_minmax(0,1fr)] md:items-center" aria-label="How the Studio stands">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <div className="relative h-32 w-32" role="img" aria-label={checks.length ? `${good.length} of ${checks.length} checks are in order` : "Nothing checked yet"}>
+            <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90"><circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="9" className="text-ink-700" /><circle cx="50" cy="50" r="42" fill="none" stroke={tone} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${Math.max(0.001, part) * C} ${C}`} /></svg>
+            <span className="absolute inset-0 grid place-items-center"><span className="flex flex-col leading-none"><b className="font-display text-4xl font-extrabold text-ink-100">{good.length}<span className="text-xl text-ink-400">/{checks.length}</span></b><span className="mt-1 text-[11.5px] text-ink-400">in order</span></span></span>
+          </div>
+          <h2 className="text-lg font-extrabold text-ink-100">{head}</h2>
+          <p className="text-[12.5px] text-ink-300">{sub}</p>
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          {need.length > 0 && <div className="flex flex-col gap-2"><h3 className="text-[13px] font-extrabold text-ink-100">Needs you</h3><ul className="flex flex-col gap-2">{need.map((c) => <Row key={c.title} c={c} />)}</ul></div>}
+          {worth.length > 0 && <div className="flex flex-col gap-2"><h3 className="text-[13px] font-extrabold text-ink-100">Worth doing</h3><ul className="flex flex-col gap-2">{worth.map((c) => <Row key={c.title} c={c} />)}</ul></div>}
+          {good.length > 0 && <div className="flex flex-col gap-2"><h3 className="text-[13px] font-extrabold text-ink-100">In order</h3><ul className="flex flex-wrap gap-1.5">{good.map((c) => <li key={c.title} className="flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[12px] font-semibold text-emerald-300"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-400" />{c.title}</li>)}</ul></div>}
+          {waiting && <p className="hint" role="status">Still checking the Studio's build and databases…</p>}
+          {!checks.length && !waiting && <p className="text-sm text-ink-300">Open a section below to change it.</p>}
+        </div>
+      </section>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Settings sections">
+        {tiles.map(([k, l]) => {
+          const wide = k === "customize" || k === "update";
+          let extra: ReactNode = null;
+          if (k === "customize") extra = <span className="mt-1 flex items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink-600 bg-ink-950 text-lg font-extrabold text-ink-300">{b.logo ? <img src={b.logo} alt="" className="h-full w-full object-cover" /> : (b.name || "S")[0].toUpperCase()}</span><span className="min-w-0"><b className="block truncate text-[17px] text-ink-100">{b.name}</b><span className="flex items-center gap-1.5 text-[12.5px] text-ink-300">{b.tint && <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: b.tint }} />}{layout} layout · {b.mode === "light" ? "Light" : "Dark"}{b.bg ? " · own background" : ""}</span></span></span>;
+          if (k === "update") extra = <span className="mt-1 flex flex-col"><b className="font-display text-2xl font-extrabold text-ink-100">{upd ? (upd === 1 ? "1 update waiting" : `${upd} updates waiting`) : waiting ? "Checking…" : "Up to date"}</b><span className="text-[12.5px] text-ink-300">{upd ? "Update everything runs them in order, in one press." : `${pub} published site${pub === 1 ? "" : "s"} follow this Studio's build.`}</span></span>;
+          return <li key={k} className={wide ? "sm:col-span-2" : ""}>
+            <a href={setHref(k)} className={`card group flex h-full min-h-[7.25rem] flex-col gap-1.5 p-4 transition hover:border-brand-400/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400 ${k === "update" && upd ? "border-red-400/50" : ""}`}>
+              <span className="flex items-center gap-2.5 text-[13px] font-bold text-ink-200"><SetChip k={k} />{l || label(k)}<svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ml-auto text-ink-500 transition group-hover:translate-x-0.5 group-hover:text-ink-200"><path d="m9 6 6 6-6 6" /></svg></span>
+              {extra || <span className="mt-auto text-[12.5px] leading-snug text-ink-300">{line(k)}</span>}
+            </a></li>;
+        })}
+      </ul>
+    </div>
   );
 }

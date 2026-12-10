@@ -28,7 +28,7 @@ import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
-import { SettingsMenu, SUB_TABS } from "./SettingsShell";
+import { SettingsHome, SettingsMenu, SUB_TABS, setHref } from "./SettingsShell";
 import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
 import { setDiyAddresses, siteRepoFor } from "../lib/hosting";
@@ -272,7 +272,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   if (route.startsWith("settings") && !repo.demo) {
     // Customize: the Studio's name, badge and pages (admin menus: Project defaults → Site Studio Menu). Hostings: accounts and where each site is hosted.
     const showCustomize = ["brand", "badge", "pages"].some((k) => !hid(k)), showHostings = !hid("hosting");
-    const want = route.split("/")[1] || "general";
+    // Settings opens on its Overview; General has its own address (#/settings/general).
+    const want = route.split("/")[1] || "overview";
     const sharedOk = !role.managed || role.admin || !!role.privs.shared;
     const showDesign = !hid("design") && (sharedOk || !!role.privs.diyset), showThemes = !hid("themes") && sharedOk;
     const tab = (want === "customize" && !showCustomize) || (want === "hostings" && !showHostings) || (want === "design" && !showDesign) || (want === "themes" && !showThemes) ? "general" : want;
@@ -280,7 +281,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // Tabs a role may be given in Role Management (Settings group); the rest stay with Administrators.
     const PRIV_TAB: Record<string, string> = { hostings: "hostings", migration: "migration", roles: "roles", dbm: "dbm" };
     const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs"].includes(k));
-    const tabList = ([["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    const tabList = ([["overview", "Overview"], ["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -290,13 +291,14 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
           <h1 className="font-display text-3xl font-extrabold lg:px-1 lg:text-2xl">Settings</h1>
           {/* Phones: one dropdown, so the tabs never wrap onto a second row. */}
           <label className="flex flex-col gap-1.5 sm:hidden"><span className="label">Settings section</span>
-            <select className="input" aria-label="Settings section" value={here} onChange={(e) => { location.hash = "#/settings" + (e.target.value === "general" ? "" : "/" + e.target.value); }}>{tabList.map(([k, l]) => <option key={k} value={k}>{SUB_TABS.includes(k) ? "General › " + l : l}</option>)}</select>
+            <select className="input" aria-label="Settings section" value={here} onChange={(e) => { location.hash = setHref(e.target.value); }}>{tabList.map(([k, l]) => <option key={k} value={k}>{SUB_TABS.includes(k) ? "General › " + l : l}</option>)}</select>
           </label>
           <SettingsMenu tabs={tabList} tab={tab} />
           <SettingsFind tab={tab} tabs={tabList} />
         </aside>
         <div className="mt-4 flex min-w-0 flex-col gap-4 lg:mt-0" data-settings-body>{body}</div>
       </main></>;
+    if (tab === "overview") return shell(<SettingsHome tabs={tabList} index={index} hosted={!!index.hosted?.siteId} api={role.api} scope={role.scope} />);
     if (client === undefined && tab !== "general") return shell(<SkelRows n={3} label="Loading settings" />);
     // AI: the Studio's engine and (when DIY Studio is offered) the AI choices of DIY Studio, kept in this one place.
     if (tab === "ai") return shell(<><FoldAll /><FoldCards scope="ai">{showDesign
@@ -476,7 +478,7 @@ function SettingsFind({ tab, tabs }: { tab: string; tabs: [string, string][] }) 
     if (body && w.length) mo.observe(body, { childList: true, subtree: true });
     return () => { t.forEach(clearTimeout); clearTimeout(later); mo.disconnect(); clear(); };
   }, [q, tab]);
-  const go = (t: string, find: string) => { jump.current = true; setQ(find); if (t !== tab) location.hash = "#/settings" + (t === "general" ? "" : "/" + t); };
+  const go = (t: string, find: string) => { jump.current = true; setQ(find); if (t !== tab) location.hash = setHref(t); };
   return (
     <div className="hidden flex-col gap-1.5 lg:flex">
       <label className="flex flex-col gap-1.5"><span className="label">Find a setting</span>

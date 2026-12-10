@@ -28,7 +28,7 @@ import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
-import { SetChip, SettingsHome, SettingsMenu, SUB_TABS, setHref } from "./SettingsShell";
+import { SetChip, SettingsHome, SettingsMenu, setHref } from "./SettingsShell";
 import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
 import { setDiyAddresses, siteRepoFor } from "../lib/hosting";
@@ -288,12 +288,10 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     const shell = (body: ReactNode) => <>{header}
       <main className="mx-auto w-full max-w-[1680px] px-4 pb-20 pt-8 sm:px-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         <aside className="flex flex-col gap-4 lg:card lg:sticky lg:top-6 lg:p-4">
-          <h1 className="font-display text-3xl font-extrabold lg:px-1 lg:text-2xl">Settings</h1>
+          <h1 className="font-display text-3xl font-extrabold lg:px-1 lg:text-2xl"><span className="hidden sm:inline">Settings</span><span className="sm:hidden">{tab === "overview" ? "Settings" : tabList.find(([k]) => k === here)?.[1] || "Settings"}</span></h1>
           <SettingsFind tab={tab} tabs={tabList} />
-          {/* Phones: one dropdown, so the tabs never wrap onto a second row. */}
-          <label className="flex flex-col gap-1.5 sm:hidden"><span className="label">Settings section</span>
-            <select className="input" aria-label="Settings section" value={here} onChange={(e) => { location.hash = setHref(e.target.value); }}>{tabList.map(([k, l]) => <option key={k} value={k}>{SUB_TABS.includes(k) ? "General › " + l : l}</option>)}</select>
-          </label>
+          {/* Phones: Overview lists the sections (and the find box reaches any of them); a section has a way back. */}
+          {tab !== "overview" && <a href="#/settings" className="-mt-2 flex items-center gap-1 self-start text-[13.5px] font-semibold text-brand-300 sm:hidden" data-settings-back><svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>All settings</a>}
           <SettingsMenu tabs={tabList} tab={tab} />
         </aside>
         <div className="mt-4 flex min-w-0 flex-col gap-4 lg:mt-0" data-settings-body>{body}</div>

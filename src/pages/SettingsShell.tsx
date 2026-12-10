@@ -18,6 +18,8 @@ export const SET_ICONS: Record<string, string> = {
   overview: "M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   history: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
   all: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
+  map: "M6 8a2 2 0 100-4 2 2 0 000 4zM18 8a2 2 0 100-4 2 2 0 000 4zM12 20a2 2 0 100-4 2 2 0 000 4zM7.7 7.2l3.3 9M16.3 7.2l-3.3 9M8 6h8",
+  live: "M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.600-3.8-5.600-3.8-9S9.500 5.600 12 3z",
   pdefs: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   roles: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   social: "M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM17.2 6.8h.01",
@@ -35,13 +37,13 @@ export const SET_ICONS: Record<string, string> = {
 };
 /** The groups the sections are listed in, in order, and each section's own colour. A section not named here goes last. */
 export const SET_GROUPS: [name: string, tabs: string[]][] = [
-  ["", ["overview", "all"]],
+  ["", ["overview", "all", "map"]],
   ["Studio", ["general", "customize", "login", "roles"]],
   ["Connections", ["social", "ai", "hostings", "dbm"]],
   ["Websites", ["design", "themes", "pdefs"]],
   ["System", ["update", "history", "migration", "help"]],
 ];
-export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea", all: "#0f766e" };
+export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea", all: "#0f766e", map: "#be185d", live: "#16a34a" };
 export const setHref = (k: string) => "#/settings" + (k === "overview" ? "" : "/" + k);
 
 /** A section's mark: its icon in white on its own colour. */
@@ -80,7 +82,7 @@ const SET_ABOUT: Record<string, string> = {
   general: "WhatsApp, header links, dashboard numbers and your account", customize: "Name, logo, colours, layout and background", login: "The sign-in email, PIN and who may sign in",
   roles: "People, their roles and what each role may do", social: "Instagram photos and signing in with Google", ai: "The engine that writes, reads and draws", hostings: "Hosting accounts and where each site lives",
   dbm: "Every record the Studio keeps, by kind", design: "The DIY Studio page: questions, look, payments", themes: "The shareable theme gallery", pdefs: "Emails, policies, payments and menus every new project starts with",
-  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo", all: "Every setting in one list, with a filter",
+  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo", all: "Every setting in one list, with a filter", map: "The Studio and what it depends on, as a picture",
 };
 type Check = { level: "need" | "worth" | "good"; title: string; why: string; tab: string; act: string };
 const ENGINES: Record<string, string> = { system: "Picaffectz system", cloudflare: "Cloudflare AI", custom: "Your own AI key" };
@@ -124,7 +126,7 @@ export function SettingsHome({ tabs, index, hosted, api, scope, people: peopleIn
     return SET_ABOUT[k] || "";
   };
   const upd = need.filter((c) => c.tab === "update").length;
-  const tiles = groupTabs(tabs).flatMap(([, ts]) => ts).filter(([k]) => k !== "overview" && k !== "all");
+  const tiles = groupTabs(tabs).flatMap(([, ts]) => ts).filter(([k]) => k !== "overview" && k !== "all" && k !== "map");
   const Row = ({ c }: { c: Check }) => <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-ink-700 px-3.5 py-3">
     <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.level === "need" ? "#ef4444" : "#f59e0b", boxShadow: `0 0 0 4px ${c.level === "need" ? "#ef444433" : "#f59e0b33"}` }} />
     <span className="min-w-0 flex-1 basis-56"><b className="block text-[14px] text-ink-100">{c.title}</b><span className="text-[12.5px] text-ink-300">{c.why}</span></span>
@@ -336,6 +338,81 @@ export function SettingsAll({ tabs, rows, index, studio, load }: { tabs: [string
           </> : <p className="text-sm text-ink-300">Choose a setting to see where it lives.</p>}
         </div></aside>
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Studio map: what depends on what */
+
+/** Where each part sits on the map (a 1000 × 640 canvas; a part is 190 wide). Left: what the Studio leans on. Middle: the
+ *  Studio itself. Right: what it produces. */
+const MAP_AT: Record<string, [x: number, y: number]> = {
+  login: [20, 26], social: [20, 128], ai: [20, 230], hostings: [20, 332], dbm: [20, 434], update: [20, 536],
+  customize: [395, 36], studio: [395, 300], roles: [395, 500],
+  live: [770, 110], design: [770, 250], themes: [770, 390], pdefs: [770, 520],
+};
+/** What uses what, and for what. Only links the Studio really has. */
+const MAP_LINKS: [from: string, to: string, why: string][] = [
+  ["login", "studio", "decides who gets in to the Studio"], ["social", "login", "provides signing in with Google"], ["social", "live", "feeds the Instagram photo walls on sites"],
+  ["ai", "studio", "writes and translates in the editors"], ["ai", "design", "reads a visitor's PDF or link and writes their text"],
+  ["hostings", "live", "is where each site is published"], ["dbm", "studio", "keeps the Studio's own records"], ["dbm", "live", "keeps the records of sites that have a database"],
+  ["update", "studio", "brings the Studio onto the newest build"], ["update", "live", "pushes the newest templates and admin pages to sites"],
+  ["customize", "studio", "sets its name, logo, colours and layout"], ["roles", "studio", "decides what each person may do"],
+  ["studio", "live", "builds and edits every site"], ["studio", "design", "builds the sites visitors design"], ["themes", "design", "are the looks visitors choose from"], ["pdefs", "live", "is what every new site starts with"],
+];
+const MAP_FAIL: Record<string, string> = {
+  login: "People can't sign in to the Studio.", social: "Instagram photo walls stop refreshing, and signing in with Google stops.", ai: "Writing, translating and DIY Studio's reading of a PDF or link stop. Nothing else is affected.",
+  hostings: "Sites can't be published or updated. Sites already live stay up.", dbm: "The Studio, and sites that keep records there, can't save or read them.",
+};
+
+/** Settings → Studio map. The Studio in the middle, what it leans on to the left, what it produces to the right, and a line
+ *  for each real dependency. A part that needs attention is amber, and so are its lines. Choosing a part says what uses it. */
+export function SettingsMap({ tabs, index, hosted }: { tabs: [string, string][]; index: StudioIndex; hosted?: boolean }) {
+  const st = useUpdateStatus(), b = useBrand();
+  const [sel, setSel] = useState("studio");
+  const has = (k: string) => k === "studio" || k === "live" || tabs.some((t) => t[0] === k);
+  const pub = index.projects.filter((p) => p.publish || p.host).length;
+  const pend = st.dbs.filter((d) => d.state === "pending").length, dead = st.dbs.filter((d) => d.state === "unreachable").length;
+  const name = (k: string) => k === "studio" ? b.name : k === "live" ? "Live sites" : tabs.find((t) => t[0] === k)?.[1] || k;
+  const sub = (k: string): string => k === "studio" ? "This Studio" : k === "live" ? (pub ? `${pub} published` : "None published yet") : k === "ai" ? ENGINES[index.ai?.engine || "cloudflare"] || "" : k === "dbm" ? (dead ? `${dead} not answering` : pend || st.db === "pending" ? "On an older build" : st.dbs.length || st.db === "current" ? "Up to date" : "") : k === "update" ? (hosted && st.studio === "pending" ? "Update waiting" : hosted && st.studio === "current" ? "Up to date" : "") : k === "customize" ? (UI_LAYOUTS.find(([x]) => x === (b.layout || "classic"))?.[1] || "Classic") + " · " + (b.mode === "light" ? "Light" : "Dark") : k === "design" && index.designs?.length ? `${index.designs.length} previews made` : "";
+  const warn = (k: string) => (k === "dbm" && (dead > 0 || pend > 0 || st.db === "pending")) || (k === "update" && hosted && st.studio === "pending");
+  const nodes = Object.keys(MAP_AT).filter(has), links = MAP_LINKS.filter(([a, c]) => has(a) && has(c));
+  const W = 1000, H = 640, NW = 210, NH = 64;
+  const path = (a: string, c: string) => { const [ax, ay] = MAP_AT[a], [cx, cy] = MAP_AT[c];
+    // same column: neighbours join top to bottom; parts further apart go round the outside, clear of what sits between them
+    if (ax === cx && Math.abs(ay - cy) > 200) { const x = ax + NW, y1 = ay + NH / 2, y2 = cy + NH / 2; return `M${x} ${y1} C${x + 26} ${y1} ${x + 26} ${y2} ${x} ${y2}`; }
+    if (ax === cx) { const x = ax + NW / 2, y1 = ay < cy ? ay + NH : ay, y2 = ay < cy ? cy : cy + NH; return `M${x} ${y1} L${x} ${y2}`; }
+    const x1 = ax < cx ? ax + NW : ax, x2 = ax < cx ? cx : cx + NW, y1 = ay + NH / 2, y2 = cy + NH / 2, m = (x1 + x2) / 2; return `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`; };
+  const uses = links.filter(([, c]) => c === sel), usedBy = links.filter(([a]) => a === sel);
+  const href = sel === "studio" ? setHref("overview") : sel === "live" ? "#/" : setHref(sel);
+  const Words = ({ k }: { k: string }) => { const out = links.filter(([a]) => a === k); return out.length ? <li className="rounded-xl border border-ink-700 px-3.5 py-2.5"><b className="flex items-center gap-2 text-[14px] text-ink-100"><SetChip k={k === "studio" ? "overview" : k} size={20} />{name(k)}{warn(k) && <span className="chip border-amber-400/50 px-1.5 py-0 text-[10.5px] text-amber-200">Needs you</span>}</b><ul className="mt-1 flex flex-col gap-0.5 text-[12.5px] text-ink-300">{out.map(([, c, why]) => <li key={c}>{why} <span className="text-ink-400">→ {name(c)}</span></li>)}</ul></li> : null; };
+  return (
+    <div className="flex flex-col gap-4" data-settings-map>
+      <p className="text-sm text-ink-300">The Studio in the middle, what it leans on to the left and what it produces to the right. A line means one part uses the other; choose a part to see how. Amber means it needs you.</p>
+      <div className="hidden gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
+        <div className="card relative overflow-hidden p-0" style={{ aspectRatio: `${W} / ${H}`, backgroundImage: "radial-gradient(rgb(var(--ink-600, 46 58 76) / .55) 1px, transparent 1.3px)", backgroundSize: "22px 22px" }}>
+          <svg aria-hidden viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" fill="none">
+            {links.map(([a, c]) => { const on = sel === a || sel === c, w = warn(a); return <path key={a + c} d={path(a, c)} vectorEffect="non-scaling-stroke" stroke={w ? "#f59e0b" : on ? "rgb(var(--brand-400, 128 153 255))" : "rgb(var(--ink-500, 74 88 112))"} strokeWidth={on ? 2.2 : 1.4} strokeDasharray={w ? "5 6" : undefined} opacity={on || w ? 1 : 0.7} />; })}
+          </svg>
+          {nodes.map((k) => { const [x, y] = MAP_AT[k], core = k === "studio"; return <button key={k} type="button" aria-pressed={sel === k} onClick={() => setSel(k)}
+            className={`absolute flex items-center gap-2.5 rounded-2xl border px-2.5 text-left shadow-lg transition bg-ink-900 ${core ? "shadow-[inset_0_0_0_999px_rgb(var(--brand-500,91_124_255)/.16)]" : ""} ${sel === k ? "border-brand-400 ring-4 ring-brand-400/20" : warn(k) ? "border-amber-400/70" : "border-ink-600 hover:border-ink-400"}`}
+            style={{ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(NW / W) * 100}%`, height: `${(NH / H) * 100}%` }}>
+            {core ? <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-ink-600 bg-ink-950 text-sm font-extrabold text-ink-200">{b.logo ? <img src={b.logo} alt="" className="h-full w-full object-cover" /> : (b.name || "S")[0].toUpperCase()}</span> : <SetChip k={k} size={28} />}
+            <span className="min-w-0"><b className="block truncate text-[12.5px] text-ink-100">{name(k)}</b><span className={`block truncate text-[11.5px] ${warn(k) ? "text-amber-300" : "text-ink-400"}`}>{sub(k) || " "}</span></span>
+          </button>; })}
+          <div className="absolute bottom-3 right-4 flex gap-4 text-[11px] text-ink-400"><span><i className="mr-1.5 inline-block h-0.5 w-4 align-middle" style={{ background: "rgb(var(--ink-500, 74 88 112))" }} />Uses</span><span><i className="mr-1.5 inline-block h-0.5 w-4 align-middle" style={{ background: "rgb(var(--brand-400, 128 153 255))" }} />Chosen</span><span><i className="mr-1.5 inline-block h-0.5 w-4 align-middle bg-amber-500" />Needs you</span></div>
+        </div>
+        <section className="card flex flex-col gap-3 p-5 xl:sticky xl:top-6" aria-label="The chosen part" aria-live="polite">
+          <div className="flex items-center gap-2.5"><SetChip k={sel === "studio" ? "overview" : sel} size={32} /><div className="min-w-0"><h2 className="truncate text-lg font-extrabold leading-tight text-ink-100">{name(sel)}</h2><p className={`text-[12.5px] ${warn(sel) ? "text-amber-300" : "text-ink-400"}`}>{sub(sel) || SET_ABOUT[sel] || ""}</p></div></div>
+          {SET_ABOUT[sel] && sub(sel) && <p className="text-[13px] text-ink-300">{SET_ABOUT[sel]}.</p>}
+          {usedBy.length > 0 && <div><h3 className="text-[12px] font-bold text-ink-400">What it does for others</h3><ul className="mt-1 flex flex-col gap-1 text-[13px] text-ink-200">{usedBy.map(([, c, why]) => <li key={c}><button type="button" className="font-semibold text-brand-300 underline" onClick={() => setSel(c)}>{name(c)}</button>: {why}</li>)}</ul></div>}
+          {uses.length > 0 && <div><h3 className="text-[12px] font-bold text-ink-400">What it leans on</h3><ul className="mt-1 flex flex-col gap-1 text-[13px] text-ink-200">{uses.map(([a, , why]) => <li key={a}><button type="button" className="font-semibold text-brand-300 underline" onClick={() => setSel(a)}>{name(a)}</button> {why}</li>)}</ul></div>}
+          {MAP_FAIL[sel] && <div><h3 className="text-[12px] font-bold text-ink-400">If this stops working</h3><p className="mt-1 text-[13px] text-ink-200">{MAP_FAIL[sel]}</p></div>}
+          <a href={href} className="btn btn-pri mt-1">{sel === "studio" ? "Open Overview" : sel === "live" ? "Open Projects" : `Open ${name(sel)}`}</a>
+        </section>
+      </div>
+      {/* A narrower screen (and anyone who prefers words): the same links as a list. */}
+      <ul className="flex flex-col gap-2 xl:hidden" aria-label="What uses what">{nodes.map((k) => <Words key={k} k={k} />)}</ul>
     </div>
   );
 }

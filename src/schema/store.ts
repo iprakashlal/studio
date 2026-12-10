@@ -5,6 +5,10 @@ import { uid, vpaOk, paypalOk, httpsOk } from "../lib/util";
 import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, SHOP_THEMES, STORE_AXES, STORE_LAYOUT_AXIS, onColor, storeThemeValues } from "../themes/catalog";
 import { themeOnly, gstCategory, adminCategory, loyaltyCard, accountsCategory, accountLookCard, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard, feedsCategory } from "./common";
 import { NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, themeCards, PATTERN_COLOUR_FIELDS } from "../themes/fields";
+/** Every order the four parts of the checkout form can be in ("" is the usual one). The shop's script reads the names. */
+const CO_NAMES: Record<string, string> = { contact: "Your details", address: "Delivery address", notes: "Notes", pay: "Payment" };
+const perms = (a: string[]): string[][] => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])));
+const CO_ORDERS = perms(Object.keys(CO_NAMES)).map((o, i) => ({ value: i ? o.join(",") : "", label: o.map((k) => CO_NAMES[k]).join(" → ") + (i ? "" : " (usual)") }));
 
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD"];
 const FONTS_D = DISPLAY_FONTS;
@@ -214,6 +218,7 @@ const schema: Category[] = [
     cards: [
       { title: "Form", fields: [g2({ t: "text", path: "checkout.title", label: "Page title", ml: true }, { t: "text", path: "checkout.button", label: "Order button label" }), { t: "textarea", path: "checkout.intro", label: "Intro" },
         g3({ t: "toggle", path: "checkout.askPhone", label: "Ask for phone" }, { t: "toggle", path: "checkout.askAddress", label: "Ask for address" }, { t: "toggle", path: "checkout.askNotes", label: "Ask for notes" }),
+        { t: "select", path: "checkout.order", label: "Order of the parts on the page", options: CO_ORDERS },
         { t: "select", path: "checkout.need", label: "A shopper must give", options: [{ value: "", label: "Standard: email (and phone if asked above)" }, { value: "phone", label: "Mobile number (email optional)" }, { value: "email", label: "Email address (mobile optional)" }, { value: "both", label: "Both mobile number and email" }, { value: "either", label: "Either one: mobile number or email" }] },
         { t: "toggle", path: "checkout.verifyPhone", label: "Verify the mobile number with a code before the order is placed" },
         { t: "when", path: "checkout.verifyPhone", is: "true", fields: [{ t: "note", text: "The shopper gets a code on WhatsApp or by SMS and enters it at checkout (“Verify” sits inside the mobile number box); the order then shows the number as verified. It needs WhatsApp or SMS set up with a code template. Until one is, nothing is asked and orders go through as before. Switching it on here is the same as ticking “Ask customers to verify their mobile number” in the WhatsApp or SMS card." }] },
@@ -304,6 +309,7 @@ themeOnly(schema, [["theme.buttons", "look", ["neu", "spatial"]], ["theme.nav", 
 withSectionBg(schema, { wall: [["wall", "Background & text of the social wall"]], home: [["hero", "Background & text: hero"], ["featured", "Background & text: featured products"], ["categories", "Background & text: categories"], ["banner", "Background & text: banner"], ["reviews", "Background & text: customer reviews"]], contact: [["footer", "Background & text: footer"], ["policies", "Background & text: policy sections"]], shop: [["page", "Background & text: headings of the shop, cart, checkout and policy pages"]], products: [["related", "Background & text: “You may also like” (on a product page)"]], portfolio: [["pfhero", "Background & text: top of the portfolio page"], ["portfolio", "Background & text: portfolio page sections"]] }, [...FONTS_D, ...FONTS_B]);
 
 /** Defaults for settings added after a shop was made. */
+
 export const STORE_LABELS = { allProducts: "All products", viewAll: "View all", help: "Help", contact: "Contact" };
 export function prepareStore(c: any) {
   if (c && typeof c === "object") {

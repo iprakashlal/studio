@@ -9,8 +9,10 @@
 //   Verify phone or email   ↔ checkout.verifyPhone / checkout.verifyEmail
 //   Abandoned-cart reminder ↔ recovery.on
 //   Payment "only when they pay online" ↔ payments.cod.enabled (Project defaults → Payment config)
+//   The order of Contact details, Delivery address, Order notes and Payment ↔ checkout.order (the shop's script lays the
+//   checkout form out in that order)
 // Always part of a shop (not switches): Cart, Contact details, Payment, Thank-you message, Tell you about the order.
-// Not connected yet: the order of the parts on the checkout page, Sign in, Email the customer.
+// Not connected yet: Sign in, Email the customer.
 import type { Flow, FlowKind, Journey } from "./flows";
 import { getP, setP } from "./util";
 
@@ -21,6 +23,9 @@ export function stepLink(kind: FlowKind, j: Journey, k: string): "live" | "fixed
   return ["address", "notes", "verify", "remind"].includes(k) ? "live" : ["cart", "contact", "pay", "thanks", "tellme"].includes(k) ? "fixed" : "later";
 }
 const SWITCH: Record<string, string> = { address: "checkout.askAddress", notes: "checkout.askNotes", remind: "recovery.on" };
+/** The parts of the checkout form whose order a shop follows, in their usual order. */
+const PARTS = ["contact", "address", "notes", "pay"];
+const partsOf = (order: unknown) => { const o = String(order || "").split(",").map((x) => x.trim()).filter((k, i, a) => PARTS.includes(k) && a.indexOf(k) === i); return [...o, ...PARTS.filter((k) => !o.includes(k))]; };
 const on = (v: any, p: string) => getP(v, p) === true || getP(v, p) === "true";
 
 /** The flow as the Studio's defaults have it: a connected step is in the flow exactly when its switch is on (put back at
@@ -35,6 +40,9 @@ export function flowFromDefaults(flow: Flow, standard: Flow, checkout: any, pay:
     if (!has && want[k]) { const after = usual.slice(0, usual.indexOf(k)).reverse().find((x) => steps.some((s) => s.k === x)); const at = after ? steps.findIndex((s) => s.k === after) + 1 : 0; steps.splice(at, 0, { k }); }
   }
   for (const k of ["cart", "contact", "pay", "thanks", "tellme"]) if (!steps.some((s) => s.k === k) && standard.steps.some((s) => s.k === k) && !(k === "contact" && steps.some((s) => s.k === "signin"))) { const after = usual.slice(0, usual.indexOf(k)).reverse().find((x) => steps.some((s) => s.k === x)); steps.splice(after ? steps.findIndex((s) => s.k === after) + 1 : 0, 0, { k }); }
+  // the four parts of the form, in the order the defaults give
+  const seats = steps.map((s, i) => (PARTS.includes(s.k) ? i : -1)).filter((i) => i >= 0), inOrder = partsOf(getP(checkout, "checkout.order")).filter((k) => steps.some((s) => s.k === k));
+  const moved = inOrder.map((k) => steps.find((s) => s.k === k)!); seats.forEach((at, n) => { steps[at] = moved[n]; });
   steps = steps.map((s) => (s.k === "pay" ? (on(pay, "payments.cod.enabled") ? { k: "pay", when: "online" } : { k: "pay" }) : s));
   return { steps };
 }
@@ -44,6 +52,10 @@ export function flowToDefaults(flow: Flow, checkout: any, pay: any): { checkout:
   for (const k of Object.keys(SWITCH)) setP(c, SWITCH[k], has(k));
   if (!has("verify")) { setP(c, "checkout.verifyPhone", false); setP(c, "checkout.verifyEmail", false); }
   else if (!on(c, "checkout.verifyPhone") && !on(c, "checkout.verifyEmail")) setP(c, "checkout.verifyEmail", true); // the email code needs no WhatsApp or SMS account
+  // the order of the form's parts: as in the flow; a part not in the flow keeps its usual place after the one before it
+  const mine = flow.steps.map((s) => s.k).filter((k) => PARTS.includes(k));
+  for (const k of PARTS) if (!mine.includes(k)) { const before = PARTS.slice(0, PARTS.indexOf(k)).reverse().find((x) => mine.includes(x)); mine.splice(before ? mine.indexOf(before) + 1 : 0, 0, k); }
+  if (mine.join() === PARTS.join()) { if (c.checkout && "order" in c.checkout) delete c.checkout.order; } else setP(c, "checkout.order", mine.join(","));
   setP(p, "payments.cod.enabled", flow.steps.find((s) => s.k === "pay")?.when === "online");
   return { checkout: c, pay: p };
 }

@@ -1586,7 +1586,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
   const [pv, setPv] = useState<{ design: Design; a: Answers } | null>(null), [opening, setOpening] = useState(false);
   const [declined, setDeclined] = useState<{ code: string; studio: string; next?: { num: number; k: string } | null } | null>(null);
   // Opened with its number and key (Track my web and choose, an emailed link, a bookmark): it signs in by itself, so the
-  // sign-in card waits blurred and untouchable behind "Opening your website…" until it has answered.
+  // sign-in card is not shown (it keeps its place, so the page does not jump) behind "Opening your website…" until it has answered.
   const [autoOpen, setAutoOpen] = useState(!!(start.num && start.k));
   const look = async (h: DesignHost, q: { num: string; email?: string; k?: string }, quiet = false) => {
     if (!quiet) { setBusy(true); setErr(""); }
@@ -1755,7 +1755,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
         {host === null && <div style={bubSt()} className="diy-bub diy-bot card p-6 text-sm text-ink-300" role="alert">Tracking isn't available on this page.</div>}
         {!t && host !== null && (<div className="relative mx-auto w-full max-w-md" aria-busy={autoOpen || undefined}>
           {autoOpen && <div role="status" className="absolute inset-0 z-10 grid place-items-center"><p className="inline-flex items-center gap-2 rounded-full border border-ink-700 bg-ink-900/90 px-4 py-2 text-sm font-semibold text-ink-100 shadow-lg"><Spinner />Opening your website…</p></div>}
-          <form onSubmit={go} {...(autoOpen ? ({ inert: "" } as any) : {})} aria-hidden={autoOpen || undefined} style={bubSt()} className={`diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6 transition ${autoOpen ? "pointer-events-none select-none blur-[3px]" : ""}`} aria-label="Find my website">
+          <form onSubmit={go} {...(autoOpen ? ({ inert: "" } as any) : {})} aria-hidden={autoOpen || undefined} style={bubSt()} className={`diy-bub diy-bot card mx-auto flex w-full max-w-md flex-col gap-4 p-6 transition ${autoOpen ? "pointer-events-none invisible select-none" : ""}`} aria-label="Find my website">
             <div><h1 className="font-display text-2xl font-extrabold">Track your website</h1><p className="mt-1 text-sm text-ink-300">Enter the number from the email we sent when you sent your design, and the same email address.</p></div>
             <label className="flex flex-col gap-1.5"><span className="label">Your number</span>
               <span className="input flex items-center gap-0 p-0 focus-within:ring-2 focus-within:ring-brand-400/60">

@@ -16,6 +16,7 @@ import { defaultPicture, kindPhotos } from "./pictures";
 import { photoKey } from "./photowords";
 import { systemWrite } from "./syswrite";
 import { readDesignSettings, type Copy } from "./designs";
+import { aboutFrom, describe, faqFrom, sentencesOf, seoOf, statsFrom } from "./reader";
 import { lookValues, pagesChoice, readColsAnswer } from "./designlook";
 import { limitThemes } from "../themes/limit";
 
@@ -523,8 +524,9 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
   const theme = pickTheme(a), cp: Copy = copy || {}, noteOf = (n: string) => cp.items?.find((x) => x.name.toLowerCase() === n.toLowerCase())?.text || "";
   if (name) rebrand(c, "Picaffectz", name);
   const put = (path: string, v: any) => { const ks = path.split("."); let o = c; for (const x of ks.slice(0, -1)) { if (!o[x] || typeof o[x] !== "object") o[x] = {}; o = o[x]; } o[ks[ks.length - 1]] = v; };
-  const seo = () => { if (name) put("seo.title", about ? `${name} · ${about}` : name); if (about) put("seo.description", `${about}${city ? " in " + city : ""}.`); };
   const aboutText = story || cp.about_text;
+  // The search listing (title and description), written from what the site is about: never left as the template's own.
+  const seo = () => { const s = seoOf({ name, line: a.tagline?.trim() || about || cp.tagline, city, about: aboutText || (about ? `${about}${city ? " in " + city : ""}` : ""), items: items.map((l) => priced(l).name) }); if (name) put("seo.title", s.title); if (s.description) put("seo.description", s.description); };
 
   if (kind === "portfolio") {
     if (name) { const p = name.split(/\s+/); put("hero.firstName", p[0]); put("hero.lastName", p.slice(1).join(" ")); put("brand.logoText", name); put("contact.footerLeft", `© ${new Date().getFullYear()} ${name}`); }
@@ -639,6 +641,8 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
   // The other answers, each into the part of the website that shows it (nothing is made up: only what was said).
   const yes = (v?: string) => v === "yes", many = (v?: string) => (v || "").split(",").map((x) => x.trim()).filter(Boolean), TS = typedSections(a);
   for (const k of Object.keys(TS) as (keyof DocSections)[]) if (!(ds as any)[k]?.length && !(ds as any)[k]) (ds as any)[k] = (TS as any)[k];
+  // What their own text states without a heading for it (the Picaffectz system's reader): their numbers and the questions they answer.
+  if ((a.doctext || "").trim()) { if (!ds.stats?.length) { const st = statsFrom(a.doctext); if (st.length >= 2) ds.stats = st; } if (!ds.faq?.length) { const fq = faqFrom(a.doctext); if (fq.length >= 2) ds.faq = fq; } }
   if (a.domain?.trim()) put("seo.siteUrl", /^https?:\/\//i.test(a.domain.trim()) ? a.domain.trim() : "https://" + a.domain.trim().replace(/^\/+/, ""));
   // The WhatsApp chat button shows only once it's switched on in the site's settings (Studio or the site's admin):
   // the number is filled in, ready, but off.
@@ -707,14 +711,25 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
     if ((a.reviews || "").trim()) { const l = a.reviews.trim(), u = /^https?:/i.test(l) ? l : "https://" + l; c.footer.links = [{ label: "Reviews on Google", url: u }, ...(c.footer.links || [])]; }
   }
   applySections(kind, c, ds, (...ids) => show(c, ...ids));
-  // The sections a person gave nothing for yet show a short note with an (Edit) link that goes to the answer.
+  // The sections a person gave nothing for yet are still written for them (never filler text): the Picaffectz system
+  // composes them for their kind of business from what they did say, with an (Edit) link that goes to the answer.
+  const fb = (() => { try { return systemWrite({ brand: name || "This business", notes: [about, city ? "in " + city : ""].filter(Boolean).join(". "), kind, text: [about, story, a.usp, (a.doctext || "").slice(0, 1200)].filter(Boolean).join("\n") }).brief as any; } catch { return {} as any; } })();
   if (kind === "business") {
-    if (!(items.length || ds.services?.length)) { c.services.items = [{ ...base0.service, title: "Your services", body: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. (Edit:items)", points: [] }]; c.services.lede = ""; show(c, "services"); }
-    if (!(workLines.length || ds.work?.length)) { c.work.items = [{ ...base0.work, title: `Your ${workWords(a).many}`, client: "", sector: "", summary: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. (Edit:work)", result: "", image: null, url: "" }]; c.work.lede = ""; show(c, "work"); }
+    if (!(items.length || ds.services?.length)) { const sv: { title: string; text: string }[] = (fb.services || []).slice(0, 4); c.services.items = (sv.length ? sv : [{ title: "What we do", text: `${name || "We"} will list the services here.` }]).map((s, i) => ({ ...base0.service, title: s.title, body: s.text + (i === 0 ? " (Edit:items)" : ""), points: [] })); c.services.lede = fb.services_intro || ""; show(c, "services"); }
+    if (!(workLines.length || ds.work?.length)) { const of = items.map((l) => priced(l).name).filter(Boolean).slice(0, 3); c.work.items = (of.length ? of : [`Recent ${workWords(a).many}`]).map((t: string, i: number) => ({ ...base0.work, title: t, client: "", sector: "", summary: `${t}${name ? " by " + name : ""}: what was needed, what was done and how it turned out.` + (i === 0 ? " (Edit:work)" : ""), result: "", image: null, url: "" })); c.work.lede = ""; show(c, "work"); }
     if (c.work) { c.work.eyebrow = "Our work"; c.work.title = workWords(a).title; }
   }
+  // Nothing said about what they do: the first screen, the About text and the closing line are still written for their
+  // kind of business, so none of the template's sample story (its years, cities or head-counts) is ever left on a site.
+  if (!about && kind !== "events" && kind !== "portfolio") {
+    const tag = a.tagline?.trim() || cp.tagline || fb.brand_tagline || "", lede = cp.hero_text || fb.hero_text || "", own = aboutText || String(fb.about_text || "").split("\n\n")[0] || `${name || "We"}${city ? " in " + city : ""}.`, end = story ? "" : " (Edit:story)";
+    put("brand.tagline", tag);
+    if (kind === "business") { put("hero.title", fb.hero_title || name || "Welcome"); put("hero.lede", lede); put("about.body", own + end); put("cta.body", cp.cta_text || fb.cta_text || "Tell us what you need and we'll get back to you."); put("footer.text", name); }
+    if (kind === "restaurant") { put("hero.eyebrow", city || ""); put("hero.lede", lede); put("about.body", own + end); put("cta.body", cp.cta_text || fb.cta_text || "Book a table, or call us for takeaway."); put("footer.text", name); }
+    if (kind === "store") { put("home.hero.text", lede); put("shop.intro", `Everything from ${name || "our shop"}, in one place.`); put("portfolio.intro", own); if (name) { put("home.hero.title", `Welcome to\n${name}`); put("portfolio.title", `About ${name}`); } }
+    const s = seoOf({ name, line: tag, city, about: own }); if (name) put("seo.title", s.title); if (s.description) put("seo.description", s.description);
+  }
   if (kind === "business" || kind === "restaurant") {
-    if (!(story || cp.about_text || about || ds.mission || ds.vision)) put("about.body", "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. (Edit:story)");
     show(c, "about");
   }
   { const lg = files?.logo || ""; if (lg && kind !== "portfolio") put("brand.logo", { url: lg }); }
@@ -830,12 +845,14 @@ export function systemCopy(a: Answers): Copy {
   let b: any = {};
   try { b = systemWrite({ brand: name, notes, kind: kind === "events" ? "business" : kind, text: [a.about, a.story, a.usp, (a.doctext || "").slice(0, 1200)].filter(Boolean).join("\n") }).brief; } catch { /* a plain fallback below */ }
   const tail: Record<Kind, string> = { portfolio: "done with care and attention to detail.", store: "chosen and made with care.", business: "done properly and explained clearly.", restaurant: "made fresh and served warm.", events: "planned with care." };
+  // Their own material, read: what they say they are, and what they say about each thing they offer, comes before any stock wording.
+  const S = sentencesOf([a.story, a.doctext].filter(Boolean).join("\n")), used = new Set<string>(), said = aboutFrom(S, name === "We" ? "" : name);
   const out: Copy = {
     ...(b.brand_tagline ? { tagline: b.brand_tagline } : {}), ...(b.hero_text ? { hero_text: b.hero_text } : {}), ...(b.cta_text ? { cta_text: b.cta_text } : {}),
-    about_text: ((a.story || "").trim() || b.about_text || "").slice(0, 900) || undefined,
+    about_text: ((a.story || "").trim() || said || b.about_text || "").slice(0, 900) || undefined,
     ...(b.services_intro ? { services_text: String(b.services_intro) } : {}),
     ...((a.work || "").trim() ? { work_text: `Projects delivered${name === "We" ? "" : " by " + name}: ${(a.work || "").split("\n").map((x) => x.split(/\s*(?::|\s[-–—]\s)/)[0].trim()).filter(Boolean).slice(0, 6).join(", ")}. Each one is shown below.` } : {}),
-    items: topicsOf(a).map((n, i) => ({ name: n, text: topicLine(n, i, a, name, tail[kind]) })),
+    items: topicsOf(a).map((n, i) => ({ name: n, text: describe(n, S, used) || topicLine(n, i, a, name, tail[kind]) })),
     ...(Array.isArray(b.faq) && b.faq.length ? { faq: b.faq.slice(0, 4).map((x: any) => ({ q: String(x.q), a: String(x.a) })) } : {}),
   };
   if (kind === "portfolio") delete out.faq;

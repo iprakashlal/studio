@@ -39,7 +39,6 @@ export function regKindFor(a: A, theme?: Theme): string {
 /** Kinds of registration that are priced by a list of tickets, passes or categories. */
 export const REG_HAS_TICKETS = ["tickets", "delegate", "seat", "enrol", "team", "stall", "entry"];
 const ONE: Record<string, string> = { tickets: "General entry", delegate: "Delegate pass", seat: "Seat", enrol: "Standard batch", team: "Team entry", stall: "Standard stall", entry: "Open category" };
-const LOREM = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.";
 
 export function eventDesign(a: A, c0: any, o: { theme?: Theme; name: string; city: string; phone: string; email: string; address: string; social: string }): any {
   const type = eventTypeFor(a), info = EVT_TYPE_INFO[type], kind = regKindFor(a, o.theme), c = eventSample(c0, type, kind), { name, city } = o;
@@ -62,7 +61,8 @@ export function eventDesign(a: A, c0: any, o: { theme?: Theme; name: string; cit
   set(!online && !!(venue || o.address || city), "venue");
   // About (their words, or a note that opens the question)
   put("about.title", name ? `About ${name}` : "About the event"); put("about.values", []);
-  put("about.body", about || `${LOREM} (Edit:eabout)`); set(true, "about");
+  // (nothing said yet: a line written from what is known, never filler text, with a link to the question)
+  put("about.body", about || `${name || "This event"}${online ? " is held online" : venue ? " is at " + venue + (city && !venue.toLowerCase().includes(city.toLowerCase()) ? ", " + city : "") : city ? " is in " + city : ""}${said ? (online || venue || city ? ", " : " is ") + "on " + said : ""}. This page has what is on, when it happens and how to take part. (Edit:eabout)`); set(true, "about");
   // The parts that only show when they said something
   const high = lines(a.ehigh);
   if (high.length) { const base = c.services.items; put("services.items", high.slice(0, 8).map((l, i) => { const m = /^(.{2,60}?)\s*(?::|\s[-–—]\s)\s*(.{3,})$/.exec(l); return { icon: base[i % base.length]?.icon || "spark", title: (m ? m[1] : l).trim(), body: m ? m[2].trim() : "", points: [] }; })); put("services.lede", ""); }

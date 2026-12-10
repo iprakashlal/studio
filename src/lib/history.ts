@@ -1,5 +1,5 @@
 // Settings → History: a record of changes to the Studio-wide settings that are kept with the Studio's project list
-// (its look, the badge, the admin menus, project defaults, the AI engine, the dashboard and pinned tools).
+// (its look, the badge, the admin menus, project defaults, the AI engine, the dashboard, pinned tools and website flows).
 // Every such save goes through Studio.updateIndex, which notes here what changed: who, when, and what it was before,
 // so a change can be undone and the settings put back to how they were at a moment.
 // Settings kept elsewhere (sign-in, people and roles, keys and tokens, DIY Studio, hosting) are not recorded. No key, token
@@ -11,7 +11,7 @@ export const HISTORY_FILE = "studio-history.json";
 /** The recorded parts: what each is called, and the settings section it is changed in. */
 export const HIST_KEYS: Record<string, [label: string, tab: string]> = {
   brand: ["Studio name & look", "customize"], badge: ["“Powered by” badge", "pdefs"], menus: ["Site Studio Menu", "pdefs"], pdefs: ["Project defaults", "pdefs"],
-  ai: ["AI engine", "ai"], dash: ["Dashboard numbers and project view", "general"], pinned: ["Pinned project tools", "general"],
+  ai: ["AI engine", "ai"], dash: ["Dashboard numbers and project view", "general"], pinned: ["Pinned project tools", "general"], flows: ["Website flows", "flows"],
 };
 /** One change. `before` is that part as it was (left out when it was not set, or when it is too large to keep: `big`). */
 export type Change = { id: string; at: number; who: string; key: string; msg: string; what: string[]; before?: unknown; unset?: 1; big?: 1; /** That part holds a key (a payment gateway's, say): its values are neither shown nor kept, so it can't be undone from here. */ priv?: 1 };

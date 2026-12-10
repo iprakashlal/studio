@@ -33,7 +33,10 @@ type Quick = (p: ProjectMeta, e: React.MouseEvent) => void;
 const StatusChip = ({ s }: { s: ProjectMeta["status"] }) => <span className={`chip gap-1.5 whitespace-nowrap ${STATUS[s].cls}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{STATUS[s].label}</span>;
 
 type Col = "name" | "type" | "status" | "client" | "updated";
-const COLS: [Col, string, string][] = [["name", "Project", "min-w-[15rem]"], ["type", "Website type", "w-[10rem]"], ["status", "Status", "w-[8rem]"], ["client", "Client", "w-[8.5rem]"], ["updated", "Edited", "w-[6.5rem]"]];
+const COLS: [Col, string, string][] = [["name", "Project", ""], ["type", "Website type", "w-[10rem]"], ["status", "Status", "w-[8rem]"], ["client", "Client", "w-[8.5rem]"], ["updated", "Edited", "w-[6.5rem]"]];
+// The table always fits its box, with no sideways scroll (index.css, .rows-fit): as the box narrows the Client, Website
+// type, Edited and Status columns leave in that order, and a row's buttons wrap onto a second line.
+const RF: Record<string, string> = { client: "rf-h1", type: "rf-h2", updated: "rf-h3", status: "rf-h4" };
 /** DIY content waiting to be looked at: the row's edge pulses yellow, as the card's top bar does. */
 export const PENDING_EDGE = "#facc15";
 
@@ -80,17 +83,17 @@ export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete, 
           {list.some((p) => pending?.(p)) && <span className="flex items-center gap-1.5"><span className="diy-pulse h-3.5 w-1 rounded-full" style={{ background: PENDING_EDGE }} />Content waiting</span>}
         </div>
       </div>
-      <div className="scroll-thin overflow-x-auto rounded-2xl border border-ink-700 bg-ink-900">
-        <table className="w-full min-w-max border-collapse text-left text-[13.5px]">
+      <div className="rows-fit rounded-2xl border border-ink-700 bg-ink-900">
+        <table className="w-full border-collapse text-left text-[13.5px]">
           <thead>
             <tr className="border-b border-ink-700 text-[11.5px] font-bold uppercase tracking-wider text-ink-400">
               <th className="w-1 p-0" aria-hidden />
               {COLS.map(([c, l, w]) => (
-                <th key={c} className={`px-3 py-2.5 font-bold ${w}`} aria-sort={sort.c === c ? (sort.up ? "ascending" : "descending") : "none"}>
+                <th key={c} className={`px-3 py-2.5 font-bold ${w} ${RF[c] || ""}`} aria-sort={sort.c === c ? (sort.up ? "ascending" : "descending") : "none"}>
                   <button type="button" onClick={() => by(c)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink-100 ${sort.c === c ? "text-ink-100" : ""}`}>{l}<span aria-hidden className="text-[10px]">{sort.c === c ? (sort.up ? "▲" : "▼") : "↕"}</span></button>
                 </th>
               ))}
-              <th className="w-[24.5rem] px-3 py-2.5 text-right font-bold">Actions</th>
+              <th className="rf-act px-3 py-2.5 text-right font-bold">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -115,12 +118,12 @@ export function ProTable({ list, only, mark, onQuick, extra, pending, onDelete, 
                     </div>
                   </div>
                 </td>
-                <td className="px-3 py-2.5 text-ink-200">{t?.name || p.template}</td>
-                <td className="px-3 py-2.5"><StatusChip s={p.status} /></td>
-                <td className="truncate px-3 py-2.5 text-ink-200">{p.client.trim() || <span className="text-ink-500">—</span>}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-300" title={new Date(p.updatedAt).toLocaleString()}>{timeAgo(p.updatedAt)}</td>
+                <td className={`truncate px-3 py-2.5 text-ink-200 ${RF.type}`}>{t?.name || p.template}</td>
+                <td className={`px-3 py-2.5 ${RF.status}`}><StatusChip s={p.status} /></td>
+                <td className={`truncate px-3 py-2.5 text-ink-200 ${RF.client}`}>{p.client.trim() || <span className="text-ink-500">—</span>}</td>
+                <td className={`whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-300 ${RF.updated}`} title={new Date(p.updatedAt).toLocaleString()}>{timeAgo(p.updatedAt)}</td>
                 <td className="px-3 py-2.5">
-                  <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     {extra?.(p)}
                     <button type="button" className="btn btn-sm" onClick={(e) => onQuick(p, e)}>Quick Setup</button>
                     <a className="btn btn-pri btn-sm" href={`#/p/${p.id}`}>Open</a>
@@ -191,6 +194,8 @@ export function BentoGroup({ items, all, mark, onQuick, acc }: { items: ProjectM
 
 /* A Pro table for other lists (DIY Submissions, Design previews): the same look as the projects table, with sortable
    columns, an edge colour per row, the row's buttons at the right, and an optional details line that opens under a row. */
+/** Which columns leave first as the box narrows: the last ones, the first column never. */
+const rfCol = (i: number, n: number) => (i === 0 ? "" : ["rf-h1", "rf-h2", "rf-h3", "rf-h4"][Math.min(n - 1 - i, 3)]);
 export type ProCol<T> = { key: string; label: string; w?: string; sort?: (r: T) => string | number; cell: (r: T) => ReactNode };
 export function ProList<T>({ rows, cols, rowKey, edge, actions, details, per = 20, label, legend, sortBy }: {
   rows: T[]; cols: ProCol<T>[]; rowKey: (r: T) => string; label: string;
@@ -206,23 +211,23 @@ export function ProList<T>({ rows, cols, rowKey, edge, actions, details, per = 2
   return (
     <section className="flex flex-col gap-3" aria-label={label}>
       {legend && <div className="flex flex-wrap justify-end gap-4 text-[12.5px] text-ink-400" aria-label="Row colours">{legend.map((l) => <span key={l.label} className="flex items-center gap-1.5"><span className={`h-3.5 w-1 rounded-full ${l.pulse ? "diy-pulse" : ""}`} style={{ background: l.color }} />{l.label}</span>)}</div>}
-      <div className="scroll-thin overflow-x-auto rounded-2xl border border-ink-700 bg-ink-900">
-        <table className="w-full min-w-max border-collapse text-left text-[13.5px]">
+      <div className="rows-fit rounded-2xl border border-ink-700 bg-ink-900">
+        <table className="w-full border-collapse text-left text-[13.5px]">
           <thead>
             <tr className="border-b border-ink-700 text-[11.5px] font-bold uppercase tracking-wider text-ink-400">
               <th className="w-1 p-0" aria-hidden />
-              {cols.map((c) => <th key={c.key} className={`px-3 py-2.5 font-bold ${c.w || ""}`} aria-sort={sort.c === c.key ? (sort.up ? "ascending" : "descending") : undefined}>
+              {cols.map((c, ci) => <th key={c.key} className={`px-3 py-2.5 font-bold ${c.w || ""} ${rfCol(ci, cols.length)}`} aria-sort={sort.c === c.key ? (sort.up ? "ascending" : "descending") : undefined}>
                 {c.sort ? <button type="button" onClick={() => by(c.key)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink-100 ${sort.c === c.key ? "text-ink-100" : ""}`}>{c.label}<span aria-hidden className="text-[10px]">{sort.c === c.key ? (sort.up ? "▲" : "▼") : "↕"}</span></button> : c.label}
               </th>)}
-              <th className="sticky right-0 z-[1] bg-ink-900 px-3 py-2.5 text-right font-bold shadow-[-12px_0_12px_-12px_rgba(0,0,0,.35)]">Actions</th>
+              <th className="rf-act px-3 py-2.5 text-right font-bold">Actions</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((r) => { const k = rowKey(r), e = edge(r), more = details?.(r), isOpen = open === k; return [
               <tr key={k} className={`group border-b border-ink-800 hover:bg-ink-800/60 ${isOpen ? "bg-ink-800/40" : ""}`}>
                 <td className="relative w-1 p-0" title={e.title}><span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${e.pulse ? "diy-pulse" : ""}`} style={{ background: e.color }} /><span className="sr-only">{e.title}</span></td>
-                {cols.map((c) => <td key={c.key} className="px-3 py-2.5 align-middle">{c.cell(r)}</td>)}
-                <td className={`sticky right-0 z-[1] whitespace-nowrap px-3 py-2.5 shadow-[-12px_0_12px_-12px_rgba(0,0,0,.35)] ${isOpen ? "bg-ink-850" : "bg-ink-900"} group-hover:bg-ink-850`}><div className="flex flex-nowrap items-center justify-end gap-1.5">
+                {cols.map((c, ci) => <td key={c.key} className={`overflow-hidden break-words px-3 py-2.5 align-middle ${rfCol(ci, cols.length)}`}>{c.cell(r)}</td>)}
+                <td className="px-3 py-2.5"><div className="flex flex-wrap items-center justify-end gap-1.5">
                   {more && <button type="button" className="btn btn-ghost btn-sm w-[6.25rem] px-2" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : k)}>{isOpen ? "Less ▴" : "Details ▾"}</button>}
                   {actions(r)}
                 </div></td>

@@ -587,3 +587,15 @@ input:autofill{background:transparent}
   to { -webkit-mask-position: 0 0, calc(var(--x) - 17px) 60px; mask-position: 0 0, calc(var(--x) - 17px) 60px; } }
 @keyframes lqBubble { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 50% { transform: translate(70px, -4px); } 100% { transform: translate(160px, 3px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lq { transition: none; } .lq-fill, .lq-back, .lq-on, .lq-fill i { animation: none; } .lq-fill i { display: none; } }
+
+/* Project and DIY rows: the table always fits its box, so there is nothing to scroll sideways. Fixed columns (the first
+   takes what is left); as the box narrows, columns leave in the order rf-h1 … rf-h4 and the buttons' column narrows
+   (the buttons wrap onto a second line). Measured on the box itself, not the screen, so a side menu doesn't matter. */
+.rows-fit{container-type:inline-size;overflow:hidden}
+.rows-fit>table{table-layout:fixed;width:100%;min-width:0}
+.rows-fit .rf-act{width:24.5rem}
+.rows-fit td{overflow-wrap:anywhere}
+@container (max-width:1180px){.rows-fit .rf-h1{display:none}}
+@container (max-width:1040px){.rows-fit .rf-h2{display:none}.rows-fit .rf-act{width:16rem}}
+@container (max-width:760px){.rows-fit .rf-h3{display:none}.rows-fit .rf-act{width:11rem}}
+@container (max-width:560px){.rows-fit .rf-h4{display:none}.rows-fit .rf-act{width:8.5rem}}

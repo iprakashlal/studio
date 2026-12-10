@@ -3,7 +3,7 @@
 // they are opened, published or rebuilt by Push updates, unless a site's own admin switched that section off.
 // So saving a connected flow writes those defaults, and opening the flows page reads them back: one truth, two views.
 //
-// Connected so far: Store → Purchase, and Enquiry on every website type that has it.
+// Connected so far: Store → Purchase, Restaurant → Purchase (ordering), and Enquiry on every website type that has it.
 //   Delivery address        ↔ checkout.askAddress            (Project defaults → Checkout rules)
 //   Order notes             ↔ checkout.askNotes
 //   Verify phone or email   ↔ checkout.verifyPhone / checkout.verifyEmail
@@ -19,17 +19,24 @@
 //   Always there: The form's questions, Send it to you, Thank-you on the page. Not connected yet: Thank-you note by email.
 //   The same two switches cover every form on the site (a booking form too), and a form with consent wording of its own
 //   keeps its tick box.
+//
+// Restaurant → Purchase (Project defaults → Checkout rules):
+//   Special instructions per dish ↔ ordering.dishNotes, Tip for the team ↔ ordering.tips, Cutlery question ↔ ordering.cutlery,
+//   Order notes ↔ ordering.notes (all on until switched off), Abandoned-cart reminder ↔ recovery.on.
+//   Verifying the number or email is left to Project defaults: which code can be sent depends on the restaurant's accounts.
 import type { Flow, FlowKind, FlowStep, Journey } from "./flows";
 import { getP, setP } from "./util";
 
 /** What a connected journey is connected to: the Project defaults sections it reads and writes, its steps that sites
  *  follow ("live"), those that are always there ("fixed"), and what the page says about it. */
-export type FlowLink = { sections: string[]; live: string[]; fixed: string[]; usual: string[]; fixedLabel: string; says: string; notYet: string; where: string };
+export type FlowLink = { sections: string[]; live: string[]; fixed: string[]; usual: string[]; fixedLabel: string; says: string; notYet: string; where: string; /** Simple links: each live step is one switch in the first section (on: on until switched off). */ switches?: Record<string, [path: string, on: boolean]> };
 const STORE_BUY: FlowLink = { sections: ["checkout", "pay"], live: ["address", "notes", "verify", "remind"], fixed: ["cart", "contact", "pay", "thanks", "tellme"], usual: ["cart", "signin", "contact", "verify", "address", "notes", "pay", "thanks", "tellme", "mailcust", "remind"], fixedLabel: "Always part of a shop",
   says: "Delivery address, Order notes, Verify phone or email, the Abandoned-cart reminder, whether pay on delivery is offered, and the order of Contact details, Delivery address, Order notes and Payment on the checkout page follow this flow. The order needs shops to be on a build that has it (Push update).", notYet: "Sign in and Email the customer", where: "Checkout rules and Payment config" };
-const ENQUIRY: FlowLink = { sections: ["formprivacy"], live: ["consent", "spam"], fixed: ["form", "tellme", "thanks"], usual: ["form", "consent", "spam", "tellme", "thanks", "mailcust"], fixedLabel: "Always part of a form",
+const ENQUIRY: FlowLink = { switches: { consent: ["privacy.formConsent", true], spam: ["privacy.spam", true] }, sections: ["formprivacy"], live: ["consent", "spam"], fixed: ["form", "tellme", "thanks"], usual: ["form", "consent", "spam", "tellme", "thanks", "mailcust"], fixedLabel: "Always part of a form",
   says: "The Consent tick box and the Spam check follow this flow. They cover every form on the site, a booking form too, and a form that has consent wording of its own keeps its tick box. A form is one screen, so the order of these steps changes nothing on the page.", notYet: "Thank-you note by email", where: "Form consent & spam" };
-export const linkOf = (kind: FlowKind, j: Journey): FlowLink | null => (kind === "store" && j === "purchase" ? STORE_BUY : j === "enquiry" ? ENQUIRY : null);
+const DINER_ORDER: FlowLink = { switches: { dishnotes: ["ordering.dishNotes", true], tips: ["ordering.tips", true], cutlery: ["ordering.cutlery", true], notes: ["ordering.notes", true], remind: ["recovery.on", false] }, sections: ["checkout"], live: ["dishnotes", "tips", "cutlery", "notes", "remind"], fixed: ["cart", "contact", "pay", "thanks", "tellme"], usual: ["cart", "dishnotes", "tips", "cutlery", "contact", "notes", "pay", "thanks", "tellme", "mailcust", "remind"], fixedLabel: "Always part of ordering",
+  says: "Special instructions per dish, the tip, the cutlery question, the note for the kitchen and the Abandoned-cart reminder follow this flow. The ordering page lays its parts out in its own order, so dragging these steps changes nothing on the page. Verifying the number or email stays in Project defaults.", notYet: "Email the customer, and the order of the parts on the page", where: "Checkout rules" };
+export const linkOf = (kind: FlowKind, j: Journey): FlowLink | null => (kind === "store" && j === "purchase" ? STORE_BUY : kind === "restaurant" && j === "purchase" ? DINER_ORDER : j === "enquiry" ? ENQUIRY : null);
 export const isLinked = (kind: FlowKind, j: Journey) => !!linkOf(kind, j);
 /** A step's standing on sites: "live" follows the flow, "fixed" is always there, "later" is not connected yet. */
 export function stepLink(kind: FlowKind, j: Journey, k: string): "live" | "fixed" | "later" { const l = linkOf(kind, j); return !l ? "later" : l.live.includes(k) ? "live" : l.fixed.includes(k) ? "fixed" : "later"; }
@@ -53,7 +60,7 @@ function settle(flow: Flow, standard: Flow, l: FlowLink, want: Record<string, bo
  *  exactly when its switch is on, and for a shop the order of the form's parts and pay on delivery are as the defaults say. */
 export function flowFromDefaults(kind: FlowKind, j: Journey, flow: Flow, standard: Flow, vals: Record<string, any>): Flow {
   const l = linkOf(kind, j); if (!l) return flow;
-  if (l === ENQUIRY) return { steps: settle(flow, standard, l, { consent: notOff(vals.formprivacy, "privacy.formConsent"), spam: notOff(vals.formprivacy, "privacy.spam") }) };
+  if (l.switches) { const v = vals[l.sections[0]], want: Record<string, boolean> = {}; for (const k of Object.keys(l.switches)) want[k] = l.switches[k][1] ? notOff(v, l.switches[k][0]) : on(v, l.switches[k][0]); return { steps: settle(flow, standard, l, want) }; }
   const checkout = vals.checkout, pay = vals.pay;
   let steps = settle(flow, standard, l, { address: on(checkout, SWITCH.address), notes: on(checkout, SWITCH.notes), remind: on(checkout, SWITCH.remind), verify: on(checkout, "checkout.verifyPhone") || on(checkout, "checkout.verifyEmail") });
   // the four parts of the form, in the order the defaults give
@@ -65,7 +72,7 @@ export function flowFromDefaults(kind: FlowKind, j: Journey, flow: Flow, standar
 /** Writes a flow into copies of the defaults it is connected to. Only the connected switches are touched. */
 export function flowToDefaults(kind: FlowKind, j: Journey, flow: Flow, vals: Record<string, any>): Record<string, any> {
   const l = linkOf(kind, j), copy = (v: any) => JSON.parse(JSON.stringify(v ?? {})), has = (k: string) => flow.steps.some((s) => s.k === k); if (!l) return {};
-  if (l === ENQUIRY) { const f = copy(vals.formprivacy); setP(f, "privacy.formConsent", has("consent")); setP(f, "privacy.spam", has("spam")); return { formprivacy: f }; }
+  if (l.switches) { const f = copy(vals[l.sections[0]]); for (const k of Object.keys(l.switches)) setP(f, l.switches[k][0], has(k)); return { [l.sections[0]]: f }; }
   const c = copy(vals.checkout), p = copy(vals.pay);
   for (const k of Object.keys(SWITCH)) setP(c, SWITCH[k], has(k));
   if (!has("verify")) { setP(c, "checkout.verifyPhone", false); setP(c, "checkout.verifyEmail", false); }

@@ -5258,7 +5258,16 @@ export default {
         const wkey = main ? worker : A + "/" + worker + "@" + scope, R = (env as any).RAW;
         const ownSite = scope.startsWith("site:") && worker === scope.slice(5) && !!R && env.DB !== R;
         const reg = async (db: any) => !!db && !!(await db.prepare("select 1 from workers where worker = ? and scope = ?").bind(wkey, scope).first().catch(() => null));
-        if (worker && !ownSite && !(await reg(env.DB)) && !(R && R !== env.DB && (await reg(R)))) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
+        // Or, from the Studio, a Worker registered to a site whose Administrator this person is (a self-edit DIY site: its
+        // Worker is registered to the site, and the Studio's owners are among the site's people). They could already
+        // publish it as the site, so the Studio lets them too, with no one-time publish from a device that has the token.
+        const viaSite = async (db: any) => {
+          if (!db || !inStudio || !worker) return false;
+          const rows = ((await (main ? db.prepare("select scope from workers where worker = ? and scope like 'site:%'").bind(worker) : db.prepare("select scope from workers where scope like 'site:%' and worker = ? || scope").bind(A + "/" + worker + "@")).all().catch(() => ({ results: [] }))).results || []) as any[];
+          for (const r of rows) { const s = String(r.scope || ""); if (isAdminRole(String((await roleOf(env, s, email)) || "")) || (await studioOwnsSite(env, email, s.slice(5)))) return true; }
+          return false;
+        };
+        if (worker && !ownSite && !(await reg(env.DB)) && !(R && R !== env.DB && (await reg(R))) && !(await viaSite(env.DB)) && !(R && R !== env.DB && (await viaSite(R)))) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
         const body = q.body64 ? Uint8Array.from(atob(String(q.body64)), (c) => c.charCodeAt(0)) : q.body != null ? String(q.body) : undefined;
         if (method === "PUT") {
           const text = typeof body === "string" ? body : new TextDecoder().decode(body);

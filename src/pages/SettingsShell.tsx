@@ -143,7 +143,21 @@ export function SettingsHome({ tabs, index, hosted, api, scope, people: peopleIn
           {!checks.length && !waiting && <p className="text-sm text-ink-300">Open a section below to change it.</p>}
         </div>
       </section>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Settings sections">
+      {/* A phone: the sections as grouped rows, each with how it stands. Wider: the board below. */}
+      <div className="flex flex-col gap-3 sm:hidden" aria-label="Settings sections">
+        {groupTabs(tabs.filter(([k]) => k !== "overview")).map(([name, ts]) => <div key={name} className="flex flex-col gap-1.5">
+          <h3 className="px-2 text-[11.5px] font-bold text-ink-400">{name}</h3>
+          <ul className="card flex flex-col divide-y divide-ink-700 overflow-hidden p-0">
+            {ts.map(([k, l]) => <li key={k}><a href={setHref(k)} className="flex min-h-[3.25rem] items-center gap-3 px-3 py-2 active:bg-ink-800">
+              <SetChip k={k} size={30} />
+              <span className="min-w-0 flex-1"><b className="block truncate text-[14.5px] font-semibold text-ink-100">{l}</b><span className="block truncate text-[12px] text-ink-400">{k === "customize" ? `${b.name} · ${layout} · ${b.mode === "light" ? "Light" : "Dark"}` : k === "update" ? (upd ? (upd === 1 ? "1 update waiting" : `${upd} updates waiting`) : waiting ? "Checking…" : "Up to date") : line(k)}</span></span>
+              {k === "update" && upd > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">{upd}</span>}
+              <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-500"><path d="m9 6 6 6-6 6" /></svg>
+            </a></li>)}
+          </ul>
+        </div>)}
+      </div>
+      <ul className="hidden gap-3 sm:grid sm:grid-cols-2 xl:grid-cols-4" aria-label="Settings sections">
         {tiles.map(([k, l]) => {
           const wide = k === "customize" || k === "update";
           let extra: ReactNode = null;

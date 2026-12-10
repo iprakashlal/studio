@@ -33,6 +33,7 @@ import { BRIEF_ACCEPT, BRIEF_LIMITS, fileB64, fmtSize } from "../lib/diybrief";
 import { RichEditor } from "../editor/RichEditor";
 import { mdToHtml } from "../lib/richtext";
 import { checkDoc, docText } from "../lib/projectdoc";
+import { placePics, type PagePic } from "../lib/sitepics";
 import { DOC_ACCEPT, DOC_KINDS, DOC_MAX_MB, fileDoc, pairPics, type DocPic } from "../lib/doctext";
 import { docFits } from "../lib/docfit";
 import { MiniTour, type MiniStep } from "../ui/MiniTour";
@@ -680,7 +681,7 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
     }
     setReading(true);
     const r = host ? await readPage(host, url) : { error: "no database" };
-    if (r.text || r.title) { const text = [r.site || r.title || "", r.description || "", r.text || ""].filter(Boolean).join("\n"); setExpress("look"); applyDoc(host$, text, url, { name: (r.site || (r.title || "").split(/\s+[-–|·:]\s+/)[0] || "").trim(), about: r.description }, a.kind, readDoc(rowsOf(text))); }
+    if (r.text || r.title) { const text = [r.site || r.title || "", r.description || "", r.text || ""].filter(Boolean).join("\n"); setExpress("look"); applyDoc(host$, text, url, { name: (r.site || (r.title || "").split(/\s+[-–|·:]\s+/)[0] || "").trim(), about: r.description }, a.kind, readDoc(rowsOf(text))); if (r.pics?.length) void sitePictures(r.pics, a.kind || "", (r.site || a.name || "").trim()); }
     else {
       setA((o) => ({ ...o, how: "file", doc: host$, doclink: url }));
       // (a site that turns readers away answers 999, 403, 401 or 429: said in plain words, not as a number)
@@ -688,6 +689,20 @@ function DesignPageInner({ studio, index, onIndex }: { studio?: Studio; index?: 
       toast((why ? why + " " : "") + "We've kept the link for our team. You can also upload a file with your details.", "bad");
     }
     setReading(false);
+  };
+  /** The pictures of the website they gave: each one that opens is placed by what the page says about it (its logo, its
+   *  top picture, a gallery; the rest wait to be matched with the items). Never over a picture the person chose themselves. */
+  const sitePictures = async (list: PagePic[], K: string, brand: string) => {
+    const open = (p: PagePic) => new Promise<PagePic | null>((res) => { const im = new Image(), t = setTimeout(() => res(null), 7000); im.onload = () => { clearTimeout(t); res(im.naturalWidth >= 40 ? { ...p, w: im.naturalWidth, h: im.naturalHeight } : null); }; im.onerror = () => { clearTimeout(t); res(null); }; im.referrerPolicy = "no-referrer"; im.src = p.url; });
+    const ok = (await Promise.all(list.slice(0, 30).map(open))).filter(Boolean) as PagePic[]; if (!ok.length) return;
+    const P = placePics(K, ok, [], brand);
+    setFiles((o) => { const had = o.pics || {}, add: Record<string, string[]> = {};
+      if (K === "restaurant") { const ph = [...P.top, ...P.gallery].slice(0, 5); if (ph.length && !had.photos?.length) add.photos = ph; }
+      else if (K === "store") { if (P.top.length && !had.banner?.length) add.banner = P.top.slice(0, 2); }
+      else if (K === "business" || K === "events") { if (P.top.length && !had.bimage?.length) add.bimage = P.top.slice(0, 1); }
+      else if (K === "portfolio") { if (P.portrait && !had.photo?.length) add.photo = [P.portrait]; }
+      add.site = ok.filter((p) => p.url !== P.logo).slice(0, 24).map((p) => JSON.stringify({ url: p.url, alt: p.alt || "", near: p.near || "", kind: p.kind || "", w: p.w, h: p.h }));
+      return { ...o, ...(P.logo && !o.logo ? { logo: P.logo } : {}), pics: { ...had, ...add } }; });
   };
   /** A picture or PDF chosen for a file question. */
   const choose = async (s: Step, f: File | undefined, extra: File[] = []) => {

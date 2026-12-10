@@ -17,6 +17,7 @@ import { photoKey } from "./photowords";
 import { systemWrite } from "./syswrite";
 import { readDesignSettings, type Copy } from "./designs";
 import { aboutFrom, describe, faqFrom, sentencesOf, seoOf, statsFrom } from "./reader";
+import { placePics, type PagePic } from "./sitepics";
 import { lookValues, pagesChoice, readColsAnswer } from "./designlook";
 import { limitThemes } from "../themes/limit";
 
@@ -519,7 +520,12 @@ export async function buildDesign(a: Answers, copy?: Copy | null, files?: Design
   const name = (a.name || "").trim(), about = cap((a.about || "").trim()), city = (a.city || "").trim(), g = goals(a), /* a typed list is short; their own document's list is taken whole */ items = a.docitems ? String(a.items || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 80) : lines(a.items), usp = lines(a.usp), story = (a.story || "").trim();
   const phone = (a.phone || "").trim(), email = (a.email || "").trim(), address = (a.address || "").trim(), hours = (a.hours || "").trim(), social = urlOf(a.social || "");
   // What their document said about each item (its own words, group and picture), used in place of a written-for-them line.
-  const offers = docOffers(a), offer = (n: string) => offers[n.trim().toLowerCase()], itemPic = (n: string) => { const o = offer(n), u = o ? files?.pics?.items?.[o.i] : ""; return u ? { url: u } : null; };
+  const offers = docOffers(a), offer = (n: string) => offers[n.trim().toLowerCase()];
+  // The pictures of their present website not yet placed (pics.site, each with what the page says about it): the one that
+  // names an item goes with that item, matched now that the items are known.
+  const sitePics: PagePic[] = (files?.pics?.site || []).map((s) => { try { const p = JSON.parse(s); return p && typeof p.url === "string" ? p : null; } catch { return null; } }).filter(Boolean), placedTop = new Set([...(files?.pics?.photos || []), ...(files?.pics?.banner || []), ...(files?.pics?.bimage || []), ...(files?.pics?.photo || [])]);
+  const siteNames = [...new Set(items.map((l) => priced(l).name.trim()).filter(Boolean))], siteFor = sitePics.length ? placePics(a.kind || "", sitePics.filter((p) => !placedTop.has(p.url)), siteNames).items : [];
+  const itemPic = (n: string) => { const o = offer(n), u = (o ? files?.pics?.items?.[o.i] : "") || siteFor[siteNames.indexOf(n.trim())] || ""; return u ? { url: u } : null; };
   const base0 = { service: clone(c.services?.items?.[0] || {}), work: clone(c.work?.items?.[0] || {}) };
   const theme = pickTheme(a), cp: Copy = copy || {}, noteOf = (n: string) => cp.items?.find((x) => x.name.toLowerCase() === n.toLowerCase())?.text || "";
   if (name) rebrand(c, "Picaffectz", name);

@@ -82,7 +82,7 @@ export async function publicBrand(h: DesignHost): Promise<PublicBrand | null> {
 }
 
 /** A public web page, read by the Studio's database: its name, description and plain text. */
-export type PageRead = { title?: string; site?: string; description?: string; text?: string; error?: string };
+export type PageRead = { title?: string; site?: string; description?: string; text?: string; /** Its pictures, with what the page says about each. */ pics?: { url: string; alt?: string; near?: string; kind?: string; w?: number }[]; error?: string };
 export async function readPage(h: DesignHost, url: string): Promise<PageRead> {
   try { return await cfCall<PageRead>(h.api, "/dq/read/" + encodeURIComponent(h.studio), { method: "POST", auth: false, body: JSON.stringify({ url }) }); } catch (e: any) { return { error: e?.message || "Couldn't read that page." }; }
 }

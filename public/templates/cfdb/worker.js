@@ -120,7 +120,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 209;
+var CFDB_VERSION = 210;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4056,6 +4056,49 @@ function picturesOf(html, base) {
   for (const m of html.matchAll(/style\s*=\s*["'][^"']*background(?:-image)?\s*:[^"']*url\(\s*(?:&quot;|["'])?([^"')&]+)/gi)) add(m[1]);
   return out;
 }
+function pagePics(html, base) {
+  const out = [], seen = /* @__PURE__ */ new Set();
+  const h = noBlocks(html, "script|style|noscript|template");
+  const attr = (tag, name) => {
+    const m = new RegExp("\\s" + name + `\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+    return m ? m[1] ?? m[2] ?? m[3] ?? "" : "";
+  };
+  const txt = (s) => unent(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 120);
+  const biggest = (srcset) => srcset.split(",").map((x) => x.trim().split(/\s+/)).filter((x) => x[0]).sort((a, b) => (parseFloat(b[1]) || 0) - (parseFloat(a[1]) || 0))[0]?.[0] || "";
+  const add = (raw, alt, near, kind, w) => {
+    const v = raw.replace(/&amp;/g, "&").trim();
+    if (!v || /^data:/i.test(v)) return;
+    let u;
+    try {
+      u = new URL(v, base);
+    } catch {
+      return;
+    }
+    if (u.protocol !== "https:" || !publicUrl(u.href) || /\.(svg|ico|gif)(\?|$)/i.test(u.pathname) || /(sprite|pixel|spacer|blank|1x1|tracking|favicon)/i.test(u.pathname)) return;
+    const key = u.origin + u.pathname;
+    if (seen.has(key) || out.length >= 40) return;
+    seen.add(key);
+    out.push({ url: u.href, alt: txt(alt), near, kind, w });
+  };
+  const og = /<meta[^>]+property=["']og:image["'][^>]*>/i.exec(html);
+  if (og) add(attr(og[0], "content"), "", "", "share", 0);
+  const head = /<header\b[\s\S]*?<\/header>/i.exec(h), headAt = head ? [head.index, head.index + head[0].length] : [-1, -1];
+  let logo = false;
+  for (const m of h.matchAll(/<img\b[^>]*>/gi)) {
+    const t = m[0], at = m.index || 0, alt = attr(t, "alt") || attr(t, "title"), set = attr(t, "data-srcset") || attr(t, "srcset");
+    const src = set && biggest(set) || attr(t, "data-src") || attr(t, "data-lazy-src") || attr(t, "data-original") || attr(t, "src");
+    const aft = h.slice(at + t.length, at + t.length + 600).split(/<img\b/i)[0], bef = h.slice(Math.max(0, at - 700), at).split(/<img\b[^>]*>/i).pop() || "";
+    const closes = (s) => (s.match(/<\/(div|li|article|section|figure|td)>/gi) || []).length;
+    const cap = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(aft), ha = /<(h[2-6])\b[^>]*>([\s\S]*?)<\/\1>/i.exec(aft), hb = [...bef.matchAll(/<(h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi)].pop();
+    const ca = ha ? closes(aft.slice(0, ha.index)) : 9, cb = hb ? closes(bef.slice((hb.index || 0) + hb[0].length)) : 9;
+    const near = cap ? txt(cap[1]) : ha && ca <= 1 && ca <= cb ? txt(ha[2]) : hb && cb <= 1 ? txt(hb[2]) : hb && !/^h[1-2]$/i.test(hb[1]) && cb <= 2 ? txt(hb[2]) : "";
+    const named = /logo/i.test(alt + " " + attr(t, "class") + " " + attr(t, "id") + " " + src), inHead = at >= headAt[0] && at < headAt[1];
+    const kind = !logo && (named || inHead) ? "logo" : "";
+    if (kind) logo = true;
+    add(src, alt, kind ? "" : near, kind, parseInt(attr(t, "width"), 10) || 0);
+  }
+  return out;
+}
 function publicUrl(url) {
   if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return null;
   let u;
@@ -6269,7 +6312,12 @@ async function dqRead(env, id, req) {
   }
   const text = [.../* @__PURE__ */ new Set([...extra, ...lines2])].join("\n").slice(0, 12e3);
   if (!text && !title) return json({ error: "That page has no readable text (it may need JavaScript to show its content)." });
-  return json({ title, site, description, text });
+  let pics = [];
+  try {
+    pics = pagePics(html, u);
+  } catch {
+  }
+  return json({ title, site, description, text, pics });
 }
 async function dqEngine(env, idx) {
   const mine = idx?.prefs?.design?.ai, g = idx?.ai?.engine;
@@ -9223,6 +9271,7 @@ export {
   loyOf,
   noBlocks,
   outlineOf,
+  pagePics,
   pointsFor,
   posItems,
   restBill,

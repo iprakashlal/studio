@@ -1891,6 +1891,41 @@ function picturesOf(html: string, base: URL): { url: string; alt: string }[] {
   for (const m of html.matchAll(/style\s*=\s*["'][^"']*background(?:-image)?\s*:[^"']*url\(\s*(?:&quot;|["'])?([^"')&]+)/gi)) add(m[1]);
   return out;
 }
+/** A page's pictures with what the page says about each: its description, the heading or caption nearest to it, whether
+ *  it is the logo (named so, or the first picture inside the header) or the share image, and the width the page gives it.
+ *  For DIY Studio, which places a visitor's own pictures on their new website by these (no AI). */
+export function pagePics(html: string, base: URL): { url: string; alt: string; near: string; kind: string; w: number }[] {
+  const out: { url: string; alt: string; near: string; kind: string; w: number }[] = [], seen = new Set<string>();
+  const h = noBlocks(html, "script|style|noscript|template");
+  const attr = (tag: string, name: string) => { const m = new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(tag); return m ? m[1] ?? m[2] ?? m[3] ?? "" : ""; };
+  const txt = (s: string) => unent(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 120);
+  const biggest = (srcset: string) => srcset.split(",").map((x) => x.trim().split(/\s+/)).filter((x) => x[0]).sort((a, b) => (parseFloat(b[1]) || 0) - (parseFloat(a[1]) || 0))[0]?.[0] || "";
+  const add = (raw: string, alt: string, near: string, kind: string, w: number) => {
+    const v = raw.replace(/&amp;/g, "&").trim(); if (!v || /^data:/i.test(v)) return;
+    let u: URL; try { u = new URL(v, base); } catch { return; }
+    if (u.protocol !== "https:" || !publicUrl(u.href) || /\.(svg|ico|gif)(\?|$)/i.test(u.pathname) || /(sprite|pixel|spacer|blank|1x1|tracking|favicon)/i.test(u.pathname)) return;
+    const key = u.origin + u.pathname; if (seen.has(key) || out.length >= 40) return; seen.add(key);
+    out.push({ url: u.href, alt: txt(alt), near, kind, w });
+  };
+  const og = /<meta[^>]+property=["']og:image["'][^>]*>/i.exec(html); if (og) add(attr(og[0], "content"), "", "", "share", 0);
+  const head = /<header\b[\s\S]*?<\/header>/i.exec(h), headAt = head ? [head.index, head.index + head[0].length] : [-1, -1];
+  let logo = false;
+  for (const m of h.matchAll(/<img\b[^>]*>/gi)) {
+    const t = m[0], at = m.index || 0, alt = attr(t, "alt") || attr(t, "title"), set = attr(t, "data-srcset") || attr(t, "srcset");
+    const src = (set && biggest(set)) || attr(t, "data-src") || attr(t, "data-lazy-src") || attr(t, "data-original") || attr(t, "src");
+    // What names it: its caption, else the heading of the same block (a card's title after or before its picture). The
+    // stretch looked at ends at the next picture, and a heading more than one closed block away belongs to another card.
+    const aft = h.slice(at + t.length, at + t.length + 600).split(/<img\b/i)[0], bef = h.slice(Math.max(0, at - 700), at).split(/<img\b[^>]*>/i).pop() || "";
+    const closes = (s: string) => (s.match(/<\/(div|li|article|section|figure|td)>/gi) || []).length;
+    const cap = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(aft), ha = /<(h[2-6])\b[^>]*>([\s\S]*?)<\/\1>/i.exec(aft), hb = [...bef.matchAll(/<(h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi)].pop();
+    const ca = ha ? closes(aft.slice(0, ha.index)) : 9, cb = hb ? closes(bef.slice((hb.index || 0) + hb[0].length)) : 9;
+    const near = cap ? txt(cap[1]) : ha && ca <= 1 && ca <= cb ? txt(ha[2]) : hb && cb <= 1 ? txt(hb[2]) : hb && !/^h[1-2]$/i.test(hb[1]) && cb <= 2 ? txt(hb[2]) : "";
+    const named = /logo/i.test(alt + " " + attr(t, "class") + " " + attr(t, "id") + " " + src), inHead = at >= headAt[0] && at < headAt[1];
+    const kind = !logo && (named || inHead) ? "logo" : ""; if (kind) logo = true;
+    add(src, alt, kind ? "" : near, kind, parseInt(attr(t, "width"), 10) || 0);
+  }
+  return out;
+}
 function publicUrl(url: string): URL | null {
   if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return null;
   let u: URL; try { u = new URL(url); } catch { return null; }
@@ -3617,7 +3652,9 @@ async function dqRead(env: Env, id: string, req: Request): Promise<Response> {
   for (const raw of dec(body).split("\n")) { const l = raw.replace(/\s+/g, " ").trim(); if (l.length >= 2 && l !== lines[lines.length - 1] && !codeLike(l)) lines.push(l); if (lines.length >= 400) break; }
   const text = [...new Set([...extra, ...lines])].join("\n").slice(0, 12000);
   if (!text && !title) return json({ error: "That page has no readable text (it may need JavaScript to show its content)." });
-  return json({ title, site, description, text });
+  // its pictures, with what the page says about each (DIY Studio places them on the new website by these)
+  let pics: ReturnType<typeof pagePics> = []; try { pics = pagePics(html, u); } catch { /* text only */ }
+  return json({ title, site, description, text, pics });
 }
 
 /** The AI that serves DIY Studio: the choice made under Settings → AI for DIY Studio, else the Studio's engine (also Settings → AI). The Picaffectz system (or an engine that isn't ready) has no AI here: the visitor's own device does the work. */

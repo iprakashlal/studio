@@ -1862,8 +1862,12 @@ async function notifyEnquiry(env, site, data, page) {
 }
 var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "\u2019", lsquo: "\u2018", rdquo: "\u201D", ldquo: "\u201C", ndash: "\u2013", mdash: "\u2014", hellip: "\u2026" };
 var unent = (t) => t.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => e[0] === "#" ? String.fromCodePoint(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10) || 32) : ENT[e.toLowerCase()] ?? m);
+function noBlocks(html, tags) {
+  return html.replace(new RegExp(`<(${tags})\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"), " ").replace(new RegExp(`<(${tags})\\b[^>]*>[\\s\\S]*$`, "i"), " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<!--[\s\S]*$/, " ");
+}
+var codeLike = (l) => /\{[^{}]*:[^{}]*\}|var\(--|!important|;\s*\}|^\s*[.#@][\w-]+[^.!?]*\{|\bfunction\s*\(|=>\s*\{|"\w+":\s*["{\[]/.test(l);
 function outlineOf(html) {
-  const h = html.replace(/<(script|style|noscript|svg|template|iframe)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  const h = noBlocks(html, "script|style|noscript|svg|template|iframe");
   const clean = (x) => unent(x.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
   const out = [];
   const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(h);
@@ -6242,7 +6246,7 @@ async function dqRead(env, id, req) {
     const r = await fetch(u.href, { headers: { "User-Agent": "Mozilla/5.0 (site-studio reference reader)", Accept: "text/html" }, redirect: "follow", signal: AbortSignal.timeout(8e3) });
     if (!r.ok) return json({ error: `That page answered ${r.status}.` });
     if (!/html|text\/plain/i.test(r.headers.get("content-type") || "")) return json({ error: "That address isn't a web page." });
-    html = new TextDecoder().decode((await r.arrayBuffer()).slice(0, 6e5));
+    html = new TextDecoder().decode((await r.arrayBuffer()).slice(0, 2e6));
   } catch {
     return json({ error: "Couldn't open that address." });
   }
@@ -6256,11 +6260,11 @@ async function dqRead(env, id, req) {
   for (const m of html.matchAll(/href=["']mailto:([^"'?]+)/gi)) extra.push("Email " + dec2(m[1]).trim());
   const ig = /instagram\.com\/([\w.]{2,30})/i.exec(html);
   if (ig && !/^(p|reel|explore|accounts)$/i.test(ig[1])) extra.push("Instagram https://instagram.com/" + ig[1]);
-  const body = html.replace(/<(script|style|noscript|svg|head|template)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<\/(p|div|li|h[1-6]|tr|section|article|footer|header|td|ul|ol)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ");
+  const body = noBlocks(html, "script|style|noscript|svg|head|template").replace(/<\/(p|div|li|h[1-6]|tr|section|article|footer|header|td|ul|ol)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ");
   const lines2 = [];
   for (const raw of dec2(body).split("\n")) {
     const l = raw.replace(/\s+/g, " ").trim();
-    if (l.length >= 2 && l !== lines2[lines2.length - 1]) lines2.push(l);
+    if (l.length >= 2 && l !== lines2[lines2.length - 1] && !codeLike(l)) lines2.push(l);
     if (lines2.length >= 400) break;
   }
   const text = [.../* @__PURE__ */ new Set([...extra, ...lines2])].join("\n").slice(0, 12e3);
@@ -9212,10 +9216,12 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
 export {
   SCHEMA,
   bizItems,
+  codeLike,
   copiedBits,
   db_worker_default as default,
   evtBill,
   loyOf,
+  noBlocks,
   outlineOf,
   pointsFor,
   posItems,

@@ -287,9 +287,16 @@ async function notifyEnquiry(env: Env, site: string, data: Record<string, string
 // ---------------------------------------------------------------- writing site text (/ai/write)
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…" };
 const unent = (t: string) => t.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => e[0] === "#" ? String.fromCodePoint(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10) || 32) : ENT[e.toLowerCase()] ?? m);
+/** A page without its code blocks. A page is read up to a size limit, so its last <style> or <script> may have no
+ *  closing tag (site builders put hundreds of KB of CSS in the page): that one is cut to the end too, or its CSS would be read as the page's words. */
+export function noBlocks(html: string, tags: string): string {
+  return html.replace(new RegExp(`<(${tags})\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"), " ").replace(new RegExp(`<(${tags})\\b[^>]*>[\\s\\S]*$`, "i"), " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<!--[\s\S]*$/, " ");
+}
+/** A line that is code, not words (CSS rules, variables, JSON): never taken as a page's text. */
+export const codeLike = (l: string) => /\{[^{}]*:[^{}]*\}|var\(--|!important|;\s*\}|^\s*[.#@][\w-]+[^.!?]*\{|\bfunction\s*\(|=>\s*\{|"\w+":\s*["{\[]/.test(l);
 /** The page's outline as text: title, description, headings, list items and paragraphs (no scripts or styles). */
 export function outlineOf(html: string): string {
-  const h = html.replace(/<(script|style|noscript|svg|template|iframe)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  const h = noBlocks(html, "script|style|noscript|svg|template|iframe");
   const clean = (x: string) => unent(x.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
   const out: string[] = [];
   const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(h); if (t) out.push("TITLE: " + clean(t[1]));
@@ -3593,7 +3600,7 @@ async function dqRead(env: Env, id: string, req: Request): Promise<Response> {
     const r = await fetch(u.href, { headers: { "User-Agent": "Mozilla/5.0 (site-studio reference reader)", Accept: "text/html" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
     if (!r.ok) return json({ error: `That page answered ${r.status}.` });
     if (!/html|text\/plain/i.test(r.headers.get("content-type") || "")) return json({ error: "That address isn't a web page." });
-    html = new TextDecoder().decode((await r.arrayBuffer()).slice(0, 600_000));
+    html = new TextDecoder().decode((await r.arrayBuffer()).slice(0, 2_000_000));
   } catch { return json({ error: "Couldn't open that address." }); }
   const dec = (t: string) => t.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&(?:#39|rsquo|lsquo);/g, "'").replace(/&#(\d{2,5});/g, (_, n) => String.fromCharCode(+n));
   const meta = (re: RegExp) => dec((re.exec(html)?.[1] || "").trim());
@@ -3604,10 +3611,10 @@ async function dqRead(env: Env, id: string, req: Request): Promise<Response> {
   for (const m of html.matchAll(/href=["']tel:([^"']+)["']/gi)) extra.push("Call " + dec(m[1]).trim());
   for (const m of html.matchAll(/href=["']mailto:([^"'?]+)/gi)) extra.push("Email " + dec(m[1]).trim());
   const ig = /instagram\.com\/([\w.]{2,30})/i.exec(html); if (ig && !/^(p|reel|explore|accounts)$/i.test(ig[1])) extra.push("Instagram https://instagram.com/" + ig[1]);
-  const body = html.replace(/<(script|style|noscript|svg|head|template)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ")
+  const body = noBlocks(html, "script|style|noscript|svg|head|template")
     .replace(/<\/(p|div|li|h[1-6]|tr|section|article|footer|header|td|ul|ol)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ");
   const lines: string[] = [];
-  for (const raw of dec(body).split("\n")) { const l = raw.replace(/\s+/g, " ").trim(); if (l.length >= 2 && l !== lines[lines.length - 1]) lines.push(l); if (lines.length >= 400) break; }
+  for (const raw of dec(body).split("\n")) { const l = raw.replace(/\s+/g, " ").trim(); if (l.length >= 2 && l !== lines[lines.length - 1] && !codeLike(l)) lines.push(l); if (lines.length >= 400) break; }
   const text = [...new Set([...extra, ...lines])].join("\n").slice(0, 12000);
   if (!text && !title) return json({ error: "That page has no readable text (it may need JavaScript to show its content)." });
   return json({ title, site, description, text });

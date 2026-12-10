@@ -25,8 +25,9 @@ export const GUIDES: Guide[] = [
   {
     id: "settings", title: "Studio settings", blurb: "General, Customize, Hostings and Updates: what each one is for.",
     steps: [
-      { go: "#/settings", sel: '[role=tablist][aria-label="Settings"]', title: "Settings tabs", text: "General, AI, Customize, Hostings, Updates and Migration. On a phone this is the Settings section drop-down." },
-      { sel: "[aria-label=\"Account\"] || h:Account", title: "General · Account", text: "Who you are signed in as, and Sign out. Your choices here (layout, toggles, tour) are saved in the Studio's database, so they follow you to any device." },
+      { go: "#/settings", sel: '[role=tablist][aria-label="Settings"]', title: "Settings tabs", text: "Every section, in four groups: Studio, Connections, Websites and System. On a phone this is the Settings section drop-down." },
+      { sel: "[data-settings-home]", title: "Overview", text: "Settings opens here. At the top, what needs you: an update that is waiting, a database that doesn't answer. Below, one tile per section showing how it stands; press a tile to open it." },
+      { go: "#/settings/general", sel: "[aria-label=\"Account\"] || h:Account", title: "General · Account", text: "Who you are signed in as, and Sign out. Your choices here (layout, toggles, tour) are saved in the Studio's database, so they follow you to any device." },
       { go: "#/settings/ai", sel: "h:AI engine", title: "AI · AI engine", text: "Connect the AI that writes and translates for you. The key is kept encrypted. The AI choices for DIY Studio and for drawing pictures are on this tab too." },
       { go: "#/settings/customize", sel: tab("customize"), title: "Customize", text: "How your Studio and every site's admin look: name and logo, the Powered by badge, extra pages and sign-in email." },
       { go: "#/settings/hostings", sel: "h:Hosting accounts", title: "Hostings · Hosting accounts", text: "Connect GitHub, Netlify and Cloudflare once. Tokens stay encrypted on this device, and one Cloudflare token can also be kept on the Studio's database so other devices need none." },

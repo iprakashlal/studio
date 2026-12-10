@@ -68,6 +68,8 @@ export async function pushTarget(t: LiveTarget, o: { studio: Studio; pages: (h: 
         await publishHosted({ ...(p.diy ? { diy: "DIY_" + String(p.diy.num).padStart(4, "0") } : {}), pages, host: p.host!, tpl, draft, name: p.name, version: p.version, withContent: false, getBlob, note, step: (i, d) => o.step(`${steps[i] || ""}${d ? " · " + d : ""}`) });
         // Made from a DIY submission: its order is linked to this website again (as publishing does), so the customer's
         // own admin knows its plan (Your domain) and the tracking page where it is.
+        // The Studio's Administrators among the site's people are marked as its provider access (the site's own people never see those addresses).
+        if (p.host?.cf?.site) { const { siteBridge, siteMembers } = await import("./cfdb"); await (async () => { const br = p.host!.account ? await siteBridge(p.host!.cf!, p.host!.account) : null; return br ? br({ op: "mem", sub: "list" }) : (await siteMembers(p.host!.cf!, p.host!.account)).list(); })().catch(() => {}); }
         if (p.diy?.num && p.host?.kind === "cloudflare" && p.host.cf?.site) {
           const [{ designHost, diySync }, { diySite }] = await Promise.all([import("./designapi"), import("../pages/DiySettingsDialog")]);
           await designHost().then((dh) => dh && diySync(dh, p.diy!.num, diySite(p.host, draft))).catch(() => {});

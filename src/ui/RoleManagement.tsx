@@ -6,7 +6,7 @@ import { loadMyRole } from "../lib/myrole";
 import { NEVER, PRIVS, ROLES, customRoleId, roleLabel, type CustomRole, type Privs } from "../lib/roles";
 import { Field, Skel, useConfirm, useToast } from "./kit";
 
-type Member = { email: string; role: string; /** Their name (an older database has none). */ name?: string };
+type Member = { /** The Studio's own access to a site: only the Studio's people see this row, never the site's own people. */ studio?: boolean; email: string; role: string; /** Their name (an older database has none). */ name?: string };
 type Data = { me: { email: string; role: string; label?: string; privs: Privs }; custom?: CustomRole[]; ready: boolean; roles?: Record<string, Privs>; members?: Member[]; owners?: { project: string; email: string }[] };
 
 /** A person's name before their email, with Save once it changes (saved in the database, for this Studio or site). */
@@ -91,7 +91,7 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
           {members.map((m) => (
             <li key={m.email} className="flex flex-wrap items-center gap-2 px-3 py-2">
               <NameField m={m} can={admin || m.email === d.me.email} api={api} q={q} named={"name" in m} onSaved={(name) => { setD((o) => o && { ...o, members: (o.members || []).map((x) => (x.email === m.email ? { ...x, name } : x)) }); if (where === "studio" && m.email === d.me.email) loadMyRole().catch(() => {}); }} />
-              <span className="min-w-[12rem] flex-1 truncate" title={m.email}>{m.email}{m.email === d.me.email && <span className="ml-2 text-xs text-ink-400">you</span>}{where === "studio" && count(m.email) > 0 && <span className="ml-2 text-xs text-ink-400">{count(m.email)} {count(m.email) === 1 ? "project" : "projects"}</span>}</span>
+              <span className="min-w-[12rem] flex-1 truncate" title={m.email}>{m.email}{m.email === d.me.email && <span className="ml-2 text-xs text-ink-400">you</span>}{m.studio && <span className="ml-2 rounded-full border border-ink-600 px-2 py-0.5 text-[11px] text-ink-300" title="The Studio's access to this website. The website's own people never see this address.">Studio access · hidden from this site's people</span>}{where === "studio" && count(m.email) > 0 && <span className="ml-2 text-xs text-ink-400">{count(m.email)} {count(m.email) === 1 ? "project" : "projects"}</span>}</span>
               {m.role === "partner" || !admin || (!realAdmin && (m.role === "owner" || m.email === d.me.email)) ? <span className="chip border-ink-600 text-ink-300">{label(m.role)}</span>
                 : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.filter((r) => (realAdmin || r.id !== "owner") && (!r.old || r.id === m.role)).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}
               {admin && onView && m.role !== "owner" && m.role !== "partner" && <button type="button" className="btn btn-sm" onClick={() => onView(m.email)} title={`Open the Projects page showing ${m.email}'s projects`}>View projects</button>}

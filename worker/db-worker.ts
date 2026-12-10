@@ -1956,6 +1956,35 @@ async function studioOwnsSite(env: Env, email: string, site: string): Promise<bo
   }
   return false;
 }
+/** The Studio (its id) that publishes this site and has this person as an Administrator, or "". */
+async function studioAdminOf(env: Env, email: string, site: string): Promise<string> {
+  const rows = ((await env.DB.prepare("select scope, role from members where email = ? and scope like 'studio:%'").bind(email).all().catch(() => ({ results: [] }))).results || []) as any[];
+  for (const r of rows) {
+    if (!isAdminRole(String(r.role))) continue;
+    const id = String(r.scope).slice(7), idx = await studioIndex(env, id).catch(() => null);
+    if ((idx?.projects || []).some((x: any) => x?.host?.cf?.site === site || x?.id === site)) return id;
+  }
+  return "";
+}
+/* ---- A site's provider access. The Studio's Administrators are among a website's people so they can open its admin
+   page, but the website's own people (the customer and whoever they add) never see those addresses: not in Role
+   Management, not in any list, and they can't change or remove them. Only someone who is provider access sees them. ---- */
+async function studioAccess(env: Env, scope: string): Promise<Set<string>> {
+  if (!scope.startsWith("site:")) return new Set();
+  try { return new Set((((await env.DB.prepare("select email from studio_access where scope = ?").bind(scope).all()).results || []) as any[]).map((r) => String(r.email))); } catch { return new Set(); /* a database not updated yet */ }
+}
+/** Marks these people (only those who are among the site's people) as provider access. */
+async function markStudioAccess(env: Env, scope: string, emails: string[]) {
+  for (const e of emails) await env.DB.prepare("insert into studio_access (scope, email) select ?1, ?2 where exists (select 1 from members where scope = ?1 and email = ?2) on conflict (scope, email) do nothing").bind(scope, e).run().catch(() => {});
+}
+/** Who this person must not see or change on a site (empty for provider access itself, and in a Studio). A Studio's
+ *  Administrator opening one of its sites marks that Studio's Administrators here first (sites made before this existed). */
+async function hiddenFrom(env: Env, scope: string, email: string): Promise<{ hide: Set<string>; all: Set<string> }> {
+  if (!scope.startsWith("site:")) return { hide: new Set(), all: new Set() };
+  let all = await studioAccess(env, scope);
+  if (!all.has(email)) { const sid = await studioAdminOf(env, email, scope.slice(5)).catch(() => ""); if (sid) { await markStudioAccess(env, scope, await studioOwners(env, sid)); all = await studioAccess(env, scope); } }
+  return { hide: all.has(email) ? new Set() : all, all };
+}
 async function studioIndex(env: Env, id: string): Promise<any | null> {
   const f = await readFile(env, "studio:" + id, "studio.json"); if (!f) return null;
   try { return JSON.parse(new TextDecoder().decode(f.bytes)); } catch { return null; }
@@ -2663,10 +2692,15 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
         if (op === "mem") {
           // The site's sign-in emails (its editors): list, add, remove.
           const sub = String(b.sub || "list");
-          if (sub === "list") return json({ db: dbId, rows: await q("select email, role from members where scope = ? order by email", [S2]) });
+          // Asked by a Studio: its Administrators among the site's people are marked as provider access (hidden from the site's own people).
+          if (b._studio) { try { for (const o of await studioOwners(env, String(b._studio))) await q("insert into studio_access (scope, email) select ?1, ?2 where exists (select 1 from members where scope = ?1 and email = ?2) on conflict (scope, email) do nothing", [S2, o]); } catch { /* that database isn't updated yet */ } }
+          if (sub === "list") {
+            let prov: string[] = []; try { prov = ((await q("select email from studio_access where scope = ?", [S2])) as any[]).map((r) => String(r.email)); } catch { /* not updated yet */ }
+            return json({ db: dbId, rows: ((await q("select email, role from members where scope = ? order by email", [S2])) as any[]).map((r) => (prov.includes(String(r.email)) ? { ...r, studio: true } : r)) });
+          }
           const e = String(b.email || "").trim().toLowerCase(); if (!emailOk(e)) return err(400, "Enter a valid email.");
           if (sub === "add") { await q("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing", [S2, e]); return json({ db: dbId, ok: true }); }
-          if (sub === "remove") { await q("delete from members where scope = ? and email = ?", [S2, e]); return json({ db: dbId, ok: true }); }
+          if (sub === "remove") { await q("delete from members where scope = ? and email = ?", [S2, e]); await q("delete from studio_access where scope = ? and email = ?", [S2, e]).catch(() => {}); return json({ db: dbId, ok: true }); }
           return err(400, "Unknown operation.");
         }
         if (op === "mail") {
@@ -2766,6 +2800,8 @@ async function diyAcctDb(env: Env, id: string, t: any, d: any, A: { acct: string
     const emails = new Set<string>([String(t.email).toLowerCase()]);
     for (const e of await studioOwners(env, id)) emails.add(e);
     await sql(mainId, [...emails].filter(emailOk).map((e) => `insert into members (scope, email, role) values (${lit(S2)}, ${lit(e)}, 'owner') on conflict (scope, email) do nothing`).join(";\n") + ";");
+    // the Studio's administrators are its provider access: the customer never sees those addresses among the site's people
+    { const cust = String(t.email).toLowerCase(), prov = (await studioOwners(env, id)).filter((e) => emailOk(e) && e !== cust); if (prov.length) await sql(mainId, prov.map((e) => `insert into studio_access (scope, email) values (${lit(S2)}, ${lit(e)}) on conflict (scope, email) do nothing`).join(";\n") + ";").catch(() => {}); }
     // the Studio's Resend, for its sign-in codes (that account's STUDIO_MAIL secret)
     const m = (await withStudioMail(env)) as any;
     if (m.MAIL_STUDIO === "central") {
@@ -2838,6 +2874,7 @@ async function diyAuto(env: Env, id: string, req: Request): Promise<Response> {
     // The customer and the Studio's owners run the site; its Worker is registered to it, so the build may publish it.
     await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do update set role = 'owner'").bind("site:" + site, email).run();
     for (const e of await studioOwners(env, id)) await env.DB.prepare("insert into members (scope, email, role) values (?, ?, 'owner') on conflict (scope, email) do nothing").bind("site:" + site, e).run();
+    await markStudioAccess(env, "site:" + site, (await studioOwners(env, id)).filter((e) => e !== email));
     // registered the way publishing checks it: "<worker>" on the main account, "<account>/<worker>@<scope>" on another
     await env.DB.prepare("insert into workers (worker, scope) values (?, ?) on conflict (worker) do update set scope = excluded.scope").bind(A.main ? site : A.acct + "/" + site + "@site:" + site, "site:" + site).run();
     await diySet(env, id, t.num, { site, account: A.acct, service: site, auto: { state: "building", pct: Math.max(2, +d.auto?.pct || 0), step: "Starting", site, at: d.auto?.at || now } });
@@ -4855,7 +4892,8 @@ export default {
         const ready = !!(await env.DB.prepare("select 1 from sqlite_master where type = 'table' and name = 'role_mgmt'").first().catch(() => null));
         // The person's own name (Role Management), shown in the Studio instead of their email.
         let myName = ""; if (await upgradedTo(env, "members.name")) { try { const r: any = await env.DB.prepare("select name from members where scope = ? and email = ?").bind(scope, email).first(); myName = String(r?.name || ""); } catch { /* none */ } }
-        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), ...(myName ? { name: myName } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(rolesMgr ? { roles, custom, members: (await env.DB.prepare(`select email, role, added_at${(await upgradedTo(env, "members.name")) ? ", name" : ""} from members where scope = ? order by email`).bind(scope).all()).results || [], owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
+        const hid = rolesMgr ? await hiddenFrom(env, scope, email) : { hide: new Set<string>(), all: new Set<string>() };
+        return json({ me: { email, role, ...(myLabel ? { label: myLabel } : {}), ...(myName ? { name: myName } : {}), key: userKey(email), privs: await privsFor(env, scope, role) }, ready, ...(rolesMgr ? { roles, custom, members: (((await env.DB.prepare(`select email, role, added_at${(await upgradedTo(env, "members.name")) ? ", name" : ""} from members where scope = ? order by email`).bind(scope).all()).results || []) as any[]).filter((m) => !hid.hide.has(String(m.email))).map((m) => (hid.all.has(String(m.email)) ? { ...m, studio: true } : m)), owners: inStudio ? ((await env.DB.prepare("select project, email from project_owners where scope = ?").bind(scope).all().catch(() => ({ results: [] as any[] }))).results || []) : [] } : {}) });
       }
       if (p === "/roles" && req.method === "POST") {
         if (role !== "owner" && !rolesMgr) return err(403, "Only an Administrator can change Role Management.");
@@ -5107,7 +5145,7 @@ export default {
         if (p === "/cfx/db" && req.method === "POST") {
           const bd = (await req.json()) as any;
           if (bd?.op === "an" && bd.sub !== "ignore-get" && !admin) return err(403, "Only an Administrator can change this.");
-          return cfxDbCall(env, { ...bd, _me: ipOf(req) });
+          return cfxDbCall(env, { ...bd, _me: ipOf(req), _studio: inStudio && admin ? scope.slice(7) : "" });
         }
         if (p === "/cfx/import" && req.method === "POST") {
           // Copies a site from the Studio's database on another Cloudflare account into this one, with that account's
@@ -5290,10 +5328,14 @@ export default {
         let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         return json({ status: r.status, b64: btoa(bin), type: r.headers.get("content-type") || "" });
       }
-      if (p === "/m") return json((await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || []);
+      if (p === "/m") { const hid = await hiddenFrom(env, scope, email); return json((((await env.DB.prepare("select email, role, added_at from members where scope = ? order by email").bind(scope).all()).results || []) as any[]).filter((m) => !hid.hide.has(String(m.email))).map((m) => (hid.all.has(String(m.email)) ? { ...m, studio: true } : m))); }
+      // A site's provider access can't be changed, renamed or removed by the site's own people.
+      const PROVIDER = "That address already has access to this website as its provider, and can't be changed here.";
+      const provider = async (e: string) => p.startsWith("/m/") && scope.startsWith("site:") && (await hiddenFrom(env, scope, email)).hide.has(e);
       if (p === "/m/add" && req.method === "POST") {
         if (role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can add people or change their role.");
         const b = (await req.json()) as any; const e = String(b.email || "").trim().toLowerCase();
+        if (await provider(e)) return err(403, PROVIDER);
         if (!admin) { const was: any = await env.DB.prepare("select role from members where scope = ? and email = ?").bind(scope, e).first(); if (isAdminRole(String(b.role || "")) || isAdminRole(String(was?.role || ""))) return err(403, "Only an Administrator can make or change Administrators."); if (e === email) return err(403, "Only an Administrator can change your own role."); }
         // A role the Administrators added counts only while it exists in this Studio or site.
         const r = [...ROLE_IDS, "partner"].includes(b.role) || (isCustomRole(b.role) && (await env.DB.prepare("select 1 x from role_mgmt where scope = ? and role = ?").bind(scope, String(b.role)).first())) ? String(b.role) : "member";
@@ -5307,6 +5349,7 @@ export default {
       if (p === "/m/name" && req.method === "POST") {
         const b = (await req.json().catch(() => ({}))) as any, e = String(b.email || "").trim().toLowerCase(), nm = String(b.name || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
         if (e !== email && role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can change other people's names.");
+        if (await provider(e)) return err(403, PROVIDER);
         if (!(await upgradedTo(env, "members.name"))) return err(409, "Names need the database updated once: Settings → Hostings → Update the database.");
         const r = await env.DB.prepare("update members set name = ? where scope = ? and email = ?").bind(nm, scope, e).run();
         if (!r.meta?.changes) return err(404, "That person isn't in this list any more.");
@@ -5315,8 +5358,10 @@ export default {
       if (p === "/m/remove" && req.method === "POST") {
         if (role !== "owner" && role !== "partner" && !rolesMgr) return err(403, "Only an Administrator can remove people.");
         const b = (await req.json()) as any;
+        if (await provider(String(b.email || "").toLowerCase())) return err(403, PROVIDER);
         if (!admin) { const was: any = await env.DB.prepare("select role from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).first(); if (isAdminRole(String(was?.role || ""))) return err(403, "Only an Administrator can remove an Administrator."); }
         await env.DB.prepare("delete from members where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run();
+        await env.DB.prepare("delete from studio_access where scope = ? and email = ?").bind(scope, String(b.email || "").toLowerCase()).run().catch(() => {});
         return json({ ok: true });
       }
       // ---- client approval, the Studio's side (members of the Studio): share, list, reply, close

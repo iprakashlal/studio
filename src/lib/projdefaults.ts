@@ -14,7 +14,7 @@ import { LEGAL_PAGES, identity, privacyText, termsText, type LegalKind } from ".
 import { staticPageDefault } from "../schema/common";
 import { clone, getP, setP } from "./util";
 
-export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat" | "booking" | "accounts" | "docs";
+export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat" | "booking" | "accounts" | "docs" | "selling";
 export type PdSec = { on?: boolean; /** Content sections: the values (a part of a site's content; privacy/terms: { text }). */ v?: any };
 export type PdKind = Partial<Record<PdId, PdSec>>;
 export type ProjectDefaults = Record<string, PdKind>;
@@ -35,6 +35,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "docs", label: "PDF templates", desc: "An event's ticket and invoice: whether each is offered to download, its wording, and its template code." },
   { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
   { id: "accounts", label: "Customer accounts", desc: "Whether shoppers sign in before checkout, and what their profile asks for. Off until you switch it on here: until then every shop keeps its own." },
+  { id: "selling", label: "Selling online", desc: "What the payment page of a business site that sells asks its customers (phone, address, notes, consent). Off until you switch it on here: until then every site keeps its own." },
   { id: "booking", label: "Booking form", desc: "What the booking or registration form asks. Off until you switch it on here: until then every site keeps its own." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
 ];
@@ -76,6 +77,7 @@ export function pdCards(kind: string, sec: PdId): Card[] {
   if (sec === "footer") return [...cards("footer", ["Footer"]), ...(kind === "store" || kind === "portfolio" ? cards("contact", ["Footer"]) : []), ...cards("features", ["“Powered by” badge"])];
   if (sec === "gst") return [...cards("pricing", ["Tax"]).filter(() => kind === "store"), ...cards("gst"), ...(kind === "restaurant" ? cards("checkout", ["GST invoice", "Invoice style & layout", "Invoice contents & wording"]) : [])];
   if (sec === "booking") return BOOKING_CARDS[kind] || [];
+  if (sec === "selling") return kind === "business" ? cards("selling", ["What the customer fills in"]) : [];
   if (sec === "docs") return cards("docs").filter((c) => c.title !== "How they work");
   if (sec === "accounts") return kind === "store" ? ACCOUNT_CARDS : [];
   if (sec === "checkout") return kind === "store" ? cards("checkout") : kind === "restaurant" ? cards("checkout", ["Cart extras", "Contact details before checkout", "Abandoned carts"]) : [];
@@ -193,7 +195,7 @@ let current: ProjectDefaults = {}, ready: Promise<void> = Promise.resolve(), gen
 export const currentPdefs = () => current;
 /** Every section is on unless the Studio switched it off; a section with no values saved yet uses the template's standard ones. */
 /** Sections that are off until the Studio switches them on (added after sites were live: switching them on is a decision). */
-const OPT_IN: PdId[] = ["booking", "accounts"];
+const OPT_IN: PdId[] = ["booking", "accounts", "selling"];
 export const optIn = (sec: PdId) => OPT_IN.includes(sec);
 export const secOn = (x: PdSec | undefined, sec?: PdId) => (sec && OPT_IN.includes(sec) ? x?.on === true : x?.on !== false);
 export const setCurrentPdefs = (d: any) => { const me = ++gen; const c = cleanPdefs(d); current = c; ready = withSeeds(c).then((f) => { if (me === gen) current = f; }).catch(() => {}); };

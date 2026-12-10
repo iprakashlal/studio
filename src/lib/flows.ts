@@ -11,15 +11,15 @@ export const FLOW_KIND_LABEL: Record<FlowKind, string> = { store: "Store", resta
 export type Journey = "purchase" | "account" | "enquiry" | "booking";
 export const JOURNEY_LABEL: Record<Journey, string> = { purchase: "Purchase", account: "Account", enquiry: "Enquiry", booking: "Booking" };
 /** Which journeys a website type has. */
-export const KIND_JOURNEYS: Record<FlowKind, Journey[]> = { store: ["purchase", "account"], restaurant: ["booking", "purchase", "enquiry"], events: ["booking", "enquiry"], business: ["enquiry"], portfolio: ["enquiry"] };
+export const KIND_JOURNEYS: Record<FlowKind, Journey[]> = { store: ["purchase", "account"], restaurant: ["booking", "purchase", "enquiry"], events: ["booking", "enquiry"], business: ["enquiry", "purchase"], portfolio: ["enquiry"] };
 
 /** A step a journey can have: what it is called, what it does, and its icon (ui: SettingsFlows). */
 export const STEPS: Record<Journey, Record<string, [label: string, about: string, icon: string]>> = {
   purchase: {
     cart: ["Cart", "The visitor reviews what they are buying.", "cart"], dishnotes: ["Special instructions per dish", "A line under each dish: “no onions”.", "note"], tips: ["Tip for the team", "Offered in the cart, except for pick-up.", "plus"], cutlery: ["Cutlery question", "“Send cutlery?”, except when dining in.", "pick"], signin: ["Sign in", "An account, with an emailed code.", "user"],
-    contact: ["Contact details", "Name, email and phone.", "ask"], address: ["Delivery address", "Where the order goes.", "pin"], notes: ["Order notes", "A box for anything they want to add.", "note"],
+    contact: ["Contact details", "Name, email and phone.", "ask"], phone: ["Phone number", "Asked with their name and email.", "ask"], address: ["Delivery address", "Where the order goes.", "pin"], notes: ["Order notes", "A box for anything they want to add.", "note"],
     verify: ["Verify phone or email", "A code proves the contact is theirs.", "shield"], pay: ["Payment", "They choose a way to pay and pay.", "pay"], thanks: ["Thank-you message", "What the page says after ordering.", "ok"],
-    tellme: ["Tell you about the order", "The order reaches you by WhatsApp or email.", "bell"], mailcust: ["Email the customer", "Their copy of the order.", "mail"], remind: ["Abandoned-cart reminder", "A nudge when a cart is left behind.", "wait"],
+    tellme: ["Tell you about the order", "The order reaches you by WhatsApp or email.", "bell"], mailcust: ["Email the customer", "Their copy of the order.", "mail"], remind: ["Abandoned-cart reminder", "A nudge when a cart is left behind.", "wait"], paylater: ["Pay later", "They can order now and you contact them about paying.", "wait"],
   },
   account: {
     askmail: ["Ask for their email or mobile", "The only thing needed to start.", "ask"], code: ["Send a 6-digit code", "They type it to prove the contact is theirs.", "shield"],
@@ -39,7 +39,7 @@ export const STEPS: Record<Journey, Record<string, [label: string, about: string
   },
 };
 /** Steps a website type doesn't have in a journey (a restaurant has no tickets; an event has no table to pick). */
-const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { portfolio: { enquiry: ["mailcust"] }, store: { purchase: ["dishnotes", "tips", "cutlery"] }, restaurant: { booking: ["ticket", "pay", "paylater", "getticket", "getbill"], purchase: ["signin", "address", "verify"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
+const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { portfolio: { enquiry: ["mailcust"] }, store: { purchase: ["dishnotes", "tips", "cutlery", "phone", "paylater"] }, business: { purchase: ["dishnotes", "tips", "cutlery", "signin", "verify", "remind"] }, restaurant: { booking: ["ticket", "pay", "paylater", "getticket", "getbill"], purchase: ["signin", "address", "verify", "phone", "paylater"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
 export const stepsFor = (kind: FlowKind, j: Journey) => Object.keys(STEPS[j]).filter((k) => !NOT_FOR[kind]?.[j]?.includes(k));
 
 /** What a step can wait on. Conditions come in pairs: a visitor is one or the other. */
@@ -70,6 +70,9 @@ export type Flows = Partial<Record<FlowKind, Partial<Record<Journey, Flow>>>>;
 /** Ready-made flows for a journey (the first is what a type starts with). */
 export function recipes(kind: FlowKind, j: Journey): { name: string; about: string; flow: Flow }[] {
   const f = (name: string, about: string, steps: (string | [string, string])[]) => ({ name, about, flow: cleanFlow(kind, j, { steps: steps.map((s) => (typeof s === "string" ? { k: s } : { k: s[0], when: s[1] })) }) });
+  // (a business site that sells: its own short payment page)
+  if (j === "purchase" && kind === "business") return [f("Standard order", "Their details with a phone number, a notes box, payment; both sides are told.", ["cart", "contact", "phone", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Quickest order", "Name and email only, then payment.", ["cart", "contact", "pay", "thanks", "tellme", "mailcust"]),
+    f("With a delivery address", "For things that are sent or done at the customer's place.", ["cart", "contact", "phone", "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Order now, pay later", "Customers can also place the order and be contacted about paying.", ["cart", "contact", "phone", "notes", "pay", "paylater", "thanks", "tellme", "mailcust"])];
   if (j === "purchase") return kind === "restaurant"
     ? [f("Standard order", "Dish instructions, cutlery and a tip are offered; a note for the kitchen; both sides are told.", ["cart", "dishnotes", "tips", "cutlery", "contact", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Quickest order", "Nothing extra in the cart: the fewest steps to an order.", ["cart", "contact", "pay", "thanks", "tellme"]), f("Kitchen notes only", "Dish instructions and a note for the kitchen, no tip or cutlery question.", ["cart", "dishnotes", "contact", "notes", "pay", "thanks", "tellme", "mailcust"])]
     : [f("Standard checkout", "Details, address, payment, and both sides are told.", ["cart", "contact", "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Guest checkout, quickest", "No account, no notes: the fewest steps to an order.", ["cart", "contact", "address", "pay", "thanks", "tellme"]),

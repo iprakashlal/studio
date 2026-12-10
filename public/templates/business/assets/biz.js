@@ -414,7 +414,7 @@ function ctaHTML() {
 }
 function contactHTML() {
   const K = C.contact, F = K.form, svc = C.services.items.map((s) => s.title).filter(Boolean);
-  const line = (ic, label, val, link) => val ? `<li>${icon(ic, "ci")}<span><small>${esc(label)}</small>${link ? `<a href="${esc(link)}">${ml(val)}</a>` : ml(val)}</span></li>` : "";
+  const line = (ic, label, val, link) => val ? `<li>${icon(ic, "ci")}<span><small>${esc(label)}</small>${link ? `<a href="${esc(link)}">${/^mailto:/.test(link) ? ml(val).replace("@", "@<wbr>") : ml(val)}</a>` : ml(val)}</span></li>` : "";
   const field = (id, label, input, req) => `<label class="fld" for="f-${id}"><span>${esc(label)}${req ? ' <i aria-hidden="true">*</i>' : ""}</span>${input}</label>`;
   const form = F.enabled ? `<form class="card form" id="enquiry" novalidate>
       ${F.title ? `<h3 class="h3">${esc(F.title)}</h3>` : ""}

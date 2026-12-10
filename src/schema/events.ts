@@ -123,6 +123,19 @@ const schema: Category[] = [
     ],
   },
   {
+    id: "docs", label: "PDF templates", group: "Event", site: { label: "PDF templates", group: "Advanced configuration" },
+    desc: "The documents a registration gives: a ticket with a code to scan, and an invoice. Each downloads from the page that confirms the registration.",
+    cards: [
+      { title: "How they work", fields: [{ t: "note", text: "After registering, the page shows Download ticket and (when there is something to pay) Download invoice. The standard documents are real PDF files made on the visitor's device. The ticket carries a code to scan that holds the registration number. Wallet passes (Apple, Google) are not part of this yet: they need the organiser's own Apple and Google accounts." }] },
+      { title: "Ticket", fields: [{ t: "toggle", path: "docs.ticket.on", label: "Offer the ticket to download", def: true }, { t: "text", path: "docs.ticket.title", label: "Called", ph: "Ticket" },
+        { t: "textarea", path: "docs.ticket.note", label: "Line on the ticket", rows: 2, ph: "Show this ticket at the entrance. The code is your registration number." }, { t: "text", path: "docs.ticket.footer", label: "Small print at the foot", ph: "Your contact email and phone" },
+        { t: "textarea", path: "docs.ticket.html", label: "Template code (HTML), optional", rows: 10, code: true, hint: "Leave empty for the standard PDF, which downloads in one press. With code here, this template is filled in and opened for the visitor to save as a PDF from the print window. Placeholders: {{event}} {{when}} {{where}} {{name}} {{email}} {{number}} {{tickets}} {{rows}} {{total}} {{status}} {{date}} {{note}} {{footer}} {{qr}} {{organiser}} {{phone}} {{contactEmail}}. Scripts are removed." }] },
+      { title: "Invoice", fields: [{ t: "toggle", path: "docs.bill.on", label: "Offer the invoice to download", def: true }, { t: "text", path: "docs.bill.title", label: "Called", ph: "Invoice" },
+        { t: "textarea", path: "docs.bill.note", label: "Line on the invoice", rows: 2, ph: "Thank you for registering." }, { t: "text", path: "docs.bill.footer", label: "Small print at the foot", ph: "Your contact email and phone" },
+        { t: "textarea", path: "docs.bill.html", label: "Template code (HTML), optional", rows: 10, code: true, hint: "Leave empty for the standard PDF, which downloads in one press. With code here, this template is filled in and opened for the visitor to save as a PDF from the print window. Placeholders: {{event}} {{when}} {{where}} {{name}} {{email}} {{number}} {{tickets}} {{rows}} {{total}} {{status}} {{date}} {{note}} {{footer}} {{qr}} {{organiser}} {{phone}} {{contactEmail}}. Scripts are removed." }] },
+    ],
+  },
+  {
     id: "payments", label: "Online payment", group: "Event", desc: "Take payment for tickets, entries, stalls and donations when people register. Each needs your own account with the payment company.",
     cards: [
       { title: "How it works", fields: [{ t: "note", text: "Switch on the ones you use and connect your keys. The registration page then offers “Pay online”; the amount is worked out by your site's database from your tickets (never by the visitor's phone), and the registration is saved as Paid only after the payment company confirms the money arrived. Needs the site's own database (Publish to Cloudflare in the Studio). The currency is set under Registration." }] },
@@ -270,6 +283,8 @@ function prepareEvents(c: any) {
   c.site ||= { multiPage: false };
   c.site.pageLabels = { home: "Home", schedule: "Schedule", lineup: "Line-up", about: "About", contact: "Contact", register: "Register", ...(c.site.pageLabels && typeof c.site.pageLabels === "object" ? c.site.pageLabels : {}) };
   c.settings = { currency: "INR", ...(c.settings && typeof c.settings === "object" ? c.settings : {}) };
+  c.docs = c.docs && typeof c.docs === "object" ? c.docs : {};
+  for (const k of ["ticket", "bill"]) c.docs[k] = { on: true, title: "", note: "", footer: "", html: "", ...(c.docs[k] && typeof c.docs[k] === "object" ? c.docs[k] : {}) };
   c.payments = c.payments && typeof c.payments === "object" ? c.payments : {};
   for (const k of ["razorpay", "cashfree", "phonepe", "stripe", "paypal"]) c.payments[k] = { enabled: false, label: "", ...(c.payments[k] && typeof c.payments[k] === "object" ? c.payments[k] : {}) };
   c.event = { type: "Conference", date: "", time: "", endDate: "", endTime: "", dateText: "", venue: "", city: "", mode: "inperson", onlineUrl: "", countdown: true, countLabel: "Starts in", endedText: "This event has ended. Thank you for being part of it.", ...(c.event && typeof c.event === "object" ? c.event : {}) };

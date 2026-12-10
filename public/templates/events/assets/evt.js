@@ -532,6 +532,7 @@ async function regSubmit(e) {
   for (const a of regAsks(k)) if (raw[a]) data[a] = raw[a];
   (R.extra || []).filter((x) => x && String(x.label || "").trim()).slice(0, 12).forEach((x, i) => { const v = raw["x" + i]; if (v) data["q" + (i + 1)] = String(x.label).slice(0, 80) + ": " + (x.type === "check" ? "Yes" : v); });
   if (S.lines.length) { data.tickets = S.lines.map((l) => (l.qty > 1 || K.qty ? l.qty + " × " : "") + l.name).join(", "); data.count = String(S.count || 1); }
+  REG_ROWS = S.lines.map((l) => ({ name: l.name, qty: String(l.qty || 1), amount: l.price > 0 ? money(l.price * l.qty) : (C.tickets.free || "Free") }));
   if (S.total > 0) { data.total = money(S.total); data.payment = R.payLaterLabel || "Pay at the venue"; }
   data.consent = raw.consent ? "Agreed on " + new Date().toISOString() + ": " + consentWords(R.consent) : "";
   if (PREVIEW) { say("Preview: registration works on the live site, and each one is listed under Registrations & messages in the admin page." + (S.total > 0 && regWays().length ? " Online payment opens on the live site." : ""), "ok"); return; }
@@ -558,9 +559,51 @@ async function regSave(data, cart, pay) {
 function regDone(f, data, how) {
   const R = C.register, K = REG[regKind()], done = document.createElement("div"); done.className = "card reg-done"; done.setAttribute("role", "status");
   done.innerHTML = how === "mail" ? `<h2 class="h2">One more step</h2><p>Your email app should have opened with your registration filled in. Press Send there to finish.</p>`
-    : `<span class="reg-ok" aria-hidden="true">✓</span><h2 class="h2">${esc(K.attend ? "Thank you" : "You're in")}</h2><p>${esc(R.success || "Your registration is received.")}</p><p class="reg-no">Registration number <b>${esc(data.reg_no)}</b></p>${data.tickets ? `<p class="reg-dl">${esc(data.tickets)}${data.total ? " · " + esc(data.total) : ""}${how === "paid" ? " · Paid" : ""}</p>` : how === "paid" && data.total ? `<p class="reg-dl">${esc(data.total)} · Paid</p>` : ""}<a class="btn sec" href="${PAGES.home}">Back to the home page</a>`;
+    : `<span class="reg-ok" aria-hidden="true">✓</span><h2 class="h2">${esc(K.attend ? "Thank you" : "You're in")}</h2><p>${esc(R.success || "Your registration is received.")}</p><p class="reg-no">Registration number <b>${esc(data.reg_no)}</b></p>${data.tickets ? `<p class="reg-dl">${esc(data.tickets)}${data.total ? " · " + esc(data.total) : ""}${how === "paid" ? " · Paid" : ""}</p>` : how === "paid" && data.total ? `<p class="reg-dl">${esc(data.total)} · Paid</p>` : ""}${regDocBtns(data)}<a class="btn sec" href="${PAGES.home}">Back to the home page</a>`;
+  done.addEventListener("click", (e) => { const b = e.target.closest("[data-doc]"); if (b) { e.preventDefault(); regDoc(b.dataset.doc, data, how, b); } });
   const at = f && f.isConnected ? f : $("#regform") || $(".reg-grid"); if (at && at.id === "regform") at.replaceWith(done); else if (at) at.prepend(done);
   done.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+/* ---- The documents a registration gives: a ticket (with a code to scan) and an invoice, each a PDF to download.
+   Site settings: C.docs.ticket / C.docs.bill = { on, title, note, footer, html }. With no `html` the PDF is made here in
+   the standard layout (assets/bill.js, assets/qr.js). With `html`, that template is filled in and opened to be saved as a
+   PDF from the browser's print window: {{event}} {{when}} {{where}} {{name}} {{email}} {{number}} {{tickets}} {{rows}}
+   {{total}} {{status}} {{date}} {{note}} {{footer}} {{qr}} {{organiser}} {{phone}} {{contactEmail}}. ---- */
+let REG_ROWS = [];
+const regDocCfg = (k) => { const D = (C.docs || {})[k] || {}; return { on: D.on !== false, title: String(D.title || "").trim() || (k === "ticket" ? "Ticket" : "Invoice"), note: String(D.note || "").trim(), footer: String(D.footer || "").trim(), html: String(D.html || "").trim() }; };
+function regDocBtns(data) {
+  const t = regDocCfg("ticket"), b = regDocCfg("bill"), out = [];
+  if (t.on) out.push(`<button type="button" class="btn" data-doc="ticket">Download ${esc(t.title.toLowerCase())}</button>`);
+  if (b.on && data.total) out.push(`<button type="button" class="btn sec" data-doc="bill">Download ${esc(b.title.toLowerCase())}</button>`);
+  return out.length ? `<div class="cta-row reg-docs">${out.join("")}</div>` : "";
+}
+function regDocRows(data) { return REG_ROWS.length ? REG_ROWS : String(data.tickets || "").split(/,\s*/).filter(Boolean).map((x) => { const m = /^(\d+)\s*×\s*(.+)$/.exec(x); return { name: m ? m[2] : x, qty: m ? m[1] : "1", amount: "" }; }); }
+async function regDoc(kind, data, how, btn) {
+  const cfg = regDocCfg(kind), E = C.event || {}, K = C.contact || {}, where = [E.venue, E.city].filter(Boolean).join(", "), rows = regDocRows(data), paid = how === "paid";
+  const status = data.total ? (paid ? "Paid" : (data.payment || "To pay")) : "Registered", today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…"; const back = () => { btn.disabled = false; btn.textContent = was; };
+  try {
+    if (!window.SiteQR) await script("assets/qr.js");
+    if (cfg.html) return regDocPrint(cfg, { event: C.brand.name, when: evWhen(), where, name: data.name || "", email: data.email || "", number: data.reg_no, tickets: data.tickets || "", total: data.total || "", status, date: today, note: cfg.note, footer: cfg.footer, organiser: C.brand.name, phone: K.phone || "", contactEmail: K.email || "" }, rows, kind), back();
+    if (!window.SiteBill) await script("assets/bill.js");
+    const ok = window.SiteBill.pdf({ file: (kind === "ticket" ? "Ticket-" : "Invoice-") + data.reg_no, shop: { name: C.brand.name, lines: [evWhen(), where].filter(Boolean) }, title: cfg.title, no: (kind === "ticket" ? "Registration " : "No. ") + data.reg_no, date: today, status,
+      toLabel: kind === "ticket" ? "ISSUED TO" : "BILLED TO", to: [data.name, data.email].filter(Boolean), rows: rows.map((r) => ({ name: r.name, qty: r.qty, amount: kind === "bill" ? r.amount : "" })),
+      text: [cfg.note || (kind === "ticket" ? "Show this ticket at the entrance. The code is your registration number." : "")].filter(Boolean), ...(kind === "bill" && data.total ? { total: ["Total", data.total] } : {}), ...(kind === "ticket" ? { qr: window.SiteQR.matrix(data.reg_no) || [] } : {}),
+      foot: [cfg.footer || [K.email, K.phone].filter(Boolean).join(" · ")].filter(Boolean) });
+    // (a name or address in a script the PDF's fonts don't have: the same document as a page to save from the print window)
+    if (!ok) regDocPrint({ ...cfg, html: REG_DOC_STD }, { event: C.brand.name, when: evWhen(), where, name: data.name || "", email: data.email || "", number: data.reg_no, tickets: data.tickets || "", total: kind === "bill" ? data.total || "" : "", status, date: today, note: cfg.note, footer: cfg.footer || [K.email, K.phone].filter(Boolean).join(" · "), organiser: C.brand.name, phone: K.phone || "", contactEmail: K.email || "", title: cfg.title }, rows, kind);
+  } catch (e) { /* the button comes back; nothing else is lost */ }
+  back();
+}
+const REG_DOC_STD = `<div style="font:15px/1.5 system-ui,Arial,sans-serif;color:#111;max-width:640px;margin:32px auto;padding:0 20px"><h1 style="margin:0;font-size:24px">{{event}}</h1><p style="margin:4px 0 18px;color:#555">{{when}}<br>{{where}}</p><h2 style="font-size:17px;margin:0 0 6px">{{title}} · {{number}}</h2><p style="margin:0 0 14px;color:#555">{{date}} · {{status}}</p><p style="margin:0 0 14px"><b>{{name}}</b><br>{{email}}</p><table style="width:100%;border-collapse:collapse">{{rows}}</table><p style="text-align:right;font-weight:700;font-size:17px">{{total}}</p>{{qr}}<p>{{note}}</p><p style="color:#555;font-size:13px">{{footer}}</p></div>`;
+/** A template filled in and opened on its own, ready to print or save as a PDF. The template can't run scripts. */
+function regDocPrint(cfg, v, rows, kind) {
+  const safe = String(cfg.html).replace(/<script\b[\s\S]*?(<\/script\s*>|$)/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|src|action)\s*=\s*(["']?)\s*javascript:[^"'\s>]*/gi, "$1=$2#");
+  const rowsHtml = rows.map((r) => `<tr><td style="padding:6px 0;border-bottom:1px solid #ddd">${esc(r.qty && r.qty !== "1" ? r.qty + " × " : "")}${esc(r.name)}</td><td style="padding:6px 0;border-bottom:1px solid #ddd;text-align:right">${kind === "bill" ? esc(r.amount || "") : ""}</td></tr>`).join("");
+  const fill = safe.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (k === "rows" ? rowsHtml : k === "qr" ? (kind === "ticket" && window.SiteQR ? window.SiteQR.svg(v.number, 150) : "") : k === "title" ? esc(v.title || cfg.title) : k in v ? esc(v[k]) : ""));
+  const w = window.open("", "_blank"); if (!w) return;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(cfg.title)} ${esc(v.number)}</title><style>@media print{@page{margin:14mm}}body{margin:0;background:#fff}</style></head><body>${fill}</body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
 }
 const PEND = () => "reg-pend:" + location.pathname.replace(/[^/]*$/, "");
 const script = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });

@@ -191,7 +191,9 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     const sb = index?.brand;
     if (!sb || repo.demo) return;
     const cur = currentBrand();
-    if (sb.v && sb.v === cur.v) return;
+    // Same version and nothing missing here: done. (A big background picture may not have fitted in this browser's own
+    // storage, a phone's is small: then it is read again each time, or this device would never show it.)
+    if (sb.v && sb.v === cur.v && !!sb.bg === !!cur.bg) return;
     (async () => {
       let logo = "";
       if (sb.logo) { const blob = await repo.getRaw(sb.logo).catch(() => null); if (blob) logo = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result || "")); r.onerror = () => ok(""); r.readAsDataURL(new Blob([blob], { type: "image/png" })); }); }

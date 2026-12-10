@@ -130,6 +130,12 @@
 :root[data-studio-bg] { background: var(--studio-bg) !important; background-attachment: fixed !important; }
 :root[data-studio-bg] body, :root[data-studio-bg][data-layout] body { background: transparent !important; }
 :root[data-studio-bg]::before, :root[data-studio-bg]::after { display: none !important; }
+/* iPhones and iPads don't keep a page background still ("fixed" isn't supported there): a picture or a gradient is then
+   stretched over the whole page's height, so a phone shows a different part of it (often one flat colour) from a laptop.
+   There the background is painted on a layer of its own that fills the screen and stays put. */
+@supports (-webkit-touch-callout: none) {
+  :root[data-studio-bg] body::before { content: ""; position: fixed; left: 0; top: 0; width: 100vw; height: 100lvh; z-index: -1; background: var(--studio-bg); pointer-events: none; }
+}
 /* Text straight on the Studio's own background (not inside a panel, a bar, a dialog or a field) follows how bright it is:
    light on a dark background, dark on a light one; quieter text stays a little softer. */
 :root[data-bg-tone] main :where(h1, h2, h3, h4, p, span, a, b, strong, small, label, li, dt, dd, time, button:not(.btn)):not(:where(.card, .card *, aside *, header *, nav *, [role="dialog"] *, [role="switch"], [role="radio"], .btn, .btn *, .chip, .chip *, input, textarea, select, table *, main [class*="bg-"], main [class*="bg-"] *)) { color: var(--bg-ink) !important; }

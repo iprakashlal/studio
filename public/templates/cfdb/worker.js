@@ -120,7 +120,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 208;
+var CFDB_VERSION = 209;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -8471,7 +8471,16 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         const wkey = main ? worker : A + "/" + worker + "@" + scope, R = env.RAW;
         const ownSite = scope.startsWith("site:") && worker === scope.slice(5) && !!R && env.DB !== R;
         const reg = async (db) => !!db && !!await db.prepare("select 1 from workers where worker = ? and scope = ?").bind(wkey, scope).first().catch(() => null);
-        if (worker && !ownSite && !await reg(env.DB) && !(R && R !== env.DB && await reg(R))) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
+        const viaSite = async (db) => {
+          if (!db || !inStudio || !worker) return false;
+          const rows = (await (main ? db.prepare("select scope from workers where worker = ? and scope like 'site:%'").bind(worker) : db.prepare("select scope from workers where scope like 'site:%' and worker = ? || scope").bind(A + "/" + worker + "@")).all().catch(() => ({ results: [] }))).results || [];
+          for (const r2 of rows) {
+            const s = String(r2.scope || "");
+            if (isAdminRole(String(await roleOf(env, s, email) || "")) || await studioOwnsSite(env, email, s.slice(5))) return true;
+          }
+          return false;
+        };
+        if (worker && !ownSite && !await reg(env.DB) && !(R && R !== env.DB && await reg(R)) && !await viaSite(env.DB) && !(R && R !== env.DB && await viaSite(R))) return err(403, `The Worker ${worker} isn't registered to ${scope}. Publish once from a device with the Cloudflare token.`);
         const body = q.body64 ? Uint8Array.from(atob(String(q.body64)), (c) => c.charCodeAt(0)) : q.body != null ? String(q.body) : void 0;
         if (method === "PUT") {
           const text = typeof body === "string" ? body : new TextDecoder().decode(body);

@@ -1854,6 +1854,7 @@ async function evtFull(env: Env, site: string, c: any, bill: EvtBill): Promise<s
 const evtWhen = (c: any) => { const E = c?.event || {}; return oneLine(String(E.dateText || [E.date, E.time].filter(Boolean).join(", "))); };
 /** The registrant's own copy: their number, what they chose and whether it is paid. */
 async function regMail(env: Env, site: string, c: any, d: Record<string, string>): Promise<string> {
+  if (c?.register?.confirmMail === false) return ""; // switched off for this site (Registration → Email people their registration)
   env = await siteMail(env, site);
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !EMAIL_RE.test(d.email || "")) return "";
   const name = siteName(c, site), where = oneLine([c?.event?.venue, c?.event?.city].filter(Boolean).join(", "));

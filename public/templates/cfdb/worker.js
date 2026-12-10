@@ -117,7 +117,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 206;
+var CFDB_VERSION = 207;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -4003,6 +4003,7 @@ var evtWhen = (c) => {
   return oneLine(String(E2.dateText || [E2.date, E2.time].filter(Boolean).join(", ")));
 };
 async function regMail(env, site, c, d) {
+  if (c?.register?.confirmMail === false) return "";
   env = await siteMail(env, site);
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !EMAIL_RE.test(d.email || "")) return "";
   const name = siteName(c, site), where = oneLine([c?.event?.venue, c?.event?.city].filter(Boolean).join(", "));

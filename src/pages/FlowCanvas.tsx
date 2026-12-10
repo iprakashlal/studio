@@ -23,9 +23,9 @@ type Drag = { k: string; from: "node" | "box"; x: number; y: number; sx: number;
 /** One entry of the line as it is laid out: where it starts, how many columns it takes, and the height of the line it sits on. */
 type Unit = { id: string; s?: FlowStep; split: boolean; cols: number; x: number; cy: number; top: number; band: number };
 
-export function FlowCanvas({ j, flow, spare, conds, state, fixedLabel, met, onMove, onAdd, onRemove, onWhen }: {
+export function FlowCanvas({ j, flow, spare, conds, state, words, fixedLabel, met, onMove, onAdd, onRemove, onWhen }: {
   j: Journey; flow: Flow; spare: string[]; conds: string[];
-  /** A step's standing on sites ("" when the journey isn't connected). */ state: (k: string) => "live" | "fixed" | "later" | "";
+  /** A step's standing on sites ("" when the journey isn't connected), and the words for it. */ state: (k: string) => "live" | "fixed" | "auto" | "wait" | "later" | ""; words: (state: string) => string;
   fixedLabel: string; /** The test run: which steps the pretend visitor meets. */ met: Record<string, boolean>;
   onMove: (k: string, to: number) => void; onAdd: (k: string, at: number) => void; onRemove: (k: string) => void; onWhen: (k: string, when: string) => void;
 }) {
@@ -71,7 +71,7 @@ export function FlowCanvas({ j, flow, spare, conds, state, fixedLabel, met, onMo
       style={{ left: x, top, width: W, height: H, touchAction: lane ? undefined : "none" }}>
       <StepMark j={j} k={k} size={30} />
       <span className="min-w-0 flex-1"><b className="block overflow-hidden text-[12px] leading-[1.2] text-ink-100" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{L(k)}</b>
-        <span className={`flex items-center gap-1.5 truncate text-[11px] ${s.when ? "text-amber-300" : "text-ink-400"}`}>{st && <i aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "live" ? "bg-emerald-400" : st === "fixed" ? "bg-ink-400" : "bg-amber-400"}`} />}<span className="truncate">{skipped ? "Skipped in the test run" : s.when ? "Only when " + short(s.when) : lane ? "On this side" : `Step ${n}`}</span></span></span>
+        <span className={`flex items-center gap-1.5 truncate text-[11px] ${s.when ? "text-amber-300" : "text-ink-400"}`}>{st && <i aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "live" ? "bg-emerald-400" : st === "fixed" || st === "auto" ? "bg-ink-400" : "bg-amber-400"}`} />}<span className="truncate">{skipped ? "Skipped in the test run" : s.when ? "Only when " + short(s.when) : lane ? "On this side" : `Step ${n}`}</span></span></span>
     </button>; };
   return (
     <div className="flex min-w-0 flex-col gap-3" data-flow-canvas>
@@ -114,7 +114,7 @@ export function FlowCanvas({ j, flow, spare, conds, state, fixedLabel, met, onMo
             <button type="button" className="btn btn-sm self-start" onClick={() => onRemove(stepId(step))}>Remove split</button>
           </> : step ? <>
             <div className="flex items-center gap-2.5"><StepMark j={j} k={step.k} size={30} /><div className="min-w-0"><b className="block text-[14px] text-ink-100">{L(step.k)}</b><span className="block text-[12px] text-ink-400">{STEPS[j][step.k][1]}</span></div></div>
-            {state(step.k) && <span className={`self-start rounded-full px-2 py-0.5 text-[11px] font-semibold ${state(step.k) === "live" ? "bg-emerald-500/15 text-emerald-300" : state(step.k) === "fixed" ? "bg-ink-800 text-ink-300" : "bg-amber-500/15 text-amber-200"}`}>{state(step.k) === "live" ? "Sites follow this" : state(step.k) === "fixed" ? fixedLabel : "Not connected yet"}</span>}
+            {state(step.k) && <span className={`self-start rounded-full px-2 py-0.5 text-[11px] font-semibold ${state(step.k) === "live" ? "bg-emerald-500/15 text-emerald-300" : state(step.k) === "fixed" || state(step.k) === "auto" ? "bg-ink-800 text-ink-300" : "bg-amber-500/15 text-amber-200"}`}>{words(state(step.k))}</span>}
             {conds.length > 0 && <label className="flex flex-col gap-1"><span className="label">When it applies</span><select className="input py-1.5 text-[13px]" value={step.when || ""} onChange={(e) => onWhen(step.k, e.target.value)}><option value="">Always</option>{conds.map((c) => <option key={c} value={c}>Only when {CONDS[c][0]}</option>)}</select></label>}
             <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-sm" disabled={state(step.k) === "fixed"} title={state(step.k) === "fixed" ? fixedLabel : undefined} onClick={() => onRemove(step.k)}>Take it out</button><span className="hint self-center">Arrow keys move the chosen box along the line.</span></div>
           </> : <><b className="text-[13px] text-ink-100">Press a box</b><span className="text-[12.5px] text-ink-400">to see what the step does, set when it applies, or take it out. Drag a box to move it along the line.</span></>}

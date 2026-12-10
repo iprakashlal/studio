@@ -14,7 +14,7 @@ import { LEGAL_PAGES, identity, privacyText, termsText, type LegalKind } from ".
 import { staticPageDefault } from "../schema/common";
 import { clone, getP, setP } from "./util";
 
-export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat" | "booking";
+export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat" | "booking" | "accounts";
 export type PdSec = { on?: boolean; /** Content sections: the values (a part of a site's content; privacy/terms: { text }). */ v?: any };
 export type PdKind = Partial<Record<PdId, PdSec>>;
 export type ProjectDefaults = Record<string, PdKind>;
@@ -33,6 +33,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "footer", label: "Footer credit", desc: "The legal or credit line at the bottom of every page, and whether the “Powered by” badge shows. {name} becomes the site's name; {year} the current year." },
   { id: "gst", label: "GST invoices & tax", desc: "Tax on prices, GST invoice settings, and the invoice's look and wording. Each business's own GSTIN, name, address, PAN, logo, signature and bank details stay its own." },
   { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
+  { id: "accounts", label: "Customer accounts", desc: "What a shopper's profile asks for. Off until you switch it on here: until then every shop keeps its own." },
   { id: "booking", label: "Booking form", desc: "What the booking or registration form asks. Off until you switch it on here: until then every site keeps its own." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
 ];
@@ -57,6 +58,10 @@ const BOOKING_CARDS: Record<string, Card[]> = {
     { t: "toggle", path: "contact.form.askEmail", label: "Ask for an email", def: true }, { t: "toggle", path: "contact.form.askOccasion", label: "Ask for the occasion" }, { t: "toggle", path: "contact.form.askType", label: "Ask what the request is for", def: true }] }],
   events: [{ title: "Paying for a registration", fields: [{ t: "toggle", path: "register.payLater", label: "Let people register now and pay later", def: true }] }],
 };
+/** Customer accounts: only what the profile asks. Whether shoppers must sign in, and how (a code by email or on the phone),
+ *  stays each shop's own: it depends on that shop's database and on how its codes are sent. */
+const ACCOUNT_CARDS: Card[] = [{ title: "What the profile asks for", fields: [
+  { t: "toggle", path: "account.addresses", label: "Let shoppers keep several addresses (up to 6)", def: true }, { t: "toggle", path: "account.dob", label: "Ask for the date of birth" }, { t: "toggle", path: "account.gender", label: "Ask for the gender" }] }];
 /** The cards of a template's own editor that a section stands for (what the Studio edits, and what a site's admin locks). */
 export function pdCards(kind: string, sec: PdId): Card[] {
   const S = TEMPLATES[kind]?.schema || [], cat = (id: string) => S.find((c) => c.id === id), cards = (id: string, titles?: string[]) => (cat(id)?.cards || []).filter((c) => !titles || titles.includes(c.title));
@@ -68,6 +73,7 @@ export function pdCards(kind: string, sec: PdId): Card[] {
   if (sec === "footer") return [...cards("footer", ["Footer"]), ...(kind === "store" || kind === "portfolio" ? cards("contact", ["Footer"]) : []), ...cards("features", ["“Powered by” badge"])];
   if (sec === "gst") return [...cards("pricing", ["Tax"]).filter(() => kind === "store"), ...cards("gst"), ...(kind === "restaurant" ? cards("checkout", ["GST invoice", "Invoice style & layout", "Invoice contents & wording"]) : [])];
   if (sec === "booking") return BOOKING_CARDS[kind] || [];
+  if (sec === "accounts") return kind === "store" ? ACCOUNT_CARDS : [];
   if (sec === "checkout") return kind === "store" ? cards("checkout") : kind === "restaurant" ? cards("checkout", ["Cart extras", "Contact details before checkout", "Abandoned carts"]) : [];
   return [];
 }
@@ -183,7 +189,7 @@ let current: ProjectDefaults = {}, ready: Promise<void> = Promise.resolve(), gen
 export const currentPdefs = () => current;
 /** Every section is on unless the Studio switched it off; a section with no values saved yet uses the template's standard ones. */
 /** Sections that are off until the Studio switches them on (added after sites were live: switching them on is a decision). */
-const OPT_IN: PdId[] = ["booking"];
+const OPT_IN: PdId[] = ["booking", "accounts"];
 export const optIn = (sec: PdId) => OPT_IN.includes(sec);
 export const secOn = (x: PdSec | undefined, sec?: PdId) => (sec && OPT_IN.includes(sec) ? x?.on === true : x?.on !== false);
 export const setCurrentPdefs = (d: any) => { const me = ++gen; const c = cleanPdefs(d); current = c; ready = withSeeds(c).then((f) => { if (me === gen) current = f; }).catch(() => {}); };

@@ -3,6 +3,7 @@
 // what kind of business it is; none of its wording is reused. It never invents facts: no years, numbers, prices,
 // awards or client names. What the owner writes in the notes is used as it is.
 import type { Brief } from "./cfdb";
+import { aboutFrom, describe, faqFrom, sentencesOf, seoOf } from "./reader";
 
 type Pair = [string, string];
 type Pack = { id: string; label: string; re: RegExp; eyebrow: string[]; titles: string[]; texts: string[]; cta: string[]; taglines: string[]; svcTitle: string; svcIntro: string; services: Pair[]; faq: Pair[]; ctaTitle: string[]; ctaText: string[] };
@@ -184,7 +185,10 @@ const cityOf = (notes: string) => { const m = /\b(?:in|at|from|based in|located 
 
 export type SystemBrief = { brief: Brief; flagged: string[]; kind: string; label: string };
 /** New text for `brand`. `text`: the reference's words (read only to tell the kind of business). `again`: another version. */
-export function systemWrite(o: { brand: string; notes?: string; kind: string; text?: string; again?: number }): SystemBrief {
+/** `own`: the reference is the owner's own material (their present site, brochure or notes), so its wording may be used:
+ *  what it says the business is, what it says about each service, and the questions it answers. Without it the
+ *  reference only tells what kind of business this is. */
+export function systemWrite(o: { brand: string; notes?: string; kind: string; text?: string; again?: number; own?: boolean }): SystemBrief {
   const brand = o.brand.trim(), notes = String(o.notes || "").trim(), ref = String(o.text || "");
   if (!brand) throw new Error("Enter your brand name.");
   const found = detectPack(ref + "\n" + notes, o.kind), P = PACKS.find((p) => p.id === found.id)!;
@@ -199,6 +203,8 @@ export function systemWrite(o: { brand: string; notes?: string; kind: string; te
       services_title: "What I do", services_intro: "The parts of the work I enjoy most.", services: skills.map(([title, text]) => ({ title, text })),
       cta_title: pick(PERSON.cta), cta_text: pick(PERSON.ctaText), seo_title: brand + " · Portfolio", seo_description: fill(pick(PERSON.roles)).slice(0, 155), footer_text: "",
     };
+    if (o.own && ref) { const said = aboutFrom(sentencesOf(ref), brand); if (said) brief.about_text = [noteLine, said].filter(Boolean).join("\n\n"); }
+    { const s = seoOf({ name: brand, line: "Portfolio", city, about: brief.about_text?.split("\n\n").pop() }); brief.seo_title = s.title; if (s.description) brief.seo_description = s.description; }
     return { brief, flagged: [], kind: "person", label: "Personal portfolio" };
   }
   const title = fill(pick(P.titles)), tagline = fill(pick(P.taglines)), heroText = fill(pick(P.texts));
@@ -213,6 +219,13 @@ export function systemWrite(o: { brand: string; notes?: string; kind: string; te
     cta_title: pick(P.ctaTitle), cta_text: fill(pick(P.ctaText)),
     seo_title: `${brand} · ${tagline}`.slice(0, 60), seo_description: (heroText + (city ? " Based in " + city + "." : "")).slice(0, 155), footer_text: tagline + ".",
   } as Brief;
+  if (o.own && ref) {
+    const S = sentencesOf(ref), used = new Set<string>(), said = aboutFrom(S, brand), fq = faqFrom(ref);
+    if (said) brief.about_text = [said, noteLine].filter(Boolean).join("\n\n");
+    brief.services = services.map((s) => ({ title: s.title, text: describe(s.title, S, used) || s.text }));
+    if (fq.length >= 2) brief.faq = fq;
+  }
+  { const s = seoOf({ name: brand, line: tagline, city, about: o.own && brief.about_text ? brief.about_text.split("\n\n")[0] : heroText }); brief.seo_title = s.title; if (s.description) brief.seo_description = s.description; }
   return { brief, flagged: [], kind: P.id, label: P.label };
 }
 /** Enough words to tell what the reference is about. */

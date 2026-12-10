@@ -86,6 +86,8 @@ export function WriteFromSiteDialog({ session, project, draft, upload, onApply, 
   const [brandName, setBrandName] = useState(String((kind === "portfolio" ? draft?.brand?.logoText : draft?.brand?.name) || ""));
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(""), [err, setErr] = useState("");
+  // The Picaffectz system: whether the reference is this brand's own material, so its own words may be used.
+  const [ownRef, setOwnRef] = useState(false);
   const [res, setRes] = useState<{ brief: Brief; flagged: string[] } | null>(null);
   const [pick, setPick] = useState<Set<string>>(new Set());
   const run = (label: string, f: () => Promise<void>) => async () => { setErr(""); setBusy(label); try { await f(); } catch (e: any) { setErr(e?.message || "Something went wrong."); if (e?.thin) setShowText(true); } setBusy(""); };
@@ -96,7 +98,7 @@ export function WriteFromSiteDialog({ session, project, draft, upload, onApply, 
       ref = await cfOutline(api, /^https?:\/\//.test(url.trim()) ? url.trim() : "https://" + url.trim());
       if (!enoughText(ref)) { const e: any = new Error("That page has almost no text to read (it may build its text with JavaScript). Paste the page's text into the box instead."); e.thin = true; throw e; }
     }
-    const r = systemWrite({ brand: brandName.trim(), notes: notes.trim(), kind, text: ref, again: n });
+    const r = systemWrite({ brand: brandName.trim(), notes: notes.trim(), kind, text: ref, again: n, own: ownRef && !!ref });
     setMade(r.label); setRes({ brief: r.brief, flagged: [] }); setPick(new Set(groupsOf(kind, r.brief, contact()).map((g) => g.id)));
   };
   const write = run("Reading and writing", async () => {
@@ -156,6 +158,7 @@ export function WriteFromSiteDialog({ session, project, draft, upload, onApply, 
         {!res && <p className="text-ink-300">Give a site in the same line of business, or a PDF such as your brochure or company profile. The Studio reads what it covers and writes <b>new text of its own</b> for your brand, section by section: nothing is copied, and anything too close to the original is left out. Testimonials, numbers, team, clients, prices and products aren't written, so fill those in yourself.</p>}
         {!res && src !== "own" && <EnginePick label="Write with" value={eng} onChange={setEng} note={sys ? "On this device: the Studio composes the text from its own phrase bank for your kind of business and your notes. The reference only tells it what kind of business this is. No facts are invented." : undefined} />}
         {!sys && src !== "own" && db.ui}
+        {sys && !res && (src === "link" || src === "pdf" || src === "text") && <label className="flex items-start gap-2 rounded-lg border border-ink-700 px-3 py-2 text-[13px] text-ink-200"><input type="checkbox" className="mt-0.5" checked={ownRef} onChange={(e) => setOwnRef(e.target.checked)} /><span><b className="text-ink-100">This is our own content</b><span className="block text-[12.5px] text-ink-400">Tick it when the reference is this brand's own website, brochure or notes: what it says about the business, each service and its questions is then used in its own words. Leave it off for someone else's site, which is only read to tell the kind of business.</span></span></label>}
         {!res && <>
         <div role="radiogroup" aria-label="Read from" className="flex flex-wrap gap-2">
           {([["link", "A website"], ["pdf", "A file"], ["text", "Pasted text"], ...(sys ? [["none", "No reference"]] : []), ["own", "My own document"]] as [typeof src, string][]).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={src === v} className={`btn btn-sm ${src === v ? "btn-pri" : ""}`} onClick={() => setSrc(v)}>{l}</button>)}

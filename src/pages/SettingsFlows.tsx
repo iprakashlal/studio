@@ -28,7 +28,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const [defs, setDefs] = useState<ProjectDefaults | null>(null);
   useEffect(() => { let on = true; withSeeds(cleanPdefs(index.pdefs)).then((d) => { if (on) setDefs(d); }).catch(() => { if (on) setDefs({}); }); return () => { on = false; }; }, [index.pdefs]);
   /** The values of the sections a journey is connected to, or null when it isn't connected or a section is switched off. */
-  const valsOf = (k: FlowKind, x: Journey): Record<string, any> | null => { const l = linkOf(k, x); if (!l || !defs) return null; const out: Record<string, any> = {}; for (const sec of l.sections) { const e = (defs[k] as any)?.[sec]; if (!secOn(e) || e?.v == null) return null; out[sec] = e.v; } return out; };
+  const valsOf = (k: FlowKind, x: Journey): Record<string, any> | null => { const l = linkOf(k, x); if (!l || !defs) return null; const out: Record<string, any> = {}; for (const sec of l.sections) { const e = (defs[k] as any)?.[sec]; if (!secOn(e, sec as any) || e?.v == null) return null; out[sec] = e.v; } return out; };
   const saved = useMemo(() => {
     const f = cleanFlows(index.flows);
     for (const k of FLOW_KINDS) for (const x of KIND_JOURNEYS[k]) { const vals = valsOf(k, x); if (!vals) continue; const std = recipes(k, x)[0].flow, now = flowFromDefaults(k, x, flowOf(f, k, x), std, vals); if (f[k]?.[x] || !same(now, std)) (f[k] ||= {})[x] = now; }
@@ -84,7 +84,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
       </div>
       {link
         ? (valsOf(kind, j) ? <p className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note"><b>Connected to {FLOW_KIND_LABEL[kind]} sites.</b> {link.says} These are the same switches as Project defaults → {link.where}, so a change in either place shows in both. Sites pick it up when they are next opened, published or rebuilt by Push updates; a site whose own admin switched that section to its own keeps its own. Not connected yet: {link.notYet}.</p>
-          : defs ? <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not reaching sites.</b> Project defaults → {link.where} is switched off for {FLOW_KIND_LABEL[kind]}, so each site keeps its own. Switch it on there to have sites follow this flow.</p>
+          : defs ? <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not reaching sites.</b> Project defaults → {link.where} is switched off for {FLOW_KIND_LABEL[kind]}{link.where === "Booking form" ? " (it is off until you switch it on)" : ""}, so each site keeps its own. Switch it on there to have sites follow this flow; until then this flow is only saved.</p>
           : <p className="hint" role="status">Reading the Studio's defaults…</p>)
         : <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not connected to sites yet.</b> This journey is saved here, and {FLOW_KIND_LABEL[kind]} sites keep working as they do today until it is connected.</p>}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">

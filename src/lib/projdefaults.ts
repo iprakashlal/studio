@@ -14,7 +14,7 @@ import { LEGAL_PAGES, identity, privacyText, termsText, type LegalKind } from ".
 import { staticPageDefault } from "../schema/common";
 import { clone, getP, setP } from "./util";
 
-export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat";
+export type PdId = "emails" | "mail" | "msg" | "privacy" | "terms" | "consent" | "pay" | "policies" | "formprivacy" | "footer" | "gst" | "checkout" | "adminfeat" | "booking";
 export type PdSec = { on?: boolean; /** Content sections: the values (a part of a site's content; privacy/terms: { text }). */ v?: any };
 export type PdKind = Partial<Record<PdId, PdSec>>;
 export type ProjectDefaults = Record<string, PdKind>;
@@ -33,6 +33,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "footer", label: "Footer credit", desc: "The legal or credit line at the bottom of every page, and whether the “Powered by” badge shows. {name} becomes the site's name; {year} the current year." },
   { id: "gst", label: "GST invoices & tax", desc: "Tax on prices, GST invoice settings, and the invoice's look and wording. Each business's own GSTIN, name, address, PAN, logo, signature and bank details stay its own." },
   { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
+  { id: "booking", label: "Booking form", desc: "What the booking or registration form asks. Off until you switch it on here: until then every site keeps its own." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
 ];
 export const PD_LABEL = Object.fromEntries(PD_SECTIONS.map((s) => [s.id, s.label])) as Record<PdId, string>;
@@ -48,6 +49,14 @@ const SKIP: Partial<Record<PdId, string[]>> = {
 /** The footer: only its legal or credit line (the description and links are each site's own) and the badge switch. */
 const FOOTER = ["footer.legal", "contact.footerLeft", "contact.footerRight", "poweredBy.show"];
 
+/** Booking form: only its questions (the form's wording, times, where it is saved and who is told stay each site's own),
+ *  as cards of their own, so they show here whether or not a site has the form switched on. */
+const BOOKING_CARDS: Record<string, Card[]> = {
+  restaurant: [{ title: "What the table-booking form asks", fields: [
+    { t: "toggle", path: "contact.form.askDate", label: "Ask for the date", def: true }, { t: "toggle", path: "contact.form.askTime", label: "Ask for the time", def: true }, { t: "toggle", path: "contact.form.askGuests", label: "Ask how many guests", def: true },
+    { t: "toggle", path: "contact.form.askEmail", label: "Ask for an email", def: true }, { t: "toggle", path: "contact.form.askOccasion", label: "Ask for the occasion" }, { t: "toggle", path: "contact.form.askType", label: "Ask what the request is for", def: true }] }],
+  events: [{ title: "Paying for a registration", fields: [{ t: "toggle", path: "register.payLater", label: "Let people register now and pay later", def: true }] }],
+};
 /** The cards of a template's own editor that a section stands for (what the Studio edits, and what a site's admin locks). */
 export function pdCards(kind: string, sec: PdId): Card[] {
   const S = TEMPLATES[kind]?.schema || [], cat = (id: string) => S.find((c) => c.id === id), cards = (id: string, titles?: string[]) => (cat(id)?.cards || []).filter((c) => !titles || titles.includes(c.title));
@@ -58,6 +67,7 @@ export function pdCards(kind: string, sec: PdId): Card[] {
   if (sec === "formprivacy") return cards("legal", ["Consent on forms", "Before consent", "Spam protection"]);
   if (sec === "footer") return [...cards("footer", ["Footer"]), ...(kind === "store" || kind === "portfolio" ? cards("contact", ["Footer"]) : []), ...cards("features", ["“Powered by” badge"])];
   if (sec === "gst") return [...cards("pricing", ["Tax"]).filter(() => kind === "store"), ...cards("gst"), ...(kind === "restaurant" ? cards("checkout", ["GST invoice", "Invoice style & layout", "Invoice contents & wording"]) : [])];
+  if (sec === "booking") return BOOKING_CARDS[kind] || [];
   if (sec === "checkout") return kind === "store" ? cards("checkout") : kind === "restaurant" ? cards("checkout", ["Cart extras", "Contact details before checkout", "Abandoned carts"]) : [];
   return [];
 }
@@ -172,7 +182,10 @@ export function fillLegal(text: string, c: any): string {
 let current: ProjectDefaults = {}, ready: Promise<void> = Promise.resolve(), gen = 0;
 export const currentPdefs = () => current;
 /** Every section is on unless the Studio switched it off; a section with no values saved yet uses the template's standard ones. */
-export const secOn = (x: PdSec | undefined) => x?.on !== false;
+/** Sections that are off until the Studio switches them on (added after sites were live: switching them on is a decision). */
+const OPT_IN: PdId[] = ["booking"];
+export const optIn = (sec: PdId) => OPT_IN.includes(sec);
+export const secOn = (x: PdSec | undefined, sec?: PdId) => (sec && OPT_IN.includes(sec) ? x?.on === true : x?.on !== false);
 export const setCurrentPdefs = (d: any) => { const me = ++gen; const c = cleanPdefs(d); current = c; ready = withSeeds(c).then((f) => { if (me === gen) current = f; }).catch(() => {}); };
 /** Resolves once the standard values of the sections the Studio hasn't written yet are loaded (publishing waits for it). */
 export const pdReady = () => ready;
@@ -188,8 +201,8 @@ export async function withSeeds(d: ProjectDefaults): Promise<ProjectDefaults> {
   for (const k of PD_KINDS) for (const s of pdSections(k)) {
     if (PD_CONN[s] && s !== "pay") continue;
     const x = ((out[k] ||= {})[s] ||= {});
-    if (secOn(x) && x.v != null && s === "emails") fillStandard(k, x.v);
-    if (!secOn(x) || x.v != null) continue;
+    if (secOn(x, s) && x.v != null && s === "emails") fillStandard(k, x.v);
+    if (!secOn(x, s) || x.v != null) continue;
     x.v = pdSeed(k, s, s === "privacy" || s === "terms" ? {} : await pdBase(k));
   }
   return out;
@@ -198,13 +211,13 @@ export function cleanPdefs(d: any): ProjectDefaults {
   const out: ProjectDefaults = {};
   for (const k of PD_KINDS) {
     const K = d?.[k]; if (!K || typeof K !== "object") continue; const o: PdKind = {};
-    for (const s of pdSections(k)) { const x = K[s]; if (!x || typeof x !== "object") continue; o[s] = { ...(x.on === false ? { on: false } : {}), ...(x.v && typeof x.v === "object" ? { v: clone(x.v) } : {}) }; }
+    for (const s of pdSections(k)) { const x = K[s]; if (!x || typeof x !== "object") continue; o[s] = { ...(x.on === false ? { on: false } : OPT_IN.includes(s) && x.on === true ? { on: true } : {}), ...(x.v && typeof x.v === "object" ? { v: clone(x.v) } : {}) }; }
     if (Object.keys(o).length) out[k] = o;
   }
   return out;
 }
 /** The sections the Studio gives this website type. */
-export const pdOn = (kind: string, d: ProjectDefaults = current): PdId[] => pdSections(kind).filter((s) => secOn(d[kind]?.[s]));
+export const pdOn = (kind: string, d: ProjectDefaults = current): PdId[] => pdSections(kind).filter((s) => secOn(d[kind]?.[s], s));
 /** A short fingerprint of what this website type gets, kept in cms/site.json so Push updates can tell it changed. */
 export function pdVersion(kind: string, d: ProjectDefaults = current): string {
   const on = pdOn(kind, d); if (!on.length) return "";

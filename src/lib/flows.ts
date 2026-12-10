@@ -30,12 +30,15 @@ export const STEPS: Record<Journey, Record<string, [label: string, about: string
     tellme: ["Send it to you", "The enquiry reaches you by email or WhatsApp.", "bell"], thanks: ["Thank-you on the page", "What the page says after sending.", "ok"], mailcust: ["Thank-you note by email", "A copy to the visitor.", "mail"],
   },
   booking: {
-    slot: ["Date, time and party size", "When they are coming, and how many.", "wait"], ticket: ["Choose a ticket", "Which ticket, and how many.", "pick"], contact: ["Contact details", "Name, email and phone.", "ask"],
-    pay: ["Payment", "They pay for the booking or ticket.", "pay"], confirm: ["Confirmation on the page", "What the page says once it is booked.", "ok"], tellme: ["Tell you about it", "The booking reaches you.", "bell"], mailcust: ["Email the visitor", "Their confirmation.", "mail"],
+    bdate: ["Date", "The day they want to come.", "wait"], btime: ["Time", "The time, from the times you offer.", "wait"], guests: ["Number of guests", "How many are coming.", "user"],
+    ticket: ["Choose a ticket", "Which ticket, and how many.", "pick"], contact: ["Name and phone", "Who is booking.", "ask"], bemail: ["Email address", "Asked on the booking form.", "mail"],
+    occasion: ["Occasion", "A birthday, an anniversary…", "note"], btype: ["What the request is for", "A table, a private event, catering.", "pick"],
+    pay: ["Payment", "They pay for the ticket online.", "pay"], paylater: ["Pay later at the venue", "They can register now and pay when they arrive.", "pin"],
+    confirm: ["Confirmation on the page", "What the page says once it is booked.", "ok"], tellme: ["Tell you about it", "The booking reaches you.", "bell"], mailcust: ["Email the visitor", "Their confirmation.", "mail"],
   },
 };
 /** Steps a website type doesn't have in a journey (a restaurant has no tickets; an event has no table to pick). */
-const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { store: { purchase: ["dishnotes", "tips", "cutlery"] }, restaurant: { booking: ["ticket", "pay"], purchase: ["signin", "address", "verify"] }, events: { booking: ["slot"] } };
+const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { store: { purchase: ["dishnotes", "tips", "cutlery"] }, restaurant: { booking: ["ticket", "pay", "paylater"], purchase: ["signin", "address", "verify"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
 export const stepsFor = (kind: FlowKind, j: Journey) => Object.keys(STEPS[j]).filter((k) => !NOT_FOR[kind]?.[j]?.includes(k));
 
 /** What a step can wait on. Conditions come in pairs: a visitor is one or the other. */
@@ -59,10 +62,9 @@ export function recipes(kind: FlowKind, j: Journey): { name: string; about: stri
        f("Account first", "Visitors who aren't signed in sign in before checkout.", ["cart", ["signin", "signedout"], "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Verified orders", "The phone or email is proved before the order is taken, and left carts get a reminder.", ["cart", "contact", "verify", "address", "pay", "thanks", "tellme", "mailcust", "remind"])];
   if (j === "account") return [f("Email code", "An email and a code: nothing to remember.", ["askmail", "code", "orders"]), f("With a profile", "Also keeps their name and phone for next time.", ["askmail", "code", "profile", "orders"])];
   if (j === "enquiry") return [f("Standard enquiry", "The form, the checks, and it reaches you.", ["form", "consent", "spam", "tellme", "thanks"]), f("With a note back", "The visitor also gets a thank-you by email.", ["form", "consent", "spam", "tellme", "thanks", "mailcust"])];
-  const first = kind === "events" ? "ticket" : "slot";
   return kind === "events"
-    ? [f("Standard registration", "A ticket, their details, payment when the ticket has a price.", [first, "contact", ["pay", "paid"], "confirm", "tellme", "mailcust"]), f("Free events only", "No payment step at all.", [first, "contact", "confirm", "tellme", "mailcust"])]
-    : [f("Standard booking", "When and how many, their details, and both sides are told.", [first, "contact", "confirm", "tellme", "mailcust"]), f("Quickest booking", "No email to the visitor.", [first, "contact", "confirm", "tellme"])];
+    ? [f("Standard registration", "A ticket, their details, payment online when the ticket has a price, or later at the venue.", ["ticket", "contact", ["pay", "paid"], "paylater", "confirm", "tellme", "mailcust"]), f("Pay online only", "A ticket with a price is paid for before the registration is taken.", ["ticket", "contact", ["pay", "paid"], "confirm", "tellme", "mailcust"]), f("Free events only", "No payment step at all.", ["ticket", "contact", "confirm", "tellme", "mailcust"])]
+    : [f("Standard booking", "When, how many, who, and what it is for; both sides are told.", ["bdate", "btime", "guests", "contact", "bemail", "occasion", "btype", "confirm", "tellme", "mailcust"]), f("Quickest booking", "Only when, how many and who.", ["bdate", "btime", "guests", "contact", "confirm", "tellme"])];
 }
 /** A flow with only steps and conditions that exist for this type and journey, each step once. */
 export function cleanFlow(kind: FlowKind, j: Journey, f: unknown): Flow {
@@ -93,9 +95,9 @@ export function checks(kind: FlowKind, j: Journey, f: Flow): { text: string; ok:
   ];
   if (j === "account") return [need("askmail", "it is how an account starts"), need("code", "it proves the email is theirs"), order("askmail", "code"), order("code", "profile"), order("code", "orders")];
   if (j === "enquiry") return [need("form", "there is nothing to send without it"), need("tellme", "an enquiry you never see is lost"), order("form", "tellme"), order("consent", "tellme"), order("spam", "tellme")];
-  const first = kind === "events" ? "ticket" : "slot";
-  return [need(first, "it is what is being booked"), need("contact", "you need to know who booked"), need("tellme", "a booking you never see is lost"), order(first, "confirm"), order("contact", "confirm"), order("pay", "confirm"),
-    ...(kind === "events" ? [{ text: "A ticket with a price is paid for: “Payment” is there, and only ever skipped for a free ticket", ok: has("pay") ? [undefined, "paid"].includes(f.steps[at("pay")].when) : true }] : [])];
+  if (kind !== "events") return [need("contact", "you need to know who booked"), need("tellme", "a booking you never see is lost"), order("contact", "confirm"), order("bdate", "confirm"), order("btime", "confirm"), order("guests", "confirm")];
+  return [need("ticket", "it is what is being booked"), need("contact", "you need to know who booked"), need("tellme", "a booking you never see is lost"), order("ticket", "confirm"), order("contact", "confirm"), order("pay", "confirm"),
+    { text: "A ticket with a price is paid for or can be paid at the venue: “Payment” is only ever skipped for a free ticket", ok: has("pay") ? [undefined, "paid"].includes(f.steps[at("pay")].when) : true }];
 }
 export const flowOk = (kind: FlowKind, j: Journey, f: Flow) => checks(kind, j, f).every((c) => c.ok);
 /** The steps one visitor would meet, given what is true of them (condition ids). */

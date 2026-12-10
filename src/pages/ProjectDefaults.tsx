@@ -59,7 +59,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
   // A section that is on (they all are until switched off) shows the template's standard values until the Studio saves its own.
   const [seeding, setSeeding] = useState(false);
   useEffect(() => {
-    if (!secOn(S) || S.v != null || (PD_CONN[sec] && sec !== "pay")) return;
+    if (!secOn(S, sec) || S.v != null || (PD_CONN[sec] && sec !== "pay")) return;
     let live = true; setSeeding(true);
     (async () => { try { const v = pdSeed(kind, sec, sec === "privacy" || sec === "terms" ? {} : await pdBase(kind)); if (live && S.v == null) { S.v = v; seeded.current[kind + "/" + sec] = JSON.stringify(cleanPdefs({ [kind]: { [sec]: { v } } })[kind]?.[sec]?.v ?? null); bump(); } } catch { /* shown empty */ } finally { if (live) setSeeding(false); } })();
     return () => { live = false; };
@@ -73,7 +73,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
     } catch (e: any) { toast("Not saved: " + (e?.message || e), "bad"); }
     finally { setBusy(false); }
   };
-  const onCount = (k: string) => pdSections(k).filter((s) => secOn(pd[k]?.[s])).length;
+  const onCount = (k: string) => pdSections(k).filter((s) => secOn(pd[k]?.[s], s)).length;
   const meta = PD_SECTIONS.find((s) => s.id === sec)!;
 
   return (
@@ -100,7 +100,7 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
       {kind === "studio" ? <StudioTab repo={repo} demo={demo} badge={badge} pages={pages} where={studioW} studio={studio} index={index} onIndex={onIndex} /> : kind === "diy" ? <div className="flex flex-col gap-3"><p className="max-w-4xl text-sm text-ink-300">Every email DIY Studio sends: to the customer (code, request received, payment, website online, approval, your replies) and to you (new request, payments, change requests, content, refunds). Each has its own subject, template and From email; leave them alone to keep the standard wording.</p><StudioEmails key="diy" repo={repo} demo={demo} group="diy" extra={{ heading: "Bills", label: "Invoice (bill PDF)", render: () => <InvoiceCard demo={demo} /> }} /></div> :
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <nav className="card relative flex flex-row gap-1 overflow-x-auto p-2 lg:sticky lg:top-32 lg:flex-col" aria-label="Sections">
-          {secs.map((id) => { const on = secOn(pd[kind]?.[id]), m = PD_SECTIONS.find((s) => s.id === id)!; return (
+          {secs.map((id) => { const on = secOn(pd[kind]?.[id], id), m = PD_SECTIONS.find((s) => s.id === id)!; return (
             <button key={id} type="button" aria-current={sec === id ? "true" : undefined} onClick={() => setSec(id)}
               className={`flex flex-none items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] font-semibold transition ${sec === id ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-800/60"}`}>
               <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${on ? "bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/60" : "bg-ink-600"}`} />
@@ -120,11 +120,11 @@ export function ProjectDefaultsTab({ studio, index, onIndex, demo, repo, badge, 
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-1"><h3 className="text-[16px] font-extrabold">{meta.label} <span className="font-semibold text-ink-400">· {TYPE_NAME[kind]}</span></h3><p className="mt-0.5 text-sm text-ink-400">{meta.desc}</p></div>
           </div>
-          <Toggle id={`pd-${kind}-${sec}`} checked={secOn(S)} onChange={turn} label={`Give this to every ${TYPE_NAME[kind]} project`} />
-          {secOn(S) && <p className="-mt-2 text-[12.5px] text-ink-400">{sec === "adminfeat" ? `Every ${TYPE_NAME[kind]} project gets the package chosen below at its next publish or Push updates. In a project's editor (Settings → Admin page → Features in this site's admin page) you can give that one site another package, or tick its features by hand. A project that already hides or allows something of its own stays as it is until you choose a package for it.` : sec === "mail" ? `Every ${TYPE_NAME[kind]} site uses the Studio's Resend (Project defaults → Studio → Email (Resend)). Choose Custom below only if ${TYPE_NAME[kind]} sites should send from another Resend; a site that chose its own Custom keeps it.` : sec === "msg"
+          <Toggle id={`pd-${kind}-${sec}`} checked={secOn(S, sec)} onChange={turn} label={`Give this to every ${TYPE_NAME[kind]} project`} />
+          {secOn(S, sec) && <p className="-mt-2 text-[12.5px] text-ink-400">{sec === "adminfeat" ? `Every ${TYPE_NAME[kind]} project gets the package chosen below at its next publish or Push updates. In a project's editor (Settings → Admin page → Features in this site's admin page) you can give that one site another package, or tick its features by hand. A project that already hides or allows something of its own stays as it is until you choose a package for it.` : sec === "mail" ? `Every ${TYPE_NAME[kind]} site uses the Studio's Resend (Project defaults → Studio → Email (Resend)). Choose Custom below only if ${TYPE_NAME[kind]} sites should send from another Resend; a site that chose its own Custom keeps it.` : sec === "msg"
             ? `Every ${TYPE_NAME[kind]} site on the Studio's database that follows this section uses the account below instead of its own. To let one site use its own, switch “Use the Studio's default” off in that project's editor.`
             : `At the next publish or Push updates this replaces that part of every ${TYPE_NAME[kind]} site, except projects where you switched “Use the Studio's default” off (in that project's editor). Site owners see it locked in their admin page.`}{sec === "pay" ? ` Gateway keys saved below are used by the ${TYPE_NAME[kind]} sites on the Studio's database that follow this section, so their payments go to those accounts: check them before you save.` : ""}</p>}
-          {!secOn(S) ? <p className="rounded-lg border border-dashed border-ink-600 px-3 py-3 text-sm text-ink-400">Switched off: each site keeps its own {meta.label.toLowerCase()}.</p>
+          {!secOn(S, sec) ? <p className="rounded-lg border border-dashed border-ink-600 px-3 py-3 text-sm text-ink-400">Switched off: each site keeps its own {meta.label.toLowerCase()}.</p>
             : S.v == null && !(PD_CONN[sec] && sec !== "pay") ? <p className="text-sm text-ink-400">{seeding ? "Loading the standard wording…" : "The standard wording could not be loaded. Reload the page to try again."}</p> : <Body kind={kind} sec={sec} S={S} where={where} bump={bump} demo={demo} />}
         </section>}
       </div>}

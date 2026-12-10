@@ -15,7 +15,8 @@
 //   checkout form out in that order)
 // Always part of a shop (not switches): Cart, Contact details, Payment, Thank-you message, Tell you about the order.
 //   Email the customer ↔ emails.order.on (Project defaults → Email templates).
-// Not connected yet: Sign in.
+//   Sign in ↔ account.on (Project defaults → Customer accounts, once that section is switched on; the shop's database
+//   only offers sign-in when it can send a code).
 //
 // Enquiry (Business, Portfolio, Events, Restaurant):
 //   Consent tick box ↔ privacy.formConsent, Spam check ↔ privacy.spam   (Project defaults → Form consent & spam)
@@ -33,9 +34,12 @@ import { getP, setP } from "./util";
 
 /** What a connected journey is connected to: the Project defaults sections it reads and writes, its steps that sites
  *  follow ("live"), those that are always there ("fixed"), and what the page says about it. */
-export type FlowLink = { sections: string[]; live: string[]; fixed: string[]; usual: string[]; fixedLabel: string; says: string; notYet: string; where: string; /** Simple links: each live step is one switch in the first section (on: on until switched off). */ switches?: Record<string, [path: string, on: boolean, section?: string]> };
-const STORE_BUY: FlowLink = { sections: ["checkout", "pay", "emails"], live: ["address", "notes", "verify", "remind", "mailcust"], fixed: ["cart", "contact", "pay", "thanks", "tellme"], usual: ["cart", "signin", "contact", "verify", "address", "notes", "pay", "thanks", "tellme", "mailcust", "remind"], fixedLabel: "Always part of a shop",
-  says: "Delivery address, Order notes, Verify phone or email, the Abandoned-cart reminder, the order confirmation emailed to the customer, whether pay on delivery is offered, and the order of the checkout page's parts follow this flow.", notYet: "Sign in", where: "Checkout rules, Payment config and Email templates" };
+export type FlowLink = { sections: string[]; live: string[]; fixed: string[]; usual: string[]; fixedLabel: string; says: string; notYet: string; where: string; /** Simple links: each live step is one switch in the first section (on: on until switched off). */ switches?: Record<string, [path: string, on: boolean, section?: string]>;
+  /** Steps that follow a section which is off until the Studio switches it on: step → that section. The rest of the journey
+   *  works without it. */ optional?: Record<string, string>;
+  /** Steps that are not switches because sites do them by themselves, and what to say of them. */ auto?: string[]; autoLabel?: string };
+const STORE_BUY: FlowLink = { optional: { signin: "accounts" }, sections: ["checkout", "pay", "emails"], live: ["address", "notes", "verify", "remind", "mailcust", "signin"], fixed: ["cart", "contact", "pay", "thanks", "tellme"], usual: ["cart", "signin", "contact", "verify", "address", "notes", "pay", "thanks", "tellme", "mailcust", "remind"], fixedLabel: "Always part of a shop",
+  says: "Delivery address, Order notes, Verify phone or email, the Abandoned-cart reminder, the order confirmation emailed to the customer, whether pay on delivery is offered, and the order of the checkout page's parts follow this flow. Sign in follows it once Project defaults → Customer accounts is switched on; a shop that can't send a sign-in code simply doesn't ask.", notYet: "", where: "Checkout rules, Payment config and Email templates" };
 const ENQUIRY: FlowLink = { switches: { consent: ["privacy.formConsent", true], spam: ["privacy.spam", true], mailcust: ["emails.reply.on", false, "emails"] }, sections: ["formprivacy", "emails"], live: ["consent", "spam", "mailcust"], fixed: ["form", "tellme", "thanks"], usual: ["form", "consent", "spam", "tellme", "thanks", "mailcust"], fixedLabel: "Always part of a form",
   says: "The Consent tick box, the Spam check and the Thank-you note by email follow this flow. Consent and the spam check cover every form on the site.", notYet: "", where: "Form consent & spam and Email templates" };
 /** A portfolio's form sends no thank-you email, so only its consent and spam check are linked. */
@@ -44,14 +48,16 @@ const DINER_ORDER: FlowLink = { switches: { dishnotes: ["ordering.dishNotes", tr
   says: "Special instructions per dish, the tip, the cutlery question, the note for the kitchen, the Abandoned-cart reminder and the order confirmation emailed to the customer follow this flow. Dragging these steps changes nothing on the ordering page, which lays its parts out itself.", notYet: "", where: "Checkout rules and Email templates" };
 const BOOK_TABLE: FlowLink = { switches: { bdate: ["contact.form.askDate", true], btime: ["contact.form.askTime", true], guests: ["contact.form.askGuests", true], bemail: ["contact.form.askEmail", true], occasion: ["contact.form.askOccasion", false], btype: ["contact.form.askType", true], mailcust: ["emails.reply.on", false, "emails"] }, sections: ["booking", "emails"], live: ["bdate", "btime", "guests", "bemail", "occasion", "btype", "mailcust"], fixed: ["contact", "confirm", "tellme"], usual: ["bdate", "btime", "guests", "contact", "bemail", "occasion", "btype", "confirm", "tellme", "mailcust"], fixedLabel: "Always part of a booking",
   says: "Which questions the table-booking form asks (date, time, guests, email, occasion, what the request is for) follow this flow. The form is one screen with its own layout, so dragging these steps changes nothing on the page. The form's wording, the times offered and who is told stay each site's own. The thank-you email to the visitor follows this flow too.", notYet: "", where: "Booking form" };
-const EVENT_REG: FlowLink = { switches: { paylater: ["register.payLater", true] }, sections: ["booking"], live: ["paylater"], fixed: ["ticket", "contact", "confirm", "tellme"], usual: ["ticket", "contact", "pay", "paylater", "confirm", "tellme", "mailcust"], fixedLabel: "Always part of registering",
-  says: "Whether people can register now and pay later at the venue follows this flow. Online payment happens by itself whenever a ticket has a price and a payment method is set up. The questions the registration form asks stay each site's own.", notYet: "Email the visitor", where: "Booking form" };
+const EVENT_REG: FlowLink = { auto: ["pay"], autoLabel: "Happens by itself", switches: { paylater: ["register.payLater", true], mailcust: ["register.confirmMail", true] }, sections: ["booking"], live: ["paylater", "mailcust"], fixed: ["ticket", "contact", "confirm", "tellme"], usual: ["ticket", "contact", "pay", "paylater", "confirm", "tellme", "mailcust"], fixedLabel: "Always part of registering",
+  says: "Whether people can register now and pay later at the venue, and whether they are emailed their registration, follow this flow. Online payment happens by itself whenever a ticket has a price and a payment method is set up. The questions the registration form asks stay each site's own.", notYet: "", where: "Booking form" };
 const SHOP_ACCOUNT: FlowLink = { switches: { addresses: ["account.addresses", true], dob: ["account.dob", false], gender: ["account.gender", false] }, sections: ["accounts"], live: ["addresses", "dob", "gender"], fixed: ["askmail", "code", "profile", "orders"], usual: ["askmail", "code", "profile", "addresses", "dob", "gender", "orders"], fixedLabel: "Always part of an account",
   says: "What a shopper's profile asks for (several saved addresses, the date of birth, the gender) follows this flow. My account lays its parts out itself, so dragging these steps changes nothing on the page. Whether shoppers must sign in before checkout, and whether the code goes by email or to the phone, stay each shop's own: they depend on that shop's database and on how its codes are sent.", notYet: "nothing else in this journey", where: "Customer accounts" };
 export const linkOf = (kind: FlowKind, j: Journey): FlowLink | null => (kind === "store" && j === "account" ? SHOP_ACCOUNT : kind === "store" && j === "purchase" ? STORE_BUY : kind === "restaurant" && j === "purchase" ? DINER_ORDER : kind === "restaurant" && j === "booking" ? BOOK_TABLE : kind === "events" && j === "booking" ? EVENT_REG : j === "enquiry" ? (kind === "portfolio" ? ENQUIRY_PLAIN : ENQUIRY) : null);
 export const isLinked = (kind: FlowKind, j: Journey) => !!linkOf(kind, j);
-/** A step's standing on sites: "live" follows the flow, "fixed" is always there, "later" is not connected yet. */
-export function stepLink(kind: FlowKind, j: Journey, k: string): "live" | "fixed" | "later" { const l = linkOf(kind, j); return !l ? "later" : l.live.includes(k) ? "live" : l.fixed.includes(k) ? "fixed" : "later"; }
+/** A step's standing on sites: "live" follows the flow, "fixed" is always there, "auto" is done by sites themselves, "wait"
+ *  follows once its own section (one of `off`) is switched on, "later" is not connected. */
+export type StepState = "live" | "fixed" | "auto" | "wait" | "later";
+export function stepLink(kind: FlowKind, j: Journey, k: string, off: string[] = []): StepState { const l = linkOf(kind, j); return !l ? "later" : l.optional?.[k] && off.includes(l.optional[k]) ? "wait" : l.live.includes(k) ? "live" : l.fixed.includes(k) ? "fixed" : l.auto?.includes(k) ? "auto" : "later"; }
 const SWITCH: Record<string, string> = { address: "checkout.askAddress", notes: "checkout.askNotes", remind: "recovery.on" };
 const on = (v: any, p: string) => getP(v, p) === true || getP(v, p) === "true";
 /** A switch that counts as on until it is switched off. */
@@ -77,7 +83,7 @@ export function flowFromDefaults(kind: FlowKind, j: Journey, flow: Flow, standar
   const l = linkOf(kind, j); if (!l) return flow;
   if (l.switches) { const want: Record<string, boolean> = {}; for (const k of Object.keys(l.switches)) { const sw: [string, boolean, string?] = l.switches[k]; const sv = vals[sw[2] || l.sections[0]]; want[k] = sw[1] ? notOff(sv, sw[0]) : on(sv, sw[0]); } return { steps: settle(flow, standard, l, want) }; }
   const checkout = vals.checkout, pay = vals.pay;
-  let steps = settle(flow, standard, l, { address: on(checkout, SWITCH.address), notes: on(checkout, SWITCH.notes), remind: on(checkout, SWITCH.remind), verify: on(checkout, "checkout.verifyPhone") || on(checkout, "checkout.verifyEmail"), mailcust: on(vals.emails, "emails.order.on") });
+  let steps = settle(flow, standard, l, { address: on(checkout, SWITCH.address), notes: on(checkout, SWITCH.notes), remind: on(checkout, SWITCH.remind), verify: on(checkout, "checkout.verifyPhone") || on(checkout, "checkout.verifyEmail"), mailcust: on(vals.emails, "emails.order.on"), ...(vals.accounts !== undefined ? { signin: on(vals.accounts, "account.on") } : {}) });
   // the four parts of the form, in the order the defaults give
   // (when one of them sits inside a split the main line is left as it is: the order is then the flow's own)
   if (!allSteps({ steps }).some((x) => PARTS.includes(x.k) && !steps.includes(x))) {
@@ -105,5 +111,7 @@ export function flowToDefaults(kind: FlowKind, j: Journey, flow: Flow, vals: Rec
   // pay on delivery is offered exactly when someone who chooses it doesn't meet Payment (its own condition, or a split)
   setP(p, "payments.cod.enabled", walks(flow, ["online"]).includes("pay") && !walks(flow, ["cod"]).includes("pay"));
   const e = copy(vals.emails); setP(e, "emails.order.on", has("mailcust"));
+  // (Customer accounts is only written when the Studio has switched that section on)
+  if (vals.accounts !== undefined) { const a = copy(vals.accounts); setP(a, "account.on", has("signin")); return { checkout: c, pay: p, emails: e, accounts: a }; }
   return { checkout: c, pay: p, emails: e };
 }

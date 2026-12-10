@@ -33,7 +33,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "footer", label: "Footer credit", desc: "The legal or credit line at the bottom of every page, and whether the “Powered by” badge shows. {name} becomes the site's name; {year} the current year." },
   { id: "gst", label: "GST invoices & tax", desc: "Tax on prices, GST invoice settings, and the invoice's look and wording. Each business's own GSTIN, name, address, PAN, logo, signature and bank details stay its own." },
   { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
-  { id: "accounts", label: "Customer accounts", desc: "What a shopper's profile asks for. Off until you switch it on here: until then every shop keeps its own." },
+  { id: "accounts", label: "Customer accounts", desc: "Whether shoppers sign in before checkout, and what their profile asks for. Off until you switch it on here: until then every shop keeps its own." },
   { id: "booking", label: "Booking form", desc: "What the booking or registration form asks. Off until you switch it on here: until then every site keeps its own." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
 ];
@@ -56,11 +56,13 @@ const BOOKING_CARDS: Record<string, Card[]> = {
   restaurant: [{ title: "What the table-booking form asks", fields: [
     { t: "toggle", path: "contact.form.askDate", label: "Ask for the date", def: true }, { t: "toggle", path: "contact.form.askTime", label: "Ask for the time", def: true }, { t: "toggle", path: "contact.form.askGuests", label: "Ask how many guests", def: true },
     { t: "toggle", path: "contact.form.askEmail", label: "Ask for an email", def: true }, { t: "toggle", path: "contact.form.askOccasion", label: "Ask for the occasion" }, { t: "toggle", path: "contact.form.askType", label: "Ask what the request is for", def: true }] }],
-  events: [{ title: "Paying for a registration", fields: [{ t: "toggle", path: "register.payLater", label: "Let people register now and pay later", def: true }] }],
+  events: [{ title: "Registering", fields: [{ t: "toggle", path: "register.payLater", label: "Let people register now and pay later", def: true }, { t: "toggle", path: "register.confirmMail", label: "Email people their registration number and what they chose", def: true }] }],
 };
-/** Customer accounts: only what the profile asks. Whether shoppers must sign in, and how (a code by email or on the phone),
- *  stays each shop's own: it depends on that shop's database and on how its codes are sent. */
-const ACCOUNT_CARDS: Card[] = [{ title: "What the profile asks for", fields: [
+/** Customer accounts: whether shoppers are asked to sign in before checkout, and what the profile asks. How the code is
+ *  sent (email or the phone) stays each shop's own. The shop's database only offers sign-in when a code can be sent, so
+ *  switching it on here can't block the checkout of a shop that can't. */
+const ACCOUNT_CARDS: Card[] = [{ title: "Signing in", fields: [{ t: "toggle", path: "account.on", label: "Ask every shopper to sign in (or sign up) before checkout" },
+  { t: "note", text: "A shop only asks when it can send the code (its own database, and email or WhatsApp / SMS set up): a shop that can't simply doesn't ask, and its checkout works as before. How the code is sent stays each shop's own choice." }] }, { title: "What the profile asks for", fields: [
   { t: "toggle", path: "account.addresses", label: "Let shoppers keep several addresses (up to 6)", def: true }, { t: "toggle", path: "account.dob", label: "Ask for the date of birth" }, { t: "toggle", path: "account.gender", label: "Ask for the gender" }] }];
 /** The cards of a template's own editor that a section stands for (what the Studio edits, and what a site's admin locks). */
 export function pdCards(kind: string, sec: PdId): Card[] {

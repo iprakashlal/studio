@@ -21,7 +21,10 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const [defs, setDefs] = useState<ProjectDefaults | null>(null);
   useEffect(() => { let on = true; withSeeds(cleanPdefs(index.pdefs)).then((d) => { if (on) setDefs(d); }).catch(() => { if (on) setDefs({}); }); return () => { on = false; }; }, [index.pdefs]);
   /** The values of the sections a journey is connected to, or null when it isn't connected or a section is switched off. */
-  const valsOf = (k: FlowKind, x: Journey): Record<string, any> | null => { const l = linkOf(k, x); if (!l || !defs) return null; const out: Record<string, any> = {}; for (const sec of l.sections) { const e = (defs[k] as any)?.[sec]; if (!secOn(e, sec as any) || e?.v == null) return null; out[sec] = e.v; } return out; };
+  const secVal = (k: FlowKind, sec: string) => { const e = (defs?.[k] as any)?.[sec]; return secOn(e, sec as any) && e?.v != null ? e.v : undefined; };
+  const valsOf = (k: FlowKind, x: Journey): Record<string, any> | null => { const l = linkOf(k, x); if (!l || !defs) return null; const out: Record<string, any> = {}; for (const sec of l.sections) { const v = secVal(k, sec); if (v === undefined) return null; out[sec] = v; } for (const sec of new Set(Object.values(l.optional || {}))) { const v = secVal(k, sec); if (v !== undefined) out[sec] = v; } return out; };
+  /** A journey's sections that are off until switched on, and still off. */
+  const offOf = (k: FlowKind, x: Journey) => [...new Set(Object.values(linkOf(k, x)?.optional || {}))].filter((sec) => secVal(k, sec) === undefined);
   const saved = useMemo(() => {
     const f = cleanFlows(index.flows);
     for (const k of FLOW_KINDS) for (const x of KIND_JOURNEYS[k]) { const vals = valsOf(k, x); if (!vals) continue; const std = recipes(k, x)[0].flow, now = flowFromDefaults(k, x, flowOf(f, k, x), std, vals); if (f[k]?.[x] || !same(now, std)) (f[k] ||= {})[x] = now; }
@@ -34,6 +37,8 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const [drag, setDrag] = useState<{ k: string; from: "list" | "box" } | null>(null), [over, setOver] = useState(-1), [facts, setFacts] = useState<string[]>([]);
   const j = KIND_JOURNEYS[kind].includes(jRaw) ? jRaw : KIND_JOURNEYS[kind][0];
   const link = linkOf(kind, j);
+  const off = defs ? offOf(kind, j) : [];
+  const stateWords = (l: string) => (l === "live" ? "Sites follow this" : l === "fixed" ? link?.fixedLabel || "" : l === "auto" ? link?.autoLabel || "Happens by itself" : l === "wait" ? "Follows once Customer accounts is on" : "Not connected yet");
   const flow = flowOf(work, kind, j), list = checks(kind, j, flow), good = list.every((c) => c.ok);
   const set = (f: Flow) => setWork((w) => ({ ...w, [kind]: { ...(w[kind] || {}), [j]: f } }));
   const L = (k: string) => STEPS[j][k][0];
@@ -58,8 +63,13 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
     try {
       const next = cleanFlows(work);
       // connected journeys also go into the defaults sites follow: only a journey that was changed, and only a section it changes
-      const writes: [string, string, any][] = [];
-      for (const k of FLOW_KINDS) for (const x of KIND_JOURNEYS[k]) { const vals = valsOf(k, x); if (!vals || same(flowOf(next, k, x), flowOf(saved, k, x))) continue; const out = flowToDefaults(k, x, flowOf(next, k, x), vals); for (const sec of Object.keys(out)) if (!same(out[sec], vals[sec])) writes.push([k, sec, out[sec]]); }
+      const acc: Record<string, any> = {}, writes: [string, string, any][] = [];
+      for (const k of FLOW_KINDS) for (const x of KIND_JOURNEYS[k]) {
+        const base = valsOf(k, x); if (!base || same(flowOf(next, k, x), flowOf(saved, k, x))) continue;
+        const vals: Record<string, any> = {}; for (const sec of Object.keys(base)) vals[sec] = acc[k + "/" + sec] ?? base[sec];
+        const out = flowToDefaults(k, x, flowOf(next, k, x), vals);
+        for (const sec of Object.keys(out)) if (!same(out[sec], vals[sec])) { acc[k + "/" + sec] = out[sec]; const at = writes.findIndex((w) => w[0] === k && w[1] === sec); if (at >= 0) writes[at][2] = out[sec]; else writes.push([k, sec, out[sec]]); }
+      }
       onIndex(await studio.updateIndex((i) => {
         if (Object.keys(next).length) i.flows = next; else delete i.flows;
         for (const [k, sec, v] of writes) { const st: any = ((i as any).pdefs ||= {})[k] ||= {}; st[sec] = { ...(st[sec] || {}), v }; }
@@ -116,7 +126,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
       {link
         ? (valsOf(kind, j) ? <div className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note">
             <p className="break-words"><b>Connected to {FLOW_KIND_LABEL[kind]} sites.</b> {link.says}</p>
-            <p className="break-words"><b>A site changes at its next publish or Push update</b>, not the moment you save here.{link.notYet ? <> <b>Not connected yet:</b> {link.notYet} (it can be placed in the flow, but changes nothing on sites).</> : ""}</p>
+            <p className="break-words"><b>A site changes at its next publish or Push update</b>, not the moment you save here.{link.notYet ? <> <b>Not connected yet:</b> {link.notYet} (it can be placed in the flow, but changes nothing on sites).</> : ""}{off.includes("accounts") ? <> <b>Sign in</b> follows this flow once Project defaults → Customer accounts is switched on; until then each shop keeps its own.</> : ""}</p>
             <details className="text-[12.5px] text-emerald-100/90"><summary className="cursor-pointer font-semibold">More about how this reaches sites</summary><p className="mt-1 break-words">These steps are the same switches as Project defaults → {link.where}, so a change in either place shows in both. A site whose own admin switched that section to “its own” keeps its own.{kind === "store" && j === "purchase" ? " The order of the checkout page's parts needs shops to be on a build that has it (Push update)." : ""}</p></details>
           </div>
           : defs ? <p className="break-words rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not reaching sites.</b> Project defaults → {link.where} is switched off for {FLOW_KIND_LABEL[kind]}{link.sections.some((x) => x === "booking" || x === "accounts") ? " (Booking form and Customer accounts are off until you switch them on)" : ""}, so each site keeps its own. Switch it on there to have sites follow this flow; until then this flow is only saved.</p>
@@ -125,7 +135,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="The steps">
           <h2 className="text-lg font-extrabold text-ink-100">{FLOW_KIND_LABEL[kind]} · {JOURNEY_LABEL[j]}</h2>
-          {view === "canvas" && <FlowCanvas j={j} flow={flow} spare={spare} conds={conds} fixedLabel={link?.fixedLabel || ""} state={(k) => (link ? stepLink(kind, j, k) : "")} met={Object.fromEntries(path.map((p) => [p.k, p.met]))}
+          {view === "canvas" && <FlowCanvas j={j} flow={flow} spare={spare} conds={conds} fixedLabel={link?.fixedLabel || ""} state={(k) => (link ? stepLink(kind, j, k, off) : "")} words={stateWords} met={Object.fromEntries(path.map((p) => [p.k, p.met]))}
             onMove={move} onAdd={(k, at) => { const rest = flow.steps.filter((x) => stepId(x) !== k); rest.splice(Math.max(0, Math.min(rest.length, at)), 0, { k }); set({ steps: rest }); }} onRemove={(k) => (k.startsWith(SPLIT + ":") ? dissolve(k.slice(SPLIT.length + 1)) : set({ steps: flow.steps.filter((x) => x.k !== k) }))} onWhen={(k, when) => set({ steps: flow.steps.map((x) => (x.k === k ? (when ? { k, when } : { k }) : x)) })} />}
           {view === "list" && <>
           <ol className="flex flex-col" aria-label="Steps, in order" onDragOver={(e) => { if (drag && e.target === e.currentTarget) { e.preventDefault(); setOver(flow.steps.length); } }} onDrop={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); drop(flow.steps.length); } }}>
@@ -135,7 +145,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
               <span aria-hidden title="Drag to move" className="cursor-grab select-none px-0.5 text-ink-500">⋮⋮</span>
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink-800 text-[11.5px] font-bold text-ink-200">{i + 1}</span>
               <StepMark j={j} k={s.k} />
-              <span className="min-w-0 flex-1 basis-40"><b className="flex flex-wrap items-center gap-x-2 text-[14px] text-ink-100">{L(s.k)}{isLinked(kind, j) && (() => { const l = stepLink(kind, j, s.k); return <span className={`rounded-full px-1.5 text-[10.5px] font-semibold ${l === "live" ? "bg-emerald-500/15 text-emerald-300" : l === "fixed" ? "bg-ink-800 text-ink-300" : "bg-amber-500/15 text-amber-200"}`}>{l === "live" ? "Sites follow this" : l === "fixed" ? link!.fixedLabel : "Not connected yet"}</span>; })()}</b><span className="block text-[12px] text-ink-400">{STEPS[j][s.k][1]}{kind === "store" && j === "purchase" && s.k === "pay" ? (s.when === "online" ? " Pay on delivery is offered." : " Pay on delivery is not offered.") : ""}</span></span>
+              <span className="min-w-0 flex-1 basis-40"><b className="flex flex-wrap items-center gap-x-2 text-[14px] text-ink-100">{L(s.k)}{isLinked(kind, j) && (() => { const l = stepLink(kind, j, s.k, off); return <span className={`rounded-full px-1.5 text-[10.5px] font-semibold ${l === "live" ? "bg-emerald-500/15 text-emerald-300" : l === "fixed" || l === "auto" ? "bg-ink-800 text-ink-300" : "bg-amber-500/15 text-amber-200"}`}>{stateWords(l)}</span>; })()}</b><span className="block text-[12px] text-ink-400">{STEPS[j][s.k][1]}{kind === "store" && j === "purchase" && s.k === "pay" ? (s.when === "online" ? " Pay on delivery is offered." : " Pay on delivery is not offered.") : ""}</span></span>
               {conds.length > 0 && <select aria-label={`When “${L(s.k)}” applies`} className="input w-auto py-1.5 text-[12.5px]" value={s.when || ""} onChange={(e) => set({ steps: flow.steps.map((x) => (x.k === s.k ? (e.target.value ? { k: x.k, when: e.target.value } : { k: x.k }) : x)) })}><option value="">Always</option>{conds.map((c) => <option key={c} value={c}>Only when {CONDS[c][0]}</option>)}</select>}
               <span className="flex shrink-0 gap-1">
                 <button type="button" className="btn btn-sm px-2" aria-label={`Move “${L(s.k)}” up`} disabled={i === 0} onClick={() => move(s.k, i - 1)}>↑</button>

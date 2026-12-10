@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { FLOW_KINDS, FLOW_KIND_LABEL, JOURNEY_LABEL, KIND_JOURNEYS, STEPS, CONDS, SPLIT, checks, cleanFlows, condsFor, flowOf, inFlow, isSplit, recipes, runFlow, stepId, stepsFor, type Flow, type FlowKind, type FlowStep, type Flows, type Journey } from "../lib/flows";
 import { flowFromDefaults, flowToDefaults, isLinked, linkOf, stepLink } from "../lib/flowlink";
-import { cleanPdefs, secOn, withSeeds, type ProjectDefaults } from "../lib/projdefaults";
+import { cleanPdefs, pdPaths, secOn, setFollow, withSeeds, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { clone, getP, setP } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
 import { SkelSettingsBody, useToast } from "../ui/kit";
@@ -14,24 +15,34 @@ import { FlowCanvas, StepMark } from "./FlowCanvas";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
+/** One website's own flow, in the Studio's project editor: the same designer, reading and changing that project's own
+ *  settings (its content) instead of the Studio's defaults. Until it is changed the website shows the Studio's flow. */
+export type ProjectFlow = { kind: FlowKind; name: string; draft: any; onChange: () => void };
+/** The sections of a website type's connected journeys (what a project makes its own when its flow is changed). */
+const flowSections = (k: FlowKind) => [...new Set(KIND_JOURNEYS[k].flatMap((x) => { const l = linkOf(k, x); return l ? [...l.sections, ...Object.values(l.optional || {})] : []; }))];
+/** Whether a project has a flow of its own (a part of its flow no longer follows the Studio's). */
+export const ownFlow = (kind: FlowKind, draft: any) => !!draft?.flows || flowSections(kind).some((sec) => draft?.defaultsOff?.[sec] === true);
+
+export function SettingsFlows({ studio, index, onIndex, project }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void; project?: ProjectFlow }) {
   const toast = useToast();
+  const [tick, setTick] = useState(0);
   // A connected journey (Store → Purchase) is read from the Studio's Project defaults, which is what sites follow: a step
   // switched there shows here, and saving here writes there (lib/flowlink.ts).
   const [defs, setDefs] = useState<ProjectDefaults | null>(null);
-  useEffect(() => { let on = true; withSeeds(cleanPdefs(index.pdefs)).then((d) => { if (on) setDefs(d); }).catch(() => { if (on) setDefs({}); }); return () => { on = false; }; }, [index.pdefs]);
+  useEffect(() => { if (project) { setDefs({}); return; } let on = true; withSeeds(cleanPdefs(index.pdefs)).then((d) => { if (on) setDefs(d); }).catch(() => { if (on) setDefs({}); }); return () => { on = false; }; }, [index.pdefs, !!project]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The values of the sections a journey is connected to, or null when it isn't connected or a section is switched off. */
-  const secVal = (k: FlowKind, sec: string) => { const e = (defs?.[k] as any)?.[sec]; return secOn(e, sec as any) && e?.v != null ? e.v : undefined; };
+  // (a project: every section is read from the website's own content, which holds the Studio's values until it has its own)
+  const secVal = (k: FlowKind, sec: string) => { if (project) return k === project.kind ? project.draft : undefined; const e = (defs?.[k] as any)?.[sec]; return secOn(e, sec as any) && e?.v != null ? e.v : undefined; };
   const valsOf = (k: FlowKind, x: Journey): Record<string, any> | null => { const l = linkOf(k, x); if (!l || !defs) return null; const out: Record<string, any> = {}; for (const sec of l.sections) { const v = secVal(k, sec); if (v === undefined) return null; out[sec] = v; } for (const sec of new Set(Object.values(l.optional || {}))) { const v = secVal(k, sec); if (v !== undefined) out[sec] = v; } return out; };
   /** A journey's sections that are off until switched on, and still off. */
   const offOf = (k: FlowKind, x: Journey) => [...new Set(Object.values(linkOf(k, x)?.optional || {}))].filter((sec) => secVal(k, sec) === undefined);
   const saved = useMemo(() => {
-    const f = cleanFlows(index.flows);
+    const f = cleanFlows(project ? project.draft?.flows ?? index.flows : index.flows);
     for (const k of FLOW_KINDS) for (const x of KIND_JOURNEYS[k]) { const vals = valsOf(k, x); if (!vals) continue; const std = recipes(k, x)[0].flow, now = flowFromDefaults(k, x, flowOf(f, k, x), std, vals); if (f[k]?.[x] || !same(now, std)) (f[k] ||= {})[x] = now; }
     return f;
-  }, [index.flows, defs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [index.flows, defs, tick, project?.draft]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setWork(saved); }, [saved]);
-  const [work, setWork] = useState<Flows>(saved), [kind, setKind] = useState<FlowKind>("store"), [jRaw, setJ] = useState<Journey>("purchase"), [busy, setBusy] = useState(false);
+  const [work, setWork] = useState<Flows>(saved), [kind, setKind] = useState<FlowKind>(project?.kind || "store"), [jRaw, setJ] = useState<Journey>("purchase"), [busy, setBusy] = useState(false);
   const [view, setView0] = useState<"list" | "canvas">(() => { try { return localStorage.getItem("studio-flow-view") === "canvas" ? "canvas" : "list"; } catch { return "list"; } });
   const setView = (v: "list" | "canvas") => { setView0(v); try { localStorage.setItem("studio-flow-view", v); } catch { /* private mode */ } };
   const [drag, setDrag] = useState<{ k: string; from: "list" | "box" } | null>(null), [over, setOver] = useState(-1), [facts, setFacts] = useState<string[]>([]);
@@ -68,7 +79,21 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
         const base = valsOf(k, x); if (!base || same(flowOf(next, k, x), flowOf(saved, k, x))) continue;
         const vals: Record<string, any> = {}; for (const sec of Object.keys(base)) vals[sec] = acc[k + "/" + sec] ?? base[sec];
         const out = flowToDefaults(k, x, flowOf(next, k, x), vals);
-        for (const sec of Object.keys(out)) if (!same(out[sec], vals[sec])) { acc[k + "/" + sec] = out[sec]; const at = writes.findIndex((w) => w[0] === k && w[1] === sec); if (at >= 0) writes[at][2] = out[sec]; else writes.push([k, sec, out[sec]]); }
+        // (a project: a part counts as changed only when the new flow writes it differently from the flow it had, so a part the change doesn't touch stays the Studio's)
+        const was = project ? flowToDefaults(k, x, flowOf(saved, k, x), vals) : vals;
+        for (const sec of Object.keys(out)) if (!same(out[sec], was[sec])) { acc[k + "/" + sec] = out[sec]; const at = writes.findIndex((w) => w[0] === k && w[1] === sec); if (at >= 0) writes[at][2] = out[sec]; else writes.push([k, sec, out[sec]]); }
+      }
+      if (project) {
+        // This website only: the parts of its settings the flow changes become its own (Custom), and the flow is kept with it.
+        const c = project.draft, k = project.kind;
+        for (const [, sec, v] of writes.filter((w) => w[0] === k)) {
+          for (const p of pdPaths(k, sec as PdId)) { const x = getP(v, p); if (x === undefined) { const at = p.split("."), last = at.pop()!, o = getP(c, at.join(".")); if (o && typeof o === "object") delete o[last]; } else setP(c, p, clone(x)); }
+          setFollow(c, sec as PdId, false);
+        }
+        if (next[k]) c.flows = { [k]: next[k] }; else delete c.flows;
+        project.onChange(); setTick((n) => n + 1);
+        toast("Applied to this website. Save or publish the project to keep it.");
+        setBusy(false); return;
       }
       onIndex(await studio.updateIndex((i) => {
         if (Object.keys(next).length) i.flows = next; else delete i.flows;
@@ -78,6 +103,11 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
     } catch (e) { toast(explain(e), "bad"); }
     setBusy(false);
   };
+  /** A project goes back to the Studio's flow: its parts follow the Studio's defaults again, and its own flow is dropped. */
+  const useStudioFlow = () => { if (!project) return; const c = project.draft; for (const sec of flowSections(project.kind)) { setFollow(c, sec as PdId, true);
+      // (a group the change had made, now empty again, goes too: the content is as it was)
+      for (const p of pdPaths(project.kind, sec as PdId)) { const at = p.split("."); while (at.length > 1) { at.pop(); const o = getP(c, at.join(".")); if (!o || typeof o !== "object" || Array.isArray(o) || Object.keys(o).length) break; const up = at.length > 1 ? getP(c, at.slice(0, -1).join(".")) : c; if (up && typeof up === "object") delete up[at[at.length - 1]]; } } }
+    delete c.flows; project.onChange(); setTick((n) => n + 1); toast("This website follows the Studio's flow again. Save or publish the project to keep it."); };
   // a pretend visitor: one side of each pair of conditions
   const pairs = conds.filter((c) => conds.indexOf(CONDS[c][1]) > conds.indexOf(c)).map((c) => [c, CONDS[c][1]] as const);
   const fact = (a: string, b: string) => (facts.includes(b) ? b : a);
@@ -117,13 +147,17 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   };
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-4" data-settings-flows>
-      <p className="text-sm text-ink-300">The journey a visitor takes on each type of website: buying, an account, an enquiry, a booking. Choose a ready-made flow, or drag the steps into the order you want (or use a step's arrows) and say when a step applies.</p>
+      <p className="text-sm text-ink-300">{project ? `The journey a visitor takes on ${project.name}: ` : "The journey a visitor takes on each type of website: "}buying, an account, an enquiry, a booking. Choose a ready-made flow, or drag the steps into the order you want (or use a step's arrows) and say when a step applies.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="Website type">{FLOW_KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${kind === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{FLOW_KIND_LABEL[k]}</button>)}</div>
+        {!project && <div className="flex flex-wrap rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="Website type">{FLOW_KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${kind === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{FLOW_KIND_LABEL[k]}</button>)}</div>}
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Journey">{KIND_JOURNEYS[kind].map((x) => <button key={x} type="button" role="radio" aria-checked={j === x} onClick={() => setJ(x)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${j === x ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`}>{JOURNEY_LABEL[x]}{work[kind]?.[x] && !same(work[kind]![x], recipes(kind, x)[0].flow) ? " ·" : ""}</button>)}</div>
         <div className="ml-auto flex rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="View">{([["list", "List"], ["canvas", "Canvas"]] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${view === v ? "bg-ink-700 text-ink-100" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}</div>
       </div>
-      {link
+      {project ? <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-ink-700 bg-ink-900/60 px-3.5 py-2.5 text-[13px] text-ink-200" role="note">
+          <p className="min-w-0 flex-1 basis-72 break-words">{ownFlow(project.kind, project.draft) ? <><b className="text-ink-100">This website has its own flow.</b> Other websites keep the Studio's flow (Settings → Website flows).</> : <><b className="text-ink-100">This website follows the Studio's flow</b> (Settings → Website flows). Change it here to give this website its own; the others stay as they are.</>}{link ? "" : " This journey is kept as a plan: the website keeps working as it does today until it is connected."}</p>
+          <button type="button" className="btn btn-sm" disabled={busy || !ownFlow(project.kind, project.draft)} onClick={useStudioFlow}>Use the Studio's flow</button>
+        </div>
+      : link
         ? (valsOf(kind, j) ? <div className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note">
             <p className="break-words"><b>Connected to {FLOW_KIND_LABEL[kind]} sites.</b> {link.says}</p>
             <p className="break-words"><b>A site changes at its next publish or Push update</b>, not the moment you save here.{link.notYet ? <> <b>Not connected yet:</b> {link.notYet} (it can be placed in the flow, but changes nothing on sites).</> : ""}{off.includes("accounts") ? <> <b>Sign in</b> follows this flow once Project defaults → Customer accounts is switched on; until then each shop keeps its own.</> : ""}</p>
@@ -178,10 +212,10 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
         </div>
       </div>
       <div className="card sticky bottom-3 z-10 flex flex-wrap items-center gap-2 px-4 py-3">
-        <span className="min-w-0 flex-1 basis-56 text-[13px] text-ink-300" role="status">{broken.length ? `Can't be saved yet: ${broken.join(", ")} ${broken.length === 1 ? "breaks" : "break"} a rule.` : dirty ? "Changed, not saved yet." : "Saved."}</span>
+        <span className="min-w-0 flex-1 basis-56 text-[13px] text-ink-300" role="status">{broken.length ? `Can't be saved yet: ${broken.join(", ")} ${broken.length === 1 ? "breaks" : "break"} a rule.` : dirty ? (project ? "Changed, not applied yet." : "Changed, not saved yet.") : project ? "Nothing to apply." : "Saved."}</span>
         <button type="button" className="btn btn-sm" disabled={busy || same(flow, standard)} onClick={() => set(standard)}>Back to standard</button>
         <button type="button" className="btn btn-sm" disabled={busy || !dirty} onClick={() => setWork(saved)}>Discard changes</button>
-        <button type="button" className="btn btn-pri btn-sm" disabled={busy || !dirty || broken.length > 0} onClick={save}>{busy ? "Saving…" : "Save flows"}</button>
+        <button type="button" className="btn btn-pri btn-sm" disabled={busy || !dirty || broken.length > 0} onClick={save}>{busy ? "Saving…" : project ? "Apply to this website" : "Save flows"}</button>
       </div>
     </div>
   );

@@ -24,6 +24,13 @@ function NameField({ m, can, api, q, named, onSaved }: { m: Member; can: boolean
   );
 }
 
+type RoleRow = { id: string; label: string; hint: string; /** One this Studio or site added. */ mine?: boolean; /** A Studio role somebody on a site still has; not offered there any more. */ old?: boolean };
+/** The roles a site's admin page starts with. `member` is the role people get when they are added without one. */
+const SITE_ROLES: RoleRow[] = [
+  { id: "owner", label: "Administrator", hint: "Everything on this site, including Role Management." },
+  { id: "member", label: "Team member", hint: "Works on this site; does only what its ticks below allow." },
+];
+
 export function RoleManagement({ api, scopeName, where, onView }: { api: string; scopeName: string; where: "studio" | "site"; /** Studio: open a person's projects (Administrators). */ onView?: (email: string) => void }) {
   const toast = useToast(), confirm = useConfirm();
   const [d, setD] = useState<Data | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
@@ -43,14 +50,20 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
   const realAdmin = d.me.role === "owner", admin = realAdmin || (where === "studio" && !!d.me.privs?.roles);
   if (!d.members || !d.roles) return (
     <section className="card flex flex-col gap-2 p-5" aria-label="Your role">
-      <h3 className="text-[15px] font-extrabold">Your role: {d.me.label || roleLabel(d.me.role)}</h3>
+      <h3 className="text-[15px] font-extrabold">Your role: {(where === "site" && SITE_ROLES.find((r) => r.id === d.me.role)?.label) || d.me.label || roleLabel(d.me.role)}</h3>
       <p className="text-sm text-ink-300">An Administrator sets what each role can do. Yours can:</p>
       <ul className="list-disc pl-5 text-sm text-ink-100">{PRIVS.filter((p) => (p.where === where || p.where === "both") && d.me.privs[p.key]).map((p) => <li key={p.key}>{p.label}</li>)}</ul>
     </section>
   );
-  const custom = d.custom || [], all: { id: string; label: string; hint: string; mine?: boolean }[] = [...ROLES, ...custom.map((c) => ({ ...c, mine: true }))];
-  const label = (r: string) => roleLabel(r, custom);
-  const members = d.members, roles = d.roles, admins = members.filter((m) => m.role === "owner").length;
+  // A site's admin page has its own roles, not the Studio's: Administrator, one plain Team member, and the ones its
+  // Administrators add. The Studio's Developer, Tester and Demo are about projects and publishing in the Studio, so they
+  // are not offered here; one is still listed while somebody has it, so that person can be moved.
+  const custom = d.custom || [], members = d.members, site = where === "site";
+  const all: RoleRow[] = site
+    ? [...SITE_ROLES, ...ROLES.filter((r) => !SITE_ROLES.some((s) => s.id === r.id) && members.some((m) => m.role === r.id)).map((r) => ({ id: r.id as string, label: r.label, hint: "A Studio role, no longer offered on a site: give its people one of this site's roles.", old: true })), ...custom.map((c) => ({ ...c, mine: true }))]
+    : [...ROLES, ...custom.map((c) => ({ ...c, mine: true }))];
+  const label = (r: string) => all.find((x) => x.id === r)?.label || roleLabel(r, custom);
+  const roles = d.roles, admins = members.filter((m) => m.role === "owner").length;
   const setRole = (m: Member, role: string) => run(async () => { await cfCall(api, "/m/add?" + q, { method: "POST", body: JSON.stringify({ email: m.email, role }) }); toast(`${m.email} is now ${label(role)}.`); });
   const remove = async (m: Member) => {
     if (m.role === "owner" && admins <= 1) { toast("This is the only Administrator. Make someone else an Administrator first.", "bad"); return; }
@@ -80,7 +93,7 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
               <NameField m={m} can={admin || m.email === d.me.email} api={api} q={q} named={"name" in m} onSaved={(name) => { setD((o) => o && { ...o, members: (o.members || []).map((x) => (x.email === m.email ? { ...x, name } : x)) }); if (where === "studio" && m.email === d.me.email) loadMyRole().catch(() => {}); }} />
               <span className="min-w-[12rem] flex-1 truncate" title={m.email}>{m.email}{m.email === d.me.email && <span className="ml-2 text-xs text-ink-400">you</span>}{where === "studio" && count(m.email) > 0 && <span className="ml-2 text-xs text-ink-400">{count(m.email)} {count(m.email) === 1 ? "project" : "projects"}</span>}</span>
               {m.role === "partner" || !admin || (!realAdmin && (m.role === "owner" || m.email === d.me.email)) ? <span className="chip border-ink-600 text-ink-300">{label(m.role)}</span>
-                : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.filter((r) => realAdmin || r.id !== "owner").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}
+                : <select className="input w-auto py-1" aria-label={`Role of ${m.email}`} disabled={busy} value={all.some((r) => r.id === m.role) ? m.role : "member"} onChange={(e) => setRole(m, e.target.value)}>{all.filter((r) => (realAdmin || r.id !== "owner") && (!r.old || r.id === m.role)).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>}
               {admin && onView && m.role !== "owner" && m.role !== "partner" && <button type="button" className="btn btn-sm" onClick={() => onView(m.email)} title={`Open the Projects page showing ${m.email}'s projects`}>View projects</button>}
               {admin && m.role !== "partner" && (realAdmin || m.role !== "owner") && m.email !== d.me.email && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(m)} aria-label={`Remove ${m.email}`}>Remove</button>}
             </li>
@@ -89,13 +102,13 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
         {admin && <>
           <Field label="Add people" htmlFor="rm-add"><input id="rm-add" className="input" type="email" placeholder="name@example.com (several: separate with commas)" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && add.trim() && !busy) doAdd(); }} /></Field>
           <div className="flex flex-wrap items-center gap-2">
-            <select className="input w-auto py-1" aria-label="Role for the people added" value={addRole} onChange={(e) => setAddRole(e.target.value)}>{all.filter((r) => realAdmin || r.id !== "owner").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>
+            <select className="input w-auto py-1" aria-label="Role for the people added" value={addRole} onChange={(e) => setAddRole(e.target.value)}>{all.filter((r) => (realAdmin || r.id !== "owner") && !r.old).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>
             <button type="button" className="btn btn-pri btn-sm" disabled={busy || !add.trim()} onClick={doAdd}>{busy ? "Saving…" : "Add"}</button>
             <span className="hint">{all.find((r) => r.id === addRole)?.hint}</span>
           </div>
         </>}
       </section>
-      <RolesCard custom={custom} all={all} members={members} admin={admin} busy={busy} what={what} roles={roles} run={run} api={api} q={q} />
+      <RolesCard custom={custom} all={all} members={members} admin={admin} busy={busy} what={what} site={site} roles={roles} run={run} api={api} q={q} />
       <section className="card flex flex-col gap-3 p-5" aria-label="What each role can do">
         <h3 className="text-[15px] font-extrabold">What each role can do</h3>
         <p className="text-sm text-ink-300">Tick what a role is allowed. A change applies at once to everyone with that role (they see it the next time they open {what}). Administrators can always do everything.</p>
@@ -123,9 +136,9 @@ export function RoleManagement({ api, scopeName, where, onView }: { api: string;
 
 /** The roles an Administrator added: add one (starting from another role's ticks), rename it, change its note, or remove it
  *  (its people get another role first). The built-in roles are listed too, for what each is for. */
-function RolesCard({ custom, all, members, admin, busy, what, roles, run, api, q }: { custom: CustomRole[]; all: { id: string; label: string; hint: string; mine?: boolean }[]; members: Member[]; admin: boolean; busy: boolean; what: string; roles: Record<string, Privs>; run: (f: () => Promise<void>) => void; api: string; q: string }) {
+function RolesCard({ custom, all, members, admin, busy, what, site, roles, run, api, q }: { custom: CustomRole[]; all: RoleRow[]; members: Member[]; admin: boolean; busy: boolean; what: string; site: boolean; roles: Record<string, Privs>; run: (f: () => Promise<void>) => void; api: string; q: string }) {
   const toast = useToast();
-  const [name, setName] = useState(""), [hint, setHint] = useState(""), [from, setFrom] = useState("member");
+  const [name, setName] = useState(""), [hint, setHint] = useState(""), [from, setFrom] = useState(site ? "" : "member");
   const [edit, setEdit] = useState<{ id: string; label: string; hint: string } | null>(null), [del, setDel] = useState<{ id: string; to: string } | null>(null);
   const id = customRoleId(name), taken = all.some((r) => r.label.toLowerCase() === name.trim().toLowerCase() || r.id === id);
   const people = (r: string) => members.filter((m) => m.role === r).length;
@@ -139,7 +152,7 @@ function RolesCard({ custom, all, members, admin, busy, what, roles, run, api, q
   return (
     <section className="card flex flex-col gap-3 p-5" aria-label="Roles">
       <h3 className="text-[15px] font-extrabold">Roles</h3>
-      <p className="text-sm text-ink-300">The built-in roles, and the ones you add for {what}. A role you add works like Manager, Developer and the others: each person's own work, and only what its ticks below allow.</p>
+      <p className="text-sm text-ink-300">{site ? "This site's own roles. They belong to this site only: not to the Studio, and not to any other site. Add the ones your team needs; a role can do only what its ticks below allow." : `The built-in roles, and the ones you add for ${what}. A role you add works like Manager, Developer and the others: each person's own work, and only what its ticks below allow.`}</p>
       <ul className="divide-y divide-ink-700/70 rounded-lg border border-ink-700/70 text-sm">
         {all.map((r) => (
           <li key={r.id} className="flex flex-col gap-2 px-3 py-2.5">
@@ -148,12 +161,12 @@ function RolesCard({ custom, all, members, admin, busy, what, roles, run, api, q
               <label className="flex min-w-[14rem] flex-[2] flex-col gap-1"><span className="label">What it's for (optional)</span><input className="input py-1.5" maxLength={160} value={edit.hint} onChange={(e) => setEdit({ ...edit, hint: e.target.value })} /></label>
               <button type="button" className="btn btn-pri btn-sm" disabled={busy || !edit.label.trim()} onClick={save}>Save</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>Cancel</button>
             </div> : <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 flex-1"><b className="text-ink-100">{r.label}</b>{!r.mine && <span className="ml-2 text-[11.5px] text-ink-500">built in</span>}{people(r.id) > 0 && <span className="ml-2 text-[12px] text-ink-400">{people(r.id)} {people(r.id) === 1 ? "person" : "people"}</span>}{r.hint && <span className="block text-[12.5px] text-ink-400">{r.hint}</span>}</span>
+              <span className="min-w-0 flex-1"><b className="text-ink-100">{r.label}</b>{!r.mine && <span className="ml-2 text-[11.5px] text-ink-500">{r.old ? "from the Studio" : "built in"}</span>}{people(r.id) > 0 && <span className="ml-2 text-[12px] text-ink-400">{people(r.id)} {people(r.id) === 1 ? "person" : "people"}</span>}{r.hint && <span className="block text-[12.5px] text-ink-400">{r.hint}</span>}</span>
               {admin && r.mine && <><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setDel(null); setEdit({ id: r.id, label: r.label, hint: r.hint }); }}>Rename</button><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setEdit(null); setDel({ id: r.id, to: "member" }); }} aria-label={`Remove the ${r.label} role`}>Remove</button></>}
             </div>}
             {del?.id === r.id && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-400/30 bg-red-400/5 px-3 py-2 text-[13px]">
               <span className="text-ink-200">{people(r.id) ? `Its ${people(r.id) === 1 ? "person gets" : people(r.id) + " people get"}` : "Nobody has it. If someone did, they'd get"}</span>
-              <select className="input w-auto py-1" aria-label="Their new role" value={del.to} onChange={(e) => setDel({ ...del, to: e.target.value })}>{all.filter((x) => x.id !== r.id && x.id !== "owner").map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+              <select className="input w-auto py-1" aria-label="Their new role" value={del.to} onChange={(e) => setDel({ ...del, to: e.target.value })}>{all.filter((x) => x.id !== r.id && x.id !== "owner" && !x.old).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
               <button type="button" className="btn btn-sm border-red-400/50 text-red-200" disabled={busy} onClick={remove}>Remove the role</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setDel(null)}>Cancel</button>
             </div>}
           </li>
@@ -164,7 +177,7 @@ function RolesCard({ custom, all, members, admin, busy, what, roles, run, api, q
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-[12rem] flex-1 flex-col gap-1"><span className="label">Name</span><input className="input py-1.5" maxLength={40} placeholder="e.g. Content editor, Accounts, Client" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && id && !taken && !busy) create(); }} /></label>
           <label className="flex min-w-[14rem] flex-[2] flex-col gap-1"><span className="label">What it's for (optional)</span><input className="input py-1.5" maxLength={160} placeholder="Shown when choosing a role" value={hint} onChange={(e) => setHint(e.target.value)} /></label>
-          <label className="flex flex-col gap-1"><span className="label">Start with the ticks of</span><select className="input w-auto py-1.5" value={from} onChange={(e) => setFrom(e.target.value)}>{all.filter((x) => x.id !== "owner").map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+          <label className="flex flex-col gap-1"><span className="label">Start with the ticks of</span><select className="input w-auto py-1.5" value={from} onChange={(e) => setFrom(e.target.value)}>{site && <option value="">Nothing ticked</option>}{all.filter((x) => x.id !== "owner" && !x.old).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
           <button type="button" className="btn btn-pri btn-sm" disabled={busy || !id || taken} onClick={create}>Add role</button>
         </div>
         {name.trim() && taken && <p className="text-[12.5px] text-amber-200">There is already a role with that name.</p>}

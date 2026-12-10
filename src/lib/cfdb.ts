@@ -181,9 +181,9 @@ export class CfRepo implements Repo {
   readonly cfg: RepoCfg;
   constructor(private api: string, readonly scope: string, private opts: { account?: string } = {}) { this.cfg = { owner: "cloudflare", repo: scope.replace(/^\w+:/, ""), branch: "main" }; }
   /** Through the Studio's database, when this browser has no session for the site's own database (or it expired). */
-  private async bridge(): Promise<((b: any) => Promise<any>) | null> {
+  private async bridge(force = false): Promise<((b: any) => Promise<any>) | null> {
     const o = relays.get(this.scope); if (o) return o;
-    if (!this.opts.account || !this.scope.startsWith("site:") || cfSession.load(this.api)) return null;
+    if (!this.opts.account || !this.scope.startsWith("site:") || (!force && cfSession.load(this.api))) return null;
     const l = await studioLink(this.api); if (!l) return null;
     const account = this.opts.account, site = this.scope.slice(5);
     return async (b: any) => {
@@ -199,6 +199,9 @@ export class CfRepo implements Repo {
     catch (e: any) {
       // The site's own session expired: try the Studio's database before asking for a sign-in.
       if (e?.status === 401 && this.opts.account) { cfSession.clear(this.api); const b2 = await this.bridge(); if (b2) { try { return await viaBridge(b2); } catch (e2: any) { this.fail(e2, what); } } }
+      // Signed in to that database here, but not as one of this site's people (a self-edit website's people are its customer's):
+      // the Studio's database reaches it for the Studio's owners, as it does on a device with no sign-in there.
+      if (e?.status === 403 && this.opts.account) { const b3 = await this.bridge(true); if (b3) { try { return await viaBridge(b3); } catch (e3: any) { this.fail(e3, what); } } }
       throw e;
     }
   }
@@ -210,7 +213,12 @@ export class CfRepo implements Repo {
       const x: any = new RepoError(`This browser isn't signed in to the database that holds this ${this.scope.startsWith("site:") ? "site" : "Studio"} (${host}). Open Publish to Cloudflare for the project and sign in there with an email code.`, 401);
       x.db = this.api; throw x;
     }
-    throw new RepoError(e?.status === 403 ? `This sign-in can't ${what} here.` : `Couldn't ${what}: ${e?.message || e}`, e?.status || 500);
+    if (e?.status === 403) {
+      // The database's own refusal, in its words (never GitHub's "the token can't write"): who isn't one of the site's people, or what the role can't do.
+      const said = String(e?.message || ""), x: any = new RepoError(e instanceof RepoError && (e as any).db ? said : `This sign-in can't ${what} here${said && !/^This sign-in/.test(said) ? `: ${said.replace(/\.$/, "")}` : ""}.`, 403);
+      x.db = this.api; throw x;
+    }
+    throw new RepoError(`Couldn't ${what}: ${e?.message || e}`, e?.status || 500);
   }
   async check() { try { await this.via(() => cfCall(this.api, `/f/list?${this.q()}&prefix=studio.json`), (c) => c({ op: "list", prefix: "studio.json" }), "read files"); } catch (e) { this.fail(e, "read files"); } }
   private async res(path: string): Promise<Response | null> {

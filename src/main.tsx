@@ -4,6 +4,7 @@ import "./index.css";
 import { App } from "./pages/App";
 import { ConfirmHost, ToastHost } from "./ui/kit";
 import { startAutoContrast } from "./lib/autocontrast";
+import { CrashGuard } from "./ui/CrashGuard";
 import { watchStaleChunks } from "./lib/staleChunk";
 import { startThemeTips } from "./lib/themetips";
 
@@ -19,7 +20,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ToastHost>
       <ConfirmHost>
-        <App />
+        <CrashGuard><App /></CrashGuard>
       </ConfirmHost>
     </ToastHost>
   </StrictMode>,

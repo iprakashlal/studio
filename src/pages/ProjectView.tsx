@@ -43,6 +43,8 @@ import { LiveSitesDialog } from "./LiveSites";
 import { AT_HOME, Editor, HOME_EVENT } from "../editor/Editor";
 import { PALETTE_KEYS, openPalette, type Command } from "../editor/CommandPalette";
 import { AdminHome } from "../site-admin/AdminHome";
+import { SettingsFlows } from "./SettingsFlows";
+import { FLOW_KINDS, type FlowKind } from "../lib/flows";
 import { Preview } from "../editor/Preview";
 import { BackupPanel } from "../editor/BackupPanel";
 import { useAssetMap } from "../editor/useAssets";
@@ -295,6 +297,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       id: "customer-data", label: "Customer Data", group: "Forms & records", desc: "Everyone who has ordered: their details, orders, what they spent and their points.",
       render: () => <CustomerPanel cf={project.host?.cf} currency={draft?.food?.currency || draft?.settings?.currency || "₹"} points={!!draft?.loyalty?.on} />,
     }] : []),
+    ...((FLOW_KINDS as readonly string[]).includes(project.template) ? [{
+      id: "flow", label: "Website flow", group: "Project", desc: "The journey a visitor takes on this website (buying, an account, an enquiry, a booking). It follows the Studio's flow until you change it here for this website only.",
+      render: () => <SettingsFlows studio={studio} index={index} onIndex={onIndex} project={{ kind: project.template as FlowKind, name: project.name, draft, onChange: bump }} />,
+    }] : []),
     ...(project.template !== "portfolio" ? [{
       id: "connections", label: project.template === "restaurant" ? "Restaurant backend" : project.template === "store" ? "Couriers, WhatsApp & SMS" : "WhatsApp & SMS", group: project.template === "restaurant" ? "Selling" : "Forms & records", desc: project.template === "restaurant" ? "What runs the Order now page behind the scenes, on your own Cloudflare database: Petpooja, and WhatsApp for alerts and codes. Payment gateway keys are under Payments." : "Optional: WhatsApp alerts when an enquiry or order arrives, and sign-in codes on WhatsApp. The keys stay on your own Cloudflare database.",
       render: () => <SiteConnections cf={project.host?.cf} account={project.host?.kind === "cloudflare" ? project.host.account : undefined} template={project.template} cms={draft?.cms} root={draft} onChange={bump} />,
@@ -325,7 +331,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     {
       id: "backup", label: "Backup & reset", group: "Project", desc: "Copy, restore or reset this project's content.",
       render: () => <BackupPanel draft={draft} onReplace={replaceDraft} loadDefaults={() => loadDefaults(project.template)} />,
-    }], [draft, project.template, project.host, session.token, site, pinned.join(), pinBusy, project.exports.length, project.publish]);
+    }], [draft, v, index.flows, project.template, project.host, session.token, site, pinned.join(), pinBusy, project.exports.length, project.publish]);
 
   // The confirm is async, so stop the link first and navigate ourselves.
   const onBack = async (e: React.MouseEvent) => {

@@ -6,13 +6,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useUpdateStatus } from "../lib/autodb";
 import { UI_LAYOUTS, useBrand } from "../lib/brand";
 import { cfCall } from "../lib/cfdb";
-import type { StudioIndex } from "../lib/studio";
+import type { Studio, StudioIndex } from "../lib/studio";
+import { HIST_KEYS, canUndo, restorePlan, type Change, type History } from "../lib/history";
+import { explain } from "../lib/repo";
+import { useConfirm, useToast } from "../ui/kit";
 
 /** Parts of General, listed under it in the phone's section menu. */
 export const SUB_TABS = ["social", "login"];
 /** A small line icon for each settings section. */
 export const SET_ICONS: Record<string, string> = {
   overview: "M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10",
+  history: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
   pdefs: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   roles: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   social: "M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM17.2 6.8h.01",
@@ -34,9 +38,9 @@ export const SET_GROUPS: [name: string, tabs: string[]][] = [
   ["Studio", ["general", "customize", "login", "roles"]],
   ["Connections", ["social", "ai", "hostings", "dbm"]],
   ["Websites", ["design", "themes", "pdefs"]],
-  ["System", ["update", "migration", "help"]],
+  ["System", ["update", "history", "migration", "help"]],
 ];
-export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b" };
+export const SET_HUES: Record<string, string> = { overview: "#334155", general: "#64748b", customize: "#db2777", login: "#4f5fe8", roles: "#7c3aed", social: "#ea580c", ai: "#0891b2", hostings: "#0284c7", dbm: "#ca8a04", design: "#059669", themes: "#0d9488", pdefs: "#4f46e5", update: "#dc2626", migration: "#78716c", help: "#64748b", history: "#9333ea" };
 export const setHref = (k: string) => "#/settings" + (k === "overview" ? "" : "/" + k);
 
 /** A section's mark: its icon in white on its own colour. */
@@ -75,7 +79,7 @@ const SET_ABOUT: Record<string, string> = {
   general: "WhatsApp, header links, dashboard numbers and your account", customize: "Name, logo, colours, layout and background", login: "The sign-in email, PIN and who may sign in",
   roles: "People, their roles and what each role may do", social: "Instagram photos and signing in with Google", ai: "The engine that writes, reads and draws", hostings: "Hosting accounts and where each site lives",
   dbm: "Every record the Studio keeps, by kind", design: "The DIY Studio page: questions, look, payments", themes: "The shareable theme gallery", pdefs: "Emails, policies, payments and menus every new project starts with",
-  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio",
+  update: "This build onto the Studio, its databases and live sites", migration: "Move the Studio and its data to another home", help: "Guided tours of the Studio", history: "What changed in the Studio-wide settings, with undo",
 };
 type Check = { level: "need" | "worth" | "good"; title: string; why: string; tab: string; act: string };
 const ENGINES: Record<string, string> = { system: "Picaffectz system", cloudflare: "Cloudflare AI", custom: "Your own AI key" };
@@ -170,6 +174,80 @@ export function SettingsHome({ tabs, index, hosted, api, scope, people: peopleIn
             </a></li>;
         })}
       </ul>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ History: what changed, undo, back to a moment */
+
+const dayOf = (t: number) => { const d = new Date(t), n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1); return d.toDateString() === n.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" }); };
+const timeOf = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const localInput = (t: number) => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+
+/** Settings → History. The changes made to the Studio-wide settings kept with the project list, newest first: who, when, and
+ *  what it was before. The newest change to each part can be undone; "Go back in time" puts every part back to a moment. */
+export function SettingsHistory({ studio, onIndex, load }: { studio: Studio; onIndex: (i: StudioIndex) => void; load?: () => Promise<History> }) {
+  const toast = useToast(), confirm = useConfirm();
+  const [h, setH] = useState<History | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [when, setWhen] = useState(() => localInput(Date.now() - 24 * 3600_000));
+  const read = () => (load ? load() : studio.loadHistory()).then((x) => { setH(x); setErr(""); }).catch((e) => setErr(explain(e)));
+  useEffect(() => { read(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = async (changes: Change[], message: string, done: string) => {
+    setBusy(true);
+    try { onIndex(await studio.putBack(changes, message)); toast(done); await read(); } catch (e) { toast(explain(e), "bad"); }
+    setBusy(false);
+  };
+  const undo = async (c: Change) => {
+    const [label] = HIST_KEYS[c.key];
+    if (!(await confirm(`Undo the change to ${label}?`, `${label} goes back to how it was before ${timeOf(c.at)} on ${dayOf(c.at).toLowerCase()}. Pictures that were uploaded since are not taken back. This is itself listed here, so it can be undone too.`, "Undo it"))) return;
+    run([c], `Undo: ${label}`, `${label} is back to how it was.`);
+  };
+  const at = new Date(when).getTime(), plan = h && !isNaN(at) ? restorePlan(h, at) : null;
+  const restore = async () => {
+    if (!plan?.undo.length) return;
+    const names = plan.undo.map((c) => HIST_KEYS[c.key][0]).join(", ");
+    if (!(await confirm("Put the settings back to that moment?", `These go back to how they were at ${timeOf(at)} on ${dayOf(at).toLowerCase()}: ${names}.${plan.blocked.length ? ` Not put back (too large to have been kept, or holding a key): ${plan.blocked.map((c) => HIST_KEYS[c.key][0]).join(", ")}.` : ""} Sign-in, people, keys and anything not listed on this page are not touched.`, "Put them back"))) return;
+    run(plan.undo, "Put settings back to an earlier moment", "The settings are back to that moment.");
+  };
+  // the newest change to each part is the one that can be undone on its own
+  const newest = new Set<string>(); const firstOf = new Map<string, string>();
+  (h?.changes || []).forEach((c) => { if (!firstOf.has(c.key)) { firstOf.set(c.key, c.id); newest.add(c.id); } });
+  const days: [string, Change[]][] = []; (h?.changes || []).forEach((c) => { const d = dayOf(c.at); if (days[days.length - 1]?.[0] === d) days[days.length - 1][1].push(c); else days.push([d, [c]]); });
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start" data-settings-history>
+      <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="What changed">
+        <h2 className="text-lg font-extrabold text-ink-100">What changed</h2>
+        <p className="text-sm text-ink-300">Changes to the Studio's name and look, the “Powered by” badge, the Site Studio Menu, Project defaults, the AI engine, dashboard numbers and pinned tools, from the day this page was added. Sign-in, people and roles, keys, hosting and DIY Studio settings are not recorded here.</p>
+        {err && <p className="text-sm text-amber-200" role="alert">{err}</p>}
+        {!h && !err && <p className="hint" role="status">Reading the history…</p>}
+        {h && !h.changes.length && <p className="rounded-xl border border-dashed border-ink-600 px-4 py-6 text-center text-sm text-ink-300">Nothing has been changed since this page was added. The next change to one of those settings is listed here, with who made it and what it was before.</p>}
+        {days.map(([d, cs]) => <div key={d} className="flex flex-col gap-2">
+          <h3 className="text-[12.5px] font-bold text-ink-400">{d}</h3>
+          <ol className="flex flex-col gap-2 border-l-2 border-ink-700 pl-4">
+            {cs.map((c) => { const [label, tab] = HIST_KEYS[c.key]; return <li key={c.id} className="relative rounded-xl border border-ink-700 px-3.5 py-3">
+              <span aria-hidden className="absolute -left-[1.45rem] top-4 h-3 w-3 rounded-full border-[3px] border-brand-400 bg-ink-900" />
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <b className="text-[14px] text-ink-100">{label}</b>
+                <a href={setHref(tab)} className="chip px-2 py-0 text-[11px] hover:border-brand-400">Open</a>
+                <span className="ml-auto text-[12px] text-ink-400">{c.who || "Someone"} · {timeOf(c.at)}</span>
+              </div>
+              <ul className="mt-1.5 flex flex-col gap-0.5 text-[12.5px] text-ink-300">{c.what.map((w, i) => <li key={i} className="break-words">{w}</li>)}</ul>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {newest.has(c.id) && canUndo(c) ? <button type="button" className="btn btn-sm" disabled={busy} onClick={() => undo(c)}>Undo</button>
+                  : <span className="hint">{c.priv ? "This part holds a key, so its earlier values are not kept and it can't be undone from here." : c.big ? "Too large to have been kept, so it can't be undone from here." : "Changed again since. Use “Go back in time” to reach this one."}</span>}
+              </div>
+            </li>; })}
+          </ol>
+        </div>)}
+      </section>
+      <section className="card flex flex-col gap-3 p-5 xl:sticky xl:top-6" aria-label="Go back in time">
+        <h2 className="text-lg font-extrabold text-ink-100">Go back in time</h2>
+        <p className="text-sm text-ink-300">Put every setting listed on this page back to how it was at a moment you pick.</p>
+        <label className="flex flex-col gap-1.5"><span className="label">Date and time</span><input type="datetime-local" className="input" value={when} max={localInput(Date.now())} onChange={(e) => setWhen(e.target.value)} /></label>
+        <p className="rounded-xl border border-ink-700 px-3 py-2.5 text-[13px] text-ink-300" role="status">{!plan ? "Pick a date and time." : !plan.count ? "Nothing has changed since then." : `${plan.count} change${plan.count === 1 ? "" : "s"} since then, in ${plan.undo.length + plan.blocked.length} part${plan.undo.length + plan.blocked.length === 1 ? "" : "s"} of the settings.${plan.blocked.length ? ` ${plan.blocked.length} can't be put back.` : ""}`}</p>
+        <button type="button" className="btn btn-pri" disabled={busy || !plan?.undo.length} onClick={restore}>{busy ? "Working…" : "Put settings back to then"}</button>
+        <p className="hint">You are asked before anything changes, and the restore is listed here so it can be undone. The last 80 changes are kept.</p>
+      </section>
     </div>
   );
 }

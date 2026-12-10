@@ -28,7 +28,7 @@ import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
 import { StudioHome } from "./StudioHome";
-import { SetChip, SettingsHome, SettingsMenu, setHref } from "./SettingsShell";
+import { SetChip, SettingsHistory, SettingsHome, SettingsMenu, setHref } from "./SettingsShell";
 import { UnsplashForm, useStudioWhere } from "./Connections";
 import { Studio, type ProjectView as ViewStyle, type StudioIndex } from "../lib/studio";
 import { setDiyAddresses, siteRepoFor } from "../lib/hosting";
@@ -280,8 +280,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     // "social" and "login" are parts of General: they are listed under it, set in a little
     // Tabs a role may be given in Role Management (Settings group); the rest stay with Administrators.
     const PRIV_TAB: Record<string, string> = { hostings: "hostings", migration: "migration", roles: "roles", dbm: "dbm" };
-    const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs"].includes(k));
-    const tabList = ([["overview", "Overview"], ["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
+    const adminTab = (k: string) => !role.managed || role.admin || (PRIV_TAB[k] ? !!role.privs[PRIV_TAB[k]] : !["social", "login", "update", "pdefs", "history"].includes(k));
+    const tabList = ([["overview", "Overview"], ["general", "General"], ["social", "Social setup"], ["login", "Studio login setup"], ...(role.api ? [["roles", "Role Management"]] : []), ["ai", "AI"], ...(showCustomize ? [["customize", "Customize"]] : []), ...(showHostings ? [["hostings", "Hostings"]] : []), ...(role.api && (role.admin || !role.managed || role.privs.dbm) ? [["dbm", "Database Management"]] : []), ...(showDesign ? [["design", "DIY Studio"]] : []), ...(showThemes ? [["themes", "Themes"]] : []), ["pdefs", "Project defaults"], ["update", "Updates"], ["history", "History"], ...(client ? [] : [["migration", "Migration"]]), ["help", "Help"]] as [string, string][]).filter(([k]) => adminTab(k));
     const here = tabList.some(([k]) => k === tab) ? tab : "general";
     /** The settings screen: its sections down the left on a wide screen (a row of tabs on a narrower one, a menu on a phone),
      *  and the chosen section using the rest of the width. */
@@ -296,6 +296,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
         </aside>
         <div className="mt-4 flex min-w-0 flex-col gap-4 lg:mt-0" data-settings-body>{body}</div>
       </main></>;
+    // History: what changed in the Studio-wide settings, with undo (Administrators; not while looking at someone else's list).
+    if (here === "history") return shell(<SettingsHistory studio={studio} onIndex={setIndex} />);
     if (tab === "overview") return shell(<SettingsHome tabs={tabList} index={index} hosted={!!index.hosted?.siteId} api={role.api} scope={role.scope} />);
     if (client === undefined && tab !== "general") return shell(<SkelRows n={3} label="Loading settings" />);
     // AI: the Studio's engine and (when DIY Studio is offered) the AI choices of DIY Studio, kept in this one place.
@@ -448,6 +450,8 @@ const SET_INDEX: [tab: string, title: string, words: string, find?: string][] = 
   ["update", "Update everything", "update all one press studio database sites live code worker latest", "Update everything"],
   ["update", "Studio updates", "update version push live sites database worker latest", "update"],
   ["migration", "Move the Studio", "migration migrate move github cloudflare supabase files where runs", "Studio"],
+  ["history", "What changed", "history changes undo revert restore back in time who when log", "What changed"],
+  ["history", "Go back in time", "restore settings earlier date undo all", "Go back in time"],
   ["help", "Guided tours", "help tour guide walkthrough how"],
 ];
 /** Finds a setting. While something is typed it lists the matching sections from every tab (press one to go there), and on the

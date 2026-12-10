@@ -3,7 +3,7 @@
 // (StudioIndex.flows, so in the Studio's database on a hosted Studio) and recorded in Settings → History.
 // This file is the vocabulary and the rules: which steps exist (each one is something sites can already do), which
 // conditions a step can wait on, ready-made flows, the checks a flow must pass, and a test run.
-// Sites do not read these yet: wiring each journey to its site template is done type by type, after this.
+// Sites follow a flow once its journey is connected (lib/flowlink.ts): Store → Purchase is; the others come type by type.
 
 export const FLOW_KINDS = ["store", "restaurant", "events", "business", "portfolio"] as const;
 export type FlowKind = (typeof FLOW_KINDS)[number];
@@ -35,7 +35,7 @@ export const STEPS: Record<Journey, Record<string, [label: string, about: string
   },
 };
 /** Steps a website type doesn't have in a journey (a restaurant has no tickets; an event has no table to pick). */
-const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { restaurant: { booking: ["ticket", "pay"], purchase: ["signin", "address", "verify"] }, events: { booking: ["slot"] } };
+const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { store: { purchase: ["extras"] }, restaurant: { booking: ["ticket", "pay"], purchase: ["signin", "address", "verify"] }, events: { booking: ["slot"] } };
 export const stepsFor = (kind: FlowKind, j: Journey) => Object.keys(STEPS[j]).filter((k) => !NOT_FOR[kind]?.[j]?.includes(k));
 
 /** What a step can wait on. Conditions come in pairs: a visitor is one or the other. */

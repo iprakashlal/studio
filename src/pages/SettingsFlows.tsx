@@ -1,8 +1,11 @@
 // Settings → Website flows. For each website type, the journeys a visitor takes (lib/flows.ts): pick a ready-made flow or
 // arrange the steps yourself (drag a row, or use its arrows), say when a step applies, and walk a pretend visitor through.
+// A connected journey (lib/flowlink.ts) is the Studio's Project defaults seen as a journey: sites follow it.
 // The rules a flow must keep are checked as you go, and a flow that breaks one can't be saved.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FLOW_KINDS, FLOW_KIND_LABEL, JOURNEY_LABEL, KIND_JOURNEYS, STEPS, CONDS, checks, cleanFlows, condsFor, flowOf, recipes, runFlow, stepsFor, type Flow, type FlowKind, type Flows, type Journey } from "../lib/flows";
+import { flowFromDefaults, flowToDefaults, isLinked, stepLink } from "../lib/flowlink";
+import { cleanPdefs, secOn, withSeeds, type ProjectDefaults } from "../lib/projdefaults";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
 import { useToast } from "../ui/kit";
@@ -20,7 +23,17 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
   const toast = useToast();
-  const saved = useMemo(() => cleanFlows(index.flows), [index.flows]);
+  // A connected journey (Store → Purchase) is read from the Studio's Project defaults, which is what sites follow: a step
+  // switched there shows here, and saving here writes there (lib/flowlink.ts).
+  const [defs, setDefs] = useState<ProjectDefaults | null>(null);
+  useEffect(() => { let on = true; withSeeds(cleanPdefs(index.pdefs)).then((d) => { if (on) setDefs(d); }).catch(() => { if (on) setDefs({}); }); return () => { on = false; }; }, [index.pdefs]);
+  const linkOn = !!defs && secOn(defs.store?.checkout) && secOn(defs.store?.pay) && defs.store?.checkout?.v != null && defs.store?.pay?.v != null;
+  const saved = useMemo(() => {
+    const f = cleanFlows(index.flows);
+    if (linkOn) { const std = recipes("store", "purchase")[0].flow, now = flowFromDefaults(flowOf(f, "store", "purchase"), std, defs!.store!.checkout!.v, defs!.store!.pay!.v); if (f.store?.purchase || !same(now, std)) (f.store ||= {}).purchase = now; }
+    return f;
+  }, [index.flows, defs, linkOn]);
+  useEffect(() => { setWork(saved); }, [saved]);
   const [work, setWork] = useState<Flows>(saved), [kind, setKind] = useState<FlowKind>("store"), [jRaw, setJ] = useState<Journey>("purchase"), [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<{ k: string; from: "list" | "box" } | null>(null), [over, setOver] = useState(-1), [facts, setFacts] = useState<string[]>([]);
   const j = KIND_JOURNEYS[kind].includes(jRaw) ? jRaw : KIND_JOURNEYS[kind][0];
@@ -30,12 +43,25 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const spare = stepsFor(kind, j).filter((k) => !flow.steps.some((s) => s.k === k)), conds = condsFor(kind, j);
   const move = (k: string, to: number) => { const rest = flow.steps.filter((s) => s.k !== k), cur = flow.steps.find((s) => s.k === k) || { k }; rest.splice(Math.max(0, Math.min(rest.length, to)), 0, cur); set({ steps: rest }); };
   const drop = (i: number) => { if (drag) { const at = flow.steps.findIndex((s) => s.k === drag.k); move(drag.k, at >= 0 && at < i ? i - 1 : i); } setDrag(null); setOver(-1); };
+  // "Standard" on a connected journey keeps whether pay on delivery is offered (as the ready-made flows do)
+  const payWhen = flow.steps.find((x) => x.k === "pay")?.when;
+  const standard: Flow = isLinked(kind, j) ? { steps: recipes(kind, j)[0].flow.steps.map((x) => (x.k === "pay" && payWhen ? { k: "pay", when: payWhen } : x)) } : recipes(kind, j)[0].flow;
   const dirty = !same(cleanFlows(work), saved);
   // every flow that was changed must keep its rules, not only the one on screen
   const broken = FLOW_KINDS.flatMap((k) => KIND_JOURNEYS[k].filter((x) => work[k]?.[x] && !checks(k, x, work[k]![x]!).every((c) => c.ok)).map((x) => `${FLOW_KIND_LABEL[k]} · ${JOURNEY_LABEL[x]}`));
   const save = async () => {
     setBusy(true);
-    try { const next = cleanFlows(work); onIndex(await studio.updateIndex((i) => { if (Object.keys(next).length) i.flows = next; else delete i.flows; }, "Update website flows")); toast("Saved. The flows are kept with the Studio's settings."); } catch (e) { toast(explain(e), "bad"); }
+    try {
+      const next = cleanFlows(work);
+      // the connected journey also goes into the defaults sites follow; a section is only written when the flow changes it
+      const link = linkOn ? flowToDefaults(flowOf(next, "store", "purchase"), defs!.store!.checkout!.v, defs!.store!.pay!.v) : null;
+      const co = link && !same(link.checkout, defs!.store!.checkout!.v), pa = link && !same(link.pay, defs!.store!.pay!.v);
+      onIndex(await studio.updateIndex((i) => {
+        if (Object.keys(next).length) i.flows = next; else delete i.flows;
+        if (co || pa) { const st: any = ((i as any).pdefs ||= {}).store ||= {}; if (co) st.checkout = { ...(st.checkout || {}), v: link!.checkout }; if (pa) st.pay = { ...(st.pay || {}), v: link!.pay }; }
+      }, "Update website flows"));
+      toast(co || pa ? "Saved. Store sites follow the new checkout when they are next opened, published or pushed." : "Saved. The flows are kept with the Studio's settings.");
+    } catch (e) { toast(explain(e), "bad"); }
     setBusy(false);
   };
   // a pretend visitor: one side of each pair of conditions
@@ -50,11 +76,15 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   return (
     <div className="flex flex-col gap-4" data-settings-flows>
       <p className="text-sm text-ink-300">The journey a visitor takes on each type of website: buying, an account, an enquiry, a booking. Choose a ready-made flow, or drag the steps into the order you want (or use a step's arrows) and say when a step applies.</p>
-      <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>This is the first step.</b> Flows are saved here with the Studio's settings. Sites don't follow them yet: each website type is connected to its flow in the steps that come next, and until then sites keep working as they do today.</p>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="Website type">{FLOW_KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${kind === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{FLOW_KIND_LABEL[k]}</button>)}</div>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Journey">{KIND_JOURNEYS[kind].map((x) => <button key={x} type="button" role="radio" aria-checked={j === x} onClick={() => setJ(x)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${j === x ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`}>{JOURNEY_LABEL[x]}{work[kind]?.[x] && !same(work[kind]![x], recipes(kind, x)[0].flow) ? " ·" : ""}</button>)}</div>
       </div>
+      {isLinked(kind, j)
+        ? (linkOn ? <p className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note"><b>Connected to Store sites.</b> Delivery address, Order notes, Verify phone or email, the Abandoned-cart reminder, and whether pay on delivery is offered follow this flow. They are the same switches as Project defaults → Checkout rules and Payment config, so a change in either place shows in both. Sites pick it up when they are next opened, published or rebuilt by Push updates; a site whose own admin switched Checkout rules to its own keeps its own. Not connected yet: the order of the parts on the checkout page, Sign in and Email the customer.</p>
+          : defs ? <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not reaching sites.</b> Project defaults → Checkout rules or Payment config is switched off for Store, so each shop keeps its own checkout. Switch both on there to have shops follow this flow.</p>
+          : <p className="hint" role="status">Reading the Studio's defaults…</p>)
+        : <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not connected to sites yet.</b> This journey is saved here, and {FLOW_KIND_LABEL[kind]} sites keep working as they do today until it is connected. Store → Purchase is the first one that is.</p>}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="The steps">
           <h2 className="text-lg font-extrabold text-ink-100">{FLOW_KIND_LABEL[kind]} · {JOURNEY_LABEL[j]}</h2>
@@ -65,12 +95,12 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
               <span aria-hidden title="Drag to move" className="cursor-grab select-none px-0.5 text-ink-500">⋮⋮</span>
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink-800 text-[11.5px] font-bold text-ink-200">{i + 1}</span>
               <StepMark j={j} k={s.k} />
-              <span className="min-w-0 flex-1 basis-40"><b className="block text-[14px] text-ink-100">{L(s.k)}</b><span className="block text-[12px] text-ink-400">{STEPS[j][s.k][1]}</span></span>
+              <span className="min-w-0 flex-1 basis-40"><b className="flex flex-wrap items-center gap-x-2 text-[14px] text-ink-100">{L(s.k)}{isLinked(kind, j) && (() => { const l = stepLink(kind, j, s.k); return <span className={`rounded-full px-1.5 text-[10.5px] font-semibold ${l === "live" ? "bg-emerald-500/15 text-emerald-300" : l === "fixed" ? "bg-ink-800 text-ink-300" : "bg-amber-500/15 text-amber-200"}`}>{l === "live" ? "Sites follow this" : l === "fixed" ? "Always part of a shop" : "Not connected yet"}</span>; })()}</b><span className="block text-[12px] text-ink-400">{STEPS[j][s.k][1]}{isLinked(kind, j) && s.k === "pay" ? (s.when === "online" ? " Pay on delivery is offered." : " Pay on delivery is not offered.") : ""}</span></span>
               {conds.length > 0 && <select aria-label={`When “${L(s.k)}” applies`} className="input w-auto py-1.5 text-[12.5px]" value={s.when || ""} onChange={(e) => set({ steps: flow.steps.map((x) => (x.k === s.k ? (e.target.value ? { k: x.k, when: e.target.value } : { k: x.k }) : x)) })}><option value="">Always</option>{conds.map((c) => <option key={c} value={c}>Only when {CONDS[c][0]}</option>)}</select>}
               <span className="flex shrink-0 gap-1">
                 <button type="button" className="btn btn-sm px-2" aria-label={`Move “${L(s.k)}” up`} disabled={i === 0} onClick={() => move(s.k, i - 1)}>↑</button>
                 <button type="button" className="btn btn-sm px-2" aria-label={`Move “${L(s.k)}” down`} disabled={i === flow.steps.length - 1} onClick={() => move(s.k, i + 1)}>↓</button>
-                <button type="button" className="btn btn-sm px-2" aria-label={`Take “${L(s.k)}” out`} onClick={() => set({ steps: flow.steps.filter((x) => x.k !== s.k) })}>×</button>
+                <button type="button" className="btn btn-sm px-2" aria-label={`Take “${L(s.k)}” out`} disabled={stepLink(kind, j, s.k) === "fixed"} title={stepLink(kind, j, s.k) === "fixed" ? "Always part of a shop" : undefined} onClick={() => set({ steps: flow.steps.filter((x) => x.k !== s.k) })}>×</button>
               </span>
             </div><ol className="contents"><Slot i={i + 1} /></ol></li>)}
           </ol>
@@ -80,7 +110,10 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
         </section>
         <div className="flex min-w-0 flex-col gap-4">
           <section className="card flex flex-col gap-2 p-5" aria-label="Ready-made flows"><h2 className="text-[15px] font-extrabold text-ink-100">Ready-made flows</h2>
-            {recipes(kind, j).map((r) => { const on = same(r.flow, flow); return <button key={r.name} type="button" aria-pressed={on} onClick={() => set(r.flow)} className={`flex flex-col gap-0.5 rounded-xl border px-3 py-2.5 text-left ${on ? "border-brand-400 bg-brand-500/15" : "border-ink-700 hover:bg-ink-800"}`}><b className="text-[13.5px] text-ink-100">{r.name}{on && <span className="ml-2 text-[11px] font-semibold text-brand-300">In use</span>}</b><span className="text-[12px] text-ink-300">{r.about}</span></button>; })}
+            {recipes(kind, j).map((r0) => {
+              // on a connected journey a ready-made flow keeps whether pay on delivery is offered: that is its own decision
+              const payNow = flow.steps.find((x) => x.k === "pay")?.when, r = isLinked(kind, j) ? { ...r0, flow: { steps: r0.flow.steps.map((x) => (x.k === "pay" ? (payNow ? { k: "pay", when: payNow } : { k: "pay" }) : x)) } } : r0;
+              const on = same(r.flow, flow); return <button key={r.name} type="button" aria-pressed={on} onClick={() => set(r.flow)} className={`flex flex-col gap-0.5 rounded-xl border px-3 py-2.5 text-left ${on ? "border-brand-400 bg-brand-500/15" : "border-ink-700 hover:bg-ink-800"}`}><b className="text-[13.5px] text-ink-100">{r.name}{on && <span className="ml-2 text-[11px] font-semibold text-brand-300">In use</span>}</b><span className="text-[12px] text-ink-300">{r.about}</span></button>; })}
           </section>
           <section className={`card flex flex-col gap-2 p-5 ${good ? "" : "border-amber-400/60"}`} aria-label="Checks" aria-live="polite"><h2 className="text-[15px] font-extrabold text-ink-100">{good ? "This flow keeps every rule" : "This flow breaks a rule"}</h2>
             <ul className="flex flex-col gap-1.5 text-[12.5px]">{list.map((c) => <li key={c.text} className={`flex gap-2 ${c.ok ? "text-ink-300" : "font-semibold text-amber-200"}`}><span aria-hidden className={c.ok ? "text-emerald-400" : "text-amber-300"}>{c.ok ? "✓" : "!"}</span><span>{c.text}{c.ok ? "" : ". Not as it stands."}</span></li>)}</ul>
@@ -94,7 +127,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
       </div>
       <div className="card sticky bottom-3 z-10 flex flex-wrap items-center gap-2 px-4 py-3">
         <span className="min-w-0 flex-1 basis-56 text-[13px] text-ink-300" role="status">{broken.length ? `Can't be saved yet: ${broken.join(", ")} ${broken.length === 1 ? "breaks" : "break"} a rule.` : dirty ? "Changed, not saved yet." : "Saved."}</span>
-        <button type="button" className="btn btn-sm" disabled={busy || same(flow, recipes(kind, j)[0].flow)} onClick={() => set(recipes(kind, j)[0].flow)}>Back to standard</button>
+        <button type="button" className="btn btn-sm" disabled={busy || same(flow, standard)} onClick={() => set(standard)}>Back to standard</button>
         <button type="button" className="btn btn-sm" disabled={busy || !dirty} onClick={() => setWork(saved)}>Discard changes</button>
         <button type="button" className="btn btn-pri btn-sm" disabled={busy || !dirty || broken.length > 0} onClick={save}>{busy ? "Saving…" : "Save flows"}</button>
       </div>

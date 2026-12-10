@@ -37,6 +37,12 @@
   css.push(MQ + each(HWRAP, g("head", "side")) + "{display:grid;grid-template-columns:minmax(200px,.3fr) minmax(0,1fr);column-gap:clamp(32px,5vw,80px);align-items:start}" +
     each(HWRAP + ">:is(.sh,.sec-h)", g("head", "side")) + "{grid-column:1;grid-row:1/span 20;position:sticky;top:clamp(84px,10vh,120px);margin:0;max-width:none;text-align:left;display:block}" +
     each(HWRAP + ">:not(.sh):not(.sec-h)", g("head", "side")) + "{grid-column:2;min-width:0}" + END);
+  // a swapped pair keeps its widths with its halves: the form stays in the wide column, the details in the narrow one (from the width the templates go two-column at)
+  css.push("@media (min-width:981px){" + g("flow", "mirror") + " .contact-grid," + g("flow", "zigzag") + " main>section:nth-of-type(even) .contact-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}" +
+    g("flow", "mirror") + " .rs-grid," + g("flow", "zigzag") + " main>section:nth-of-type(even) .rs-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}" + END);
+  // beside a title column there is no room for the contact details and the form side by side until the page is wide: the details sit in a row, the form takes the full width
+  css.push("@media (min-width:900px) and (max-width:1359px){" + g("head", "side") + " " + HWRAP + ">.contact-grid{grid-template-columns:minmax(0,1fr)!important}" +
+    g("head", "side") + " " + HWRAP + ">.contact-grid .cl{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}" + END);
   css.push(each(HEAD, g("head", "center")) + "{text-align:center;margin-inline:auto;justify-content:center;flex-direction:column;align-items:center;border-left:0;padding-left:0}" +
     each(".sh p,.sec-h p", g("head", "center")) + "{margin-inline:auto}");
   css.push(each(".sh :is(h2,.h2),.sec-h :is(h2,.h2),.sec>.wrap>.head :is(h2,.h2)", g("head", "big")) + "{font-size:clamp(40px,6.4vw,92px)!important;line-height:.98!important;letter-spacing:-.025em}" +

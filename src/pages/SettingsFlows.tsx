@@ -4,7 +4,7 @@
 // A connected journey (lib/flowlink.ts) is the Studio's Project defaults seen as a journey: sites follow it.
 // The rules a flow must keep are checked as you go, and a flow that breaks one can't be saved.
 import { useEffect, useMemo, useState } from "react";
-import { FLOW_KINDS, FLOW_KIND_LABEL, JOURNEY_LABEL, KIND_JOURNEYS, STEPS, CONDS, checks, cleanFlows, condsFor, flowOf, recipes, runFlow, stepsFor, type Flow, type FlowKind, type Flows, type Journey } from "../lib/flows";
+import { FLOW_KINDS, FLOW_KIND_LABEL, JOURNEY_LABEL, KIND_JOURNEYS, STEPS, CONDS, SPLIT, checks, cleanFlows, condsFor, flowOf, inFlow, isSplit, recipes, runFlow, stepId, stepsFor, type Flow, type FlowKind, type FlowStep, type Flows, type Journey } from "../lib/flows";
 import { flowFromDefaults, flowToDefaults, isLinked, linkOf, stepLink } from "../lib/flowlink";
 import { cleanPdefs, secOn, withSeeds, type ProjectDefaults } from "../lib/projdefaults";
 import type { Studio, StudioIndex } from "../lib/studio";
@@ -37,10 +37,17 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const flow = flowOf(work, kind, j), list = checks(kind, j, flow), good = list.every((c) => c.ok);
   const set = (f: Flow) => setWork((w) => ({ ...w, [kind]: { ...(w[kind] || {}), [j]: f } }));
   const L = (k: string) => STEPS[j][k][0];
-  const spare = stepsFor(kind, j).filter((k) => !flow.steps.some((s) => s.k === k)), conds = condsFor(kind, j);
-  const move = (k: string, to: number) => { const rest = flow.steps.filter((s) => s.k !== k), cur = flow.steps.find((s) => s.k === k) || { k }; rest.splice(Math.max(0, Math.min(rest.length, to)), 0, cur); set({ steps: rest }); };
-  const drop = (i: number) => { if (drag) { const at = flow.steps.findIndex((s) => s.k === drag.k); move(drag.k, at >= 0 && at < i ? i - 1 : i); } setDrag(null); setOver(-1); };
-  // "Standard" on a connected journey keeps whether pay on delivery is offered (as the ready-made flows do)
+  const spare = stepsFor(kind, j).filter((k) => !inFlow(flow, k)), conds = condsFor(kind, j);
+  // (entries of the main line are told apart by stepId: a step's name, or a split's condition)
+  const move = (k: string, to: number) => { const rest = flow.steps.filter((s) => stepId(s) !== k), cur = flow.steps.find((s) => stepId(s) === k) || { k }; rest.splice(Math.max(0, Math.min(rest.length, to)), 0, cur); set({ steps: rest }); };
+  const drop = (i: number) => { if (drag) { const at = flow.steps.findIndex((s) => stepId(s) === drag.k); move(drag.k, at >= 0 && at < i ? i - 1 : i); } setDrag(null); setOver(-1); };
+  // Splits: on a condition the visitor takes one side, otherwise the other, then both rejoin. One per condition.
+  const asked = flow.steps.filter(isSplit).map((x) => x.when || ""), freeConds = conds.filter((c) => !asked.includes(c) && !asked.includes(CONDS[c][1]));
+  const setSplit = (when: string, fn: (x: FlowStep) => FlowStep | null) => set({ steps: flow.steps.flatMap((x) => { if (!isSplit(x) || x.when !== when) return [x]; const n = fn(x); return n ? [n] : []; }) });
+  /** Puts a step on one side of a split, taking it off the main line if it was there. */
+  const intoSide = (when: string, side: "yes" | "no", k: string) => set({ steps: flow.steps.filter((x) => x.k !== k).map((x) => (isSplit(x) && x.when === when ? { ...x, [side]: [...(x[side] || []).filter((y) => y.k !== k), { k }] } : x)) });
+  /** Takes a split away: its steps go back on the main line, where it was (a step that was on both sides once). */
+  const dissolve = (when: string) => set({ steps: flow.steps.flatMap((x) => (isSplit(x) && x.when === when ? [...(x.yes || []), ...(x.no || [])].filter((y, i2, a) => a.findIndex((z) => z.k === y.k) === i2) : [x])) });
   const payWhen = flow.steps.find((x) => x.k === "pay")?.when;
   const standard: Flow = isLinked(kind, j) ? { steps: recipes(kind, j)[0].flow.steps.map((x) => (x.k === "pay" && payWhen ? { k: "pay", when: payWhen } : x)) } : recipes(kind, j)[0].flow;
   const dirty = !same(cleanFlows(work), saved);
@@ -70,6 +77,32 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   const Slot = ({ i }: { i: number }) => <li aria-hidden className={`rounded-lg text-center text-[11.5px] font-semibold transition-all ${drag && over === i ? "my-1 border border-dashed border-brand-400 bg-brand-500/15 py-1.5 text-brand-200" : "h-1.5"}`}>{drag && over === i ? "It goes here" : ""}</li>;
   const half = (e: React.DragEvent, i: number) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? i : i + 1; };
   const onRow = (i: number) => ({ onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); setOver(half(e, i)); }, onDrop: (e: React.DragEvent) => { e.preventDefault(); drop(half(e, i)); } });
+  const SplitBlock = ({ s: sp, i }: { s: FlowStep; i: number }) => {
+    const when = sp.when || "", other = CONDS[when][1];
+    const Side = ({ side, title }: { side: "yes" | "no"; title: string }) => { const mine = sp[side] || [], can = [...flow.steps.filter((x) => !isSplit(x)).map((x) => x.k), ...spare, ...(sp[side === "yes" ? "no" : "yes"] || []).map((x) => x.k)].filter((k, n, a) => a.indexOf(k) === n && !mine.some((x) => x.k === k));
+      return <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5 rounded-xl border border-ink-700 bg-ink-950/40 p-2.5" aria-label={title}>
+        <b className="text-[12px] text-ink-200">{title}</b>
+        {mine.map((x, n) => <div key={x.k} className="flex items-center gap-2 rounded-lg border border-ink-700 bg-ink-900 px-2 py-1.5"><StepMark j={j} k={x.k} size={22} /><span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink-100">{L(x.k)}</span>
+          <button type="button" className="btn btn-sm px-1.5" aria-label={`Move “${L(x.k)}” up on this side`} disabled={!n} onClick={() => setSplit(when, (y) => { const a = [...(y[side] || [])]; a.splice(n - 1, 0, a.splice(n, 1)[0]); return { ...y, [side]: a }; })}>↑</button>
+          <button type="button" className="btn btn-sm px-1.5" aria-label={`Move “${L(x.k)}” down on this side`} disabled={n === mine.length - 1} onClick={() => setSplit(when, (y) => { const a = [...(y[side] || [])]; a.splice(n + 1, 0, a.splice(n, 1)[0]); return { ...y, [side]: a }; })}>↓</button>
+          <button type="button" className="btn btn-sm px-1.5" aria-label={`Take “${L(x.k)}” off this side`} onClick={() => setSplit(when, (y) => ({ ...y, [side]: (y[side] || []).filter((z) => z.k !== x.k) }))}>×</button></div>)}
+        {!mine.length && <span className="text-[12px] text-ink-400">Nothing extra: these visitors go straight on.</span>}
+        {can.length > 0 && <select className="input py-1 text-[12.5px]" aria-label={`Add a step: ${title}`} value="" onChange={(e) => { if (e.target.value) intoSide(when, side, e.target.value); }}><option value="">Add a step to this side…</option>{can.map((k) => <option key={k} value={k}>{L(k)}{flow.steps.some((x) => x.k === k) ? " (moves here from the main line)" : ""}</option>)}</select>}
+      </div>; };
+    return <div className="flex flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-500/5 p-3" data-split={when}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink-800 text-[11.5px] font-bold text-ink-200">{i + 1}</span>
+        <b className="text-[14px] text-amber-100">Split</b>
+        <select className="input w-auto py-1 text-[12.5px]" aria-label="What the split asks" value={when} onChange={(e) => setSplit(when, (y) => ({ ...y, when: e.target.value }))}>{[when, ...freeConds].map((c) => <option key={c} value={c}>when {CONDS[c][0]}</option>)}</select>
+        <span className="ml-auto flex gap-1">
+          <button type="button" className="btn btn-sm px-2" aria-label="Move the split up" disabled={i === 0} onClick={() => move(stepId(sp), i - 1)}>↑</button>
+          <button type="button" className="btn btn-sm px-2" aria-label="Move the split down" disabled={i === flow.steps.length - 1} onClick={() => move(stepId(sp), i + 1)}>↓</button>
+          <button type="button" className="btn btn-sm" onClick={() => dissolve(when)}>Remove split</button></span>
+      </div>
+      <div className="flex flex-wrap gap-2"><Side side="yes" title={`When ${CONDS[when][0]}`} /><Side side="no" title={`Otherwise (${CONDS[other][0]})`} /></div>
+      <span className="hint">Both sides rejoin at the next step. A step on both sides is met by everyone.{link ? " Sites switch a step on or off for everyone: they can't yet send visitors down two sides, so a step on either side is switched on." : ""}</span>
+    </div>;
+  };
   return (
     <div className="flex flex-col gap-4" data-settings-flows>
       <p className="text-sm text-ink-300">The journey a visitor takes on each type of website: buying, an account, an enquiry, a booking. Choose a ready-made flow, or drag the steps into the order you want (or use a step's arrows) and say when a step applies.</p>
@@ -87,11 +120,11 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
         <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="The steps">
           <h2 className="text-lg font-extrabold text-ink-100">{FLOW_KIND_LABEL[kind]} · {JOURNEY_LABEL[j]}</h2>
           {view === "canvas" && <FlowCanvas j={j} flow={flow} spare={spare} conds={conds} fixedLabel={link?.fixedLabel || ""} state={(k) => (link ? stepLink(kind, j, k) : "")} met={Object.fromEntries(path.map((p) => [p.k, p.met]))}
-            onMove={move} onAdd={(k, at) => { const rest = flow.steps.filter((x) => x.k !== k); rest.splice(Math.max(0, Math.min(rest.length, at)), 0, { k }); set({ steps: rest }); }} onRemove={(k) => set({ steps: flow.steps.filter((x) => x.k !== k) })} onWhen={(k, when) => set({ steps: flow.steps.map((x) => (x.k === k ? (when ? { k, when } : { k }) : x)) })} />}
+            onMove={move} onAdd={(k, at) => { const rest = flow.steps.filter((x) => stepId(x) !== k); rest.splice(Math.max(0, Math.min(rest.length, at)), 0, { k }); set({ steps: rest }); }} onRemove={(k) => (k.startsWith(SPLIT + ":") ? dissolve(k.slice(SPLIT.length + 1)) : set({ steps: flow.steps.filter((x) => x.k !== k) }))} onWhen={(k, when) => set({ steps: flow.steps.map((x) => (x.k === k ? (when ? { k, when } : { k }) : x)) })} />}
           {view === "list" && <>
           <ol className="flex flex-col" aria-label="Steps, in order" onDragOver={(e) => { if (drag && e.target === e.currentTarget) { e.preventDefault(); setOver(flow.steps.length); } }} onDrop={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); drop(flow.steps.length); } }}>
             <Slot i={0} />
-            {flow.steps.map((s, i) => <li key={s.k} className="contents"><div draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.k); setDrag({ k: s.k, from: "list" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} {...onRow(i)}
+            {flow.steps.map((s, i) => isSplit(s) ? <li key={stepId(s)} className="contents"><SplitBlock s={s} i={i} /><ol className="contents"><Slot i={i + 1} /></ol></li> : <li key={s.k} className="contents"><div draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.k); setDrag({ k: s.k, from: "list" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} {...onRow(i)}
               className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-ink-900 px-3 py-2.5 ${drag?.k === s.k ? "border-brand-400 opacity-50" : s.when ? "border-amber-400/50" : "border-ink-700"}`}>
               <span aria-hidden title="Drag to move" className="cursor-grab select-none px-0.5 text-ink-500">⋮⋮</span>
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink-800 text-[11.5px] font-bold text-ink-200">{i + 1}</span>
@@ -105,6 +138,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
               </span>
             </div><ol className="contents"><Slot i={i + 1} /></ol></li>)}
           </ol>
+          {freeConds.length > 0 && <button type="button" className="btn btn-sm self-start" onClick={() => set({ steps: [...flow.steps, { k: SPLIT, when: freeConds[0], yes: [], no: [] }] })}>+ Add a split</button>}
           {spare.length > 0 && <div className="flex flex-col gap-2 border-t border-ink-700 pt-3"><h3 className="text-[13px] font-extrabold text-ink-100">Steps not in this flow <span className="font-normal text-ink-400">drag one in, or press it to add it at the end</span></h3>
             <div className="flex flex-wrap gap-2">{spare.map((k) => <div key={k} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set({ steps: [...flow.steps, { k }] }); } }} draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", k); setDrag({ k, from: "box" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} onClick={() => set({ steps: [...flow.steps, { k }] })}
               className="flex cursor-grab select-none items-center gap-2 rounded-xl border border-dashed border-ink-600 px-2.5 py-1.5 text-[13px] font-semibold text-ink-200 hover:border-brand-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400" title={STEPS[j][k][1]}><StepMark j={j} k={k} size={22} />{L(k)}</div>)}</div></div>}
@@ -123,7 +157,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
           <section className="card flex flex-col gap-2.5 p-5" aria-label="Test run"><h2 className="text-[15px] font-extrabold text-ink-100">Test run</h2>
             {pairs.length > 0 ? <div className="flex flex-col gap-1.5"><span className="text-[12px] text-ink-400">A pretend visitor. Nothing is ordered, charged or sent.</span>{pairs.map(([a, b]) => <div key={a} className="flex rounded-lg border border-ink-600 p-0.5 text-[12px]" role="radiogroup" aria-label="About the visitor">{[a, b].map((c) => <button key={c} type="button" role="radio" aria-checked={fact(a, b) === c} onClick={() => setFacts((f) => [...f.filter((x) => x !== a && x !== b), c])} className={`flex-1 rounded-md px-2 py-1 font-semibold ${fact(a, b) === c ? "bg-ink-700 text-ink-100" : "text-ink-400"}`}>{CONDS[c][0].replace(/^the visitor |^they |^the ticket /, "")}</button>)}</div>)}</div>
               : <span className="text-[12px] text-ink-400">Every visitor meets the same steps in this journey.</span>}
-            <ol className="ml-1.5 flex flex-col border-l-2 border-ink-700">{path.map((p, i) => <li key={p.k} className={`relative py-1 pl-4 text-[13px] ${p.met ? "text-ink-100" : "text-ink-500 line-through"}`}><span aria-hidden className={`absolute -left-[7px] top-2 h-3 w-3 rounded-full border-2 ${p.met ? "border-emerald-400 bg-emerald-400" : "border-dashed border-ink-500 bg-ink-900"}`} />{L(p.k)}{!p.met && <span className="ml-2 text-[11px] no-underline">skipped</span>}<span className="sr-only">{`, step ${i + 1}`}</span></li>)}</ol>
+            <ol className="ml-1.5 flex flex-col border-l-2 border-ink-700">{path.map((p, i) => <li key={p.k + i} className={`relative py-1 pl-4 text-[13px] ${p.met ? "text-ink-100" : "text-ink-500 line-through"}`}><span aria-hidden className={`absolute -left-[7px] top-2 h-3 w-3 rounded-full border-2 ${p.met ? "border-emerald-400 bg-emerald-400" : "border-dashed border-ink-500 bg-ink-900"}`} />{L(p.k)}{!p.met && <span className="ml-2 text-[11px] no-underline">skipped</span>}<span className="sr-only">{`, step ${i + 1}`}</span></li>)}</ol>
           </section>
         </div>
       </div>

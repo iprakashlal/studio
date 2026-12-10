@@ -4,7 +4,8 @@
 // So saving a connected flow writes those defaults, and opening the flows page reads them back: one truth, two views.
 //
 // Connected so far: Store → Purchase, Restaurant → Purchase (ordering), Enquiry on every website type that has it, and the
-// two Booking journeys (through Project defaults → Booking form, a section that is off until the Studio switches it on).
+// two Booking journeys and Store → Account (through Project defaults → Booking form and Customer accounts, sections
+// that are off until the Studio switches them on).
 //   Delivery address        ↔ checkout.askAddress            (Project defaults → Checkout rules)
 //   Order notes             ↔ checkout.askNotes
 //   Verify phone or email   ↔ checkout.verifyPhone / checkout.verifyEmail
@@ -41,7 +42,9 @@ const BOOK_TABLE: FlowLink = { switches: { bdate: ["contact.form.askDate", true]
   says: "Which questions the table-booking form asks (date, time, guests, email, occasion, what the request is for) follow this flow. The form is one screen with its own layout, so dragging these steps changes nothing on the page. The form's wording, the times offered and who is told stay each site's own.", notYet: "Email the visitor", where: "Booking form" };
 const EVENT_REG: FlowLink = { switches: { paylater: ["register.payLater", true] }, sections: ["booking"], live: ["paylater"], fixed: ["ticket", "contact", "confirm", "tellme"], usual: ["ticket", "contact", "pay", "paylater", "confirm", "tellme", "mailcust"], fixedLabel: "Always part of registering",
   says: "Whether people can register now and pay later at the venue follows this flow. Online payment happens by itself whenever a ticket has a price and a payment method is set up. The questions the registration form asks stay each site's own.", notYet: "Email the visitor", where: "Booking form" };
-export const linkOf = (kind: FlowKind, j: Journey): FlowLink | null => (kind === "store" && j === "purchase" ? STORE_BUY : kind === "restaurant" && j === "purchase" ? DINER_ORDER : kind === "restaurant" && j === "booking" ? BOOK_TABLE : kind === "events" && j === "booking" ? EVENT_REG : j === "enquiry" ? ENQUIRY : null);
+const SHOP_ACCOUNT: FlowLink = { switches: { addresses: ["account.addresses", true], dob: ["account.dob", false], gender: ["account.gender", false] }, sections: ["accounts"], live: ["addresses", "dob", "gender"], fixed: ["askmail", "code", "profile", "orders"], usual: ["askmail", "code", "profile", "addresses", "dob", "gender", "orders"], fixedLabel: "Always part of an account",
+  says: "What a shopper's profile asks for (several saved addresses, the date of birth, the gender) follows this flow. My account lays its parts out itself, so dragging these steps changes nothing on the page. Whether shoppers must sign in before checkout, and whether the code goes by email or to the phone, stay each shop's own: they depend on that shop's database and on how its codes are sent.", notYet: "nothing else in this journey", where: "Customer accounts" };
+export const linkOf = (kind: FlowKind, j: Journey): FlowLink | null => (kind === "store" && j === "account" ? SHOP_ACCOUNT : kind === "store" && j === "purchase" ? STORE_BUY : kind === "restaurant" && j === "purchase" ? DINER_ORDER : kind === "restaurant" && j === "booking" ? BOOK_TABLE : kind === "events" && j === "booking" ? EVENT_REG : j === "enquiry" ? ENQUIRY : null);
 export const isLinked = (kind: FlowKind, j: Journey) => !!linkOf(kind, j);
 /** A step's standing on sites: "live" follows the flow, "fixed" is always there, "later" is not connected yet. */
 export function stepLink(kind: FlowKind, j: Journey, k: string): "live" | "fixed" | "later" { const l = linkOf(kind, j); return !l ? "later" : l.live.includes(k) ? "live" : l.fixed.includes(k) ? "fixed" : "later"; }

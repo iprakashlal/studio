@@ -1,5 +1,6 @@
 // Settings → Website flows. For each website type, the journeys a visitor takes (lib/flows.ts): pick a ready-made flow or
 // arrange the steps yourself (drag a row, or use its arrows), say when a step applies, and walk a pretend visitor through.
+// Two views of the same flow: a list, and a canvas of boxes and lines (FlowCanvas).
 // A connected journey (lib/flowlink.ts) is the Studio's Project defaults seen as a journey: sites follow it.
 // The rules a flow must keep are checked as you go, and a flow that breaks one can't be saved.
 import { useEffect, useMemo, useState } from "react";
@@ -9,16 +10,8 @@ import { cleanPdefs, secOn, withSeeds, type ProjectDefaults } from "../lib/projd
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
 import { useToast } from "../ui/kit";
+import { FlowCanvas, StepMark } from "./FlowCanvas";
 
-const ICON: Record<string, string> = {
-  cart: "M4 5h2l2 10h9l2-7H7M9 19h.01M17 19h.01", plus: "M12 5v14M5 12h14", user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0", ask: "M4 5h16v11H9l-5 4zM9 9.5h6M9 12.5h3", pin: "M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.800 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4z",
-  note: "M6 3h9l4 4v14H6zM9 12h7M9 16h5", shield: "M12 3l7 3v6c0 4.400-3 7.400-7 9-4-1.600-7-4.600-7-9V6zM9 12l2 2 4-4", pay: "M3 7h18v11H3zM3 11h18M7 15h3", ok: "M5 12.5l4.5 4.500L19 7.500", bell: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
-  mail: "M4 6h16v12H4zM4 7l8 6 8-6", wait: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2", pick: "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z",
-};
-const HUE: Record<string, string> = { pay: "#059669", tellme: "#d97706", mailcust: "#db2777", signin: "#7c3aed", code: "#7c3aed", verify: "#7c3aed", thanks: "#16a34a", confirm: "#16a34a", remind: "#0891b2", spam: "#64748b", consent: "#64748b" };
-function StepMark({ j, k, size = 28 }: { j: Journey; k: string; size?: number }) {
-  return <span aria-hidden className="grid shrink-0 place-items-center rounded-lg text-white" style={{ width: size, height: size, background: HUE[k] || "#4f5fe8" }}><svg width={size * 0.58} height={size * 0.58} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[STEPS[j][k]?.[2]] || ICON.ok} /></svg></span>;
-}
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; index: StudioIndex; onIndex: (i: StudioIndex) => void }) {
@@ -36,6 +29,8 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
   }, [index.flows, defs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setWork(saved); }, [saved]);
   const [work, setWork] = useState<Flows>(saved), [kind, setKind] = useState<FlowKind>("store"), [jRaw, setJ] = useState<Journey>("purchase"), [busy, setBusy] = useState(false);
+  const [view, setView0] = useState<"list" | "canvas">(() => { try { return localStorage.getItem("studio-flow-view") === "canvas" ? "canvas" : "list"; } catch { return "list"; } });
+  const setView = (v: "list" | "canvas") => { setView0(v); try { localStorage.setItem("studio-flow-view", v); } catch { /* private mode */ } };
   const [drag, setDrag] = useState<{ k: string; from: "list" | "box" } | null>(null), [over, setOver] = useState(-1), [facts, setFacts] = useState<string[]>([]);
   const j = KIND_JOURNEYS[kind].includes(jRaw) ? jRaw : KIND_JOURNEYS[kind][0];
   const link = linkOf(kind, j);
@@ -81,6 +76,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="Website type">{FLOW_KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${kind === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{FLOW_KIND_LABEL[k]}</button>)}</div>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Journey">{KIND_JOURNEYS[kind].map((x) => <button key={x} type="button" role="radio" aria-checked={j === x} onClick={() => setJ(x)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${j === x ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`}>{JOURNEY_LABEL[x]}{work[kind]?.[x] && !same(work[kind]![x], recipes(kind, x)[0].flow) ? " ·" : ""}</button>)}</div>
+        <div className="ml-auto flex rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="View">{([["list", "List"], ["canvas", "Canvas"]] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${view === v ? "bg-ink-700 text-ink-100" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}</div>
       </div>
       {link
         ? (valsOf(kind, j) ? <p className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note"><b>Connected to {FLOW_KIND_LABEL[kind]} sites.</b> {link.says} These are the same switches as Project defaults → {link.where}, so a change in either place shows in both. Sites pick it up when they are next opened, published or rebuilt by Push updates; a site whose own admin switched that section to its own keeps its own. Not connected yet: {link.notYet}.</p>
@@ -90,6 +86,9 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="The steps">
           <h2 className="text-lg font-extrabold text-ink-100">{FLOW_KIND_LABEL[kind]} · {JOURNEY_LABEL[j]}</h2>
+          {view === "canvas" && <FlowCanvas j={j} flow={flow} spare={spare} conds={conds} fixedLabel={link?.fixedLabel || ""} state={(k) => (link ? stepLink(kind, j, k) : "")} met={Object.fromEntries(path.map((p) => [p.k, p.met]))}
+            onMove={move} onAdd={(k, at) => { const rest = flow.steps.filter((x) => x.k !== k); rest.splice(Math.max(0, Math.min(rest.length, at)), 0, { k }); set({ steps: rest }); }} onRemove={(k) => set({ steps: flow.steps.filter((x) => x.k !== k) })} onWhen={(k, when) => set({ steps: flow.steps.map((x) => (x.k === k ? (when ? { k, when } : { k }) : x)) })} />}
+          {view === "list" && <>
           <ol className="flex flex-col" aria-label="Steps, in order" onDragOver={(e) => { if (drag && e.target === e.currentTarget) { e.preventDefault(); setOver(flow.steps.length); } }} onDrop={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); drop(flow.steps.length); } }}>
             <Slot i={0} />
             {flow.steps.map((s, i) => <li key={s.k} className="contents"><div draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.k); setDrag({ k: s.k, from: "list" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} {...onRow(i)}
@@ -109,6 +108,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
           {spare.length > 0 && <div className="flex flex-col gap-2 border-t border-ink-700 pt-3"><h3 className="text-[13px] font-extrabold text-ink-100">Steps not in this flow <span className="font-normal text-ink-400">drag one in, or press it to add it at the end</span></h3>
             <div className="flex flex-wrap gap-2">{spare.map((k) => <div key={k} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set({ steps: [...flow.steps, { k }] }); } }} draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", k); setDrag({ k, from: "box" }); }} onDragEnd={() => { setDrag(null); setOver(-1); }} onClick={() => set({ steps: [...flow.steps, { k }] })}
               className="flex cursor-grab select-none items-center gap-2 rounded-xl border border-dashed border-ink-600 px-2.5 py-1.5 text-[13px] font-semibold text-ink-200 hover:border-brand-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400" title={STEPS[j][k][1]}><StepMark j={j} k={k} size={22} />{L(k)}</div>)}</div></div>}
+          </>}
         </section>
         <div className="flex min-w-0 flex-col gap-4">
           <section className="card flex flex-col gap-2 p-5" aria-label="Ready-made flows"><h2 className="text-[15px] font-extrabold text-ink-100">Ready-made flows</h2>

@@ -39,7 +39,7 @@ export const STEPS: Record<Journey, Record<string, [label: string, about: string
   },
 };
 /** Steps a website type doesn't have in a journey (a restaurant has no tickets; an event has no table to pick). */
-const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { store: { purchase: ["dishnotes", "tips", "cutlery"] }, restaurant: { booking: ["ticket", "pay", "paylater"], purchase: ["signin", "address", "verify"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
+const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { portfolio: { enquiry: ["mailcust"] }, store: { purchase: ["dishnotes", "tips", "cutlery"] }, restaurant: { booking: ["ticket", "pay", "paylater"], purchase: ["signin", "address", "verify"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
 export const stepsFor = (kind: FlowKind, j: Journey) => Object.keys(STEPS[j]).filter((k) => !NOT_FOR[kind]?.[j]?.includes(k));
 
 /** What a step can wait on. Conditions come in pairs: a visitor is one or the other. */

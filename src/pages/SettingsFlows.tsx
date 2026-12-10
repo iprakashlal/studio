@@ -104,7 +104,7 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
     </div>;
   };
   return (
-    <div className="flex flex-col gap-4" data-settings-flows>
+    <div className="flex min-w-0 max-w-full flex-col gap-4" data-settings-flows>
       <p className="text-sm text-ink-300">The journey a visitor takes on each type of website: buying, an account, an enquiry, a booking. Choose a ready-made flow, or drag the steps into the order you want (or use a step's arrows) and say when a step applies.</p>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="Website type">{FLOW_KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${kind === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{FLOW_KIND_LABEL[k]}</button>)}</div>
@@ -112,10 +112,14 @@ export function SettingsFlows({ studio, index, onIndex }: { studio: Studio; inde
         <div className="ml-auto flex rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="View">{([["list", "List"], ["canvas", "Canvas"]] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${view === v ? "bg-ink-700 text-ink-100" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}</div>
       </div>
       {link
-        ? (valsOf(kind, j) ? <p className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note"><b>Connected to {FLOW_KIND_LABEL[kind]} sites.</b> {link.says} These are the same switches as Project defaults → {link.where}, so a change in either place shows in both. Sites pick it up when they are next opened, published or rebuilt by Push updates; a site whose own admin switched that section to its own keeps its own. Not connected yet: {link.notYet}.</p>
-          : defs ? <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not reaching sites.</b> Project defaults → {link.where} is switched off for {FLOW_KIND_LABEL[kind]}{link.where === "Booking form" || link.where === "Customer accounts" ? " (it is off until you switch it on)" : ""}, so each site keeps its own. Switch it on there to have sites follow this flow; until then this flow is only saved.</p>
+        ? (valsOf(kind, j) ? <div className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3.5 py-2.5 text-[13px] text-emerald-100" role="note">
+            <p className="break-words"><b>Connected to {FLOW_KIND_LABEL[kind]} sites.</b> {link.says}</p>
+            <p className="break-words"><b>A site changes at its next publish or Push update</b>, not the moment you save here.{link.notYet ? <> <b>Not connected yet:</b> {link.notYet} (it can be placed in the flow, but changes nothing on sites).</> : ""}</p>
+            <details className="text-[12.5px] text-emerald-100/90"><summary className="cursor-pointer font-semibold">More about how this reaches sites</summary><p className="mt-1 break-words">These steps are the same switches as Project defaults → {link.where}, so a change in either place shows in both. A site whose own admin switched that section to “its own” keeps its own.{kind === "store" && j === "purchase" ? " The order of the checkout page's parts needs shops to be on a build that has it (Push update)." : ""}</p></details>
+          </div>
+          : defs ? <p className="break-words rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not reaching sites.</b> Project defaults → {link.where} is switched off for {FLOW_KIND_LABEL[kind]}{link.sections.some((x) => x === "booking" || x === "accounts") ? " (Booking form and Customer accounts are off until you switch them on)" : ""}, so each site keeps its own. Switch it on there to have sites follow this flow; until then this flow is only saved.</p>
           : <p className="hint" role="status">Reading the Studio's defaults…</p>)
-        : <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not connected to sites yet.</b> This journey is saved here, and {FLOW_KIND_LABEL[kind]} sites keep working as they do today until it is connected.</p>}
+        : <p className="break-words rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note"><b>Not connected to sites yet.</b> This journey is saved here, and {FLOW_KIND_LABEL[kind]} sites keep working as they do today until it is connected.</p>}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         <section className="card flex min-w-0 flex-col gap-3 p-5" aria-label="The steps">
           <h2 className="text-lg font-extrabold text-ink-100">{FLOW_KIND_LABEL[kind]} · {JOURNEY_LABEL[j]}</h2>

@@ -13,6 +13,7 @@ import { cleanBadge, type BadgeCfg } from "./badge";
 import { cleanMenu, cleanMenus, type MenuCfg } from "./menus";
 import type { Repo } from "./repo";
 import { jsonB64, bytesB64 } from "./repo";
+import { HISTORY_FILE, addChanges, changesBetween, histParts, putBack, type Change, type History } from "./history";
 import { blobToBytes, collectAssetPaths, safeFileName, uid } from "./util";
 import { TEMPLATES } from "../schema";
 import type { HostCfg } from "./supa";
@@ -131,6 +132,7 @@ export class Studio {
   /** Re-reads the index right before writing so edits from another device aren't lost. */
   async updateIndex(fn: (i: StudioIndex) => void, message: string, files: { path: string; base64: string }[] = [], remove: string[] = []): Promise<StudioIndex> {
     const idx = await this.loadIndex();
+    const was = histParts(idx);
     fn(idx);
     const self = new Set(idx.projects.filter((x) => x.diy?.plan === "self").map((x) => x.id));
     if (self.size) files = files.filter((f) => !self.has((/^projects\/([^/]+)\//.exec(f.path) || [])[1] || ""));
@@ -142,8 +144,19 @@ export class Studio {
       return (this.lastIndex = idx);
     }
     await this.repo.pushFiles([{ path: INDEX, base64: jsonB64(idx) }, ...files], message, remove);
+    this.note(was, idx, message);
     return (this.lastIndex = idx);
   }
+  /** Settings → History: notes what a save changed in the Studio-wide settings (lib/history.ts). Never holds up or fails the save. */
+  private note(was: Partial<StudioIndex>, idx: StudioIndex, message: string) {
+    if (this.repo.demo) return;
+    const add = changesBetween(was, idx, this.me, message); if (!add.length) return;
+    this.histQ = this.histQ.then(async () => { const h = await this.repo.getJSON<History>(HISTORY_FILE).catch(() => null); await this.repo.pushFiles([{ path: HISTORY_FILE, base64: jsonB64(addChanges(h?.data, add)) }], "Note a settings change"); }).catch(() => { /* the setting itself is saved; only its note is missing */ });
+  }
+  private histQ: Promise<void> = Promise.resolve();
+  async loadHistory(): Promise<History> { await this.histQ; const h = await this.repo.getJSON<History>(HISTORY_FILE).catch(() => null); return addChanges(h?.data, []); }
+  /** Puts parts of the settings back as the given changes found them (one save, itself noted in History). */
+  async putBack(changes: Change[], message: string): Promise<StudioIndex> { return this.updateIndex((i) => { for (const c of changes) putBack(i, c); }, message); }
   private sharedOf(idx: StudioIndex) { const o: any = { ...idx }; for (const k of Studio.OWN) delete o[k]; return o; }
 
   async createProject(p: { name: string; template: string; category: string; client: string; content: any; summary?: string; diy?: { num: number } }): Promise<{ index: StudioIndex; id: string }> {

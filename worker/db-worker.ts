@@ -9,7 +9,7 @@
 // CF_TOKEN + CF_ACCOUNT (optional: lets any signed-in owner publish their sites from any device, see /cf),
 // GH_TOKEN (optional: the same for GitHub Pages sites, see /gh), AI (Workers AI: writes site text, see /ai/write).
 
-type Env = { DB: any; /** The main database itself (env.DB picks a site's own database when it has one). */ RAW?: any; SECRET: string; RESEND_API_KEY?: string; MAIL_FROM?: string; /** "1": the database sends with the Studio's Project defaults email (Resend), not a key of its own. */ MAIL_PD?: string; NAME?: string; CF_TOKEN?: string; CF_ACCOUNT?: string; GH_TOKEN?: string; AI?: any };
+type Env = { DB: any; /** The account's media bucket (R2), when it has one: site media is kept there instead of the database. */ MEDIA?: any; /** The main database itself (env.DB picks a site's own database when it has one). */ RAW?: any; SECRET: string; RESEND_API_KEY?: string; MAIL_FROM?: string; /** "1": the database sends with the Studio's Project defaults email (Resend), not a key of its own. */ MAIL_PD?: string; NAME?: string; CF_TOKEN?: string; CF_ACCOUNT?: string; GH_TOKEN?: string; AI?: any };
 const V = CFDB_VERSION;
 const CHUNK = 900_000;
 const enc = new TextEncoder();
@@ -28,7 +28,7 @@ function otherAccounts(env: any): { id: string; name: string }[] {
 }
 
 import { publicMaint, maintEmails, maintHash } from "../src/lib/maintallow";
-import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME, SITE_TABLES, siteDbBinding, siteDbName } from "../src/lib/cfdbSchema";
+import { CFDB_SCHEMA, CFDB_TABLES, CFDB_UPGRADES, CFDB_VERSION, CFDB_WORKER_NAME, SITE_TABLES, siteDbBinding, siteDbName, MEDIA_BINDING, isSiteMedia, mediaKey } from "../src/lib/cfdbSchema";
 import { cleanInvoice } from "../src/lib/invoicecfg";
 import { DIY_NOTES_MAX, DIY_PKGS, DIY_PKG_NAME, cleanDiyCoupons, cleanDiyPrices, couponCode, couponOff, diyPkgPrice, diyPrice as stdPrice, isPkg, pkgThemes, type DiyPkg, type DiyPlan, type DiyPrices } from "../src/lib/diyplans";
 import { cleanDiyLook } from "../src/lib/diylook";
@@ -152,6 +152,8 @@ async function fileMay(env: Env, scope: string, email: string, path: string, sha
 async function readFile(env: Env, scope: string, path: string) {
   const f: any = await env.DB.prepare("select sha, size, parts, type, updated_at from files where scope = ? and path = ?").bind(scope, path).first();
   if (!f) return null;
+  // parts = 0: the file is in the account's media bucket (R2), not in the database.
+  if (+f.parts === 0) { const o = env.MEDIA ? await env.MEDIA.get(mediaKey(scope, path)) : null; return o ? { ...f, bytes: new Uint8Array(await o.arrayBuffer()) } : null; }
   const rows = (await env.DB.prepare("select data from chunks where scope = ? and path = ? order by n").bind(scope, path).all()).results || [];
   const parts = rows.map((r: any) => new Uint8Array(r.data));
   const out = new Uint8Array(parts.reduce((a: number, b: Uint8Array) => a + b.length, 0));
@@ -171,6 +173,13 @@ const DIY_HERE = "This is a self-edit website: its data is kept only in its own 
 async function writeFile(env: Env, scope: string, path: string, bytes: Uint8Array, sha?: string) {
   if (scope.startsWith("site:") && (await isDiySelfSite(env, scope.slice(5)))) throw Object.assign(new Error(DIY_HERE), { status: 403 });
   const s = sha || "c" + (await sha1(bytes));
+  const upsert = "insert into files (scope, path, sha, size, parts, type, updated_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (scope, path) do update set sha = excluded.sha, size = excluded.size, parts = excluded.parts, type = excluded.type, updated_at = excluded.updated_at";
+  // Site media goes to the account's bucket when it has one (the file's row stays here, with no parts, so lists, sizes
+  // and deletes work as before). If the bucket doesn't take it, the file is kept in the database as it always was.
+  if (env.MEDIA && isSiteMedia(scope, path)) {
+    let put = false; try { put = !!(await env.MEDIA.put(mediaKey(scope, path), bytes, { httpMetadata: { contentType: typeOf(path) } })); } catch { /* the database, below */ }
+    if (put) { await env.DB.batch([env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path), env.DB.prepare(upsert).bind(scope, path, s, bytes.length, 0, typeOf(path), new Date().toISOString())]); return s; }
+  }
   const n = Math.max(1, Math.ceil(bytes.length / CHUNK));
   const st = [env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path)];
   for (let i = 0; i < n; i++) st.push(env.DB.prepare("insert into chunks (scope, path, n, data) values (?, ?, ?, ?)").bind(scope, path, i, bytes.slice(i * CHUNK, (i + 1) * CHUNK)));
@@ -179,6 +188,40 @@ async function writeFile(env: Env, scope: string, path: string, bytes: Uint8Arra
   await env.DB.batch(st);
   return s;
 }
+
+/** Site media taken out of the account's bucket (when the files' rows go). Never stops the delete it goes with. */
+async function mediaDrop(env: Env, scope: string, paths: string[]) {
+  if (!env.MEDIA) return; const keys = paths.filter((x) => isSiteMedia(scope, x)).map((x) => mediaKey(scope, x));
+  for (let i = 0; i < keys.length; i += 500) await env.MEDIA.delete(keys.slice(i, i + 500)).catch(() => {});
+}
+/** Every media file a site has in the bucket (for Delete & remove). */
+async function mediaDropSite(env: Env, scope: string) {
+  if (!env.MEDIA || !scope.startsWith("site:")) return;
+  try { for (let cur: string | undefined, i = 0; i < 50; i++) { const l: any = await env.MEDIA.list({ prefix: mediaKey(scope, ""), cursor: cur, limit: 500 }); const keys = (l.objects || []).map((o: any) => o.key); if (keys.length) await env.MEDIA.delete(keys); if (!l.truncated) break; cur = l.cursor; } } catch { /* what is left can be removed in Cloudflare */ }
+}
+/** A media file sent to visitors straight from the bucket: the whole file, or the part a video player asks for. */
+async function mediaServe(env: Env, req: Request, f: any, scope: string, path: string, cors: Record<string, string>): Promise<Response> {
+  const size = +f.size || 0, head: Record<string, string> = { ...cors, "Content-Type": f.type || typeOf(path), "Cache-Control": "public, max-age=31536000, immutable", "x-sha": String(f.sha || ""), "x-updated": String(f.updated_at || ""), "Accept-Ranges": "bytes" };
+  const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("Range") || "");
+  if (rg && (rg[1] || rg[2])) {
+    const from = rg[1] ? +rg[1] : Math.max(0, size - +rg[2]), to = rg[1] && rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
+    if (from >= size || from > to) return new Response(null, { status: 416, headers: { ...cors, "Content-Range": `bytes */${size}` } });
+    const o = await env.MEDIA.get(mediaKey(scope, path), { range: { offset: from, length: to - from + 1 } }); if (!o) return err(404, "Not found.");
+    return new Response(o.body, { status: 206, headers: { ...head, "Content-Range": `bytes ${from}-${to}/${size}`, "Content-Length": String(to - from + 1) } });
+  }
+  const o = await env.MEDIA.get(mediaKey(scope, path)); if (!o) return err(404, "Not found.");
+  return new Response(o.body, { headers: { ...head, "Content-Length": String(size) } });
+}
+/** Another account's media bucket, reached with the token kept for that account (Cloudflare's own API): the bucket its
+ *  database Worker has connected, "" when it has none. Asked at most once in five minutes per account. */
+const acctMediaSeen = new Map<string, { b: string; at: number }>();
+async function acctMedia(cfa: (path: string, init?: any) => Promise<any>, account: string): Promise<string> {
+  const c = acctMediaSeen.get(account); if (c && Date.now() - c.at < 300_000) return c.b;
+  let b = ""; try { const st: any = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`); b = String((Array.isArray(st?.bindings) ? st.bindings : []).find((x: any) => x?.type === "r2_bucket" && x?.name === MEDIA_BINDING)?.bucket_name || ""); } catch { /* none */ }
+  acctMediaSeen.set(account, { b, at: Date.now() }); return b;
+}
+const r2Obj = (account: string, tok: string, bucket: string, key: string, init: any = {}) =>
+  fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${encodeURIComponent(bucket)}/objects/${key.split("/").map(encodeURIComponent).join("/")}`, { ...init, headers: { Authorization: "Bearer " + tok, ...(init.headers || {}) } });
 
 /** A "From email" typed in an email template (Project defaults or a site's Email templates): an address, or Name <address>. "" when it isn't one. */
 const cleanFrom = (x: unknown): string => { const t = oneLine(String(x ?? "")).slice(0, 160); return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(t) || /^[^<>@,;]{1,80}<[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+>$/.test(t) ? t : ""; };
@@ -2740,8 +2783,14 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
         if (op === "meta") return json({ db: dbId, meta: (await q("select sha, updated_at from files where scope = ? and path = ?", [S2, path]))[0] || null });
         if (op === "get") {
           if (!pathOk(path)) return err(400, "Bad file name.");
-          const f = (await q("select sha, size, type, updated_at from files where scope = ? and path = ?", [S2, path]))[0];
+          const f = (await q("select sha, size, parts, type, updated_at from files where scope = ? and path = ?", [S2, path]))[0];
           if (!f) return json({ db: dbId, file: null });
+          if (+f.parts === 0) {
+            // in that account's media bucket
+            const bucket = await acctMedia(cfa, a), r = bucket ? await r2Obj(a, tok, bucket, mediaKey(S2, path)).catch(() => null) : null;
+            if (!r || !r.ok) return err(502, "That file is in the account's media storage (R2) and couldn't be read from there" + (r ? " (" + r.status + ")" : "") + ". The token kept for that account needs R2 read and write permission.");
+            return json({ db: dbId, file: { b64: b64(new Uint8Array(await r.arrayBuffer())), sha: f.sha, type: f.type, updated_at: f.updated_at } });
+          }
           const parts = (await q("select data from chunks where scope = ? and path = ? order by n", [S2, path])).map((r) => bytesOf(r.data));
           const all = new Uint8Array(parts.reduce((x, y) => x + y.length, 0)); let o = 0; for (const x of parts) { all.set(x, o); o += x.length; }
           return json({ db: dbId, file: { b64: b64(all), sha: f.sha, type: f.type, updated_at: f.updated_at } });
@@ -2751,6 +2800,17 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
           const bytes = bytesOf(String(b.b64 || ""));
           if (b.sha) { const cur = (await q("select sha from files where scope = ? and path = ?", [S2, path]))[0]; if (cur && cur.sha !== String(b.sha)) return err(409, "The file changed since it was loaded."); }
           const s = "c" + (await sha1(bytes));
+          // Site media goes to that account's bucket when its database Worker has one connected; if the bucket doesn't
+          // take it (the kept token may not have R2 permission), the file goes to the database as before.
+          if (isSiteMedia(S2, path)) {
+            const bucket = await acctMedia(cfa, a);
+            const r = bucket ? await r2Obj(a, tok, bucket, mediaKey(S2, path), { method: "PUT", body: bytes, headers: { "Content-Type": typeOf(path) } }).catch(() => null) : null;
+            if (r && r.ok) {
+              await q("insert into files (scope, path, sha, size, parts, type, updated_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (scope, path) do update set sha = excluded.sha, size = excluded.size, parts = excluded.parts, type = excluded.type, updated_at = excluded.updated_at", [S2, path, s, bytes.length, 0, typeOf(path), new Date().toISOString()]);
+              await q("delete from chunks where scope = ? and path = ?", [S2, path]);
+              return json({ db: dbId, sha: s, media: true });
+            }
+          }
           // Chunks first (unhex keeps the bytes exact through the API), then the file's row, then any old extra chunks.
           let size = 700_000, n = Math.max(1, Math.ceil(bytes.length / size)), lit = false;
           const putChunk = async (i: number) => {
@@ -2835,6 +2895,8 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
           // Delete & remove, for a site whose database is on another account: every row it has there (see /sdb/purge).
           const n: Record<string, number> = {};
           const run = async (qq: (sql: string, params?: unknown[]) => Promise<any[]>, t: string, col: string) => { try { await qq(`delete from ${t} where ${col} = ?`, [col === "scope" ? S2 : site]); n[t] = (n[t] || 0) + 1; } catch { /* table not there */ } };
+          // its media in that account's bucket goes too (while its files' rows are still there to say which)
+          try { const bucket = await acctMedia(cfa, a); if (bucket) for (const r of await q("select path from files where scope = ? and parts = 0 limit 2000", [S2])) await r2Obj(a, tok, bucket, mediaKey(S2, String(r.path)), { method: "DELETE" }).catch(() => null); } catch { /* what is left can be removed in Cloudflare */ }
           for (const [t, col] of Object.entries(SITE_TABLES)) await run(q, t, col);
           for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await run(q, t, "scope");
           for (const t of ["site_repos", "site_dbs"]) await run(q, t, "site");
@@ -2846,6 +2908,7 @@ async function cfxDbCall(env: Env, b: any): Promise<Response> {
         if (op === "delete") {
           const list = (Array.isArray(b.paths) ? b.paths : []).filter(pathOk).slice(0, 200);
           for (const x of list) { await q("delete from chunks where scope = ? and path = ?", [S2, x]); await q("delete from files where scope = ? and path = ?", [S2, x]); }
+          { const media = list.filter((x: string) => isSiteMedia(S2, x)), bucket = media.length ? await acctMedia(cfa, a) : ""; if (bucket) for (const x of media) await r2Obj(a, tok, bucket, mediaKey(S2, x), { method: "DELETE" }).catch(() => null); }
           return json({ db: dbId, n: list.length });
         }
         return err(400, "Unknown operation.");
@@ -3211,7 +3274,7 @@ const dbmArg = (c: DbmCol, sid: string, site: string) => (c.arg === "studio" ? "
 async function dbmDelete(env: Env, grp: string, c: DbmCol, sid: string, site: string, rids: number[]) {
   const a = dbmArg(c, sid, site); let n = 0;
   for (const rid of rids) {
-    if (c.files) { const f: any = await env.DB.prepare(`select scope, path from files where rowid = ? and ${c.where}`).bind(rid, a).first(); if (f) await env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(f.scope, f.path).run(); }
+    if (c.files) { const f: any = await env.DB.prepare(`select scope, path from files where rowid = ? and ${c.where}`).bind(rid, a).first(); if (f) { await env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(f.scope, f.path).run(); await mediaDrop(env, String(f.scope), [String(f.path)]); } }
     const r: any = await env.DB.prepare(`delete from ${c.table} where rowid = ? and ${c.where}`).bind(rid, a).run(); n += +r?.meta?.changes || 0;
     await env.RAW.prepare("delete from db_expiry where grp = ? and col = ? and site = ? and rid = ?").bind(grp, c.id, site, rid).run().catch(() => {});
   }
@@ -4067,7 +4130,7 @@ export default {
         const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return new Response(bytes, { headers: { ...cors, "Content-Type": m[1], "Cache-Control": "public, max-age=86400" } });
       }
-      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...((env as any).MAIL_STUDIO ? { mailPd: true, mailStudio: (env as any).MAIL_STUDIO } : {}), ...(env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}), ...(env.GH_TOKEN ? { gh: true } : {}), ...(env.SECRET ? {} : { noSecret: true }), ...(env.AI ? { ai: true, pamphlet: 2 } : {}), reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...(otherAccounts(env).length ? { more: otherAccounts(env).length } : {}) });
+      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, media: !!env.MEDIA, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...((env as any).MAIL_STUDIO ? { mailPd: true, mailStudio: (env as any).MAIL_STUDIO } : {}), ...(env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}), ...(env.GH_TOKEN ? { gh: true } : {}), ...(env.SECRET ? {} : { noSecret: true }), ...(env.AI ? { ai: true, pamphlet: 2 } : {}), reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...(otherAccounts(env).length ? { more: otherAccounts(env).length } : {}) });
 
       // ---- a site's social photo wall, filled by itself (public): GET /wall/<site>?src=instagram|pinterest&pin=<profile or board>&n=12
       // Answers are kept for half an hour, so a busy site asks Instagram or Pinterest twice an hour at most.
@@ -4281,6 +4344,10 @@ export default {
       if (p.startsWith("/p/") && req.method === "GET") {
         const [, , site, ...rest] = p.split("/"); const path = decodeURIComponent(rest.join("/"));
         if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pathOk(path) || !publicPath(path)) return err(404, "Not found.");
+        if (env.MEDIA && isSiteMedia("site:" + site, path)) {
+          const m: any = await env.DB.prepare("select sha, size, parts, type, updated_at from files where scope = ? and path = ?").bind("site:" + site, path).first();
+          if (m && +m.parts === 0) return mediaServe(env, req, m, "site:" + site, path, cors);
+        }
         const f = await readFile(env, "site:" + site, path); if (!f) return err(404, "Not found.");
         const head = { ...cors, "Content-Type": f.type || typeOf(path), "Cache-Control": path.startsWith("assets/") && !path.startsWith("assets/data/") ? "public, max-age=31536000, immutable" : "no-store", "x-sha": f.sha, "x-updated": f.updated_at, "Accept-Ranges": "bytes" };
         // A part of the file (Range: bytes=a-b), which video players use to seek, and iPhones need to play at all.
@@ -5197,6 +5264,7 @@ export default {
           list = okd;
         }
         await env.DB.batch(list.flatMap((x: string) => [env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, x), env.DB.prepare("delete from files where scope = ? and path = ?").bind(scope, x)]));
+        await mediaDrop(env, scope, list);
         return json({ ok: true, n: list.length });
       }
       // ---- Other Cloudflare accounts, managed from any device (Settings → Sites and hosting accounts). Tokens go in as
@@ -5293,6 +5361,13 @@ export default {
               if (!/^[\w-]{1,64}$/.test(dbId) || !pathOk(path)) return err(400, "Which file?");
               const f = (await q(dbId, "select sha, size, parts, type, updated_at from files where scope = ? and path = ?", [S2, path]))[0];
               if (!f) return json({ ok: false, missing: path });
+              if (+f.parts === 0) {
+                // In that account's media bucket: read from there, and kept here the way this account keeps media.
+                const bucket = await acctMedia(cfa, a), r = bucket ? await r2Obj(a, tok, bucket, mediaKey(S2, path)).catch(() => null) : null;
+                if (!r || !r.ok) return json({ ok: false, missing: path });
+                await writeFile(env, S2, path, new Uint8Array(await r.arrayBuffer()), String(f.sha || "") || undefined);
+                return json({ ok: true });
+              }
               const chunks = await q(dbId, "select n, data from chunks where scope = ? and path = ? order by n", [S2, path]);
               await env.DB.batch([
                 env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(S2, path),
@@ -5836,6 +5911,7 @@ export default {
         await ensure(env);
         const site = scope.slice(5), n: Record<string, number> = {};
         const del = async (d: any, t: string, col: "site" | "scope") => { try { const r = await d.prepare(`delete from ${t} where ${col} = ?`).bind(col === "scope" ? scope : site).run(); n[t] = (n[t] || 0) + (+r?.meta?.changes || 0); } catch { /* table not here */ } };
+        await mediaDropSite(env, scope);
         for (const [t, col] of Object.entries(SITE_TABLES)) { await del(env.DB, t, col as any); await del(env.RAW, t, col as any); }
         for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await del(env.RAW, t, "scope");
         for (const t of ["site_repos", "site_dbs", "an_ignore"]) await del(env.RAW, t, "site");

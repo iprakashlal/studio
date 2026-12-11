@@ -126,12 +126,15 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 211;
+var CFDB_VERSION = 212;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
 var siteDbBinding = (site) => "SITE_" + site.replace(/-/g, "_");
 var SITE_TABLES = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site", client_docs: "site", client_notes: "site" };
+var MEDIA_BINDING = "MEDIA";
+var isSiteMedia = (scope, path) => /^site:[a-z0-9][a-z0-9-]*$/.test(scope) && /^assets\/(?!data\/)/.test(path) && /\.(png|jpe?g|webp|gif|avif|svg|ico|bmp|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|pdf|woff2?|ttf|otf)$/i.test(path);
+var mediaKey = (scope, path) => "sites/" + scope.slice(5) + "/" + path;
 
 // src/lib/invoicecfg.ts
 var GST_RATES = [5, 12, 18, 28];
@@ -1727,6 +1730,10 @@ async function fileMay(env, scope, email, path, shared, write) {
 async function readFile(env, scope, path) {
   const f = await env.DB.prepare("select sha, size, parts, type, updated_at from files where scope = ? and path = ?").bind(scope, path).first();
   if (!f) return null;
+  if (+f.parts === 0) {
+    const o2 = env.MEDIA ? await env.MEDIA.get(mediaKey(scope, path)) : null;
+    return o2 ? { ...f, bytes: new Uint8Array(await o2.arrayBuffer()) } : null;
+  }
   const rows = (await env.DB.prepare("select data from chunks where scope = ? and path = ? order by n").bind(scope, path).all()).results || [];
   const parts = rows.map((r) => new Uint8Array(r.data));
   const out = new Uint8Array(parts.reduce((a, b) => a + b.length, 0));
@@ -1756,6 +1763,18 @@ var DIY_HERE = "This is a self-edit website: its data is kept only in its own da
 async function writeFile(env, scope, path, bytes, sha) {
   if (scope.startsWith("site:") && await isDiySelfSite(env, scope.slice(5))) throw Object.assign(new Error(DIY_HERE), { status: 403 });
   const s = sha || "c" + await sha1(bytes);
+  const upsert = "insert into files (scope, path, sha, size, parts, type, updated_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (scope, path) do update set sha = excluded.sha, size = excluded.size, parts = excluded.parts, type = excluded.type, updated_at = excluded.updated_at";
+  if (env.MEDIA && isSiteMedia(scope, path)) {
+    let put = false;
+    try {
+      put = !!await env.MEDIA.put(mediaKey(scope, path), bytes, { httpMetadata: { contentType: typeOf(path) } });
+    } catch {
+    }
+    if (put) {
+      await env.DB.batch([env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path), env.DB.prepare(upsert).bind(scope, path, s, bytes.length, 0, typeOf(path), (/* @__PURE__ */ new Date()).toISOString())]);
+      return s;
+    }
+  }
   const n = Math.max(1, Math.ceil(bytes.length / CHUNK));
   const st = [env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path)];
   for (let i = 0; i < n; i++) st.push(env.DB.prepare("insert into chunks (scope, path, n, data) values (?, ?, ?, ?)").bind(scope, path, i, bytes.slice(i * CHUNK, (i + 1) * CHUNK)));
@@ -1763,6 +1782,53 @@ async function writeFile(env, scope, path, bytes, sha) {
   await env.DB.batch(st);
   return s;
 }
+async function mediaDrop(env, scope, paths) {
+  if (!env.MEDIA) return;
+  const keys = paths.filter((x) => isSiteMedia(scope, x)).map((x) => mediaKey(scope, x));
+  for (let i = 0; i < keys.length; i += 500) await env.MEDIA.delete(keys.slice(i, i + 500)).catch(() => {
+  });
+}
+async function mediaDropSite(env, scope) {
+  if (!env.MEDIA || !scope.startsWith("site:")) return;
+  try {
+    for (let cur, i = 0; i < 50; i++) {
+      const l = await env.MEDIA.list({ prefix: mediaKey(scope, ""), cursor: cur, limit: 500 });
+      const keys = (l.objects || []).map((o) => o.key);
+      if (keys.length) await env.MEDIA.delete(keys);
+      if (!l.truncated) break;
+      cur = l.cursor;
+    }
+  } catch {
+  }
+}
+async function mediaServe(env, req, f, scope, path, cors2) {
+  const size = +f.size || 0, head = { ...cors2, "Content-Type": f.type || typeOf(path), "Cache-Control": "public, max-age=31536000, immutable", "x-sha": String(f.sha || ""), "x-updated": String(f.updated_at || ""), "Accept-Ranges": "bytes" };
+  const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("Range") || "");
+  if (rg && (rg[1] || rg[2])) {
+    const from = rg[1] ? +rg[1] : Math.max(0, size - +rg[2]), to = rg[1] && rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
+    if (from >= size || from > to) return new Response(null, { status: 416, headers: { ...cors2, "Content-Range": `bytes */${size}` } });
+    const o2 = await env.MEDIA.get(mediaKey(scope, path), { range: { offset: from, length: to - from + 1 } });
+    if (!o2) return err(404, "Not found.");
+    return new Response(o2.body, { status: 206, headers: { ...head, "Content-Range": `bytes ${from}-${to}/${size}`, "Content-Length": String(to - from + 1) } });
+  }
+  const o = await env.MEDIA.get(mediaKey(scope, path));
+  if (!o) return err(404, "Not found.");
+  return new Response(o.body, { headers: { ...head, "Content-Length": String(size) } });
+}
+var acctMediaSeen = /* @__PURE__ */ new Map();
+async function acctMedia(cfa, account) {
+  const c = acctMediaSeen.get(account);
+  if (c && Date.now() - c.at < 3e5) return c.b;
+  let b = "";
+  try {
+    const st = await cfa(`/workers/scripts/${CFDB_WORKER_NAME}/settings`);
+    b = String((Array.isArray(st?.bindings) ? st.bindings : []).find((x) => x?.type === "r2_bucket" && x?.name === MEDIA_BINDING)?.bucket_name || "");
+  } catch {
+  }
+  acctMediaSeen.set(account, { b, at: Date.now() });
+  return b;
+}
+var r2Obj = (account, tok, bucket, key, init = {}) => fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${encodeURIComponent(bucket)}/objects/${key.split("/").map(encodeURIComponent).join("/")}`, { ...init, headers: { Authorization: "Bearer " + tok, ...init.headers || {} } });
 var cleanFrom = (x) => {
   const t = oneLine(String(x ?? "")).slice(0, 160);
   return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(t) || /^[^<>@,;]{1,80}<[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+>$/.test(t) ? t : "";
@@ -5183,8 +5249,13 @@ async function cfxDbCall(env, b) {
     if (op === "meta") return json({ db: dbId, meta: (await q("select sha, updated_at from files where scope = ? and path = ?", [S2, path]))[0] || null });
     if (op === "get") {
       if (!pathOk(path)) return err(400, "Bad file name.");
-      const f = (await q("select sha, size, type, updated_at from files where scope = ? and path = ?", [S2, path]))[0];
+      const f = (await q("select sha, size, parts, type, updated_at from files where scope = ? and path = ?", [S2, path]))[0];
       if (!f) return json({ db: dbId, file: null });
+      if (+f.parts === 0) {
+        const bucket = await acctMedia(cfa, a), r = bucket ? await r2Obj(a, tok, bucket, mediaKey(S2, path)).catch(() => null) : null;
+        if (!r || !r.ok) return err(502, "That file is in the account's media storage (R2) and couldn't be read from there" + (r ? " (" + r.status + ")" : "") + ". The token kept for that account needs R2 read and write permission.");
+        return json({ db: dbId, file: { b64: b64(new Uint8Array(await r.arrayBuffer())), sha: f.sha, type: f.type, updated_at: f.updated_at } });
+      }
       const parts = (await q("select data from chunks where scope = ? and path = ? order by n", [S2, path])).map((r) => bytesOf(r.data));
       const all = new Uint8Array(parts.reduce((x, y) => x + y.length, 0));
       let o = 0;
@@ -5202,6 +5273,15 @@ async function cfxDbCall(env, b) {
         if (cur && cur.sha !== String(b.sha)) return err(409, "The file changed since it was loaded.");
       }
       const s = "c" + await sha1(bytes);
+      if (isSiteMedia(S2, path)) {
+        const bucket = await acctMedia(cfa, a);
+        const r = bucket ? await r2Obj(a, tok, bucket, mediaKey(S2, path), { method: "PUT", body: bytes, headers: { "Content-Type": typeOf(path) } }).catch(() => null) : null;
+        if (r && r.ok) {
+          await q("insert into files (scope, path, sha, size, parts, type, updated_at) values (?, ?, ?, ?, ?, ?, ?) on conflict (scope, path) do update set sha = excluded.sha, size = excluded.size, parts = excluded.parts, type = excluded.type, updated_at = excluded.updated_at", [S2, path, s, bytes.length, 0, typeOf(path), (/* @__PURE__ */ new Date()).toISOString()]);
+          await q("delete from chunks where scope = ? and path = ?", [S2, path]);
+          return json({ db: dbId, sha: s, media: true });
+        }
+      }
       let size = 7e5, n = Math.max(1, Math.ceil(bytes.length / size)), lit = false;
       const putChunk = async (i) => {
         const part = bytes.slice(i * size, (i + 1) * size);
@@ -5345,6 +5425,11 @@ async function cfxDbCall(env, b) {
         } catch {
         }
       };
+      try {
+        const bucket = await acctMedia(cfa, a);
+        if (bucket) for (const r of await q("select path from files where scope = ? and parts = 0 limit 2000", [S2])) await r2Obj(a, tok, bucket, mediaKey(S2, String(r.path)), { method: "DELETE" }).catch(() => null);
+      } catch {
+      }
       for (const [t, col] of Object.entries(SITE_TABLES)) await run(q, t, col);
       for (const t of ["members", "settings", "role_mgmt", "workers", "repos"]) await run(q, t, "scope");
       for (const t of ["site_repos", "site_dbs"]) await run(q, t, "site");
@@ -5357,6 +5442,10 @@ async function cfxDbCall(env, b) {
       for (const x of list) {
         await q("delete from chunks where scope = ? and path = ?", [S2, x]);
         await q("delete from files where scope = ? and path = ?", [S2, x]);
+      }
+      {
+        const media = list.filter((x) => isSiteMedia(S2, x)), bucket = media.length ? await acctMedia(cfa, a) : "";
+        if (bucket) for (const x of media) await r2Obj(a, tok, bucket, mediaKey(S2, x), { method: "DELETE" }).catch(() => null);
       }
       return json({ db: dbId, n: list.length });
     }
@@ -5776,7 +5865,10 @@ async function dbmDelete(env, grp, c, sid, site, rids) {
   for (const rid of rids) {
     if (c.files) {
       const f = await env.DB.prepare(`select scope, path from files where rowid = ? and ${c.where}`).bind(rid, a).first();
-      if (f) await env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(f.scope, f.path).run();
+      if (f) {
+        await env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(f.scope, f.path).run();
+        await mediaDrop(env, String(f.scope), [String(f.path)]);
+      }
     }
     const r = await env.DB.prepare(`delete from ${c.table} where rowid = ? and ${c.where}`).bind(rid, a).run();
     n += +r?.meta?.changes || 0;
@@ -6878,7 +6970,7 @@ var db_worker_default = {
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return new Response(bytes, { headers: { ...cors, "Content-Type": m[1], "Cache-Control": "public, max-age=86400" } });
       }
-      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...env.MAIL_STUDIO ? { mailPd: true, mailStudio: env.MAIL_STUDIO } : {}, ...env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}, ...env.GH_TOKEN ? { gh: true } : {}, ...env.SECRET ? {} : { noSecret: true }, ...env.AI ? { ai: true, pamphlet: 2 } : {}, reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...otherAccounts(env).length ? { more: otherAccounts(env).length } : {} });
+      if (p === "/") return json({ ok: true, service: "site-studio-db", v: V, media: !!env.MEDIA, sites: Object.keys(env).filter((k) => /^SITE_/.test(k)).length, mail: !!(env.RESEND_API_KEY && env.MAIL_FROM), ...env.MAIL_STUDIO ? { mailPd: true, mailStudio: env.MAIL_STUDIO } : {}, ...env.CF_TOKEN && env.CF_ACCOUNT ? { deploy: true, account: env.CF_ACCOUNT } : {}, ...env.GH_TOKEN ? { gh: true } : {}, ...env.SECRET ? {} : { noSecret: true }, ...env.AI ? { ai: true, pamphlet: 2 } : {}, reviews: true, analytics: 2, dq: 1, look: 1, outline: 1, pictures: 1, connect: 2, translate: 4, approvals: 1, accounts: 2, cfx: 4, cfa: 1, google: 1, studioPages: 1, del: 1, enqMail: 3, ...otherAccounts(env).length ? { more: otherAccounts(env).length } : {} });
       if (/^\/wall\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "GET") {
         const src = u.searchParams.get("src") === "pinterest" ? "pinterest" : "instagram", pin = String(u.searchParams.get("pin") || "").slice(0, 200), n = Math.max(3, Math.min(24, +(u.searchParams.get("n") || 12) || 12)), handle = src === "instagram" ? igHandle(u.searchParams.get("h")) : "";
         const key = new Request(u.origin + p + "?src=" + src + "&pin=" + encodeURIComponent(pin) + "&n=" + n + "&h=" + handle.toLowerCase()), store = globalThis.caches?.default;
@@ -7137,6 +7229,10 @@ var db_worker_default = {
         const [, , site, ...rest] = p.split("/");
         const path2 = decodeURIComponent(rest.join("/"));
         if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(site) || !pathOk(path2) || !publicPath(path2)) return err(404, "Not found.");
+        if (env.MEDIA && isSiteMedia("site:" + site, path2)) {
+          const m = await env.DB.prepare("select sha, size, parts, type, updated_at from files where scope = ? and path = ?").bind("site:" + site, path2).first();
+          if (m && +m.parts === 0) return mediaServe(env, req, m, "site:" + site, path2, cors);
+        }
         const f = await readFile(env, "site:" + site, path2);
         if (!f) return err(404, "Not found.");
         const head = { ...cors, "Content-Type": f.type || typeOf(path2), "Cache-Control": path2.startsWith("assets/") && !path2.startsWith("assets/data/") ? "public, max-age=31536000, immutable" : "no-store", "x-sha": f.sha, "x-updated": f.updated_at, "Accept-Ranges": "bytes" };
@@ -8467,6 +8563,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           list = okd;
         }
         await env.DB.batch(list.flatMap((x) => [env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, x), env.DB.prepare("delete from files where scope = ? and path = ?").bind(scope, x)]));
+        await mediaDrop(env, scope, list);
         return json({ ok: true, n: list.length });
       }
       if (p.startsWith("/cfx")) {
@@ -8557,6 +8654,12 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
               if (!/^[\w-]{1,64}$/.test(dbId) || !pathOk(path2)) return err(400, "Which file?");
               const f = (await q(dbId, "select sha, size, parts, type, updated_at from files where scope = ? and path = ?", [S2, path2]))[0];
               if (!f) return json({ ok: false, missing: path2 });
+              if (+f.parts === 0) {
+                const bucket = await acctMedia(cfa, a), r = bucket ? await r2Obj(a, tok, bucket, mediaKey(S2, path2)).catch(() => null) : null;
+                if (!r || !r.ok) return json({ ok: false, missing: path2 });
+                await writeFile(env, S2, path2, new Uint8Array(await r.arrayBuffer()), String(f.sha || "") || void 0);
+                return json({ ok: true });
+              }
               const chunks = await q(dbId, "select n, data from chunks where scope = ? and path = ? order by n", [S2, path2]);
               await env.DB.batch([
                 env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(S2, path2),
@@ -9173,6 +9276,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
           } catch {
           }
         };
+        await mediaDropSite(env, scope);
         for (const [t, col] of Object.entries(SITE_TABLES)) {
           await del(env.DB, t, col);
           await del(env.RAW, t, col);

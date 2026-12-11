@@ -283,7 +283,7 @@ export async function setupCfDb(relay: Relay, token: string, o: { account: CfAcc
     // remembers, which once put Resend's test sender back on databases that had the Studio's email.
     vars: { ...(o.resendKey && o.mailFrom ? { MAIL_FROM: o.mailFrom } : {}), NAME: o.name, ...(dep ? { CF_ACCOUNT: acc } : {}) },
     secrets: { ...(needSecret ? { SECRET: secret } : {}), ...(o.resendKey ? { RESEND_API_KEY: o.resendKey } : {}), ...(dep ? { CF_TOKEN: dep } : {}) },
-    d1: [{ name: "DB", id: db.uuid }, ...siteDbs], keep, ai: true,
+    d1: [{ name: "DB", id: db.uuid }, ...siteDbs], r2: await cf.mediaBinding(acc, CFDB_WORKER), keep, ai: true,
   });
   step("Turning on its workers.dev address");
   const sub = await cf.subdomain(acc, o.account.name || "studio");
@@ -314,8 +314,8 @@ export const resendTestOnly = (msg: string): string | null => /own email address
 
 // ---------------------------------------------------------------- publishing from any device
 /** Whether this database keeps a Cloudflare token for publishing (and for which account). */
-export async function cfDeployInfo(api: string): Promise<{ /** The database build's version number. */ v?: number; cfx?: boolean; cfxImport?: boolean; bridge?: boolean; studioPages?: boolean; del?: boolean; enqMail?: boolean; /** The database can send email (a Resend key and sender are set). */ mail?: boolean; /** It sends with the Studio's Project defaults email. */ mailPd?: boolean; deploy: boolean; account?: string; gh?: boolean; ai?: boolean; /** Passes on the Studio owners' Cloudflare calls with its kept tokens (connect once, every device). */ cfa?: boolean; reviews?: boolean; pamphlet?: boolean; accounts?: boolean; more?: number }> {
-  try { const j = await (await fetch(clean(api) + "/", { cache: "no-store" })).json(); return { v: +j?.v || 0, deploy: !!j?.deploy, account: j?.account, cfa: !!j?.cfa, gh: !!j?.gh, ai: !!j?.ai, reviews: !!j?.reviews, cfx: !!j?.cfx, cfxImport: (+j?.cfx || 0) >= 2, bridge: (+j?.cfx || 0) >= 3, studioPages: !!j?.studioPages, del: !!j?.del, mail: !!j?.mail, mailPd: !!j?.mailPd, enqMail: (+j?.enqMail || 0) >= 3, pamphlet: (+j?.pamphlet || 0) >= 2, accounts: (+j?.accounts || 0) >= 2, more: +j?.more || 0 }; } catch { return { deploy: false }; }
+export async function cfDeployInfo(api: string): Promise<{ /** The database build's version number. */ v?: number; /** Site media on this account goes to its R2 bucket (site-media), not the database. */ media?: boolean; cfx?: boolean; cfxImport?: boolean; bridge?: boolean; studioPages?: boolean; del?: boolean; enqMail?: boolean; /** The database can send email (a Resend key and sender are set). */ mail?: boolean; /** It sends with the Studio's Project defaults email. */ mailPd?: boolean; deploy: boolean; account?: string; gh?: boolean; ai?: boolean; /** Passes on the Studio owners' Cloudflare calls with its kept tokens (connect once, every device). */ cfa?: boolean; reviews?: boolean; pamphlet?: boolean; accounts?: boolean; more?: number }> {
+  try { const j = await (await fetch(clean(api) + "/", { cache: "no-store" })).json(); return { v: +j?.v || 0, media: !!j?.media, deploy: !!j?.deploy, account: j?.account, cfa: !!j?.cfa, gh: !!j?.gh, ai: !!j?.ai, reviews: !!j?.reviews, cfx: !!j?.cfx, cfxImport: (+j?.cfx || 0) >= 2, bridge: (+j?.cfx || 0) >= 3, studioPages: !!j?.studioPages, del: !!j?.del, mail: !!j?.mail, mailPd: !!j?.mailPd, enqMail: (+j?.enqMail || 0) >= 3, pamphlet: (+j?.pamphlet || 0) >= 2, accounts: (+j?.accounts || 0) >= 2, more: +j?.more || 0 }; } catch { return { deploy: false }; }
 }
 /** Where this device can do the Studio's Cloudflare work with no token or helper of its own: the Studio's database,
  *  when the Studio signs in there by email, this device is signed in, and the database keeps a token and passes calls on. */

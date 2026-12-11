@@ -3,7 +3,7 @@ import { heroGfxField } from "./herogfx";
 import type { Card, Category, Field, TemplateDef } from "./types";
 import { uid, vpaOk, paypalOk, httpsOk } from "../lib/util";
 import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, SHOP_THEMES, STORE_AXES, STORE_LAYOUT_AXIS, onColor, storeThemeValues } from "../themes/catalog";
-import { themeOnly, gstCategory, adminCategory, loyaltyCard, accountsCategory, accountLookCard, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard, feedsCategory } from "./common";
+import { themeOnly, gstCategory, adminCategory, loyaltyCard, accountsCategory, accountLookCard, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, MENU_SPECIAL, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard, feedsCategory } from "./common";
 import { NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, themeCards, PATTERN_COLOUR_FIELDS } from "../themes/fields";
 /** Every order the four parts of the checkout form can be in ("" is the usual one). The shop's script reads the names. */
 const CO_NAMES: Record<string, string> = { contact: "Your details", address: "Delivery address", notes: "Notes", pay: "Payment" };
@@ -70,7 +70,7 @@ const schema: Category[] = [
       { title: "Menu when scrolling", fields: [NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, { t: "note", text: "Theme default keeps the menu at the top of the screen while shoppers scroll. The same setting is under Theme & layout." }] },
     ],
   },
-  menuCategory({ where: "the shop's pages (Home, Shop, your story, custom pages and Account)", targets: [{ value: "home", label: "Home" }, { value: "shop", label: "Shop (all products)" }, { value: "cat", label: "A product category" }, { value: "portfolio", label: "Story / portfolio page" }, { value: "policies", label: "Policies" }, { value: "warranty", label: "Warranty & status check" }, { value: "account", label: "Account" }, { value: "cart", label: "Cart" }],
+  menuCategory({ where: "the shop's pages (Home, Shop, your story, custom pages and Account)", targets: [{ value: "home", label: "Home" }, { value: "shop", label: "Shop (all products)" }, { value: "cat", label: "A product category" }, { value: "portfolio", label: "Story / portfolio page" }, { value: "policies", label: "Policies" }, { value: "warranty", label: "Warranty & status check" }, { value: "account", label: "Account" }, { value: "cart", label: "Cart" }], special: MENU_SPECIAL,
     extra: [{ t: "when", local: true, path: "to", is: "cat", fields: [{ t: "ref", path: "cat", label: "Category", source: "categories", valueKey: "id", labelKey: "name", empty: "Choose a category" }] }] }, "Design"),
   {
     id: "home", label: "Home page", group: "Pages", desc: "The landing page: hero, featured products, categories, banner and reviews.",
@@ -324,7 +324,8 @@ export function prepareStore(c: any) {
   prepareMaintenance(c);
   prepareI18n(c, () => schema);
   prepareMenu(c, () => [menuItem(c.nav?.home || "Home", "home"), { ...menuItem(c.nav?.shop || "Shop", "shop"), children: (Array.isArray(c.categories) ? c.categories : []).slice(0, 12).map((k: any) => menuItem(k.name || "Category", "cat", { cat: k.id })) },
-    ...(c.nav?.showPortfolio !== false ? [menuItem(c.nav?.portfolio || "Our story", "portfolio")] : [])]);
+    ...(c.nav?.showPortfolio !== false ? [menuItem(c.nav?.portfolio || "Our story", "portfolio")] : [])],
+    [{ to: "account", label: "My account", on: !!c.account?.on }, { to: "cart", label: c.nav?.cart || "Cart", on: true }]);
   if (!c || typeof c !== "object") return;
   const t = c.theme && typeof c.theme === "object" ? c.theme : (c.theme = {});
   if (!t.introBg) t.introBg = t.deep || t.text || "#111111";

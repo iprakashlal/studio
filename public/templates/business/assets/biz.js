@@ -584,7 +584,7 @@ function navHTML() {
       ${acctOn() && C.account.inNav !== false ? `<a class="nav-acct" href="#account" data-acct${acctReady ? "" : " hidden"}>${esc(C.account.label || "My account")}</a>` : ""}
       ${C.nav.cta ? `<a class="btn pri nav-cta" href="${esc(href(C.nav.ctaTarget || "contact"))}">${esc(C.nav.cta)}</a>` : ""}
       <button class="burger" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Menu"><span></span><span></span></button></div>
-    <nav class="mnav" id="mnav" aria-label="Main">${items.map((i) => `<a href="${esc(i.url)}">${esc(i.label)}</a>`).join("")}${acctOn() && C.account.inNav !== false ? `<a href="#account" data-acct${acctReady ? "" : " hidden"}>${esc(C.account.label || "My account")}</a>` : ""}${C.nav.cta ? `<a class="btn pri" href="${esc(href(C.nav.ctaTarget || "contact"))}">${esc(C.nav.cta)}</a>` : ""}</nav></header>`;
+    <nav class="mnav" id="mnav" aria-label="Main">${items.map((i) => `<a href="${esc(i.url)}">${esc(i.label)}</a>`).join("")}${acctOn() && C.account.inNav !== false && !menuOn() ? `<a href="#account" data-acct${acctReady ? "" : " hidden"}>${esc(C.account.label || "My account")}</a>` : ""}${C.nav.cta ? `<a class="btn pri" href="${esc(href(C.nav.ctaTarget || "contact"))}">${esc(C.nav.cta)}</a>` : ""}</nav></header>`;
 }
 function pageHead() {
   const S = { services: C.services, work: C.work, about: C.about, contact: C.contact }[PAGE];
@@ -730,6 +730,8 @@ function menuGo(it) {
   if (t === "url") { const u = String(it.url || "").trim(); return { url: safeUrl(u) || (/^(#|\/|\.\/|[\w-]+\.html)/.test(u) ? u : "") }; }
   if (t === "page") { const p = spList().find((x) => x.id === it.page); return p ? { url: spHref(p), on: PAGE === "page" && spSlug(p) === spSlug({ slug: spCur() }) } : { url: "" }; }
   if (t === "warranty") return swOn() ? { url: multi() ? PAGES.warranty : "#warranty", on: PAGE === "warranty" } : { url: "" };
+  if (t === "cart") return { url: PAGES.cart, on: PAGE === "cart" };
+  if (t === "account") return { url: "#account" };
   const url = href(t === "home" ? "hero" : t);
   if (!multi() && soloSections().has(t)) return { url, on: PAGE === "section" && soloCur() === t, self: true };
   return { url: t === "home" && !multi() ? AT + "#top" : url, on: (multi() && (url === PAGES[PAGE] || (PAGE === "product" && url === PAGES.products))) || (PAGE === "section" && soloCur() === t) };
@@ -743,7 +745,12 @@ function menu() {
       window.SiteMenu.mount(C, { navs: [".nav .links", "#mnav"], keep: "a.btn", resolve: menuGo, onPick: (a, e) => {
         const b = $(".burger"), m = $("#mnav"); b && b.setAttribute("aria-expanded", "false"); m && m.classList.remove("open");
         if (a.getAttribute("href") === "#warranty" && swOn() && !multi()) { e.preventDefault(); swOpen(); }
+      }, special: {
+        // The cart and "My account" as links of the owner's menu (see assets/menu.js for where each is drawn).
+        cart: { on: () => shopOn() && sellItems().length > 0, fixed: ".nav .nav-cart", dress: (a) => { a.setAttribute("data-cart", ""); } },
+        account: { on: () => acctOn() && C.account.inNav !== false, fixed: ".nav .nav-acct", tailIn: "#mnav", dress: (a) => { a.setAttribute("data-acct", ""); a.hidden = !acctReady; } },
       } });
+      if (window.SiteSell && window.SiteSell.badge) window.SiteSell.badge();
       done();
     }).catch(done);
 }

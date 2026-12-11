@@ -565,14 +565,19 @@ export function i18nCategory(group = "Settings"): Category {
 }
 
 // ---------------------------------------------------------------- the site's own menu, with sub-menus (all templates)
-export type MenuOpts = { /** Where a link can go, besides a custom page and a web address. */ targets: { value: string; label: string }[]; /** Extra per-link fields for a target, e.g. the shop category. */ extra?: Field[]; where: string; /** A caution shown under the switch. */ note?: string };
+export type MenuOpts = { /** Where a link can go, besides a custom page and a web address. */ targets: { value: string; label: string }[]; /** Extra per-link fields for a target, e.g. the shop category. */ extra?: Field[]; where: string; /** A caution shown under the switch. */ note?: string; /** How the cart and account links behave in the list (sites that have them). */ special?: string };
 export const menuItem = (label = "New link", to = "", more: Record<string, unknown> = {}) => ({ id: "mi-" + Math.random().toString(36).slice(2, 8), label, show: true, to, page: "", cat: "", url: "", newTab: false, children: [] as any[], ...more });
+export const MENU_SPECIAL = '“My account” and the cart are in this list once the site has them. At the end of the list they stay where the header keeps them (beside its button); move one above another link and it is drawn among the links at that spot. Hide one here and it is hidden in the header too. Like every link here, this applies while “Use my own menu” is on.';
 /** Older content gets the menu's fields: the custom menu is off and starts as a copy of the automatic one. */
-export function prepareMenu(c: any, seed: () => any[]) {
+export function prepareMenu(c: any, seed: () => any[], extras: { to: string; label: string; on: boolean }[] = []) {
   if (!c || typeof c !== "object") return;
   const m = c.menu && typeof c.menu === "object" ? c.menu : {};
   const fix = (list: any, depth: number): any[] => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === "object").map((x) => ({ ...menuItem(), ...x, children: depth < 3 ? fix(x.children, depth + 1) : [] }));
-  c.menu = { custom: m.custom === true, hover: m.hover !== false, arrows: m.arrows !== false, mobileOpen: m.mobileOpen === true, items: Array.isArray(m.items) ? fix(m.items, 1) : fix(seed(), 1) };
+  const items = Array.isArray(m.items) ? fix(m.items, 1) : fix(seed(), 1), auto: string[] = Array.isArray(m.auto) ? m.auto.filter((x: any) => typeof x === "string") : [];
+  // The cart and "My account" join the list once, when the site first has them (at the end: where the header keeps
+  // them). Taken out of the list by hand, they stay out.
+  for (const e of extras) if (e.on && !auto.includes(e.to)) { if (!items.some((i) => i.to === e.to)) items.push(menuItem(e.label, e.to)); auto.push(e.to); }
+  c.menu = { custom: m.custom === true, hover: m.hover !== false, arrows: m.arrows !== false, mobileOpen: m.mobileOpen === true, items, auto };
 }
 /** Pages → Menu: build the site's menu yourself, with sub-menus up to three levels (assets/menu.js). */
 export function menuCategory(o: MenuOpts, group = "Pages"): Category {
@@ -605,6 +610,7 @@ export function menuCategory(o: MenuOpts, group = "Pages"): Category {
       ] },
       { title: "Menu links", fields: [
         { t: "note", text: "Open a link to rename it, point it somewhere, hide it, or add links under it. Use the arrows to reorder." },
+        ...(o.special ? [{ t: "note", text: o.special } as Field] : []),
         { t: "list", path: "menu.items", max: 14, add: () => menuItem("New link", o.targets[0]?.value || "url"), title, item: level(1) },
       ] },
     ],

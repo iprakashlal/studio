@@ -508,6 +508,8 @@ html[data-layout=poster] .h1{font-size:clamp(40px,8.2vw,128px);line-height:.95;m
 .sell-price,.sell-price-note{font-family:var(--fd);font-weight:800;font-size:clamp(20px,2.2vw,26px);color:var(--text);margin:10px 0 0}.sell-price small{font-size:.55em;font-weight:600;color:var(--soft)}
 .nav-cart{position:relative;display:inline-grid;place-items:center;width:42px;height:42px;border-radius:999px;color:var(--text);border:1px solid var(--line);transition:border-color .2s,transform .2s}.nav-cart:hover{border-color:var(--c1);transform:translateY(-1px)}
 .nav-cart-n{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--c1);color:var(--on-c1,#fff);font:700 11px/19px var(--fb);text-align:center}.nav-cart-n[hidden]{display:none}
+/* the cart as a link of the owner's menu: its count sits beside the word */
+[data-sm-sp] .nav-cart-n{position:static;display:inline-block;margin-left:6px;vertical-align:1px}[data-sm-sp] .nav-cart-n[hidden]{display:none}
 .sell-page{padding:0 0 clamp(56px,8vw,96px)}
 .sell-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:clamp(18px,3vw,32px);align-items:start}
 @media (max-width:860px){.sell-grid{grid-template-columns:1fr}}

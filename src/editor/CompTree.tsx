@@ -20,9 +20,10 @@ function countOf(content: any, c: CompDef): number {
   return 0;
 }
 
-export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
+export function CompTree({ tree, content, sel, onOpen, onMore, onChange, noAdd }: {
   tree: Resolved; content: any; /** "page/component" now open ("" for none). */ sel: string;
   onOpen: (page: PageDef | null, c: CompDef) => void; onMore?: (cat: string) => void; onChange: () => void;
+  /** Without "Add a component" (a site whose package leaves the Component Library out). */ noAdd?: boolean;
 }) {
   const selPage = sel.split("/")[0];
   const [openPage, setOpenPage] = useState(() => (tree.pages.some((p) => p.id === selPage) ? selPage : kept("studio-comp-page") || tree.pages[0]?.id || ""));
@@ -81,7 +82,7 @@ export function CompTree({ tree, content, sel, onOpen, onMore, onChange }: {
               {fixed.map((c) => row(c, -1, false))}
               {shown.map((c, i) => row(c, i, !!p.order && shown.length > 1))}
               {still.map((c) => row(c, -1, false))}
-              {off.length > 0 && <>
+              {off.length > 0 && !noAdd && <>
                 <button type="button" onClick={() => setLib((v) => !v)} aria-expanded={lib} className={`${ROW} ml-4 w-auto px-3 py-2 text-[13px] font-semibold text-brand-300 hover:bg-ink-800 md:py-1.5 md:text-[12.5px]`}>{lib ? "− Close the list" : "+ Add a component"}</button>
                 {lib && <div className="mb-1 ml-7 mr-1 flex flex-col gap-1.5">{off.map((c) => (
                   <button key={c.id} type="button" className="w-full rounded-md border border-ink-600 px-2.5 py-1.5 text-left text-[12px] font-medium text-ink-200 hover:border-brand-400 hover:text-ink-100" onClick={() => { c.flag!.set(content, true); if (p.order) p.order.set(content, shown.map((x) => x.id).concat(c.id, order.filter((k) => k !== c.id && !shown.some((x) => x.id === k)))); setLib(false); onChange(); onOpen(p, c); }}>{c.label}</button>

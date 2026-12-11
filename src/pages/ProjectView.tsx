@@ -16,7 +16,7 @@ import { EnquiriesPanel, enquiriesCfg } from "../site-admin/EnquiriesPanel";
 import { CustomerPanel } from "../site-admin/CustomerPanel";
 import { ClientDocsPanel } from "../site-admin/ClientDocsPanel";
 import { SiteConnections } from "./Connections";
-import { diyPkgInto, applyDefaults, pdReady } from "../lib/projdefaults";
+import { diyPkgInto, applyDefaults, partOff, pdReady } from "../lib/projdefaults";
 import { InventoryPanel } from "../site-admin/InventoryPanel";
 import { RecoveryPanel } from "../site-admin/RecoveryPanel";
 import { ReviewsPanel } from "../site-admin/ReviewsPanel";
@@ -254,7 +254,9 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     { id: "history", label: `History${project.exports.length ? ` (${project.exports.length})` : ""}`, hint: "Earlier versions you published or exported: download them or load one into the editor." },
     { id: "export", label: "Export / Import ZIP", hint: "Download the whole site as a ZIP file, or load one back into this project." },
     ...(!demo ? [{ id: "write" as Modal, label: "Write text from a site", hint: "Write new, original text for your brand from a site in the same line of business. Or fill the site from your own document: details, hours, and items with descriptions, prices and pictures." }] : []),
-  ] as { id: Modal; label: string; hint: string }[]).filter((t) => mayTool(t.id));
+  ] as { id: Modal; label: string; hint: string }[]).filter((t) => mayTool(t.id))
+    // a tool the site's package leaves out (Project defaults → Site admin Features → Studio services) says so; the Studio can still run it
+    .map((t) => { const f = ({ publish: "x-github", kit: "x-brandkit", export: "x-zip" } as Record<string, string>)[t.id as string]; return f && partOff(draft, f) ? { ...t, hint: t.hint + " Not part of this site's package." } : t; });
   saveRef.current = () => { if (dirty && !saving && !demo) save(); };
   // Pinning switches at once and is saved behind the scenes (one save at a time, always the latest choice); a save that
   // fails puts the switches back and says so.

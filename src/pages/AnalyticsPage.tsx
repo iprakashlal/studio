@@ -824,7 +824,7 @@ function GoalsPanel({ s, kind }: { s: SiteStats; kind: string }) {
 
 /** A site's own admin page → Analytics: the same dashboard and reports for this one site, read with the admin's own sign-in
  *  to the site's database (or the Studio's link to it). Shown at once from what this device saw last; live every minute. */
-export function SiteAnalytics({ cf, account, name, url, kind, demo }: { cf: { api: string; site: string } | null; account?: string; name: string; url?: string; kind: string; demo?: boolean }) {
+export function SiteAnalytics({ cf, account, name, url, kind, demo, reports = true }: { cf: { api: string; site: string } | null; account?: string; name: string; url?: string; kind: string; demo?: boolean; /** false: without the Reports & downloads tab (a site whose package leaves it out). */ reports?: boolean }) {
   const p = useMemo(() => ({ id: cf?.site || "site", name, template: kind, client: "" }) as unknown as ProjectMeta, [cf?.site, name, kind]);
   const key = (rk: string) => `site-analytics:${cf?.site || "x"}:${rk}`;
   const read = (rk: string): { at: number; stats: SiteStats } | null => { try { return JSON.parse(localStorage.getItem(key(rk)) || "null"); } catch { return null; } };
@@ -851,8 +851,8 @@ export function SiteAnalytics({ cf, account, name, url, kind, demo }: { cf: { ap
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Analytics" className="flex gap-1 rounded-full border border-ink-700 p-1">
-          {([["dash", "Dashboard"], ["reports", "Reports & downloads"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${view === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
+        <div role="tablist" aria-label="Analytics" className={`flex gap-1 rounded-full border border-ink-700 p-1 ${reports ? "" : "invisible"}`}>
+          {([["dash", "Dashboard"], ["reports", "Reports & downloads"]] as const).filter(([k]) => reports || k === "dash").map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${view === k ? "bg-brand-500 text-white" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">{view === "dash" && <><LiveStatus busy={busy} at={at} onRefresh={() => setAgain((n) => n + 1)} /><Period rk={rk} onRk={setRk} /></>}
           {cf && !demo && <button type="button" className="btn btn-sm" onClick={() => setTools(true)} title="Delete counted data (all of it, or between two dates), and stop counting your own visits">Reset</button>}</div>

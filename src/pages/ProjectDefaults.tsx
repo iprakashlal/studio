@@ -11,7 +11,7 @@ import { THEMES } from "../themes/catalog";
 import { limitThemes } from "../themes/limit";
 import { themeCode } from "../themes/codes";
 import { Ctx, FieldView, type EditorCtx } from "../editor/fields";
-import { ADMIN_ALLOW, PKGS, pkgThemeList, stdTier, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { ADMIN_ALLOW, ADMIN_PARTS, PKGS, pkgThemeList, stdTier, THEME_CAPS, adminFeatures, capLabel, defaultPkg, inPackage, themeCap, tierOf, type Pkg, LEGAL_PH, PD_CONN, PD_KINDS, PD_SECTIONS, cleanPdefs, fillStandard, legalTemplate, ownsOf, pdBase, pdCards, secOn, splitFields, pdSections, pdSeed, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { MailForm, StudioMailForm, SmsForm, WhatsAppForm, useStudioWhere, type Where } from "./Connections";
@@ -242,7 +242,7 @@ function Packages({ kind, v, bump }: { kind: string; v: any; bump: () => void })
       {groups.map((g) => (
         <fieldset key={g} className="rounded-lg border border-ink-700 px-3 pb-1 pt-2">
           <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">{g}</legend>
-          {rows.filter((r) => r[2] === g).map(([id, label]) => row(id, label))}
+          {rows.filter((r) => r[2] === g).map(([id, label]) => row(id, label, ADMIN_PARTS.find((p) => p.id === id)?.what))}
         </fieldset>))}
       <fieldset className="rounded-lg border border-ink-700 px-3 pb-1 pt-2">
         <legend className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-400">Extras</legend>

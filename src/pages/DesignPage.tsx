@@ -1,4 +1,5 @@
 import { StudioPageLinksHere } from "./StudioPage";
+import { inPackage } from "../lib/projdefaults";
 import { createPortal } from "react-dom";
 import { DiyDomainPanel } from "../site-admin/DiyDomainPanel";
 import { setCurrentBadge } from "../lib/badge";
@@ -1921,7 +1922,7 @@ function TrackPage({ start, studio }: { start: { num: string; k: string; paid?: 
             <h2 className="flex items-center gap-2 text-[17px] font-extrabold"><span aria-hidden className={launchSeen ? "" : "lp-spark"}>✦</span>Share that you're live</h2>
             <div onPointerDown={markLaunch} onFocusCapture={markLaunch}><LaunchPost t={t} url={t.url} /></div>
           </section>}
-          {t.plan === "self" && !!t.deployed && !!host && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Your own domain">
+          {t.plan === "self" && !!t.deployed && !!host && !(t.pkg && t.pkgDef && !inPackage(t.pkgDef, "x-domain", t.pkg, t.kind)) && <section style={bubSt()} className="diy-bub diy-bot card flex flex-col gap-4 p-7 sm:p-8" aria-label="Your own domain">
             <h2 className="text-[17px] font-extrabold">Your own domain</h2>
             <DiyDomainPanel bare conn={{ api: host.api, studio: host.studio, num: +t.num, k: t.k }} />
           </section>}

@@ -14,6 +14,7 @@ import { currentBadge } from "../lib/badge";
 import { EnquiryInboxDialog } from "./EnquiryInboxDialog";
 import { EnquiriesPanel, enquiriesCfg } from "../site-admin/EnquiriesPanel";
 import { CustomerPanel } from "../site-admin/CustomerPanel";
+import { ClientDocsPanel } from "../site-admin/ClientDocsPanel";
 import { SiteConnections } from "./Connections";
 import { diyPkgInto, applyDefaults, pdReady } from "../lib/projdefaults";
 import { InventoryPanel } from "../site-admin/InventoryPanel";
@@ -308,6 +309,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     ...(project.template === "portfolio" ? [{
       id: "connections", label: "Email (Resend)", group: "Forms & records", desc: "Which Resend sends this site's sign-in codes and enquiry emails: the Studio's, or this site's own.",
       render: () => <SiteConnections cf={project.host?.cf} account={project.host?.kind === "cloudflare" ? project.host.account : undefined} template={project.template} cms={draft?.cms} root={draft} onChange={bump} only="mail" />,
+    }] : []),
+    ...(project.template === "business" ? [{
+      id: "client-docs", label: "Client area", group: "Forms & records", desc: "What each signed-in customer and you have shared: files, links and the comments on them.",
+      render: () => <ClientDocsPanel cf={project.host?.cf} on={!!draft?.account?.on && draft?.account?.docs?.on !== false} />,
     }] : []),
     ...(project.template === "store" || project.template === "business" ? [{
       id: "warranty-records", label: "Warranty records", group: "Forms & records", desc: "Products' numbers, warranty and service status, for the site's warranty & status check. Saved straight to the live site.",

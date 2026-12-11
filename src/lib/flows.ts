@@ -11,7 +11,7 @@ export const FLOW_KIND_LABEL: Record<FlowKind, string> = { store: "Store", resta
 export type Journey = "purchase" | "account" | "enquiry" | "booking";
 export const JOURNEY_LABEL: Record<Journey, string> = { purchase: "Purchase", account: "Account", enquiry: "Enquiry", booking: "Booking" };
 /** Which journeys a website type has. */
-export const KIND_JOURNEYS: Record<FlowKind, Journey[]> = { store: ["purchase", "account"], restaurant: ["booking", "purchase", "account", "enquiry"], events: ["booking", "enquiry"], business: ["enquiry", "purchase"], portfolio: ["enquiry"] };
+export const KIND_JOURNEYS: Record<FlowKind, Journey[]> = { store: ["purchase", "account"], restaurant: ["booking", "purchase", "account", "enquiry"], events: ["booking", "enquiry"], business: ["enquiry", "purchase", "account"], portfolio: ["enquiry"] };
 
 /** A step a journey can have: what it is called, what it does, and its icon (ui: SettingsFlows). */
 export const STEPS: Record<Journey, Record<string, [label: string, about: string, icon: string]>> = {
@@ -24,7 +24,7 @@ export const STEPS: Record<Journey, Record<string, [label: string, about: string
   account: {
     askmail: ["Ask for their email or mobile", "The only thing needed to start.", "ask"], code: ["Send a 6-digit code", "They type it to prove the contact is theirs.", "shield"],
     profile: ["Name and the other contact", "Kept so checkout is quicker next time.", "user"], addresses: ["Several saved addresses", "Up to six, each with a name such as Home or Office.", "pin"],
-    dob: ["Date of birth", "Asked in the profile.", "wait"], gender: ["Gender", "Asked in the profile, with “prefer not to say”.", "user"], orders: ["Show their orders", "The order in progress, past orders and bills.", "cart"],
+    dob: ["Date of birth", "Asked in the profile.", "wait"], gender: ["Gender", "Asked in the profile, with “prefer not to say”.", "user"], orders: ["Show their orders", "The order in progress, past orders and bills.", "cart"], docs: ["Documents", "Files and links shared both ways, each with comments.", "note"],
   },
   enquiry: {
     form: ["The form's questions", "What the visitor is asked.", "ask"], consent: ["Consent tick box", "They agree to how their details are used.", "ok"], spam: ["Spam check", "Stops forms filled by robots.", "shield"],
@@ -39,7 +39,7 @@ export const STEPS: Record<Journey, Record<string, [label: string, about: string
   },
 };
 /** Steps a website type doesn't have in a journey (a restaurant has no tickets; an event has no table to pick). */
-const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { portfolio: { enquiry: ["mailcust"] }, store: { purchase: ["dishnotes", "tips", "cutlery", "phone", "paylater"] }, business: { purchase: ["dishnotes", "tips", "cutlery", "signin", "verify", "remind"] }, restaurant: { booking: ["ticket", "pay", "paylater", "getticket", "getbill"], purchase: ["address", "verify", "phone", "paylater"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
+const NOT_FOR: Partial<Record<FlowKind, Partial<Record<Journey, string[]>>>> = { portfolio: { enquiry: ["mailcust"] }, store: { purchase: ["dishnotes", "tips", "cutlery", "phone", "paylater"], account: ["docs"] }, business: { purchase: ["dishnotes", "tips", "cutlery", "signin", "verify", "remind"], account: ["addresses", "dob", "gender"] }, restaurant: { account: ["docs"], booking: ["ticket", "pay", "paylater", "getticket", "getbill"], purchase: ["address", "verify", "phone", "paylater"] }, events: { booking: ["bdate", "btime", "guests", "bemail", "occasion", "btype"] } };
 export const stepsFor = (kind: FlowKind, j: Journey) => Object.keys(STEPS[j]).filter((k) => !NOT_FOR[kind]?.[j]?.includes(k));
 
 /** What a step can wait on. Conditions come in pairs: a visitor is one or the other. */
@@ -77,6 +77,7 @@ export function recipes(kind: FlowKind, j: Journey): { name: string; about: stri
     ? [f("Standard order", "Dish instructions, cutlery and a tip are offered; a note for the kitchen; both sides are told.", ["cart", "dishnotes", "tips", "cutlery", "contact", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Quickest order", "Nothing extra in the cart: the fewest steps to an order.", ["cart", "contact", "pay", "thanks", "tellme"]), f("Account first", "Guests sign in (or sign up) with a code before checkout.", ["cart", "dishnotes", "tips", "cutlery", "signin", "contact", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Kitchen notes only", "Dish instructions and a note for the kitchen, no tip or cutlery question.", ["cart", "dishnotes", "contact", "notes", "pay", "thanks", "tellme", "mailcust"])]
     : [f("Standard checkout", "Details, address, payment, and both sides are told.", ["cart", "contact", "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Guest checkout, quickest", "No account, no notes: the fewest steps to an order.", ["cart", "contact", "address", "pay", "thanks", "tellme"]),
        f("Account first", "Visitors who aren't signed in sign in before checkout.", ["cart", ["signin", "signedout"], "address", "notes", "pay", "thanks", "tellme", "mailcust"]), f("Verified orders", "The phone or email is proved before the order is taken, and left carts get a reminder.", ["cart", "contact", "verify", "address", "pay", "thanks", "tellme", "mailcust", "remind"])];
+  if (j === "account" && kind === "business") return [f("Client area", "A code to sign in, their name, their orders, and documents shared both ways.", ["askmail", "code", "profile", "orders", "docs"]), f("Orders only", "Customers sign in to see their orders; nothing is shared.", ["askmail", "code", "profile", "orders"])];
   if (j === "account") return [f("Standard account", "A code to sign in, a profile with saved addresses, and their orders.", ["askmail", "code", "profile", "addresses", "orders"]), f("Quick account", "One address only: the least to fill in.", ["askmail", "code", "profile", "orders"]), f("Full profile", "Also asks for the date of birth and gender.", ["askmail", "code", "profile", "addresses", "dob", "gender", "orders"])];
   if (j === "enquiry") return [f("Standard enquiry", "The form, the checks, and it reaches you.", ["form", "consent", "spam", "tellme", "thanks"]), f("With a note back", "The visitor also gets a thank-you by email.", ["form", "consent", "spam", "tellme", "thanks", "mailcust"])];
   return kind === "events"

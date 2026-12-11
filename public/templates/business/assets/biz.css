@@ -65,6 +65,8 @@ html[data-cards=accent] .card{border-top:3px solid var(--c1)}
 .links a{text-decoration:none;font-weight:500;font-size:15px;color:var(--soft);transition:color .2s;position:relative}.links a:hover,.links a[aria-current]{color:var(--text)}
 .links a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:-8px;height:2px;background:var(--c1)}
 .nav-cta{min-height:42px;padding:0 18px;font-size:14.5px}
+/* the client area's link in the menu (hidden until the site can sign customers in) */
+.nav-acct{font-size:14.5px;font-weight:600;text-decoration:none;color:var(--text);white-space:nowrap;padding:0 4px}.nav-acct:hover{color:var(--c1)}.nav-acct[hidden]{display:none}@media (max-width:980px){.nav-acct{display:none}}
 .burger{display:none;margin-left:auto;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;flex-direction:column;justify-content:center;align-items:center;gap:5px;cursor:pointer}
 .burger span{width:18px;height:2px;background:var(--text);transition:transform .25s}.burger[aria-expanded=true] span:first-child{transform:translateY(3.5px) rotate(45deg)}.burger[aria-expanded=true] span:last-child{transform:translateY(-3.5px) rotate(-45deg)}
 .mnav{display:none}

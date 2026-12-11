@@ -62,6 +62,12 @@ export const CFDB_TABLES: string[] = [
   // Role Management: what each role may do in a Studio or on a site's admin page (privs: JSON of switches; a role with no row has its standard privileges),
   // and whose each project is (a project with no row belongs to the Studio's Administrators).
   "create table if not exists role_mgmt (scope text not null, role text not null, privs text not null default '{}', updated_at text not null, updated_by text not null default '', primary key (scope, role))",
+  // A business's client area: what a signed-in customer and the business share with each other (a file kept in the
+  // site's files under clients/<id>/, or a link), each with its own thread of comments (cleaned rich text).
+  "create table if not exists client_docs (id integer primary key autoincrement, site text not null, ckey text not null, who text not null default 'customer', kind text not null default 'link', name text not null default '', url text not null default '', size integer not null default 0, order_no text not null default '', by_name text not null default '', at text not null)",
+  "create index if not exists client_docs_site on client_docs (site, ckey, id)",
+  "create table if not exists client_notes (id integer primary key autoincrement, site text not null, doc integer not null, who text not null default 'customer', by_name text not null default '', body text not null, at text not null)",
+  "create index if not exists client_notes_doc on client_notes (site, doc, id)",
   // A site's provider access: the Studio's own people on a website's admin page. They sign in like its other people, but
   // the site's own people never see them in Role Management (only the Studio's people do).
   "create table if not exists studio_access (scope text not null, email text not null, primary key (scope, email))",
@@ -109,7 +115,7 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 210;
+export const CFDB_VERSION = 211;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 
@@ -119,4 +125,4 @@ export const siteDbName = (site: string) => SITE_DB_PREFIX + site;
 export const siteDbBinding = (site: string) => "SITE_" + site.replace(/-/g, "_");
 /** The tables whose rows belong to one site, kept in its own database when it has one. (Sign-in, people, connections and
  *  the Studio's own records always stay in the main database.) Each with the column naming the site. */
-export const SITE_TABLES: Record<string, "site" | "scope"> = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site" };
+export const SITE_TABLES: Record<string, "site" | "scope"> = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site", client_docs: "site", client_notes: "site" };

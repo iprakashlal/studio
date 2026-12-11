@@ -29,8 +29,8 @@
       if (body.op === "get") return ok({ ok: true, name: "Proposal.txt", type: "text/plain", b64: btoa("A sample file.") });
       return ok({ ok: true, docs: demoDocs }); }
     if (path === "acct/save") { demoProfile = { name: body.name, phone: body.phone || "", email: body.email || "", addresses: body.addresses || [], dob: body.dob || "", gender: body.gender || "" }; return ok({ ok: true, profile: demoProfile }); }
-    const P = demoProfile || { name: "Asha Rao", phone: "+91 98765 43210", email: "asha@example.com", addresses: [{ label: "Home", line1: "12 MG Road", line2: "Camp", city: "Pune", pin: "411001", state: "Maharashtra" }] }, m = cfg.money || ((n) => String(n));
-    return ok({ ok: true, ...P, count: 2, points: 120, loyalty: { worth: 1, min: 50, maxPct: 50 }, orders: [
+    const P = demoProfile || { name: "Your Name", phone: "+91 98765 43210", email: "you@example.com", addresses: [{ label: "Home", line1: "12 MG Road", line2: "Camp", city: "Pune", pin: "411001", state: "Maharashtra" }] }, m = cfg.money || ((n) => String(n));
+    return ok({ ok: true, ...P, count: 2, points: cfg && cfg.kind === "business" ? 0 : 120, loyalty: cfg && cfg.kind === "business" ? null : { worth: 1, min: 50, maxPct: 50 }, orders: [
       { no: "SAMPLE-1002", at: new Date(Date.now() - 20 * 60000).toISOString(), total: m(640), status: "preparing", mode: cfg.kind === "store" ? "Shop order" : "Delivery", paid: true, pay: "Paid online", address: "12 MG Road, Pune", name: P.name, points: "Earned 32 points", items: it.map((x, i) => ({ n: x.n, q: i ? 1 : 2, i: x.i })), text: "" },
       { no: "SAMPLE-1001", at: new Date(Date.now() - 6 * day).toISOString(), total: m(420), status: "done", mode: cfg.kind === "store" ? "Shop order" : "Pick-up", paid: false, pay: "", address: "", name: P.name, points: "Earned 21 points", items: it.slice(0, 1).map((x) => ({ n: x.n, q: 1, i: x.i })), text: "" }] });
   }
@@ -216,7 +216,7 @@
     const d = data;
     if (!d) return `<div class="sa" role="status" aria-label="Loading your account"><i class="sa-sk t"></i><i class="sa-sk h"></i><i class="sa-sk"></i><i class="sa-sk"></i></div>`;
     if (d.error) return `<div class="sa"><p class="sa-bad" role="alert">${esc(d.error)}</p></div>`;
-    let live = d.orders.filter(active), past = d.orders.filter((o) => !active(o)), view = ui.view || (live.length ? "now" : ["orders", "profile"].includes(U().startView) ? U().startView : "orders"), T = (k, d) => String(U()[k] || "").trim() || d;
+    let live = d.orders.filter(active), past = d.orders.filter((o) => !active(o)), view = ui.view || (live.length ? "now" : ["orders", "profile"].concat(cfg.docs ? ["docs"] : []).includes(U().startView) ? U().startView : "orders"), T = (k, d) => String(U()[k] || "").trim() || d;
     const L = d.loyalty, worth = L && L.worth > 0 ? Math.round(d.points * L.worth * 100) / 100 : 0, m = cfg.money || ((n) => String(n));
     const tabs = [["now", T("tabNow", "Current order" + (live.length > 1 ? "s" : ""))], ["orders", T("tabOrders", "Order history")], ...(cfg.docs ? [["docs", T("tabDocs", "Documents")]] : []), ["profile", T("tabProfile", "Profile")]].filter((x) => !(x[0] === "now" && U().hideNow === true)), nm = String(d.name || "").trim();
     if (U().hideNow === true && view === "now") view = "orders";
@@ -240,7 +240,7 @@
   function ordPick(orders) {
     if (docOrd && !orders.some((o) => String(o.no) === docOrd)) docOrd = "";
     const opt = (v, main, sub) => `<button type="button" role="option" class="sa-pick-o" data-sa="ordset" data-v="${esc(v)}" aria-selected="${docOrd === v}"><span class="sa-pick-t"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${docOrd === v ? TICK : ""}</button>`;
-    return `<div class="sa-pick" data-sa-pick><span class="sa-pick-l" id="sa-pick-l">For order</span><button type="button" class="sa-btn sa-pick-b" id="sa-pick-b" data-sa="ordpick" aria-haspopup="listbox" aria-expanded="${docPick}" aria-labelledby="sa-pick-l sa-pick-b"><span>${esc(docOrd || "No particular order")}</span>${CHEV}</button>${docPick ? `<div class="sa-pick-list" role="listbox" aria-labelledby="sa-pick-l">${opt("", "No particular order", "")}${orders.map((o) => opt(String(o.no), String(o.no), [String(when(o.at)).split(",")[0], o.total].filter(Boolean).join(" · "))).join("")}</div>` : ""}</div>`;
+    return `<div class="sa-pick" data-sa-pick><span class="sa-pick-l" id="sa-pick-l">${esc(T2("docsFor", "For order"))}</span><button type="button" class="sa-btn sa-pick-b" id="sa-pick-b" data-sa="ordpick" aria-haspopup="listbox" aria-expanded="${docPick}" aria-labelledby="sa-pick-l sa-pick-b"><span>${esc(docOrd || "No particular order")}</span>${CHEV}</button>${docPick ? `<div class="sa-pick-list" role="listbox" aria-labelledby="sa-pick-l">${opt("", "No particular order", "")}${orders.map((o) => opt(String(o.no), String(o.no), [String(when(o.at)).split(",")[0], o.total].filter(Boolean).join(" · "))).join("")}</div>` : ""}</div>`;
   }
   /** Redraw around the order list (what was typed for a link is kept), then put the keyboard where it belongs. */
   function pickDraw(open) {
@@ -251,10 +251,10 @@
   function docsHTML() {
     if (!docs) { loadDocs(); return `<div role="status" aria-label="Loading your documents"><i class="sa-sk h"></i><i class="sa-sk"></i></div>`; }
     const orders = (data && data.orders) || [], L = docs.list || [];
-    const add = `<div class="sa-docadd"><div class="sa-docbtns"><label class="sa-btn sec">${docBusy === "file" ? "Uploading…" : "Upload a file"}<input type="file" data-sa-file hidden${docBusy ? " disabled" : ""}></label><button type="button" class="sa-btn sec" data-sa="doclink">${docAdd === "link" ? "Cancel" : "Share a link"}</button>${orders.length ? ordPick(orders) : ""}</div>
+    const add = `<div class="sa-docadd"><div class="sa-docbtns"><label class="sa-btn sec">${docBusy === "file" ? "Uploading…" : esc(T2("docsUpload", "Upload a file"))}<input type="file" data-sa-file hidden${docBusy ? " disabled" : ""}></label><button type="button" class="sa-btn sec" data-sa="doclink">${docAdd === "link" ? "Cancel" : esc(T2("docsLink", "Share a link"))}</button>${orders.length ? ordPick(orders) : ""}</div>
       ${docAdd === "link" ? `<div class="sa-doclink"><input id="sa-doc-url" type="url" inputmode="url" placeholder="https://drive.google.com/…" aria-label="Link" value="${esc(docDraft.url)}"><input id="sa-doc-name" type="text" placeholder="What it is (optional)" aria-label="Name" value="${esc(docDraft.name)}"><button type="button" class="sa-btn pri" data-sa="docsend"${docBusy ? " disabled" : ""}>${docBusy === "link" ? "Sharing…" : "Share"}</button></div>` : ""}
 
-      <p class="sa-soft">A PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB. For anything larger, share a link.</p>${docMsg ? `<p class="sa-bad" role="alert">${esc(docMsg)}</p>` : ""}</div>`;
+      <p class="sa-soft">${esc(T2("docsHint", "A PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB. For anything larger, share a link."))}</p>${docMsg ? `<p class="sa-bad" role="alert">${esc(docMsg)}</p>` : ""}</div>`;
     const item = (d) => { const mine = d.who === "customer", open = docOpen === d.id;
       return `<article class="sa-doc" data-who="${d.who}"><div class="sa-doch"><div><b>${d.kind === "link" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)}</a>` : esc(d.name)}</b><span>${mine ? "You" : esc(d.by || cfg.bizName || "The team")} · ${esc(dday(d.at))}${d.kind === "file" ? " · " + size(d.size) : " · link"}${d.order ? " · order " + esc(d.order) : ""}</span></div>
         <div class="sa-docacts">${d.kind === "file" ? `<button type="button" class="sa-link" data-sa="docget" data-v="${d.id}">${docBusy === "get" + d.id ? "…" : "Download"}</button>` : ""}<button type="button" class="sa-link" data-sa="docopen" data-v="${d.id}" aria-expanded="${open}">${d.notes.length ? d.notes.length + " comment" + (d.notes.length === 1 ? "" : "s") : "Comment"}</button>${mine ? `<button type="button" class="sa-link" data-sa="docdel" data-v="${d.id}">Remove</button>` : ""}</div></div>

@@ -79,7 +79,9 @@ export function siteFiles(template: TemplateDef, c: any, base: string, admin: st
   // The admin page is not blocked here on purpose: a search engine that may not
   // read a page can't see its "noindex", and keeps an address it found elsewhere listed. They say noindex themselves
   // (in the page, and as a header on hosts that read _headers), so they are dropped from search results instead.
-  const robots = ["User-agent: *", hidden ? "Disallow: /" : "Allow: /", ...(hidden ? [] : ["Disallow: /cms/"]), ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
+  // A site hidden from search engines is not blocked here either, for the same reason: its pages say "noindex", and a
+  // search engine has to be able to read them to drop the ones it already lists. It gets no sitemap.
+  const robots = ["User-agent: *", "Allow: /", "Disallow: /cms/", ...(list.length ? ["", "Sitemap: " + base + "sitemap.xml"] : []), ""].join("\n");
   const out = [{ path: "robots.txt", text: robots }];
   if (list.length) out.push({ path: "sitemap.xml", text: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${list.map((u) => `  <url><loc>${xml(u)}</loc><lastmod>${day}</lastmod></url>`).join("\n")}\n</urlset>\n` });
   return out;

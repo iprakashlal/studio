@@ -60,6 +60,29 @@ function HomeNumbers({ cf, account, kind, api }: { cf: { api: string; site: stri
   );
 }
 
+/** Google and other search engines: one switch for whether the site may be listed. Off, every page tells them
+ *  "noindex" (the same setting as Search & sharing → Hide this site from search engines), so the site drops out of
+ *  results as they next visit; on, it may be listed again. The site's own pages are read to say when a page still
+ *  carries the old answer from the last publish. */
+function SearchListing({ draft, viewUrl, hosted }: { draft: any; viewUrl?: string | null; hosted: boolean }) {
+  const [baked, setBaked] = useState<boolean | null>(null);
+  useEffect(() => { let live = true; if (!viewUrl) return;
+    fetch(new URL("index.html", new URL(viewUrl, location.href)).href, { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((t) => { if (live && t) setBaked(/<meta[^>]+name=["']robots["'][^>]+noindex/i.test(t)); }).catch(() => { /* another address: not readable from here */ });
+    return () => { live = false; }; }, [viewUrl]);
+  const o = { get listed() { return !draft?.seo?.noindex; }, set listed(v: boolean) { draft.seo = { ...(draft.seo || {}), noindex: !v }; } };
+  const on = o.listed;
+  return (
+    <section className="card flex min-w-0 flex-col gap-3 p-4 sm:p-5" aria-label="Google and search engines" data-home-search>
+      <div><h3 className="text-[15px] font-extrabold">Google and search engines</h3><p className="mt-0.5 text-[12.5px] text-ink-400">Whether your site may be found in search results.</p></div>
+      <FieldView f={{ t: "toggle", path: "listed", label: "Show this site in search results" } as any} obj={o} base="home-search" />
+      <p className={`text-[12.5px] ${on ? "text-ink-400" : "text-amber-200"}`} role="status">{on
+        ? "On: Google and others may read and list your pages."
+        : "Paused: every page asks search engines not to list it. Pages already listed drop out as Google next visits them, usually within days to a few weeks. Your site stays open to anyone with the link."}</p>
+      {on && baked === true && <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-100" role="note">The pages now online were published while this was paused, and still say so. {hosted ? "Publish the site once more for the switch to take effect." : "Save & publish for the switch to take effect."}</p>}
+    </section>
+  );
+}
+
 export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour = true, cf, account }: { /** The site's database on Cloudflare, when it has one: its last 7 days are shown. */ cf?: { api: string; site: string } | null; /** The Studio only: the hosting account the numbers are read through. */ account?: string; tpl: TemplateDef; draft: any; api: HomeApi; name: string; /** "saved": the Studio's project editor (saved in the Studio, published from its tools). */ state: "dirty" | "draft" | "live" | "saved"; /** The live site ("./" beside a site's own admin); null: no such row. */ viewUrl?: string | null; /** Offer the site admin's quick tour. */ tour?: boolean }) {
   const ids = new Set(api.nav.map((n) => n.id)), inMenu = new Set(api.nav.flatMap((n) => n.from)), words = firstWords(tpl, draft, inMenu);
   const h = new Date().getHours(), hello = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -119,6 +142,7 @@ export function AdminHome({ tpl, draft, api, name, state, viewUrl = "./", tour =
               </li>
             ))}</ul>
           </>)}
+          {inMenu.has("seo") && <SearchListing draft={draft} viewUrl={viewUrl} hosted={!!cf} />}
           {box("Quick jobs", "", <ul className="-mx-2.5 flex flex-col">
             {look && row("look", "theme", "Change the look", "Theme, colours and layout", () => api.go(look.id))}
             {row("find", "search", "Find any setting", "Type a word, like “phone” or “logo”", openPalette, PALETTE_KEYS)}

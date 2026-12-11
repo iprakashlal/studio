@@ -101,7 +101,16 @@
 .sa-chip{justify-self:end;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--sa-tint);color:var(--sa-acc);white-space:nowrap}.sa-chip[data-s=done]{background:rgba(30,122,70,.14);color:#1e7a46}.sa-chip[data-s=cancelled]{background:rgba(179,38,30,.12);color:#b3261e}
 .sa-more{padding:2px 16px 16px;display:grid;gap:12px}.sa-lines{margin:0;padding:0;list-style:none;display:grid;gap:8px}.sa-lines li{display:grid;grid-template-columns:auto 1fr auto;gap:11px;align-items:center;font-size:14px}
 .sa-lines img,.sa-lines i{width:40px;height:40px;border-radius:calc(var(--sa-r)*.4 + 3px);object-fit:cover;background:var(--sa-tint)}.sa-more pre{margin:0;white-space:pre-wrap;font:inherit;font-size:13px;color:var(--soft,#6b665d)}
-.sa-docs{display:grid;gap:12px}.sa-docadd{display:grid;gap:8px;padding:14px;border:1.5px dashed var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px)}.sa-docbtns,.sa-doclink{display:flex;gap:8px;flex-wrap:wrap}.sa-doclink input{flex:1 1 180px;min-width:0}.sa-docord{display:flex;gap:8px;align-items:center;font-size:13.5px}
+.sa-docs{display:grid;gap:12px}.sa-docadd{display:grid;gap:8px;padding:14px;border:1.5px dashed var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px)}.sa-docbtns,.sa-doclink{display:flex;gap:8px;flex-wrap:wrap}.sa-docbtns{align-items:center}.sa-doclink{align-items:stretch}
+.sa-doclink input{flex:1 1 180px;min-width:0;box-sizing:border-box;border:1.5px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:calc(var(--sa-r)*.7 + 2px);padding:10px 14px;font:inherit;font-size:15px;min-height:46px;transition:border-color .15s,box-shadow .15s}.sa-doclink input::placeholder{color:inherit;opacity:.5}.sa-doclink input:focus{outline:0;border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}.sa-doclink .sa-btn.pri{padding:10px 22px}
+.sa-doc b a{color:inherit;text-underline-offset:3px}
+.sa-pick{position:relative;display:inline-flex;align-items:center;gap:8px;margin-left:auto;max-width:100%}.sa-pick-l{font-size:13px;font-weight:600;opacity:.7;white-space:nowrap}
+.sa-pick-b{min-width:0;max-width:100%;padding-right:12px}.sa-pick-b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sa-pick-b svg{flex:none;transition:transform .15s}.sa-pick-b[aria-expanded=true]{border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}.sa-pick-b[aria-expanded=true] svg{transform:rotate(180deg)}
+.sa-pick-list{position:absolute;z-index:5;top:calc(100% + 6px);right:0;min-width:max(100%,230px);max-width:min(320px,86vw);max-height:264px;overflow:auto;display:grid;gap:2px;padding:6px;background:var(--surface,#fff);color:inherit;border:1.5px solid var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px);box-shadow:0 14px 34px rgba(0,0,0,.22);animation:sa-pick .14s ease-out}
+@keyframes sa-pick{from{opacity:0;transform:translateY(-4px)}}@media (prefers-reduced-motion:reduce){.sa-pick-list{animation:none}.sa-pick-b svg{transition:none}}
+.sa-pick-o{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;font-size:14px;padding:9px 11px;border-radius:calc(var(--sa-r)*.45 + 2px);cursor:pointer}.sa-pick-o:hover,.sa-pick-o:focus-visible{background:var(--sa-tint);outline:0}.sa-pick-o:focus-visible{box-shadow:inset 0 0 0 2px var(--sa-acc)}
+.sa-pick-t{display:grid;gap:1px;min-width:0;flex:1}.sa-pick-t b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sa-pick-t small{font-size:12px;opacity:.65}.sa-pick-o svg{width:16px;height:16px;flex:none;color:var(--sa-acc)}.sa-pick-o[aria-selected=true] b{color:var(--sa-acc)}
+@media (max-width:520px){.sa-pick{margin-left:0;width:100%}.sa-pick-b{flex:1;justify-content:space-between}.sa-pick-list{left:0;right:auto;min-width:100%}}
 .sa-doc{border:1px solid var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px);padding:12px 14px;display:grid;gap:10px}.sa-doc[data-who=business]{border-left:3px solid var(--sa-acc)}.sa-doch{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.sa-doch b{display:block;overflow-wrap:anywhere}.sa-doch span{font-size:12.5px;opacity:.7}.sa-docacts{display:flex;gap:12px;flex-wrap:wrap}
 .sa-notes{display:grid;gap:8px;border-top:1px solid var(--line,#ddd);padding-top:10px}.sa-note{padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.09)}.sa-note[data-who=customer]{margin-left:18px}.sa-note>span{font-size:12px;opacity:.7}.sa-rich{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.sa-rich p,.sa-rich ul,.sa-rich ol,.sa-rich blockquote,.sa-rich h3,.sa-rich h4{margin:4px 0}.sa-rich ul,.sa-rich ol{padding-left:20px}.sa-rich blockquote{border-left:3px solid var(--line,#ccc);padding-left:10px;opacity:.85}.sa-rich a{text-decoration:underline}
 .sa-ed{border:1.5px solid var(--line,#ddd);border-radius:10px;overflow:hidden}.sa-edbar{display:flex;flex-wrap:wrap;gap:2px;padding:4px;border-bottom:1px solid var(--line,#ddd);background:rgba(127,127,127,.06)}.sa-edbar button{border:0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;min-width:30px;height:30px;border-radius:6px;cursor:pointer}.sa-edbar button:hover{background:rgba(127,127,127,.16)}.sa-edbox{min-height:70px;padding:9px 11px;font-size:14px;line-height:1.5;outline:none}.sa-edbox:empty::before{content:attr(data-ph);opacity:.5}
@@ -220,17 +229,30 @@
   }
   /* ---- Documents (a business's client area, cfg.docs): what the customer and the business share with each other. A file
      (up to 10 MB) or a link; each has its own comments, written with simple formatting. The database keeps and cleans it all. ---- */
-  let docs = null, docBusy = "", docMsg = "", docOpen = 0, docAdd = "";
+  let docs = null, docBusy = "", docMsg = "", docOpen = 0, docAdd = "", docOrd = "", docPick = false, docDraft = { url: "", name: "" };
   const dday = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return ""; } };
   const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
   const FMT = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["underline", "U", "Underline"], ["strikeThrough", "S", "Strike through"], ["insertUnorderedList", "•", "Bulleted list"], ["insertOrderedList", "1.", "Numbered list"], ["h3", "H", "Heading"], ["blockquote", "❝", "Quote"], ["link", "🔗", "Link"], ["removeFormat", "✕", "Clear formatting"]];
   const editor = (id, ph) => `<div class="sa-ed"><div class="sa-edbar" role="toolbar" aria-label="Formatting">${FMT.map(([c, t, l]) => `<button type="button" data-sa="fmt" data-v="${c}:${id}" title="${l}" aria-label="${l}">${t}</button>`).join("")}</div><div class="sa-edbox" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(ph)}" data-ph="${esc(ph)}"></div></div>`;
+  const CHEV = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`, TICK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+  /** Which order a file or link is for: a pill that opens the list of this customer's orders (number, date, total). */
+  function ordPick(orders) {
+    if (docOrd && !orders.some((o) => String(o.no) === docOrd)) docOrd = "";
+    const opt = (v, main, sub) => `<button type="button" role="option" class="sa-pick-o" data-sa="ordset" data-v="${esc(v)}" aria-selected="${docOrd === v}"><span class="sa-pick-t"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${docOrd === v ? TICK : ""}</button>`;
+    return `<div class="sa-pick" data-sa-pick><span class="sa-pick-l" id="sa-pick-l">For order</span><button type="button" class="sa-btn sa-pick-b" id="sa-pick-b" data-sa="ordpick" aria-haspopup="listbox" aria-expanded="${docPick}" aria-labelledby="sa-pick-l sa-pick-b"><span>${esc(docOrd || "No particular order")}</span>${CHEV}</button>${docPick ? `<div class="sa-pick-list" role="listbox" aria-labelledby="sa-pick-l">${opt("", "No particular order", "")}${orders.map((o) => opt(String(o.no), String(o.no), [String(when(o.at)).split(",")[0], o.total].filter(Boolean).join(" · "))).join("")}</div>` : ""}</div>`;
+  }
+  /** Redraw around the order list (what was typed for a link is kept), then put the keyboard where it belongs. */
+  function pickDraw(open) {
+    const u = document.getElementById("sa-doc-url"), n = document.getElementById("sa-doc-name"); if (u) docDraft = { url: u.value, name: n ? n.value : "" };
+    docPick = open; draw();
+    const el = open ? document.querySelector(".sa-pick-o[aria-selected=true]") || document.querySelector(".sa-pick-o") : document.getElementById("sa-pick-b"); if (el) el.focus();
+  }
   function docsHTML() {
     if (!docs) { loadDocs(); return `<div role="status" aria-label="Loading your documents"><i class="sa-sk h"></i><i class="sa-sk"></i></div>`; }
     const orders = (data && data.orders) || [], L = docs.list || [];
-    const add = `<div class="sa-docadd"><div class="sa-docbtns"><label class="sa-btn sec">${docBusy === "file" ? "Uploading…" : "Upload a file"}<input type="file" data-sa-file hidden${docBusy ? " disabled" : ""}></label><button type="button" class="sa-btn sec" data-sa="doclink">${docAdd === "link" ? "Cancel" : "Share a link"}</button></div>
-      ${docAdd === "link" ? `<div class="sa-doclink"><input id="sa-doc-url" type="url" inputmode="url" placeholder="https://drive.google.com/…" aria-label="Link"><input id="sa-doc-name" type="text" placeholder="What it is (optional)" aria-label="Name"><button type="button" class="sa-btn" data-sa="docsend"${docBusy ? " disabled" : ""}>${docBusy === "link" ? "Sharing…" : "Share"}</button></div>` : ""}
-      ${orders.length ? `<label class="sa-docord">For order <select id="sa-doc-order"><option value="">No particular order</option>${orders.map((o) => `<option value="${esc(o.no)}">${esc(o.no)}</option>`).join("")}</select></label>` : ""}
+    const add = `<div class="sa-docadd"><div class="sa-docbtns"><label class="sa-btn sec">${docBusy === "file" ? "Uploading…" : "Upload a file"}<input type="file" data-sa-file hidden${docBusy ? " disabled" : ""}></label><button type="button" class="sa-btn sec" data-sa="doclink">${docAdd === "link" ? "Cancel" : "Share a link"}</button>${orders.length ? ordPick(orders) : ""}</div>
+      ${docAdd === "link" ? `<div class="sa-doclink"><input id="sa-doc-url" type="url" inputmode="url" placeholder="https://drive.google.com/…" aria-label="Link" value="${esc(docDraft.url)}"><input id="sa-doc-name" type="text" placeholder="What it is (optional)" aria-label="Name" value="${esc(docDraft.name)}"><button type="button" class="sa-btn pri" data-sa="docsend"${docBusy ? " disabled" : ""}>${docBusy === "link" ? "Sharing…" : "Share"}</button></div>` : ""}
+
       <p class="sa-soft">A PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB. For anything larger, share a link.</p>${docMsg ? `<p class="sa-bad" role="alert">${esc(docMsg)}</p>` : ""}</div>`;
     const item = (d) => { const mine = d.who === "customer", open = docOpen === d.id;
       return `<article class="sa-doc" data-who="${d.who}"><div class="sa-doch"><div><b>${d.kind === "link" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)}</a>` : esc(d.name)}</b><span>${mine ? "You" : esc(d.by || cfg.bizName || "The team")} · ${esc(dday(d.at))}${d.kind === "file" ? " · " + size(d.size) : " · link"}${d.order ? " · order " + esc(d.order) : ""}</span></div>
@@ -248,7 +270,14 @@
     } catch (e) { docMsg = "Couldn't reach us just now. Check your connection."; docBusy = ""; draw(); return null; }
   }
   function loadDocs() { if (docBusy === "list") return; docBusy = "list"; post("acct/docs", { key: me.key, pass: me.pass, op: "list" }).then((r) => r.json().then((j) => ({ r, j }))).then(({ r, j }) => { docBusy = ""; docs = r.ok && j && j.docs ? { list: j.docs } : { list: [] }; if (!r.ok) docMsg = (j && j.error) || "Couldn't load your documents."; draw(); }).catch(() => { docBusy = ""; docs = { list: [] }; docMsg = "Couldn't reach us just now."; draw(); }); }
-  const docOrder = () => String((document.getElementById("sa-doc-order") || {}).value || "");
+  const docOrder = () => docOrd;
+  // The order list: arrows move, Escape or a click elsewhere closes it (before Escape reaches the account window).
+  document.addEventListener("keydown", (e) => { if (!docPick) return; const L = [].slice.call(document.querySelectorAll(".sa-pick-o")), i = L.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); return pickDraw(false); }
+    if (e.key === "Tab") { docPick = false; return draw(); }
+    const to = e.key === "ArrowDown" ? Math.min(L.length - 1, i + 1) : e.key === "ArrowUp" ? Math.max(0, i - 1) : e.key === "Home" ? 0 : e.key === "End" ? L.length - 1 : -1;
+    if (to >= 0 && L[to]) { e.preventDefault(); L[to].focus(); } }, true);
+  document.addEventListener("click", (e) => { if (docPick && !(e.target.closest && e.target.closest("[data-sa-pick]"))) { if (e.target.closest && e.target.closest("[data-sa]")) { docPick = false; return; } e.preventDefault(); e.stopPropagation(); pickDraw(false); } }, true);
   document.addEventListener("change", (e) => { const inp = e.target; if (!inp || !inp.matches || !inp.matches("[data-sa-file]") || !me) return; const f = inp.files && inp.files[0]; if (!f) return;
     if (f.size > 10 * 1024 * 1024) { docMsg = "That file is over 10 MB. Share a link to it instead."; return draw(); }
     const order = docOrder(), rd = new FileReader(); rd.onload = () => { const s = String(rd.result || ""); docCall({ op: "add", kind: "file", name: f.name, b64: s.slice(s.indexOf(",") + 1), order }, "file"); }; rd.onerror = () => { docMsg = "That file couldn't be read."; draw(); }; rd.readAsDataURL(f); });
@@ -337,8 +366,10 @@ ${B.inv && B.inv.terms ? `<h2>Terms</h2><p class="note" style="margin-top:4px">$
       ui.busy = false; return draw();
     }
     if (a === "fmt") return fmt(v);
-    if (a === "doclink") { docAdd = docAdd === "link" ? "" : "link"; docMsg = ""; return draw(); }
-    if (a === "docsend") { const url = String((document.getElementById("sa-doc-url") || {}).value || "").trim(), name = String((document.getElementById("sa-doc-name") || {}).value || "").trim(); if (!/^https?:\/\//i.test(url)) { docMsg = "Paste a link that starts with https://"; return draw(); } const j = await docCall({ op: "add", kind: "link", url, name, order: docOrder() }, "link"); if (j) { docAdd = ""; draw(); } return; }
+    if (a === "ordpick") return pickDraw(!docPick);
+    if (a === "ordset") { docOrd = String(v || ""); return pickDraw(false); }
+    if (a === "doclink") { docAdd = docAdd === "link" ? "" : "link"; docMsg = ""; docDraft = { url: "", name: "" }; return draw(); }
+    if (a === "docsend") { const url = String((document.getElementById("sa-doc-url") || {}).value || "").trim(), name = String((document.getElementById("sa-doc-name") || {}).value || "").trim(); docDraft = { url, name }; if (!/^https?:\/\//i.test(url)) { docMsg = "Paste a link that starts with https://"; return draw(); } const j = await docCall({ op: "add", kind: "link", url, name, order: docOrder() }, "link"); if (j) { docAdd = ""; docDraft = { url: "", name: "" }; draw(); } return; }
     if (a === "docopen") { docOpen = docOpen === +v ? 0 : +v; return draw(); }
     if (a === "docnote") { const box = document.getElementById("sa-note-" + v), body = box ? box.innerHTML : ""; if (!box || !box.textContent.trim()) { docMsg = "Write a comment first."; return draw(); } await docCall({ op: "note", doc: +v, body }, "note" + v); return; }
     if (a === "docdel") { await docCall({ op: "remove", doc: +v }, "del" + v); return; }
@@ -388,13 +419,13 @@ ${B.inv && B.inv.terms ? `<h2>Terms</h2><p class="note" style="margin-top:4px">$
   function open(view) {
     if (!cfg || !can) return; style();
     if (!modal) { modal = document.createElement("div"); modal.className = "sa-back"; modal.setAttribute("data-panel", pickOf(U().panel, ["right", "left", "sheet", "full"])); modal.innerHTML = `<aside class="sa-drawer sa-ui"${looks()} role="dialog" aria-modal="true" aria-label="My account"><div class="sa-head"><span class="sa-title">My account</span><button type="button" class="sa-x" data-sa="close" aria-label="Close">×</button></div><div class="sa-body"></div></aside>`;
-      modal.addEventListener("mousedown", (e) => { if (e.target === modal) shut(); }); document.body.appendChild(modal);
+      modal.addEventListener("mousedown", (e) => { if (e.target !== modal) return; if (docPick) return pickDraw(false); shut(); }); document.body.appendChild(modal);
       clearInterval(timer); timer = setInterval(() => { if (modal && me && data && !data.error && data.orders.some(active)) load(true); }, 20000); }
     ui.msg = ""; ui.saved = ""; ui.view = typeof view === "string" ? view : ""; draw(); if (me) load(); else { const f = document.getElementById("sa-val"); if (f) f.focus(); }
   }
   function shut() { clearInterval(timer); if (modal) { modal.remove(); modal = null; } if (asked()) try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* the address stays */ } }
   addEventListener("hashchange", () => { if (asked() && cfg && can && !modal) open(); });
-  function out() { me = null; demoMe = null; data = null; prof = null; ui.addrs = null; docs = null; docOpen = 0; docAdd = ""; docMsg = ""; try { localStorage.removeItem(key()); localStorage.removeItem(key() + ":p"); } catch (e) { /* private window */ } shut(); changed(); draw(); }
+  function out() { me = null; demoMe = null; data = null; prof = null; ui.addrs = null; docs = null; docOpen = 0; docAdd = ""; docMsg = ""; docOrd = ""; docPick = false; docDraft = { url: "", name: "" }; try { localStorage.removeItem(key()); localStorage.removeItem(key() + ":p"); } catch (e) { /* private window */ } shut(); changed(); draw(); }
 
   window.SiteAcct = {
     /** { api, site, kind ("restaurant" | "store"), acct (from the database's "what can this site do"), addresses (several can be kept),

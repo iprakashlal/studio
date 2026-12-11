@@ -9,7 +9,7 @@ const sel = (a: Axis): Field => ({ t: "select", path: "theme." + a.key, label: a
 /** Brand & theme → Colours: one colour for all the site's words, the menu bar's own colour (assets/natural.js paints it), and the page pattern's own colour and strength (dots, grids, lines and the hand-drawn craft
  *  patterns alike); empty keeps the theme's. Read by assets/natural.js through html[data-pattern-color|alpha]. */
 export const PATTERN_COLOUR_FIELDS: Field[] = [
-  { t: "note", text: "Finishing touches. Leave any of these empty to keep the theme's own. The words on the menu bar and on buttons turn light or dark by themselves. Border beside a button colour adds or removes its outline." },
+  { t: "note", text: "Finishing touches. Leave any of these empty to keep the theme's own. The words on the menu bar and on buttons turn light or dark by themselves. Border beside a button colour adds or removes its outline. Words and borders that would not show on the colour behind them (light on light, dark on dark) turn to the theme's dark or light colour by themselves on the site." },
   { t: "grid", cols: 2, fields: [
     { t: "color", path: "theme.fontColor", label: "All text" },
     { t: "color", path: "theme.headerBg", label: "Menu bar" },

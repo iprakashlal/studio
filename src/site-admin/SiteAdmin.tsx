@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { partOff } from "../lib/projdefaults";
 import { useEqualButtons } from "../lib/equalButtons";
 import { BusyOverlay, ProjectMark } from "../ui/BusyOverlay";
 import { setSiteDrawDb } from "../lib/designapi";
@@ -458,7 +459,7 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
   const extrasAll = useMemo(() => [
     // Analytics: this site's visits, what visitors did and what it led to, with reports to download (built-in, no cookies).
     { id: "analytics", label: "Analytics", group: "Insights", desc: tpl.id === "store" ? "Visits, time on the site, products seen and added to the cart, orders, revenue and conversion; with reports to download." : tpl.id === "restaurant" ? "Visits, dishes seen, orders, revenue, calls and WhatsApp; with reports to download." : tpl.id === "events" ? "Visits, registrations and where visitors come from; with reports to download." : tpl.id === "portfolio" ? "Who looks at your work, for how long, and who gets in touch; with reports to download." : "Visits, leads (enquiries, calls, WhatsApp), products viewed and where visitors come from; with reports to download.",
-      render: () => <SiteAnalytics cf={(hosted && "api" in hosted ? hosted : people) || null} account={undefined} name={info.name} url={location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "")} kind={tpl.id} /> },
+      render: () => <SiteAnalytics cf={(hosted && "api" in hosted ? hosted : people) || null} account={undefined} name={info.name} url={location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "")} kind={tpl.id} reports={!partOff(draft, "x-reports")} /> },
     ...(tpl.id === "business" || tpl.id === "restaurant" || tpl.id === "events" ? [
       { id: "enquiries", label: tpl.id === "events" ? "Registrations & messages" : "Enquiries", group: "Forms & records", desc: tpl.id === "events" ? "Every registration for the event (with its number, what was chosen and the total), and the messages sent through the contact form." : tpl.id === "restaurant" ? "Table-booking and event requests sent through your website's form." : "Messages sent through your website's enquiry form.", render: () => <EnquiriesPanel cfg={hosted && "api" in hosted ? null : enquiriesCfg(saved, hosted)} cf={hosted && "api" in hosted ? hosted : undefined} hosted={!!hosted} email={saved?.contact?.email} form={saved?.contact?.form} ghToken={ghToken} only="enquiries" /> },
     ] : []),
@@ -508,9 +509,9 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
     { id: "publish", label: "Save & publish", hint: "Makes your changes live", run: c("publish") },
     { id: "view", label: "View site", hint: "Opens the live site in a new tab", run: c("view") },
     { id: "preview", label: "Show or hide the preview", hint: "The live preview beside the editor", run: c("preview") },
-    { id: "maintenance", label: "Maintenance mode: switch on or off", hint: "Visitors see a maintenance page instead of the site, once published", run: c("maintenance") },
+    ...(partOff(draft, "x-maintenance") ? [] : [{ id: "maintenance", label: "Maintenance mode: switch on or off", hint: "Visitors see a maintenance page instead of the site, once published", run: c("maintenance") }]),
     { id: "tour", label: "Play the quick tour", hint: "A look around the admin", run: c("tour") },
-  ]; }, []);
+  ]; },[draft ? partOff(draft, "x-maintenance") : false]);
   // The unsaved-changes bar names what changed: the content as it was when last clean (after the editor has filled in any
   // newer keys), compared with now.
   const clean = useRef<any>(null);

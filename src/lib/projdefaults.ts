@@ -300,7 +300,36 @@ export const PKGS: { id: Pkg; label: string; has: string }[] = [
 ];
 const RANK: Record<string, number> = { basic: 1, pro: 2, ultimate: 3 };
 /** Sections that aren't in a template's own list but have a place in the admin page's menu: [id, label, group]. */
-export const ADMIN_EXTRAS: [string, string, string][] = [["analytics", "Analytics", "Insights"], ["enquiries", "Enquiries", "Forms & records"], ["warranty-records", "Warranty records", "Forms & records"], ["orders", "Orders", "Shop"], ["customers", "Customers", "Shop"], ["customer-data", "Customer Data", "Forms & records"]];
+export const ADMIN_EXTRAS: [string, string, string][] = [["analytics", "Analytics", "Insights"], ["enquiries", "Enquiries", "Forms & records"], ["warranty-records", "Warranty records", "Forms & records"], ["orders", "Orders", "Shop"], ["customers", "Customers", "Shop"], ["customer-data", "Customer Data", "Forms & records"],
+  ["client-docs", "Client Document Sharing", "Forms & records"], ["people", "Team Roles & Permissions", "Settings"], ["backup", "Backup & Restore", "Settings"]];
+/** Features that are a part of a section rather than a whole one (a card, a tab, a button), each with a key of its own
+ *  ("x-…") in content.cms.hide. cards: [section id or "*", the card's title]; the site's admin leaves those cards out.
+ *  The others are checked where they are drawn (see partOff). */
+export const ADMIN_PARTS: { id: string; label: string; group: string; what: string; cards?: [string, RegExp][]; kinds?: string[] }[] = [
+  { id: "x-maintenance", label: "Maintenance Mode", group: "Site management", what: "Switch the site to a maintenance page, with its wording and who is let through.", cards: [["cms", /^Maintenance mode$/]] },
+  { id: "x-admin-url", label: "Custom Admin URL", group: "Site management", what: "Choose the address of the site's own admin page.", cards: [["cms", /^Admin page address$/]] },
+  { id: "x-admin-theme", label: "Admin Theme Customization", group: "Site management", what: "The admin page's own colours and look.", cards: [["cms", /^Editor colours$/]] },
+  { id: "x-spam", label: "Spam Protection", group: "Site management", what: "The checks that keep automated submissions out of the site's forms.", cards: [["legal", /^Spam protection$/]] },
+  { id: "x-a11y", label: "Accessibility Audit", group: "Site management", what: "Checks the page shown in the preview for accessibility problems.", cards: [["legal", /^Accessibility check$/]] },
+  { id: "x-section-adv", label: "Advanced Section Styling", group: "Design", what: "Each section's alignment, shape, design, background and text colours.", cards: [["*", /^(Advanced section customization|Background & text|Alignment|Shape, design & colours)/]] },
+  { id: "x-festival-dates", label: "Custom Festival Calendar", group: "Design", what: "The owner's own occasions and dates for the festival overlay.", cards: [["festival", /^Your own occasions$/]] },
+  { id: "x-add-component", label: "Component Library", group: "Design", what: "“Add a component”: adding sections and blocks to a page from the list." },
+  { id: "x-reports", label: "Analytics Reports & Export", group: "Insights", what: "The Reports & downloads tab of Analytics (PDF, Excel and CSV).", kinds: ["store", "restaurant", "business", "events"] },
+  { id: "x-photos", label: "Stock Photo Library", group: "Studio services", what: "Real photos found for the site's empty picture slots (Design → Theme → Photos, in the Studio)." },
+  { id: "x-brandkit", label: "Brand Kit", group: "Studio services", what: "A visiting card, QR standee, pamphlet and festival posts drawn from the site's theme and logo." },
+  { id: "x-github", label: "GitHub Publishing", group: "Studio services", what: "A copy of the site published on GitHub Pages." },
+  { id: "x-zip", label: "Site Export & Import (ZIP)", group: "Studio services", what: "The whole site as a ZIP file, and a ZIP loaded back into the project." },
+  { id: "x-domain", label: "Custom Domain", group: "Site management", what: "A self-edit customer connects their own domain from their tracking page." },
+];
+/** The professional name of a feature that is a whole section, where it differs from the section's name in the menu. */
+export const FEATURE_NAME: Record<string, string> = { languages: "Multilingual Website", "static-pages": "Custom Pages", clientarea: "Client Portal & Customer Login", selling: "Online Store (Ecommerce)", payments: "Online Payments" };
+/** Whether a part is left out of this site's admin page (content.cms.hide). */
+export const partOff = (c: any, id: string): boolean => Array.isArray(c?.cms?.hide) && c.cms.hide.includes(id);
+/** The cards a site's admin page leaves out because their feature isn't in its package. */
+export function cardOff(c: any, cat: string, title: string): boolean {
+  const hide: string[] = Array.isArray(c?.cms?.hide) ? c.cms.hide : []; if (!hide.length) return false;
+  return ADMIN_PARTS.some((p) => hide.includes(p.id) && (p.cards || []).some(([k, re]) => (k === "*" || k === cat) && re.test(title)));
+}
 /** What is off unless given (content.cms.allow): [id, label, what it does]. */
 export const ADMIN_ALLOW: [string, string, string][] = [
   ["customEngine", "Custom engine for translations", "Lets the site's owner choose “Custom engine” under Languages → Translate with."],
@@ -310,14 +339,16 @@ export const ADMIN_ALLOW: [string, string, string][] = [
 /** The features a site's admin page can show for a website type: [id, label, group]. With a site's content, the ones that site has. */
 export function adminFeatures(kind: string, root?: any): [string, string, string][] {
   const S = TEMPLATES[kind]?.schema || [];
-  return [...S.filter((c) => (!root || !c.showIf || c.showIf(root)) && !c.siteIf).map((c) => [c.id, c.site?.label || c.label, c.site?.group || c.group] as [string, string, string]),
-    ...ADMIN_EXTRAS.filter(([id]) => (id === "customer-data" ? kind === "store" || kind === "restaurant" : id === "orders" || id === "customers" ? kind === "store" : id === "enquiries" ? kind === "business" || kind === "restaurant" || kind === "events" : id === "warranty-records" ? kind !== "portfolio" && kind !== "restaurant" && kind !== "events" : kind !== "portfolio"))];
+  return [...S.filter((c) => (!root || !c.showIf || c.showIf(root)) && !c.siteIf).map((c) => [c.id, FEATURE_NAME[c.id] || c.site?.label || c.label, c.site?.group || c.group] as [string, string, string]),
+    // parts of sections: those whose card this website type has, and the ones checked where they are drawn
+    ...ADMIN_PARTS.filter((p) => (!p.kinds || p.kinds.includes(kind)) && (!p.cards || p.cards.some(([k, re]) => S.some((c) => (k === "*" || c.id === k) && c.cards.some((d) => re.test(d.title)))))).map((p) => [p.id, p.label, p.group] as [string, string, string]),
+    ...ADMIN_EXTRAS.filter(([id]) => (id === "client-docs" ? kind === "business" : id === "people" ? true : id === "backup" ? kind !== "portfolio" : id === "customer-data" ? kind === "store" || kind === "restaurant" : id === "orders" || id === "customers" ? kind === "store" : id === "enquiries" ? kind === "business" || kind === "restaurant" || kind === "events" : id === "warranty-records" ? kind !== "portfolio" && kind !== "restaurant" && kind !== "events" : kind !== "portfolio"))];
 }
 /** The smallest package a feature comes with ("off": in none). Menu sections start in Basic; the extras start in none. */
 /** The standard package of each feature, until the Studio chooses (Settings › Project defaults › Site admin Features):
  *  the essentials in Basic, features that grow a site in Pro, advanced selling, data and code in Ultimate. */
-const STD_PRO = new Set(["pageDna", "menu", "video", "wall", "static-pages", "languages", "analytics", "festival", "enquiries", "linkedin", "gst", "coupons", "users", "warranty", "customers", "testimonials", "offers", "press", "clients", "work", "process", "pricing", "team", "stats", "chef", "events"]);
-const STD_ULT = new Set(["feeds", "features", "customer-data", "warranty-records", "ordering", "selling", "customEngine"]);
+const STD_PRO = new Set(["x-photos", "x-brandkit", "x-admin-url", "x-admin-theme", "x-a11y", "x-festival-dates", "x-add-component", "x-domain", "people", "backup", "pageDna", "menu", "video", "wall", "static-pages", "languages", "analytics", "festival", "enquiries", "linkedin", "gst", "coupons", "users", "warranty", "customers", "testimonials", "offers", "press", "clients", "work", "process", "pricing", "team", "stats", "chef", "events"]);
+const STD_ULT = new Set(["x-github", "x-zip", "x-section-adv", "x-reports", "clientarea", "client-docs", "feeds", "features", "customer-data", "warranty-records", "ordering", "selling", "customEngine"]);
 export function stdTier(kind: string, id: string): Pkg | "off" {
   if (id === "code") return "off";
   if (id === "payments") return kind === "business" ? "ultimate" : kind === "events" ? "pro" : "basic";

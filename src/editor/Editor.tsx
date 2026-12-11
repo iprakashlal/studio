@@ -11,7 +11,7 @@ import { Ctx, FieldView, openListItem, type EditorCtx } from "./fields";
 import { locateField } from "./locate";
 import { NavDrawer } from "./NavDrawer";
 import { DefaultsLock, Locked } from "./DefaultsLock";
-import { cardSections, following, ownsOf, splitFields } from "../lib/projdefaults";
+import { cardOff, cardSections, following, ownsOf, partOff, splitFields } from "../lib/projdefaults";
 import { studioHidden } from "../lib/features";
 import { applyMenu, type MenuCfg, type MenuItem } from "../lib/menus";
 
@@ -281,7 +281,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   }, [page, curId]);
   const flat = groups.flatMap((g) => g.items), at = flat.findIndex((x) => x.id === curId), step = (d: number) => { const n = flat[at + d]; if (n) { goCat(n.id); onCategory?.(n.id); } };
 
-  const treeNode = (done?: () => void) => tree && <CompTree tree={tree} content={draft} sel={selKey} onOpen={(pg, c) => { openComp(pg, c); done?.(); }} onMore={(id) => { openMore(id); done?.(); }} onChange={onChange} />;
+  const treeNode = (done?: () => void) => tree && <CompTree tree={tree} content={draft} sel={selKey} onOpen={(pg, c) => { openComp(pg, c); done?.(); }} onMore={(id) => { openMore(id); done?.(); }} onChange={onChange} noAdd={!!site && partOff(draft, "x-add-component")} />;
   return (
     <Ctx.Provider value={ctx}>
       {commands && <CommandPalette index={index} commands={commands} onPick={pick} />}
@@ -412,9 +412,11 @@ export function buildNav(tpl: TemplateDef, draft: any, o: { site?: boolean; extr
   const cmsHide: string[] = site && Array.isArray(draft?.cms?.hide) ? draft.cms.hide : [];
   const cmsAllow: string[] = Array.isArray(draft?.cms?.allow) ? draft.cms.allow : [];
   const shown = tpl.schema.filter((c) => (!c.showIf || c.showIf(draft)) && !cmsHide.includes(c.id) && !(site && c.siteIf && !cmsAllow.includes(c.siteIf)) && !(c.id === "festival" && noFestival)).map((c) => (site && c.site ? { ...c, label: c.site.label || c.label, group: c.site.group || c.group } : c));
+  // …and the cards whose feature isn't in the site's package (a part of a section: Project defaults → Site admin Features).
+  const shownP = site ? shown.map((c) => ({ ...c, cards: c.cards.filter((k) => !cardOff(draft, c.id, k.title)) })).filter((c) => c.cards.length) : shown;
   // Without the live preview the look isn't edited: the settings that set the theme, layout, colours, fonts or section
   // backgrounds are left out, and a card or a section left with none goes too.
-  const shownL = noLook ? shown.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shown;
+  const shownL = noLook ? shownP.map((c) => ({ ...c, cards: c.cards.map((k) => (k.fields ? { ...k, fields: withoutLook(k.fields) } : k)).filter((k) => !k.fields || k.fields.some((x: any) => x.t !== "note")) })).filter((c) => c.cards.length) : shownP;
   const nav0 = applyMenu(shownL, extras.filter((e) => !cmsHide.includes(e.id)), menu);
   const byOwnerDay = !menu?.items?.length ? MENU_LAYOUTS[tpl.id] : undefined;
   const nav1 = byOwnerDay ? applyLayout(byOwnerDay, nav0, site) : applyForced(MENU_LAYOUTS[tpl.id], nav0, site);

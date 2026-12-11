@@ -451,9 +451,16 @@ export function buildNav(tpl: TemplateDef, draft: any, o: { site?: boolean; extr
 }
 /** A saved Site Studio Menu on top of the standard one: each listed entry takes its place in the list, its heading and
  *  (if renamed) its name, or is left out (hidden); anything not listed (newer) keeps its place after the entry before it. */
-function layerMenu<T extends { id: string; label: string; group: string; sub?: string }>(nav: T[], items: MenuItem[]): T[] {
+export function layerMenu<T extends { id: string; label: string; group: string; sub?: string }>(nav: T[], items: MenuItem[]): T[] {
   const conf = new Map(items.map((x) => [x.id, x])), pos = new Map(items.map((x, i) => [x.id, i]));
   const listed = nav.filter((e) => pos.has(e.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!), out: T[] = [...listed];
-  for (const e of nav.filter((x) => !pos.has(x.id))) { const i = nav.indexOf(e), prev = nav.slice(0, i).reverse().find((x) => out.includes(x)); out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, e); }
-  return out.filter((e) => !conf.get(e.id)?.hidden).map((e) => { const c = conf.get(e.id); return c ? { ...e, label: c.label || e.label, ...(c.group && c.group !== e.group ? { group: c.group, sub: undefined } : {}) } : e; });
+  // A section newer than the saved menu: when the saved menu moved the sections that share its heading to another
+  // heading, it goes there with them (right after the last of them), instead of being left alone under the old one.
+  const moved = new Map<string, string>(), to = (x: T) => { const g = conf.get(x.id)?.group || moved.get(x.id); return g && g !== x.group ? g : ""; };
+  for (const e of nav.filter((x) => !pos.has(x.id))) {
+    const i = nav.indexOf(e), sibs = nav.filter((x) => x !== e && x.group === e.group && out.includes(x) && !!to(x));
+    if (sibs.length) { const before = sibs.filter((x) => nav.indexOf(x) < i), at = before.length ? before[before.length - 1] : sibs[sibs.length - 1]; moved.set(e.id, to(at)); out.splice(out.indexOf(at) + 1, 0, e); continue; }
+    const prev = nav.slice(0, i).reverse().find((x) => out.includes(x)); out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, e);
+  }
+  return out.filter((e) => !conf.get(e.id)?.hidden).map((e) => { const c = conf.get(e.id), m = moved.get(e.id); return c ? { ...e, label: c.label || e.label, ...(c.group && c.group !== e.group ? { group: c.group, sub: undefined } : {}) } : m ? { ...e, group: m, sub: undefined } : e; });
 }

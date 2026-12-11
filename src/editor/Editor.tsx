@@ -4,7 +4,8 @@ import { Layouts, Motifs, Natural } from "../themes/catalog";
 import { packMedia } from "../lib/pictures";
 import { pushPref } from "../lib/prefs";
 import { tourSections } from "../ui/Tour";
-import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from "react";
+import { useToast } from "../ui/kit";
 import type { Field, TemplateDef } from "../schema/types";
 import { Ctx, FieldView, openListItem, type EditorCtx } from "./fields";
 import { locateField } from "./locate";
@@ -199,7 +200,21 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   // Menu headings fold their sections away (the open section stays visible); remembered in this browser.
   const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("studio-menu-fold") || "[]"); } catch { return []; } });
   const foldGroup = (g: string) => setFolded((f) => { const n = f.includes(g) ? f.filter((x) => x !== g) : [...f, g]; try { localStorage.setItem("studio-menu-fold", JSON.stringify(n)); } catch { /* private mode */ } pushPref({ nav: { fold: n } }); return n; });
-  const ctx = useMemo<EditorCtx>(() => ({ tpl, root: draft, bump: onChange, upload, img, site, cf }), [tpl, draft, onChange, upload, img, version, site, cf?.api, cf?.site]);
+  // Changing the menu's list of links (order, a name, where one goes, hiding, adding, removing) is asking for that
+  // list on the site: "Use my own menu" switches itself on, so the site follows the list straight away. Switched
+  // off by hand afterwards, it stays off until the list is changed again.
+  const toast = useToast(), menuWas = useRef<{ d: any; s: string }>({ d: null, s: "" });
+  const menuSig = () => JSON.stringify(draft?.menu?.items ?? null);
+  if (menuWas.current.d !== draft) menuWas.current = { d: draft, s: menuSig() };
+  const bump = useCallback(() => {
+    const s = menuSig();
+    if (menuWas.current.d === draft && s !== menuWas.current.s) {
+      menuWas.current.s = s;
+      if (draft?.menu && Array.isArray(draft.menu.items) && draft.menu.custom !== true) { draft.menu.custom = true; toast("“Use my own menu” is now on: the site's menu follows this list."); }
+    }
+    onChange();
+  }, [draft, onChange]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo<EditorCtx>(() => ({ tpl, root: draft, bump, upload, img, site, cf }), [tpl, draft, bump, upload, img, version, site, cf?.api, cf?.site]);
   // Search the menu: section names, what each is for, card titles and the labels of the settings inside.
   const [q, setQ] = useState("");
   const index = useMemo(() => {

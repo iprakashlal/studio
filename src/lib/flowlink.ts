@@ -120,3 +120,16 @@ export function flowToDefaults(kind: FlowKind, j: Journey, flow: Flow, vals: Rec
   if (vals.accounts !== undefined) { const a = copy(vals.accounts); setP(a, "account.on", has("signin")); return { checkout: c, pay: p, emails: e, accounts: a }; }
   return { checkout: c, pay: p, emails: e };
 }
+
+/* ---- The features a type of website can have switched on or off as a whole, shown above its journeys: customers signing
+   in (the Account journey), and paying online. Each is one switch in a part of Project defaults, with what it needs. ---- */
+export type Feature = { id: "accounts" | "payment"; label: string; /** The part of Project defaults it lives in, and its switch there. */ sec: string; path: string; /** The value of that switch that means on. */ on: boolean; about: string; whenOff: string; needs: string[] };
+const NEED_DB = "The website keeps its data in its own database (Host to External Services).";
+const NEED_PUBLISH = "The website is published or pushed again after the switch changes.";
+export function featuresOf(kind: FlowKind): Feature[] {
+  const pay = (path: string, off: string): Feature => ({ id: "payment", label: "Payment", sec: "pay", path, on: false, about: "Customers pay online when they order, through the payment companies you have set up.", whenOff: `Off: customers still order, and ${off}. The payment companies keep their settings.`,
+    needs: [NEED_DB, "At least one payment company (Razorpay, Cashfree, PhonePe, Stripe, PayPal or UPI) is switched on under Payments, with its keys saved.", "Prices are in a currency that company accepts (Razorpay, Cashfree, PhonePe and UPI: rupees only).", NEED_PUBLISH] });
+  const acct = (who: string): Feature => ({ id: "accounts", label: "Login accounts", sec: "accounts", path: "account.on", on: true, about: `${who} sign in (or sign up) with a one-time code before checkout, and get “My account” with their orders. This is the Account journey.`, whenOff: `Off: ${who.toLowerCase()} order as guests; nobody is asked to sign in.`,
+    needs: [NEED_DB, "A way to send the sign-in code: email sending set up, or WhatsApp / SMS (Connections).", "Project defaults → Customer accounts is switched on for this type (switching this on does that).", NEED_PUBLISH, "A website that can't send a code simply doesn't ask, so its checkout keeps working."] });
+  return kind === "store" ? [acct("Shoppers"), pay("payments.off", "pay by cash on delivery")] : kind === "restaurant" ? [acct("Guests"), pay("ordering.pay.off", "pay on delivery, at the counter or at the table")] : kind === "business" ? [pay("payments.off", "pay later (you contact them about paying)")] : [];
+}

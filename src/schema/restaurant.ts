@@ -289,6 +289,7 @@ const schema: Category[] = [
   {
     id: "payments", label: "Payments", group: "Selling", sub: "Online ordering", desc: "Turn on the ways guests can pay. A method only shows once its details are valid.",
     cards: [
+      { title: "Online payment", fields: [{ t: "toggle", path: "ordering.pay.off", label: "Switch online payment off" }, { t: "note", text: "While it is off, customers still order and pay on delivery, at the counter or at the table. The payment companies below keep their settings and come back when you switch it on again." }] },
       { title: "UPI", fields: [{ t: "toggle", path: "ordering.pay.upi", label: "Accept UPI (prices in ₹ only)" }, g2({ t: "text", path: "ordering.pay.upiId", label: "UPI ID", ph: "name@bank", check: "vpa" }, { t: "text", path: "ordering.pay.payee", label: "Payee name (as your bank shows it)" }),
         { t: "note", text: "The guest pays first: checkout shows a QR code and a button for their UPI app with the exact total and the order number, and the order is placed only when they enter the payment's 12-digit reference number (UTR). Under Purchased orders the order is marked “Payment to check” with that reference; find it in your UPI app and press Payment received, and the guest's order page shows it. A UPI ID alone can't tell a website that money arrived. For confirmation with no checking, turn on Razorpay, which includes UPI." }] },
       { title: "Razorpay", fields: [{ t: "toggle", path: "ordering.pay.razorpay", label: "Accept Razorpay (UPI, cards, netbanking): confirmed automatically" },

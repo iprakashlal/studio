@@ -10,10 +10,11 @@ const lum = (c: RGBA) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(
 const ratio = (a: RGBA, b: RGBA) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const over = (top: RGBA, under: RGBA): RGBA => { const a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; };
 
-const TEXT = "h1,h2,h3,h4,h5,h6,p,span,label,a,button,li,td,th,dt,dd,b,strong,em,small,summary,legend,figcaption,code,blockquote";
-const MIN = 3;      // below this, text and icons are hard to read (the usual minimum for labels and icons)
-const TARGET = 3.6;
-const PH_MIN = 2.6, PH_TARGET = 3.1; // a placeholder may stay softer than typed text, but must still be readable // what a fixed colour is moved to: clearly readable, still softer than the main text when it was muted
+// Every element that holds words of its own is looked at (a plain <div> or an <i> as much as a paragraph).
+const SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION|OPTGROUP|INPUT|TEXTAREA|SELECT|IFRAME|CANVAS|IMG|VIDEO|BR|HR)$/;
+const MIN = 3.5;    // below this, text and icons are hard to read
+const TARGET = 4.5; // what a fixed colour is moved to: the usual standard for reading text
+const PH_MIN = 2.6, PH_TARGET = 3.1; // a placeholder may stay softer than typed text, but must still be readable
 
 /** The colour behind `el`: its own background or the nearest one above it, see-through layers mixed in.
  *  Null when a picture or gradient is behind it (its colour can't be known here). */
@@ -56,14 +57,16 @@ function judge(el: Element, cache: Map<Element, RGBA | null>, from: Element) {
 
 function pass() {
   const cache = new Map<Element, RGBA | null>();
-  const list = document.querySelectorAll<HTMLElement>(TEXT);
+  const list = document.body.getElementsByTagName("*");
   let n = 0;
-  for (const el of Array.from(list)) {
-    if (++n > 2500) break;
-    if (el.closest("[data-ac-off],canvas,svg,iframe,.fx-anim")) continue;
+  for (let i = 0; i < list.length; i++) {
+    const el = list[i] as HTMLElement;
+    if (SKIP.test(el.tagName) || el.namespaceURI !== "http://www.w3.org/1999/xhtml") continue;
     // only elements that hold text of their own
-    let own = false; for (const c of Array.from(el.childNodes)) if (c.nodeType === 3 && (c.textContent || "").trim()) { own = true; break; }
+    let own = false; for (let c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && (c.nodeValue || "").trim()) { own = true; break; }
     if (!own) { if (el.dataset.ac) { delete el.dataset.ac; el.style.removeProperty("--ac"); } continue; }
+    if (++n > 8000) break;
+    if (el.closest("[data-ac-off],canvas,svg,iframe,.fx-anim")) continue;
     const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
     judge(el, cache, el);
   }
@@ -97,6 +100,22 @@ function pass() {
 let timer = 0, last = 0, on = false, mo: MutationObserver | null = null;
 function soon() { if (timer) return; const wait = Math.max(250, 1200 - (Date.now() - last)); timer = window.setTimeout(() => { timer = 0; last = Date.now(); const run = () => { try { pass(); } catch { /* never worth breaking the page */ } mo?.takeRecords(); /* its own changes don't start another pass */ }; (window as any).requestIdleCallback ? (window as any).requestIdleCallback(run, { timeout: 800 }) : run(); }, wait); }
 
+/** One control and what is inside it, judged again: pointing at it or tabbing to it changes its colours (a hover or
+ *  focus background) without the page changing, so the fix made for its resting look may no longer fit. */
+function near(t: EventTarget | null) {
+  const el = t instanceof Element ? t.closest("button,a,[role=tab],[role=option],[role=menuitem],[role=button],[role=switch],li,tr,label,summary,.btn,.chip,.card") : null;
+  if (!el || el.closest("[data-ac-off],iframe,.fx-anim")) return;
+  window.setTimeout(() => { try {
+    if (!el.isConnected) return; const cache = new Map<Element, RGBA | null>(), all = [el, ...Array.from(el.querySelectorAll("*")).slice(0, 120)];
+    for (const k of all) { const h = k as HTMLElement;
+      if (k.tagName.toLowerCase() === "svg") { if (!k.parentElement?.closest("svg") && ((k.getAttribute("stroke") || k.getAttribute("fill") || "") === "currentColor" || k.querySelector('[stroke="currentColor"],[fill="currentColor"]'))) judge(k, cache, k.parentElement || k); continue; }
+      if (SKIP.test(k.tagName) || k.namespaceURI !== "http://www.w3.org/1999/xhtml") continue;
+      let own = false; for (let c = k.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && (c.nodeValue || "").trim()) { own = true; break; }
+      if (own && h.getBoundingClientRect().width) judge(k, cache, k); }
+    mo?.takeRecords();
+  } catch { /* never worth breaking the page */ } }, 190); // after the colour's own fade
+}
+
 /** Starts watching the page (once). */
 export function startAutoContrast() {
   if (on || typeof document === "undefined") return; on = true;
@@ -105,4 +124,5 @@ export function startAutoContrast() {
   document.head.appendChild(st);
   mo = new MutationObserver(soon); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "data-layout", "data-ui", "data-diy-t", "data-bg-tone"] });
   addEventListener("resize", soon); soon();
+  for (const ev of ["pointerover", "pointerout", "focusin", "focusout"]) document.addEventListener(ev, (e) => near(e.target), { passive: true });
 }

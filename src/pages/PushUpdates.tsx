@@ -207,12 +207,13 @@ export function UpdateAllCard({ session, index, demo }: { session: Session; inde
       <div><button type="button" className="btn btn-pri" disabled={demo || working} onClick={go}>{working ? "Updating…" : "↻ Update everything"}</button></div>
       {su.running && <p className="hint" role="status">{su.step}… The Studio reloads when this part is done, and the rest carries on by itself.</p>}
       {dbs.dbBusy && <p className="hint" role="status">{dbs.dbStep || "Updating the database"}…</p>}
-      {dbs.dbs.length > 0 && dbs.dbs.some((d) => d.state !== "current") && <ul className="flex flex-col divide-y divide-ink-700 rounded-lg border border-ink-700 text-[13px]" aria-label="Databases">
+      {dbs.dbs.length > 0 && dbs.dbs.some((d) => d.state !== "current" || d.media) && <ul className="flex flex-col divide-y divide-ink-700 rounded-lg border border-ink-700 text-[13px]" aria-label="Databases">
         {dbs.dbs.map((d) => <li key={d.api} className="flex flex-col gap-0.5 px-3 py-2">
           <span className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 rounded-full ${d.state === "current" ? "bg-emerald-400" : d.state === "pending" ? "bg-amber-400" : "bg-red-400"}`} />
             <b className="text-ink-100">{d.main ? "The Studio's database" : `${d.sites.slice(0, 3).join(", ")}${d.sites.length > 3 ? ` +${d.sites.length - 3}` : ""}`}</b>
             <code className="font-mono text-[11.5px] text-ink-400">{d.api.replace(/^https:\/\//, "")}</code>
-            <span className="text-ink-300">{d.state === "current" ? `Up to date (${d.v})` : d.state === "pending" ? `Older build (${d.v}; this Studio needs ${CFDB_VERSION})` : "Doesn't answer"}</span></span>
+            <span className="text-ink-300">{d.state === "current" ? `Up to date (${d.v})` : d.state === "pending" ? `Older build (${d.v}; this Studio needs ${CFDB_VERSION})` : "Doesn't answer"}</span>
+            {d.media && <span className="chip" title="New pictures, videos, PDFs and fonts of this account's sites are kept in its R2 bucket “site-media”, not in the database.">Media in R2</span>}</span>
           {d.why && d.state !== "current" && <span className="text-ink-400">{d.why}</span>}
         </li>)}
       </ul>}

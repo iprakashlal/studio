@@ -29,7 +29,7 @@ export async function bindSiteDb(cf: Cloudflare, account: string, api: string, s
   const sites = list.filter((d) => d.name.startsWith(SITE_DB_PREFIX)).map((d) => ({ name: siteDbBinding(d.name.slice(SITE_DB_PREFIX.length)), id: d.uuid }));
   // A Worker without its SECRET (or not on this account yet) gets one, so sign-in works there.
   const hasSecret = (await cf.secretNames(account, CFDB_WORKER).catch(() => ["SECRET"])).includes("SECRET");
-  await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], keep: true, ai: true, ...(hasSecret ? {} : { secrets: { SECRET: newWorkerSecret() } }) });
+  await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], r2: await cf.mediaBinding(account, CFDB_WORKER), keep: true, ai: true, ...(hasSecret ? {} : { secrets: { SECRET: newWorkerSecret() } }) });
   step("Waiting for Cloudflare to switch to it");
   // Cloudflare answers with the previous build for a few seconds after an upload.
   for (let i = 0; i < 25; i++) {
@@ -127,7 +127,7 @@ export async function dropSiteDb(cf: Cloudflare, account: string, site: string, 
     if (!r.ok) throw new Error("Couldn't load the database Worker from the Studio.");
     const sites = list.filter((d) => d.name.startsWith(SITE_DB_PREFIX) && d.uuid !== own.uuid).map((d) => ({ name: siteDbBinding(d.name.slice(SITE_DB_PREFIX.length)), id: d.uuid }));
     const hasSecret = (await cf.secretNames(account, CFDB_WORKER).catch(() => ["SECRET"])).includes("SECRET");
-    await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], keep: true, ai: true, ...(hasSecret ? {} : { secrets: { SECRET: newWorkerSecret() } }) });
+    await cf.upload(account, CFDB_WORKER, await r.text(), { d1: [{ name: "DB", id: main.uuid }, ...sites], r2: await cf.mediaBinding(account, CFDB_WORKER), keep: true, ai: true, ...(hasSecret ? {} : { secrets: { SECRET: newWorkerSecret() } }) });
     await new Promise((ok) => setTimeout(ok, 3000));
   }
   step("Deleting the site's own database");

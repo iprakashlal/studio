@@ -115,7 +115,7 @@ export const CFDB_UPGRADES: { name: string; probe: string; steps: string[] }[] =
     "create index if not exists enquiries_ref on enquiries (site, ref)",
   ] },
 ];
-export const CFDB_VERSION = 211;
+export const CFDB_VERSION = 212;
 /** The database Worker's name on Cloudflare. */
 export const CFDB_WORKER_NAME = "picaffectz-db";
 
@@ -126,3 +126,13 @@ export const siteDbBinding = (site: string) => "SITE_" + site.replace(/-/g, "_")
 /** The tables whose rows belong to one site, kept in its own database when it has one. (Sign-in, people, connections and
  *  the Studio's own records always stay in the main database.) Each with the column naming the site. */
 export const SITE_TABLES: Record<string, "site" | "scope"> = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site", client_docs: "site", client_notes: "site" };
+
+/** Site media in Cloudflare R2. An account that has a bucket by this name gets it connected to its database Worker
+ *  (as MEDIA) the next time the Studio updates that Worker; from then on that account's sites keep their pictures,
+ *  videos, PDFs and fonts in the bucket instead of the database. Accounts without the bucket work as before. */
+export const MEDIA_BUCKET = "site-media", MEDIA_BINDING = "MEDIA";
+/** A site's media file: under assets/ (not its data files), by its kind. Everything else stays in the database:
+ *  content, settings, and the private files shared in a client area. */
+export const isSiteMedia = (scope: string, path: string) => /^site:[a-z0-9][a-z0-9-]*$/.test(scope) && /^assets\/(?!data\/)/.test(path) && /\.(png|jpe?g|webp|gif|avif|svg|ico|bmp|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|pdf|woff2?|ttf|otf)$/i.test(path);
+/** Where a site's media file sits in the bucket. */
+export const mediaKey = (scope: string, path: string) => "sites/" + scope.slice(5) + "/" + path;

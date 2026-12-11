@@ -15,7 +15,7 @@ import { STUDIO_BUILD } from "../build-info";
 
 export type Dot = "pending" | "current" | "unknown" | "na";
 /** One database the Studio uses (its own, or a site's on another account): its build, and why it couldn't be updated when it couldn't. */
-export type DbRow = { api: string; main: boolean; sites: string[]; v: number; state: "current" | "pending" | "unreachable"; why?: string };
+export type DbRow = { api: string; main: boolean; sites: string[]; v: number; /** Its sites' media is kept in the account's R2 bucket. */ media?: boolean; state: "current" | "pending" | "unreachable"; why?: string };
 export type UpdateStatus = { studio: Dot; db: Dot; dbBusy: boolean; /** What the database update is doing now, and how far along it is (0–100). */ dbStep: string; dbPct: number; dbs: DbRow[] };
 let status: UpdateStatus = { studio: "unknown", db: "unknown", dbBusy: false, dbStep: "", dbPct: 0, dbs: [] };
 /** Set when the Studio has just updated itself: the database update follows on the new build, as the second part of one progress bar. */
@@ -71,7 +71,7 @@ export async function refreshStatus(index: StudioIndex): Promise<void> {
   for (const t of list) {
     const i = await cfDeployInfo(t.api), prev = status.dbs.find((x) => x.api === t.api);
     const state: DbRow["state"] = !i.v ? "unreachable" : i.v < CFDB_VERSION ? "pending" : "current";
-    rows.push({ ...t, v: i.v || 0, state, ...(state === "pending" && prev?.why ? { why: prev.why } : state === "unreachable" ? { why: "It didn't answer: its Worker may have been deleted or renamed, or the account is paused." } : {}) });
+    rows.push({ ...t, v: i.v || 0, ...(i.media ? { media: true } : {}), state, ...(state === "pending" && prev?.why ? { why: prev.why } : state === "unreachable" ? { why: "It didn't answer: its Worker may have been deleted or renamed, or the account is paused." } : {}) });
     if (state === "pending") db = "pending"; else if (state === "unreachable" && db === "current") db = "unknown";
   }
   set({ studio, db, dbs: rows });

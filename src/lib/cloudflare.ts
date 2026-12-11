@@ -2,6 +2,7 @@
 // address, upload a Worker with its settings and secrets, and read the Worker's own health check.
 import { b64, relayCall, type Relay } from "./relay";
 import { vault } from "./vault";
+import { MEDIA_BINDING, MEDIA_BUCKET } from "./cfdbSchema";
 
 export const cfVault = vault<{ token: string; account?: string }>("cloudflare");
 /** Cloudflare's token page with the shop server's permissions already ticked (Workers Scripts, Account Settings). */
@@ -128,11 +129,25 @@ export class Cloudflare {
   d1Create(account: string, name: string) { return this.api<{ uuid: string; name: string }>("POST", `/accounts/${account}/d1/database`, { json: { name } }); }
   d1Query(account: string, id: string, sql: string, params: unknown[] = []) { return this.api<any[]>("POST", `/accounts/${account}/d1/database/${id}/query`, { json: { sql, ...(params.length ? { params } : {}) } }); }
 
-  async upload(account: string, name: string, code: string, opts: { vars?: Record<string, string>; secrets?: Record<string, string>; keep?: boolean; d1?: { name: string; id: string }[]; assets?: { jwt: string; config: Record<string, unknown> }; ai?: boolean }) {
+  /** The account's media bucket, to connect to its database Worker: the bucket named "site-media" when the account has
+   *  one. When the buckets can't be listed (the token has no R2 permission, or R2 isn't switched on), whatever the
+   *  Worker already has connected is kept, so an update never cuts a site off from its media. */
+  async mediaBinding(account: string, script: string): Promise<{ name: string; bucket: string }[]> {
+    try {
+      const r = await this.api<{ buckets?: { name: string }[] }>("GET", `/accounts/${account}/r2/buckets?per_page=1000`);
+      return (r?.buckets || []).some((b) => b.name === MEDIA_BUCKET) ? [{ name: MEDIA_BINDING, bucket: MEDIA_BUCKET }] : [];
+    } catch {
+      const st = await this.script(account, script).catch(() => null);
+      return ((st?.bindings || []) as any[]).filter((b) => b?.type === "r2_bucket" && b?.name === MEDIA_BINDING && b?.bucket_name).map((b) => ({ name: MEDIA_BINDING, bucket: String(b.bucket_name) }));
+    }
+  }
+
+  async upload(account: string, name: string, code: string, opts: { vars?: Record<string, string>; secrets?: Record<string, string>; keep?: boolean; d1?: { name: string; id: string }[]; /** R2 buckets to connect (the site-media bucket as MEDIA). */ r2?: { name: string; bucket: string }[]; assets?: { jwt: string; config: Record<string, unknown> }; ai?: boolean }) {
     const bindings = [
       ...(opts.assets ? [{ type: "assets", name: "ASSETS" }] : []),
       ...(opts.ai ? [{ type: "ai", name: "AI" }] : []),
       ...(opts.d1 || []).map((d) => ({ type: "d1", name: d.name, id: d.id })),
+      ...(opts.r2 || []).map((b) => ({ type: "r2_bucket", name: b.name, bucket_name: b.bucket })),
       ...Object.entries(opts.vars || {}).filter(([, v]) => v !== "").map(([n, text]) => ({ type: "plain_text", name: n, text })),
       ...Object.entries(opts.secrets || {}).filter(([, v]) => v !== "").map(([n, text]) => ({ type: "secret_text", name: n, text })),
     ];

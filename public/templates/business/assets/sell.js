@@ -68,6 +68,8 @@
   function methods() {
     const p = P(), out = [], db = (k) => (k === "razorpay" ? !!(CAN && CAN.rz) : !!(CAN && (CAN.pg || []).includes(GW[k])));
     const cur = String(X.C.shop.currency || "INR").toUpperCase(), inr = cur === "INR";
+    // Online payment switched off for this site (payments.off): orders are still taken, and paid for later.
+    if (p.off) return [{ id: "later", label: X.C.shop.payLaterLabel || "Pay later (we'll contact you)", desc: "Place the order now; we'll be in touch about paying." }];
     if (p.upi && p.upi.enabled && vpaOk(p.upi.vpa) && inr) out.push({ id: "upi", label: p.upi.label || "UPI", desc: "Pay with your UPI app, then enter the payment's reference number." });
     for (const k of ["razorpay", "cashfree", "phonepe", "stripe", "paypal"]) {
       const m = p[k]; if (!m || !m.enabled || !(X.PREVIEW || db(k))) continue;

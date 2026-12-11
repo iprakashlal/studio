@@ -5,8 +5,8 @@
 // The rules a flow must keep are checked as you go, and a flow that breaks one can't be saved.
 import { useEffect, useMemo, useState } from "react";
 import { FLOW_KINDS, FLOW_KIND_LABEL, JOURNEY_LABEL, KIND_JOURNEYS, STEPS, CONDS, SPLIT, checks, cleanFlows, condsFor, flowOf, inFlow, isSplit, recipes, runFlow, stepId, stepsFor, type Flow, type FlowKind, type FlowStep, type Flows, type Journey } from "../lib/flows";
-import { flowFromDefaults, flowToDefaults, isLinked, linkOf, stepLink } from "../lib/flowlink";
-import { cleanPdefs, pdPaths, secOn, setFollow, withSeeds, type PdId, type ProjectDefaults } from "../lib/projdefaults";
+import { featuresOf, flowFromDefaults, flowToDefaults, isLinked, linkOf, stepLink, type Feature } from "../lib/flowlink";
+import { cleanPdefs, optIn, pdPaths, secOn, setFollow, withSeeds, type PdId, type ProjectDefaults } from "../lib/projdefaults";
 import { clone, getP, setP } from "../lib/util";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { explain } from "../lib/repo";
@@ -103,6 +103,21 @@ export function SettingsFlows({ studio, index, onIndex, project }: { studio: Stu
     } catch (e) { toast(explain(e), "bad"); }
     setBusy(false);
   };
+  /* The whole-feature switches of this type (Login accounts, Payment): where each stands, and switching it. In Settings
+     it is the Studio's default for every site of the type; in a project it is that website's own. */
+  const featOn = (f: Feature) => { const v = project ? project.draft : secVal(kind, f.sec); return v !== undefined && (getP(v, f.path) === true) === f.on; };
+  const featFollowed = (f: Feature) => !!project || secVal(kind, f.sec) !== undefined;
+  const setFeat = async (f: Feature, to: boolean) => {
+    const val = to === f.on;
+    if (project) { setP(project.draft, f.path, val); setFollow(project.draft, f.sec as PdId, false); project.onChange(); setTick((n) => n + 1); toast(`${f.label} ${to ? "on" : "off"} for this website. Save or publish the project to keep it.`); return; }
+    setBusy(true);
+    try {
+      onIndex(await studio.updateIndex((i) => { const st: any = ((i as any).pdefs ||= {})[kind] ||= {}, was: any = st[f.sec] || {}, v = clone(was.v ?? (defs?.[kind] as any)?.[f.sec]?.v ?? {}); setP(v, f.path, val);
+        st[f.sec] = { ...was, v, ...(optIn(f.sec as PdId) && to ? { on: true } : {}) }; }, `${f.label} ${to ? "on" : "off"} for ${FLOW_KIND_LABEL[kind]} websites`));
+      toast(`${f.label} ${to ? "on" : "off"} for ${FLOW_KIND_LABEL[kind]} websites. Each changes at its next publish or Push update.`);
+    } catch (e) { toast(explain(e), "bad"); }
+    setBusy(false);
+  };
   /** A project goes back to the Studio's flow: its parts follow the Studio's defaults again, and its own flow is dropped. */
   const useStudioFlow = () => { if (!project) return; const c = project.draft; for (const sec of flowSections(project.kind)) { setFollow(c, sec as PdId, true);
       // (a group the change had made, now empty again, goes too: the content is as it was)
@@ -153,6 +168,14 @@ export function SettingsFlows({ studio, index, onIndex, project }: { studio: Stu
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Journey">{KIND_JOURNEYS[kind].map((x) => <button key={x} type="button" role="radio" aria-checked={j === x} onClick={() => setJ(x)} className={`rounded-lg border px-3 py-1.5 text-[13px] font-semibold ${j === x ? "border-brand-400 bg-brand-500/15 text-ink-100" : "border-ink-600 text-ink-300 hover:bg-ink-800"}`}>{JOURNEY_LABEL[x]}{work[kind]?.[x] && !same(work[kind]![x], recipes(kind, x)[0].flow) ? " ·" : ""}</button>)}</div>
         <div className="ml-auto flex rounded-xl border border-ink-600 p-0.5" role="radiogroup" aria-label="View">{([["list", "List"], ["canvas", "Canvas"]] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold ${view === v ? "bg-ink-700 text-ink-100" : "text-ink-300 hover:text-ink-100"}`}>{l}</button>)}</div>
       </div>
+      {featuresOf(kind).length > 0 && <div className="grid min-w-0 gap-3 sm:grid-cols-2" data-flow-features>{featuresOf(kind).map((f) => { const on = featOn(f), followed = featFollowed(f); return (
+        <section key={f.id} className="card flex min-w-0 flex-col gap-2 p-4" aria-label={f.label}>
+          <div className="flex items-center gap-3"><h2 className="min-w-0 flex-1 text-[15px] font-extrabold text-ink-100">{f.label}</h2>
+            <button type="button" role="switch" aria-checked={on} aria-label={`${f.label}: ${on ? "on" : "off"}`} disabled={busy || dirty} title={dirty ? "Save or discard your changes to the flow first" : undefined} onClick={() => void setFeat(f, !on)} className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${on ? "bg-emerald-500" : "bg-ink-600"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? "left-[1.375rem]" : "left-0.5"}`} /></button>
+            <span className={`w-7 text-[12.5px] font-bold ${on ? "text-emerald-300" : "text-ink-400"}`}>{on ? "On" : "Off"}</span></div>
+          <p className="text-[13px] text-ink-300">{on ? f.about : f.whenOff}{!followed ? ` Not switched on in Project defaults yet for ${FLOW_KIND_LABEL[kind]} websites, so each keeps its own choice.` : ""}</p>
+          <details className="text-[12.5px] text-ink-300"><summary className="cursor-pointer font-semibold text-ink-200">What it needs</summary><ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5">{f.needs.map((n) => <li key={n}>{n}</li>)}</ul></details>
+        </section>); })}</div>}
       {project ? <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-ink-700 bg-ink-900/60 px-3.5 py-2.5 text-[13px] text-ink-200" role="note">
           <p className="min-w-0 flex-1 basis-72 break-words">{ownFlow(project.kind, project.draft) ? <><b className="text-ink-100">This website has its own flow.</b> Other websites keep the Studio's flow (Settings → Website flows).</> : <><b className="text-ink-100">This website follows the Studio's flow</b> (Settings → Website flows). Change it here to give this website its own; the others stay as they are.</>}{link ? "" : " This journey is kept as a plan: the website keeps working as it does today until it is connected."}</p>
           <button type="button" className="btn btn-sm" disabled={busy || !ownFlow(project.kind, project.draft)} onClick={useStudioFlow}>Use the Studio's flow</button>

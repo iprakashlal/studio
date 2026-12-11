@@ -221,6 +221,7 @@ const schema: Category[] = [
   {
     id: "payments", label: "Payments", group: "Selling", desc: "The ways customers can pay on the payment page. Each online one needs your own account with the payment company; its keys are kept on the site's Cloudflare database, encrypted.",
     cards: [
+      { title: "Online payment", fields: [{ t: "toggle", path: "payments.off", label: "Switch online payment off" }, { t: "note", text: "While it is off, customers still order and pay later (you contact them about paying). The payment companies below keep their settings and come back when you switch it on again." }] },
       { title: "How it works", fields: [{ t: "note", text: "Switch on the ones you use. The amount is worked out by your site's database from your prices and tax (never by the customer's phone), and an online payment is marked Paid only after the payment company confirms it. With none switched on, customers can still order and you're told to contact them about paying." },
         g2({ t: "toggle", path: "shop.payLater", label: "Also offer “Pay later”" }, { t: "text", path: "shop.payLaterLabel", label: "Its label" })] },
       { title: "UPI", fields: [{ t: "toggle", path: "payments.upi.enabled", label: "Accept UPI (INR only)" }, g2({ t: "text", path: "payments.upi.vpa", label: "UPI ID", ph: "name@bank", check: "vpa" }, { t: "text", path: "payments.upi.payeeName", label: "Payee name (as your bank shows it)" }),

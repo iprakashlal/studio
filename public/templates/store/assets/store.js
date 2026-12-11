@@ -542,6 +542,8 @@ function askCan() {
 }
 function methods() {
   const P = C.payments, out = [], own = (n) => `You pay on ${n}'s secure page and come back here. The order is placed as soon as you've paid.`;
+  // Online payment switched off for this shop (payments.off): orders are still taken, paid for on delivery.
+  if (P.off) return [{ id: "cod", label: P.cod.label || "Cash on delivery", desc: P.cod.note || "" }];
   if (P.upi.enabled && vpaOk(P.upi.vpa) && C.settings.currency === "INR") out.push({ id: "upi", label: P.upi.label, desc: "Scan a QR code or open your UPI app. The amount is filled in." });
   if (P.razorpay.enabled && (dbPay("razorpay") || httpsOk(P.razorpay.link))) out.push({ id: "razorpay", label: P.razorpay.label, desc: dbPay("razorpay") ? "Card, UPI, netbanking or wallet, in Razorpay's secure window." : "Pay on Razorpay's secure page." });
   if (P.cashfree.enabled && dbPay("cashfree")) out.push({ id: "cashfree", label: P.cashfree.label, desc: own("Cashfree") });

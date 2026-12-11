@@ -22,6 +22,8 @@
      (the page then looks cut off, with empty space beside the header). 16px fields keep the page at its size. */
   @media (pointer: coarse) { .input, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select { font-size: 16px !important; } }
   .label { @apply text-[11px] font-bold uppercase tracking-wider text-ink-400; }
+  /* One height for every one-line box (text, number, dropdown), so a row of them sits level. */
+  input.input, select.input { min-height: 46px; }
   .hint { @apply text-xs text-ink-400; }
   .card { @apply rounded-2xl border border-ink-700 bg-ink-900; }
   .chip { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-ink-600 px-2.5 py-1 text-xs font-semibold text-ink-200; }

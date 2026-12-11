@@ -13,6 +13,7 @@ import { applyPrefs, cleanPrefs, mergePrefs, prefSync, type SyncedPrefs } from "
 import { cleanMenu, siteMenu } from "../lib/menus";
 import { EnquiriesPanel, enquiriesCfg } from "./EnquiriesPanel";
 import { CustomerPanel } from "./CustomerPanel";
+import { ClientDocsPanel } from "./ClientDocsPanel";
 import { SiteConnections } from "../pages/Connections";
 import { InventoryPanel } from "./InventoryPanel";
 import { RecoveryPanel } from "./RecoveryPanel";
@@ -475,6 +476,9 @@ export function Workspace({ info, onInfo, repo, account, onSignOut, hosted, ghTo
       { id: "recovery", label: "Abandoned carts", group: "Selling", desc: "Shoppers who typed their email at checkout and left: remind them, and see who came back.", render: () => <RecoveryPanel cf={hosted && "api" in hosted ? hosted : undefined} kind={tpl.id === "restaurant" ? "restaurant" : "store"} on={!!saved?.recovery?.on} /> },
       { id: "reviews", label: "Reviews", group: "Forms & records", desc: "What customers wrote about your " + (tpl.id === "restaurant" ? "dishes" : "products") + ": approve, hide, reply.", render: () => <ReviewsPanel cf={hosted && "api" in hosted ? hosted : undefined} kind={tpl.id === "restaurant" ? "restaurant" : "store"} on={!!saved?.reviews?.on} /> },
       { id: "customer-data", label: "Customer Data", group: "Forms & records", desc: "Everyone who has ordered: their details, orders, what they spent and their points.", render: () => <CustomerPanel cf={hosted && "api" in hosted ? hosted : undefined} currency={saved?.food?.currency || saved?.settings?.currency || "₹"} points={!!saved?.loyalty?.on} /> },
+    ] : []),
+    ...(tpl.id === "business" ? [
+      { id: "client-docs", label: "Client area", group: "Forms & records", desc: "What each signed-in customer and you have shared: files, links and the comments on them.", render: () => <ClientDocsPanel cf={hosted && "api" in hosted ? hosted : undefined} on={!!draft?.account?.on && draft?.account?.docs?.on !== false} /> },
     ] : []),
     ...(tpl.id === "store" || tpl.id === "business" ? [
       { id: "warranty-records", label: "Warranty records", group: "Forms & records", desc: "Products' numbers, warranty and service status, for the site's warranty & status check.", render: () => <WarrantyPanel repo={repo} cfg={draft?.warranty} /> },

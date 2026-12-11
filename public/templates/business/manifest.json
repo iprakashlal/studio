@@ -36,6 +36,7 @@
     "assets/video.js",
     "assets/social.js",
     "assets/wall.js",
+    "assets/acct.js",
     "README.md",
     "supabase/enquiries.sql"
   ],
@@ -63,6 +64,9 @@
     ],
     "assets/sell.js": [
       "shop.on"
+    ],
+    "assets/acct.js": [
+      "account.on"
     ],
     "assets/three.min.js": [
       "theme.world"

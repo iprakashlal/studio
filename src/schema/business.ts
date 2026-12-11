@@ -219,6 +219,18 @@ const schema: Category[] = [
     ],
   },
   {
+    id: "clientarea", label: "Client area", group: "Selling", desc: "Customers sign in with a one-time code and open “My account”: their orders, and documents you and they share with each other.",
+    cards: [
+      { title: "Signing in", fields: [{ t: "toggle", path: "account.on", label: "Let customers sign in to a client area" },
+        { t: "when", path: "account.on", is: "true", fields: [
+          { t: "select", path: "account.by", label: "They sign in with", options: [{ value: "email", label: "Email address (a code by email)" }, { value: "phone", label: "Mobile number (a code on WhatsApp or by SMS)" }, { value: "either", label: "Either: the customer chooses" }] },
+          { t: "toggle", path: "account.inNav", label: "Show it in the site's menu", def: true }, { t: "text", path: "account.label", label: "Its name in the menu", ph: "My account" }] },
+        { t: "note", text: "What it needs: the site published on its own database (Host to External Services), and a way to send the code (email sending, or WhatsApp / SMS, under Connections). Until the site can send a code, the link stays hidden and nothing else on the site changes. To link straight to it, add #account to the site's address. Orders placed with the email a customer signs in with show under their orders." }] },
+      { title: "Documents", fields: [{ t: "toggle", path: "account.docs.on", label: "Customers and you can share files and links", def: true },
+        { t: "note", text: "Either side can upload a file (a PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB each) or paste a link such as Google Drive, and mark it for one of the customer's orders. Each item has its own comments, written with formatting (bold, lists, headings, links). Files are kept in the site's own database and only that customer and your team can open them. Your side is under Forms & records → Client area." }] },
+    ],
+  },
+  {
     id: "payments", label: "Payments", group: "Selling", desc: "The ways customers can pay on the payment page. Each online one needs your own account with the payment company; its keys are kept on the site's Cloudflare database, encrypted.",
     cards: [
       { title: "Online payment", fields: [{ t: "toggle", path: "payments.off", label: "Switch online payment off" }, { t: "note", text: "While it is off, customers still order and pay later (you contact them about paying). The payment companies below keep their settings and come back when you switch it on again." }] },
@@ -286,6 +298,9 @@ function prepareBusiness(c: any) {
   if (c.theme?.preset && !BIZ_THEMES.some((t) => t.id === c.theme.preset) && BIZ_THEMES.some((t) => t.id === "biz-" + c.theme.preset)) c.theme.preset = "biz-" + c.theme.preset;
   c.site.pageLabels ||= { home: "Home", services: "Services", work: "Work", about: "About", contact: "Contact" };
   c.site.pageLabels.products ||= "Products";
+  // The client area: off until switched on; signing in is by email unless chosen otherwise; documents come with it.
+  c.account = { on: false, by: "email", inNav: true, label: "", ...(c.account && typeof c.account === "object" ? c.account : {}) };
+  c.account.docs = { on: true, ...(c.account.docs && typeof c.account.docs === "object" ? c.account.docs : {}) };
   c.products = { eyebrow: "Catalogue", title: "Products", lede: "", homeCount: 6, enquire: "Enquire", more: "View more", all: "View all products", showPrice: true, filter: true, related: true, ...(c.products && typeof c.products === "object" ? c.products : {}) };
   if (!Array.isArray(c.products.items)) c.products.items = [];
   c.hero ||= {}; prepareSlides(c.hero, c.theme?.deep || "#0E1B2C"); prepareMaintenance(c);

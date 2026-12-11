@@ -34,7 +34,7 @@ export const PD_SECTIONS: { id: PdId; label: string; desc: string; conn?: boolea
   { id: "gst", label: "GST invoices & tax", desc: "Tax on prices, GST invoice settings, and the invoice's look and wording. Each business's own GSTIN, name, address, PAN, logo, signature and bank details stay its own." },
   { id: "docs", label: "PDF templates", desc: "An event's ticket and invoice: whether each is offered to download, its wording, and its template code." },
   { id: "adminfeat", label: "Site admin Features", desc: "Which features each site's own admin page shows, as packages: Basic, Pro (Basic and more) and Ultimate (everything in Pro and more)." },
-  { id: "accounts", label: "Customer accounts", desc: "Whether customers sign in before checkout (a shop or a restaurant), and what their profile asks for. Off until you switch it on here: until then every site keeps its own." },
+  { id: "accounts", label: "Customer accounts", desc: "Whether customers sign in before checkout (a shop or a restaurant) or to a client area (a business), and what it asks for or offers. Off until you switch it on here: until then every site keeps its own." },
   { id: "selling", label: "Selling online", desc: "What the payment page of a business site that sells asks its customers (phone, address, notes, consent). Off until you switch it on here: until then every site keeps its own." },
   { id: "booking", label: "Booking form", desc: "What the booking or registration form asks. Off until you switch it on here: until then every site keeps its own." },
   { id: "checkout", label: "Checkout rules", desc: "What checkout asks, verification of the phone or email, the message after ordering, and abandoned-cart reminders." },
@@ -79,7 +79,7 @@ export function pdCards(kind: string, sec: PdId): Card[] {
   if (sec === "booking") return BOOKING_CARDS[kind] || [];
   if (sec === "selling") return kind === "business" ? cards("selling", ["What the customer fills in"]) : [];
   if (sec === "docs") return cards("docs").filter((c) => c.title !== "How they work");
-  if (sec === "accounts") return kind === "store" || kind === "restaurant" ? ACCOUNT_CARDS : [];
+  if (sec === "accounts") return kind === "store" || kind === "restaurant" ? ACCOUNT_CARDS : kind === "business" ? cards("clientarea") : [];
   if (sec === "checkout") return kind === "store" ? cards("checkout") : kind === "restaurant" ? cards("checkout", ["Cart extras", "Contact details before checkout", "Abandoned carts"]) : [];
   return [];
 }

@@ -77,6 +77,12 @@ var CFDB_TABLES = [
   // Role Management: what each role may do in a Studio or on a site's admin page (privs: JSON of switches; a role with no row has its standard privileges),
   // and whose each project is (a project with no row belongs to the Studio's Administrators).
   "create table if not exists role_mgmt (scope text not null, role text not null, privs text not null default '{}', updated_at text not null, updated_by text not null default '', primary key (scope, role))",
+  // A business's client area: what a signed-in customer and the business share with each other (a file kept in the
+  // site's files under clients/<id>/, or a link), each with its own thread of comments (cleaned rich text).
+  "create table if not exists client_docs (id integer primary key autoincrement, site text not null, ckey text not null, who text not null default 'customer', kind text not null default 'link', name text not null default '', url text not null default '', size integer not null default 0, order_no text not null default '', by_name text not null default '', at text not null)",
+  "create index if not exists client_docs_site on client_docs (site, ckey, id)",
+  "create table if not exists client_notes (id integer primary key autoincrement, site text not null, doc integer not null, who text not null default 'customer', by_name text not null default '', body text not null, at text not null)",
+  "create index if not exists client_notes_doc on client_notes (site, doc, id)",
   // A site's provider access: the Studio's own people on a website's admin page. They sign in like its other people, but
   // the site's own people never see them in Role Management (only the Studio's people do).
   "create table if not exists studio_access (scope text not null, email text not null, primary key (scope, email))",
@@ -120,12 +126,12 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 210;
+var CFDB_VERSION = 211;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
 var siteDbBinding = (site) => "SITE_" + site.replace(/-/g, "_");
-var SITE_TABLES = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site" };
+var SITE_TABLES = { files: "scope", chunks: "scope", enquiries: "site", stock: "site", stock_log: "site", carts: "site", reviews: "site", customers: "site", points: "site", profiles: "site", hits: "site", events: "site", payments: "site", client_docs: "site", client_notes: "site" };
 
 // src/lib/invoicecfg.ts
 var GST_RATES = [5, 12, 18, 28];
@@ -3621,6 +3627,87 @@ var custPass = async (env, site, key, exp) => exp + "." + b64u(await hmac(env.SE
 async function custOk(env, site, key, pass) {
   const [exp, sig] = String(pass || "").split(".");
   return !!key && +exp > Date.now() && sig === b64u(await hmac(env.SECRET, "cust:" + site + ":" + key + ":" + exp));
+}
+var DOC_MAX = 10 * 1024 * 1024;
+var DOC_EXT = /\.(pdf|png|jpe?g|webp|gif|docx?|xlsx?|pptx?|csv|txt|zip)$/i;
+function cleanRich(html) {
+  const ok = /* @__PURE__ */ new Set(["b", "strong", "i", "em", "u", "s", "strike", "p", "br", "ul", "ol", "li", "h3", "h4", "blockquote", "code", "pre", "a", "div"]);
+  let s = String(html ?? "").slice(0, 4e4).replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|iframe|object|embed|svg|math|template)\b[\s\S]*?(<\/\1\s*>|$)/gi, "");
+  s = s.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (m, tag, rest) => {
+    const t = tag.toLowerCase(), close = m.startsWith("</");
+    if (!ok.has(t)) return "";
+    const name = t === "div" ? "p" : t;
+    if (close) return name === "br" ? "" : `</${name}>`;
+    if (name === "a") {
+      const h = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rest), url = (h ? h[1] ?? h[2] ?? h[3] ?? "" : "").trim();
+      return /^(https?:\/\/|mailto:)[^\s"'<>]{1,600}$/i.test(url) ? `<a href="${url.replace(/"/g, "%22")}" target="_blank" rel="noopener noreferrer nofollow">` : "<a>";
+    }
+    return `<${name}>`;
+  });
+  return s.replace(/<a>([\s\S]*?)<\/a>/g, "$1").replace(/(<p>\s*<\/p>)+/g, "").trim().slice(0, 2e4);
+}
+var docsOn = (c) => !!c?.account?.on && c?.account?.docs?.on === true;
+async function clientDocs(env, site, me, b) {
+  const op = String(b.op || "list"), now = (/* @__PURE__ */ new Date()).toISOString(), ckey = me.ckey, scope = "site:" + site;
+  const own = async (id) => await env.DB.prepare("select id, who, kind, name, url from client_docs where site = ? and ckey = ? and id = ?").bind(site, ckey, Math.floor(+id || 0)).first();
+  const note = async (doc, body) => {
+    const h = cleanRich(body);
+    if (h.replace(/<[^>]+>/g, "").trim()) await env.DB.prepare("insert into client_notes (site, doc, who, by_name, body, at) values (?, ?, ?, ?, ?, ?)").bind(site, doc, me.who, me.name, h, now).run();
+    return !!h;
+  };
+  if (op === "add") {
+    const n = await env.DB.prepare("select count(*) n from client_docs where site = ? and ckey = ?").bind(site, ckey).first();
+    if ((n?.n || 0) >= 200) return err(400, "This space is full (200 items). Remove one you no longer need.");
+    const kind = b.kind === "file" ? "file" : "link", order = oneLine(String(b.order || "")).slice(0, 40);
+    let name = oneLine(String(b.name || "")).replace(/[\\/]+/g, " ").slice(0, 120), url = "", bytes = null;
+    if (kind === "link") {
+      url = String(b.url || "").trim();
+      if (!/^https?:\/\/[^\s"'<>]{3,600}$/i.test(url)) return err(400, "Paste a link that starts with https://");
+      name = name || url.replace(/^https?:\/\//i, "").slice(0, 80);
+    } else {
+      if (!name || !DOC_EXT.test(name)) return err(400, "That kind of file can't be shared here. Use a PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP.");
+      try {
+        bytes = Uint8Array.from(atob(String(b.b64 || "")), (ch) => ch.charCodeAt(0));
+      } catch {
+        return err(400, "That file didn't arrive whole. Try again.");
+      }
+      if (!bytes.length) return err(400, "That file is empty.");
+      if (bytes.length > DOC_MAX) return err(400, "That file is over 10 MB. Share a link to it instead.");
+    }
+    const r = await env.DB.prepare("insert into client_docs (site, ckey, who, kind, name, url, size, order_no, by_name, at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id").bind(site, ckey, me.who, kind, name, url, bytes ? bytes.length : 0, order, me.name, now).first();
+    const id = +r?.id;
+    if (!id) return err(500, "That couldn't be saved. Try again.");
+    if (bytes) {
+      try {
+        await writeFile(env, scope, `clients/${id}/${name.replace(/[^\w\-. ()]+/g, "_")}`, bytes);
+      } catch (e) {
+        await env.DB.prepare("delete from client_docs where site = ? and id = ?").bind(site, id).run();
+        return err(e?.status || 500, e?.message || "That file couldn't be saved.");
+      }
+    }
+    if (b.note) await note(id, b.note);
+  } else if (op === "note") {
+    const d = await own(b.doc);
+    if (!d) return err(404, "That item isn't here any more.");
+    if (!await note(d.id, b.body)) return err(400, "Write a comment first.");
+  } else if (op === "get") {
+    const d = await own(b.doc);
+    if (!d || d.kind !== "file") return err(404, "That file isn't here any more.");
+    const f = await readFile(env, scope, `clients/${d.id}/${String(d.name).replace(/[^\w\-. ()]+/g, "_")}`);
+    if (!f) return err(404, "That file isn't here any more.");
+    let bin = "";
+    for (let i = 0; i < f.bytes.length; i += 32768) bin += String.fromCharCode(...f.bytes.subarray(i, i + 32768));
+    return json({ ok: true, name: d.name, type: typeOf(d.name), b64: btoa(bin) });
+  } else if (op === "remove") {
+    const d = await own(b.doc);
+    if (!d) return err(404, "That item isn't here any more.");
+    if (me.who !== "business" && d.who !== me.who) return err(403, "Only what you shared can be removed by you.");
+    const path = `clients/${d.id}/${String(d.name).replace(/[^\w\-. ()]+/g, "_")}`;
+    await env.DB.batch([env.DB.prepare("delete from client_notes where site = ? and doc = ?").bind(site, d.id), env.DB.prepare("delete from client_docs where site = ? and id = ?").bind(site, d.id), env.DB.prepare("delete from chunks where scope = ? and path = ?").bind(scope, path), env.DB.prepare("delete from files where scope = ? and path = ?").bind(scope, path)]);
+  } else if (op !== "list") return err(400, "Unknown request.");
+  const docs = (await env.DB.prepare("select id, who, kind, name, url, size, order_no, by_name, at from client_docs where site = ? and ckey = ? order by id desc limit 200").bind(site, ckey).all()).results || [];
+  const notes = docs.length ? (await env.DB.prepare(`select doc, who, by_name, body, at from client_notes where site = ? and doc in (${docs.map(() => "?").join(",")}) order by id`).bind(site, ...docs.map((d) => d.id)).all()).results || [] : [];
+  return json({ ok: true, docs: docs.map((d) => ({ id: d.id, who: d.who, kind: d.kind, name: d.name, url: d.kind === "link" ? d.url : "", size: d.size, order: d.order_no, by: d.by_name, at: d.at, notes: notes.filter((n) => n.doc === d.id).map((n) => ({ who: n.who, by: n.by_name, body: n.body, at: n.at })) })) });
 }
 function acctOf(env, c, cw) {
   const a = c?.account;
@@ -7165,7 +7252,7 @@ var db_worker_default = {
         if (!v.ok) return err(403, "Verify your mobile number first.");
         return json({ points: v.bal, worth: L.worth, min: L.min, maxPct: L.maxPct, earn: L.earn });
       }
-      if (/^\/acct\/(in|me|save|favs)\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "POST") {
+      if (/^\/acct\/(in|me|save|favs|docs)\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "POST") {
         const site = p.split("/")[3], b = await req.json(), sc = await siteContent(env, site).catch(() => null), cw = await codeWays(env, site, sc), A = acctOf(env, sc, cw);
         if (!A) return err(404, "Not found.");
         if (p.startsWith("/acct/in/")) {
@@ -7190,6 +7277,11 @@ var db_worker_default = {
         const key = String(b.key || "");
         if (!await custOk(env, site, key, b.pass)) return err(401, "Please sign in again.");
         const byMail = key.includes("@");
+        if (p.startsWith("/acct/docs/")) {
+          if (!docsOn(sc)) return err(404, "Not found.");
+          const cr = await env.DB.prepare("select name from customers where site = ? and ckey = ?").bind(site, key).first();
+          return clientDocs(env, site, { who: "customer", ckey: key, name: oneLine(String(cr?.name || "")).slice(0, 100) || key }, b);
+        }
         if (p.startsWith("/acct/favs/")) {
           const favs = cleanFavs(b.favs);
           let kept = {};
@@ -7225,6 +7317,15 @@ var db_worker_default = {
         } catch {
         }
         const nos = ((await env.DB.prepare("select order_no, max(at) t from points where site = ? and ckey = ? and order_no <> '' group by order_no order by t desc limit 25").bind(site, key).all()).results || []).map((r) => String(r.order_no));
+        if (!nos.length && byMail) {
+          for (const r of (await env.DB.prepare(`select data from enquiries where site = ? and instr(lower(data), ?) > 0 and instr(data, '"order_no"') > 0 order by id desc limit 25`).bind(site, `"email":${JSON.stringify(key)}`).all()).results || []) {
+            try {
+              const d = JSON.parse(r.data);
+              if (d?.order_no && String(d.email || "").trim().toLowerCase() === key) nos.push(String(d.order_no));
+            } catch {
+            }
+          }
+        }
         const orders = [];
         if (nos.length) {
           const by = await Promise.all(nos.map((n) => byRef(env, n, ["instr(data, ?) > 0", `"order_no":${JSON.stringify(n)}`])));
@@ -7252,7 +7353,7 @@ var db_worker_default = {
           }
         }
         const L = loyOf(sc);
-        return json({ ok: true, name: row?.name || "", phone: byMail ? row?.phone || "" : "+" + key, email: byMail ? key : row?.email || "", addresses, favs: cleanFavs(pf.favs), dob: cleanDob(pf.dob), gender: cleanGender(pf.gender), count: +row?.orders || 0, points: Math.max(0, +row?.points || 0), loyalty: L.on ? { worth: L.worth, min: L.min, maxPct: L.maxPct } : null, orders });
+        return json({ ok: true, name: row?.name || "", phone: byMail ? row?.phone || "" : "+" + key, email: byMail ? key : row?.email || "", addresses, favs: cleanFavs(pf.favs), dob: cleanDob(pf.dob), gender: cleanGender(pf.gender), count: Math.max(+row?.orders || 0, orders.length), points: Math.max(0, +row?.points || 0), loyalty: L.on ? { worth: L.worth, min: L.min, maxPct: L.maxPct } : null, orders });
       }
       if (/^\/eotp\/(send|check)\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "POST") {
         const site = p.split("/")[3], b = await req.json(), sc = await siteContent(env, site).catch(() => null);
@@ -8749,6 +8850,17 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         }
         return err(404, "Not found.");
       }
+      if (p === "/c/docs" && req.method === "POST") {
+        const b = await req.json(), site = scope.replace(/^site:/, "");
+        if (b.op === "who") {
+          const rows = (await env.DB.prepare("select d.ckey, count(*) n, max(d.at) last, (select name from customers c where c.site = d.site and c.ckey = d.ckey) name from client_docs d where d.site = ? group by d.ckey order by last desc limit 500").bind(site).all()).results || [];
+          return json({ ok: true, rows });
+        }
+        const ckey = String(b.key || "").trim().toLowerCase().slice(0, 120);
+        if (!ckey) return err(400, "Choose a customer.");
+        const mn = await env.DB.prepare("select name from members where scope = ? and email = ?").bind(scope, email).first().catch(() => null);
+        return clientDocs(env, site, { who: "business", ckey, name: oneLine(String(mn?.name || "")).slice(0, 100) || "The team" }, b);
+      }
       if (p === "/c/list") {
         const site = scope.replace(/^site:/, ""), find = String(u.searchParams.get("q") || "").trim().toLowerCase().slice(0, 60), like = "%" + find.replace(/[%_]/g, "") + "%";
         const page = Math.max(0, Math.floor(+(u.searchParams.get("page") || 0))), per = Math.max(1, Math.min(5e3, Math.floor(+(u.searchParams.get("per") || 20))));
@@ -9264,6 +9376,7 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
 export {
   SCHEMA,
   bizItems,
+  cleanRich,
   codeLike,
   copiedBits,
   db_worker_default as default,

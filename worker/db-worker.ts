@@ -270,6 +270,15 @@ async function siteContent(env: Env, site: string): Promise<any | null> {
   const f = await readFile(env, "site:" + site, "content.json"); if (!f) return null;
   try { return JSON.parse(new TextDecoder().decode(f.bytes)); } catch { return null; }
 }
+/** The site's content for the account calls, which only read it: parsed once per saved version (a small look at the
+ *  file's version each time, instead of reading and parsing the whole file on every call). Never changed by its callers. */
+const contentKept = new Map<string, { sha: string; c: any }>();
+async function siteContentKept(env: Env, site: string): Promise<any | null> {
+  const m: any = await env.DB.prepare("select sha from files where scope = ? and path = ?").bind("site:" + site, "content.json").first(); if (!m) return null;
+  const k = contentKept.get(site); if (k && k.sha === String(m.sha)) return k.c;
+  const c = await siteContent(env, site); if (c) { if (contentKept.size > 200) contentKept.clear(); contentKept.set(site, { sha: String(m.sha), c }); }
+  return c;
+}
 const siteName = (c: any, site: string) => oneLine(String(c?.brand?.name || c?.brand?.logoText || site));
 /** Emails for a new enquiry, when the site's published content asks for them: a copy to the site's owner
  *  (contact.form.notify) and a thank-you to the visitor (emails.reply.on). Wording comes from the site's email
@@ -1367,8 +1376,7 @@ function msgPolicy(c: any): { login: { wa: boolean; sms: boolean }; checkout: { 
 }
 /** How a site can send a checkout code just now: WhatsApp, SMS or both, and whether every customer has to verify. */
 async function codeWays(env: Env, site: string, c?: any) {
-  const w = await getSetting(env, "site:" + site, "wa").catch(() => null), z = await getSetting(env, "site:" + site, "sms").catch(() => null);
-  const sc = c === undefined ? await siteContent(env, site).catch(() => null) : c, pol = msgPolicy(sc).checkout;
+  const [w, z, sc] = await Promise.all([getSetting(env, "site:" + site, "wa").catch(() => null), getSetting(env, "site:" + site, "sms").catch(() => null), c === undefined ? siteContent(env, site).catch(() => null) : c]), pol = msgPolicy(sc).checkout;
   const wa = pol.wa && waReady(w) && !!String(w.tplOtp || "").trim(), sms = pol.sms && smsReady(z);
   // every customer verifies: asked for in the WhatsApp or SMS card, or by the site's own switch (Checkout → Contact details)
   const asked = !!(isRest(sc) ? sc?.ordering?.verifyPhone : sc?.checkout?.verifyPhone);
@@ -4450,7 +4458,7 @@ export default {
       }
       // ---- Customer accounts: signing in with a proved number or address, and the customer's own orders and points.
       if (/^\/acct\/(in|me|save|favs|docs)\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "POST") {
-        const site = p.split("/")[3], b = (await req.json()) as any, sc = await siteContent(env, site).catch(() => null), cw = await codeWays(env, site, sc), A = acctOf(env, sc, cw);
+        const site = p.split("/")[3], b = (await req.json()) as any, sc = await siteContentKept(env, site).catch(() => null), cw = await codeWays(env, site, sc), A = acctOf(env, sc, cw);
         if (!A) return err(404, "Not found.");
         if (p.startsWith("/acct/in/")) {
           // the proof is the one a code check just gave (never the "couldn't send" pass: that proves nothing about who this is)
@@ -4492,16 +4500,25 @@ export default {
           ]);
           return json({ ok: true, profile: { name, phone: byMail ? phone : "+" + key, email: byMail ? key : email, addresses: addrs, dob, gender } });
         }
-        const row: any = await env.DB.prepare("select name, phone, email, orders, spent, points, first_at from customers where site = ? and ckey = ?").bind(site, key).first();
-        let addresses: any[] = [], pf: any = {}; try { pf = JSON.parse(String(((await env.DB.prepare("select data from profiles where site = ? and ckey = ?").bind(site, key).first()) as any)?.data || "{}")) || {}; addresses = (pf.addresses || []).slice(0, 6).map(cleanAddr); } catch { /* none kept */ }
-        const nos = (((await env.DB.prepare("select order_no, max(at) t from points where site = ? and ckey = ? and order_no <> '' group by order_no order by t desc limit 25").bind(site, key).all()).results || []) as any[]).map((r) => String(r.order_no));
+        // who they are, their profile and their order numbers are asked for together (one wait, not three)
+        const [row, pfRow, noRows]: any[] = await Promise.all([
+          env.DB.prepare("select name, phone, email, orders, spent, points, first_at from customers where site = ? and ckey = ?").bind(site, key).first(),
+          env.DB.prepare("select data from profiles where site = ? and ckey = ?").bind(site, key).first().catch(() => null),
+          env.DB.prepare("select order_no, max(at) t from points where site = ? and ckey = ? and order_no <> '' group by order_no order by t desc limit 25").bind(site, key).all(),
+        ]);
+        let addresses: any[] = [], pf: any = {}; try { pf = JSON.parse(String(pfRow?.data || "{}")) || {}; addresses = (pf.addresses || []).slice(0, 6).map(cleanAddr); } catch { /* none kept */ }
+        const nos = ((noRows?.results || []) as any[]).map((r) => String(r.order_no));
+        let found: any[] | null = null;
         // (a site with no points ledger for this customer, such as a business that sells: their orders are found by the
         // address they proved when signing in)
-        if (!nos.length && byMail) { for (const r of (((await env.DB.prepare("select data from enquiries where site = ? and instr(lower(data), ?) > 0 and instr(data, '\"order_no\"') > 0 order by id desc limit 25").bind(site, `"email":${JSON.stringify(key)}`).all()).results || []) as any[])) { try { const d = JSON.parse(r.data); if (d?.order_no && String(d.email || "").trim().toLowerCase() === key) nos.push(String(d.order_no)); } catch { /* not an order */ } } }
+        // (those rows are the orders themselves, so they are not asked for a second time)
+        if (!nos.length && byMail) { found = [];
+          for (const r of (((await env.DB.prepare("select data, status, created_at from enquiries where site = ? and instr(lower(data), ?) > 0 and instr(data, '\"order_no\"') > 0 order by id desc limit 25").bind(site, `"email":${JSON.stringify(key)}`).all()).results || []) as any[])) { try { const d = JSON.parse(r.data); if (d?.order_no && String(d.email || "").trim().toLowerCase() === key) { nos.push(String(d.order_no)); found.push(r); } } catch { /* not an order */ } } }
         const orders: any[] = [];
         if (nos.length) {
-          const by = await Promise.all(nos.map((n) => byRef(env, n, ["instr(data, ?) > 0", `"order_no":${JSON.stringify(n)}`])));
-          const rows = ((await env.DB.prepare(`select data, status, created_at from enquiries where site = ? and (${by.map((x) => x[0]).join(" or ")}) order by created_at desc limit 40`).bind(site, ...by.map((x) => x[1])).all()).results || []) as any[];
+          let rows: any[] = found || [];
+          if (!found) { const by = await Promise.all(nos.map((n) => byRef(env, n, ["instr(data, ?) > 0", `"order_no":${JSON.stringify(n)}`])));
+            rows = ((await env.DB.prepare(`select data, status, created_at from enquiries where site = ? and (${by.map((x) => x[0]).join(" or ")}) order by created_at desc limit 40`).bind(site, ...by.map((x) => x[1])).all()).results || []) as any[]; }
           for (const r of rows) { let d: any = null; try { d = JSON.parse(r.data); } catch { continue; } if (!nos.includes(String(d.order_no))) continue;
             let items: any[] = []; try { items = JSON.parse(String(d._items || "[]")).slice(0, 40); } catch { /* an older order: its text is shown */ }
             orders.push({ no: String(d.order_no), at: r.created_at, total: String(d.total || ""), status: String(r.status || "new"), mode: String(d.mode || ""), paid: d._paid === "yes", pay: String(d.payment || d.pay || ""), address: String(d.address || ""), name: String(d.name || ""), points: String(d._points || ""), ...(d._bill ? (() => { try { return { bill: JSON.parse(String(d._bill)) }; } catch { return {}; } })() : {}), ...(trackOf(d) ? { track: trackShown(trackOf(d)) } : {}), items, text: String(d.items || d.order || d.message || "").slice(0, 2000) }); }

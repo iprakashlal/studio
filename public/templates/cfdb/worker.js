@@ -126,7 +126,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 213;
+var CFDB_VERSION = 214;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -1883,6 +1883,19 @@ async function siteContent(env, site) {
     return null;
   }
 }
+var contentKept = /* @__PURE__ */ new Map();
+async function siteContentKept(env, site) {
+  const m = await env.DB.prepare("select sha from files where scope = ? and path = ?").bind("site:" + site, "content.json").first();
+  if (!m) return null;
+  const k = contentKept.get(site);
+  if (k && k.sha === String(m.sha)) return k.c;
+  const c = await siteContent(env, site);
+  if (c) {
+    if (contentKept.size > 200) contentKept.clear();
+    contentKept.set(site, { sha: String(m.sha), c });
+  }
+  return c;
+}
 var siteName = (c, site) => oneLine(String(c?.brand?.name || c?.brand?.logoText || site));
 async function notifyEnquiry(env, site, data, page) {
   env = await siteMail(env, site);
@@ -3330,8 +3343,7 @@ function msgPolicy(c) {
   return { login: of(m.login), checkout: of(m.checkout) };
 }
 async function codeWays(env, site, c) {
-  const w = await getSetting(env, "site:" + site, "wa").catch(() => null), z = await getSetting(env, "site:" + site, "sms").catch(() => null);
-  const sc = c === void 0 ? await siteContent(env, site).catch(() => null) : c, pol = msgPolicy(sc).checkout;
+  const [w, z, sc] = await Promise.all([getSetting(env, "site:" + site, "wa").catch(() => null), getSetting(env, "site:" + site, "sms").catch(() => null), c === void 0 ? siteContent(env, site).catch(() => null) : c]), pol = msgPolicy(sc).checkout;
   const wa = pol.wa && waReady(w) && !!String(w.tplOtp || "").trim(), sms = pol.sms && smsReady(z);
   const asked = !!(isRest(sc) ? sc?.ordering?.verifyPhone : sc?.checkout?.verifyPhone);
   return { w, z, wa, sms, any: wa || sms, need: wa && !!w.orderOtp || sms && !!z.orderOtp || (wa || sms) && asked, cc: String(w?.cc || z?.cc || "91") };
@@ -7349,7 +7361,7 @@ var db_worker_default = {
         return json({ points: v.bal, worth: L.worth, min: L.min, maxPct: L.maxPct, earn: L.earn });
       }
       if (/^\/acct\/(in|me|save|favs|docs)\/[a-z0-9][a-z0-9-]{0,59}$/.test(p) && req.method === "POST") {
-        const site = p.split("/")[3], b = await req.json(), sc = await siteContent(env, site).catch(() => null), cw = await codeWays(env, site, sc), A = acctOf(env, sc, cw);
+        const site = p.split("/")[3], b = await req.json(), sc = await siteContentKept(env, site).catch(() => null), cw = await codeWays(env, site, sc), A = acctOf(env, sc, cw);
         if (!A) return err(404, "Not found.");
         if (p.startsWith("/acct/in/")) {
           let key2 = "", kind = "";
@@ -7405,27 +7417,39 @@ var db_worker_default = {
           ]);
           return json({ ok: true, profile: { name, phone: byMail ? phone : "+" + key, email: byMail ? key : email2, addresses: addrs, dob, gender } });
         }
-        const row = await env.DB.prepare("select name, phone, email, orders, spent, points, first_at from customers where site = ? and ckey = ?").bind(site, key).first();
+        const [row, pfRow, noRows] = await Promise.all([
+          env.DB.prepare("select name, phone, email, orders, spent, points, first_at from customers where site = ? and ckey = ?").bind(site, key).first(),
+          env.DB.prepare("select data from profiles where site = ? and ckey = ?").bind(site, key).first().catch(() => null),
+          env.DB.prepare("select order_no, max(at) t from points where site = ? and ckey = ? and order_no <> '' group by order_no order by t desc limit 25").bind(site, key).all()
+        ]);
         let addresses = [], pf = {};
         try {
-          pf = JSON.parse(String((await env.DB.prepare("select data from profiles where site = ? and ckey = ?").bind(site, key).first())?.data || "{}")) || {};
+          pf = JSON.parse(String(pfRow?.data || "{}")) || {};
           addresses = (pf.addresses || []).slice(0, 6).map(cleanAddr);
         } catch {
         }
-        const nos = ((await env.DB.prepare("select order_no, max(at) t from points where site = ? and ckey = ? and order_no <> '' group by order_no order by t desc limit 25").bind(site, key).all()).results || []).map((r) => String(r.order_no));
+        const nos = (noRows?.results || []).map((r) => String(r.order_no));
+        let found = null;
         if (!nos.length && byMail) {
-          for (const r of (await env.DB.prepare(`select data from enquiries where site = ? and instr(lower(data), ?) > 0 and instr(data, '"order_no"') > 0 order by id desc limit 25`).bind(site, `"email":${JSON.stringify(key)}`).all()).results || []) {
+          found = [];
+          for (const r of (await env.DB.prepare(`select data, status, created_at from enquiries where site = ? and instr(lower(data), ?) > 0 and instr(data, '"order_no"') > 0 order by id desc limit 25`).bind(site, `"email":${JSON.stringify(key)}`).all()).results || []) {
             try {
               const d = JSON.parse(r.data);
-              if (d?.order_no && String(d.email || "").trim().toLowerCase() === key) nos.push(String(d.order_no));
+              if (d?.order_no && String(d.email || "").trim().toLowerCase() === key) {
+                nos.push(String(d.order_no));
+                found.push(r);
+              }
             } catch {
             }
           }
         }
         const orders = [];
         if (nos.length) {
-          const by = await Promise.all(nos.map((n) => byRef(env, n, ["instr(data, ?) > 0", `"order_no":${JSON.stringify(n)}`])));
-          const rows = (await env.DB.prepare(`select data, status, created_at from enquiries where site = ? and (${by.map((x) => x[0]).join(" or ")}) order by created_at desc limit 40`).bind(site, ...by.map((x) => x[1])).all()).results || [];
+          let rows = found || [];
+          if (!found) {
+            const by = await Promise.all(nos.map((n) => byRef(env, n, ["instr(data, ?) > 0", `"order_no":${JSON.stringify(n)}`])));
+            rows = (await env.DB.prepare(`select data, status, created_at from enquiries where site = ? and (${by.map((x) => x[0]).join(" or ")}) order by created_at desc limit 40`).bind(site, ...by.map((x) => x[1])).all()).results || [];
+          }
           for (const r of rows) {
             let d = null;
             try {

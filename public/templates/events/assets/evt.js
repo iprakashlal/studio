@@ -319,6 +319,8 @@ function setTitle() {
   const one = (x) => String(x || "").replace(/\s*\n\s*/g, " ").trim();
   const label = PAGE === "register" ? (C.site.pageLabels || {}).register || "Register" : PAGE === "section" ? (C.sections.find((x) => x.id === soloCur()) || {}).label || "" : PAGE === "home" || !multi() ? "" : PAGE === "page" ? ((window.SitePages && window.SitePages.find(C, spCur(), PREVIEW)) || {}).title || "" : (C.site.pageLabels || {})[PAGE] || "";
   document.title = !label ? one(C.seo.title || C.brand.name) : one((C.seo.titlePattern || "{page} · {site}").replace(/\{page\}/g, label).replace(/\{site\}/g, one(C.brand.name)));
+  // Search listing paused from the admin's Home: the page says "noindex" straight away, without waiting for a publish.
+  { const m = document.head.querySelector('meta[name="robots"][data-seo]'); if (C.seo.noindex && !PREVIEW) { if (!m) { const r = document.createElement("meta"); r.name = "robots"; r.content = "noindex, nofollow"; r.setAttribute("data-seo", ""); document.head.appendChild(r); } } else if (m) m.remove(); }
 }
 
 /* ============================================================

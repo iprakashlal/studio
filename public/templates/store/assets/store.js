@@ -595,6 +595,8 @@ function applyTheme(t) {
 function setTitle(label) {
   const one = (x) => String(x || "").replace(/\s*\n\s*/g, " ").trim();
   document.title = !label ? one(C.seo.title || C.brand.name) : one((C.seo.titlePattern || "{page} · {site}").replace(/\{page\}/g, one(label)).replace(/\{site\}/g, one(C.brand.name)));
+  // Search listing paused from the admin's Home: the page says "noindex" straight away, without waiting for a publish.
+  { const m = document.head.querySelector('meta[name="robots"][data-seo]'); if (C.seo.noindex && !PREVIEW) { if (!m) { const r = document.createElement("meta"); r.name = "robots"; r.content = "noindex, nofollow"; r.setAttribute("data-seo", ""); document.head.appendChild(r); } } else if (m) m.remove(); }
 }
 /** Keeps the description and preview tags in step for crawlers that run JavaScript (the CMS also bakes them into the HTML). */
 function applyMeta() {

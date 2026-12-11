@@ -83,7 +83,7 @@ const schema: Category[] = [
         { t: "note", text: "Each button shows only when it has somewhere to go: a phone number, an address, a menu, the booking form." }] },
     ],
   },
-  menuCategory({ note: "On a one-page site (“Use several pages” off), a link to a section with “Open in a new tab” switched on gives that section a page of its own, opened in the same tab like any page of a site with several pages, and the section no longer shows on the main page. Buttons that point to that section open its page too.", where: "the sections marked “In the menu bar” (or the site's pages when it has several)", targets: [{ value: "home", label: "Home (top of the site)" }, ...TARGETS.map((t) => ({ value: t.value, label: `Section: ${t.label}` }))] }),
+  menuCategory({ note: "On a one-page site (“Use several pages” off), a link to a section with “Open in a new tab” switched on gives that section a page of its own, opened in the same tab like any page of a site with several pages, and the section no longer shows on the main page. Buttons that point to that section open its page too.", where: "the sections marked “In the menu bar” (or the site's pages when it has several)", targets: [{ value: "home", label: "Home (top of the site)" }, ...TARGETS.map((t) => ({ value: t.value, label: `Section: ${t.label}` })), { value: "account", label: "My account (customer sign-in)" }], special: "“My account” is in this list once customer accounts are on. Move it like any other link, or hide it. Like every link here, this applies while “Use my own menu” is on." }),
   {
     id: "hero", label: "Hero", group: "Pages", sub: "Sections", desc: "The first screen: headline, intro, buttons, the open-now badge and the picture.",
     cards: [
@@ -464,7 +464,8 @@ function prepareRestaurant(c: any) {
   c.loyalty = { on: false, earn: 5, worth: 1, min: 50, maxPct: 50, ...(c.loyalty && typeof c.loyalty === "object" ? c.loyalty : {}) };
   c.contact.places = (Array.isArray(c.contact.places) ? c.contact.places : []).filter((x: any) => x && typeof x === "object"); if (typeof c.contact.placesFilter !== "boolean") c.contact.placesFilter = true;
   prepareI18n(c, () => schema);
-  prepareMenu(c, () => (Array.isArray(c.sections) ? c.sections : []).filter((x: any) => x && x.show !== false && x.inNav).map((x: any) => menuItem(x.label || x.id, x.id)));
+  prepareMenu(c, () => (Array.isArray(c.sections) ? c.sections : []).filter((x: any) => x && x.show !== false && x.inNav).map((x: any) => menuItem(x.label || x.id, x.id)),
+    [{ to: "account", label: c.account?.label || "My account", on: !!c.account?.on && !!c.ordering?.on }]);
   c.sections = (Array.isArray(c.sections) ? c.sections : []).filter((s: any) => s && REST_SECTIONS.some(([id]) => id === s.id));
   // A section added in a newer version goes in after the one before it in the default order.
   REST_SECTIONS.forEach(([id, label], k) => {

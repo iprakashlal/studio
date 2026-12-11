@@ -888,6 +888,7 @@ function menuGo(it) {
   if (t === "none") return { url: "" };
   if (t === "url") { const u = String(it.url || "").trim(); return { url: safeUrl(u) || (/^(#|\/|\.\/|[\w-]+\.html)/.test(u) ? u : "") }; }
   if (t === "page") { const p = spList().find((x) => x.id === it.page); return p ? { url: spHref(p), on: PAGE === "page" && spSlug(p) === spSlug({ slug: spCur() }) } : { url: "" }; }
+  if (t === "account") return { url: PAGES.order + "#account" };
   const url = href(t === "home" ? "hero" : t);
   if (!multi() && soloSections().has(t)) return { url, on: PAGE === "section" && soloCur() === t, self: true };
   return { url: t === "home" && !multi() ? AT + "#top" : url, on: (multi() && url === PAGES[PAGE]) || (PAGE === "section" && soloCur() === t) };
@@ -898,7 +899,9 @@ function menu() {
   if (!window.SiteMenu && !document.getElementById("sm-wait")) { const w = document.createElement("style"); w.id = "sm-wait"; w.textContent = ".nav .links,#mnav{visibility:hidden}"; document.head.appendChild(w); setTimeout(done, 2500); }
   (mnP ||= new Promise((ok, no) => { if (window.SiteMenu) return ok(); const s = document.createElement("script"); s.src = "assets/menu.js"; s.onload = () => ok(); s.onerror = no; document.head.appendChild(s); }))
     .then(() => {
-      window.SiteMenu.mount(C, { navs: [".nav .links", "#mnav"], keep: "a.btn", resolve: menuGo, onPick: () => { const b = $(".burger"), m = $("#mnav"); b && b.setAttribute("aria-expanded", "false"); m && m.classList.remove("open"); } });
+      window.SiteMenu.mount(C, { navs: [".nav .links", "#mnav"], keep: "a.btn", resolve: menuGo, onPick: () => { const b = $(".burger"), m = $("#mnav"); b && b.setAttribute("aria-expanded", "false"); m && m.classList.remove("open"); },
+        // "My account" shows only while ordering and customer accounts are on (it is an ordinary link of the menu here).
+        special: { account: { on: () => orderOn() && !!(C.account && C.account.on), tailIn: ".nav .links, #mnav" } } });
       done();
     }).catch(done);
 }

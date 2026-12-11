@@ -215,6 +215,8 @@
     return fetch(X.HOST.api + "/site/" + encodeURIComponent(X.HOST.site) + "/can", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { CAN = j ? { rz: String(j.rz || ""), pg: Array.isArray(j.pg) ? j.pg : [] } : { rz: "", pg: [] }; }).catch(() => { CAN = { rz: "", pg: [] }; });
   }
   window.SiteSell = {
+    /** Count the cart again (a cart link was drawn after the page). */
+    badge() { if (X) badge(); },
     mount(x) {
       X = x; cart = load(key(), []).filter((l) => l && typeof l.id === "string" && +l.qty > 0).map((l) => ({ id: l.id, qty: Math.min(max(), Math.floor(+l.qty)) }));
       if (!mounted) { mounted = true; wire(); }

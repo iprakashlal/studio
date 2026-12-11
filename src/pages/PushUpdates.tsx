@@ -7,7 +7,7 @@ import { explain } from "../lib/repo";
 import { checkTarget, liveTargets, pushTarget, type LiveTarget, type TargetState } from "../lib/pushupdates";
 import type { Studio, StudioIndex } from "../lib/studio";
 import { fmtDate, timeAgo } from "../lib/util";
-import { allOn, allSet, dbTriesReset, syncDatabases, updateStatusNow, useUpdateStatus } from "../lib/autodb";
+import { allOn, allSet, dbTriesReset, syncDatabases, updateStatusNow, useUpdateStatus, connectMediaStorage, type MediaRow } from "../lib/autodb";
 import { autoUpdateStudio } from "../lib/autoupdate";
 import { studioUpdate, useStudioUpdate } from "../lib/studioupdate";
 import type { Session } from "../lib/auth";
@@ -173,6 +173,20 @@ export function PushUpdatesHost({ studio, index, token }: { studio: Studio; inde
 export function UpdateAllCard({ session, index, demo }: { session: Session; index: StudioIndex; demo?: boolean }) {
   const toast = useToast(), su = useStudioUpdate(), dbs = useUpdateStatus(), j = useJob();
   const [busy, setBusy] = useState(false);
+  const [media, setMedia] = useState<{ busy: boolean; step: string; rows: MediaRow[] | null }>({ busy: false, step: "", rows: null });
+  const connectMedia = async () => {
+    setMedia({ busy: true, step: "Looking for a site-media bucket", rows: null });
+    try { const rows = await connectMediaStorage(session, index, (s) => setMedia((m) => ({ ...m, step: s }))); setMedia({ busy: false, step: "", rows }); }
+    catch (e: any) { setMedia({ busy: false, step: "", rows: [] }); toast(String(e?.message || e), "bad"); }
+  };
+  const MEDIA_SAYS: Record<MediaRow["result"], string> = {
+    connected: "Connected: new media of its sites now goes to the bucket.",
+    already: "Already connected.",
+    nobucket: "No bucket named site-media on its Cloudflare account, so it stays on the database.",
+    denied: "Its R2 buckets couldn't be read. Either R2 isn't switched on for that Cloudflare account, or the token kept for it has no “Workers R2 Storage” permission.",
+    noaccess: "No access to its Cloudflare account from here: neither this device nor the Studio's database keeps its token.",
+    failed: "Couldn't be connected.",
+  };
   const n = index.projects.filter((p) => p.publish || p.host).length, dbN = index.projects.filter((p) => p.host?.cf?.api).length;
   const hosted = !!index.hosted?.siteId;
   /** After the Studio itself is on the new build: the databases, then the live sites. */
@@ -218,6 +232,20 @@ export function UpdateAllCard({ session, index, demo }: { session: Session; inde
         </li>)}
       </ul>}
       {su.err && <p role="alert" className="text-sm text-red-300">{su.err}</p>}
+      {dbN > 0 && <div className="flex flex-col gap-2 rounded-lg border border-ink-700 px-3 py-2.5" data-media-storage>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1 basis-64"><b className="block text-ink-100">Media storage (R2)</b><span className="text-[12.5px] text-ink-400">A Cloudflare account that has an R2 bucket named <code className="font-mono">site-media</code> keeps its sites' new pictures, videos and PDFs there instead of the database. Accounts without that bucket are left as they are.</span></div>
+          <button type="button" className="btn btn-sm" disabled={demo || working || media.busy} onClick={() => void connectMedia()}>{media.busy ? "Checking…" : "Check and connect"}</button>
+        </div>
+        {media.busy && <p className="hint" role="status">{media.step}…</p>}
+        {media.rows && (media.rows.length ? <ul className="flex flex-col divide-y divide-ink-700 rounded-lg border border-ink-700 text-[13px]" aria-label="Media storage, by database">
+          {media.rows.map((r) => <li key={r.api} className="flex flex-col gap-0.5 px-3 py-2">
+            <span className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 flex-none rounded-full ${r.result === "connected" || r.result === "already" ? "bg-emerald-400" : r.result === "nobucket" ? "bg-ink-500" : "bg-amber-400"}`} /><b className="text-ink-100">{r.name}</b><code className="font-mono text-[11.5px] text-ink-400">{r.api.replace(/^https:\/\//, "")}</code></span>
+            <span className="text-ink-300">{MEDIA_SAYS[r.result]}</span>
+            {r.why && <span className="break-words text-ink-400">{r.why}</span>}
+          </li>)}
+        </ul> : <p className="hint">No site has a database yet.</p>)}
+      </div>}
       <p className="text-[12.5px] text-ink-400">A database on a Cloudflare account that isn't connected on this device can't be updated from here: you are told, and it can be done under Settings → Hostings. A site whose hosting account isn't connected here is skipped and listed.</p>
     </section>
   );

@@ -139,6 +139,34 @@ export async function autoUpdateDatabases(session: Session, index: StudioIndex, 
   return did ? "updated" : skipped ? "skip" : "current";
 }
 
+export type MediaRow = { api: string; name: string; result: "connected" | "already" | "nobucket" | "denied" | "noaccess" | "failed"; why?: string };
+/** Media storage (R2): each database's Cloudflare account is looked at for a "site-media" bucket, and where there is
+ *  one that isn't connected yet, that account's database Worker is uploaded again (the same as Update the database),
+ *  which connects it. Accounts without the bucket are left as they are. */
+export async function connectMediaStorage(session: Session, index: StudioIndex, say: (s: string) => void = () => {}): Promise<MediaRow[]> {
+  const out: MediaRow[] = [];
+  for (const t of await targets(index)) {
+    const name = t.main ? "The Studio's database" : `${t.sites.slice(0, 3).join(", ")}${t.sites.length > 3 ? ` +${t.sites.length - 3}` : ""}`;
+    say(`Looking at ${name}`);
+    const info = await cfDeployInfo(t.api);
+    if (info.media) { out.push({ api: t.api, name, result: "already" }); continue; }
+    const c = await clientFor(session, t.api, t.main).catch(() => null);
+    if (!c) { out.push({ api: t.api, name, result: "noaccess" }); continue; }
+    const p = await c.cf.mediaProbe(c.account.id);
+    if (p.state !== "bucket") { out.push({ api: t.api, name, result: p.state === "none" ? "nobucket" : "denied", ...(p.why ? { why: p.why } : {}) }); continue; }
+    try {
+      const v = await cfAccountVault.load(session.token).catch(() => null);
+      const old = t.main ? (v?.setup && clean(v.setup.api) === t.api ? v.setup : null) : (v?.setups || []).find((x) => clean(x.api) === t.api) || null;
+      await setupCfDb(c.relay as Relay, c.token, { account: c.account, resendKey: "", mailFrom: v?.mailFrom || "", name: "Picaffectz Studio", existing: old, requireMail: false, ...(t.main && info.deploy ? { deployToken: c.token } : {}) }, (x) => say(`${x} (${name})`));
+      // Cloudflare answers with the previous build for a few seconds after an upload.
+      let on = false; for (let i = 0; i < 10 && !on; i++) { await new Promise((ok) => setTimeout(ok, 2500)); on = !!(await cfDeployInfo(t.api)).media; }
+      out.push(on ? { api: t.api, name, result: "connected" } : { api: t.api, name, result: "failed", why: "The Worker was uploaded, but it doesn't report the bucket yet. Try again in a minute." });
+    } catch (e: any) { out.push({ api: t.api, name, result: "failed", why: String(e?.message || e).slice(0, 220) }); }
+  }
+  await refreshStatus(index).catch(() => {});
+  return out;
+}
+
 /** A site whose database is on another Cloudflare account can't read the Studio's own email settings, so "The Studio's
  *  Resend" there would send nothing: the Studio's database (which keeps that account's token) gives each such site the
  *  Studio's email. A site that already has an email of its own keeps it. */

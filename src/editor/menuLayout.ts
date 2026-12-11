@@ -89,7 +89,7 @@ const PORTFOLIO: Row[] = [
 /** Business portfolio: what it sells and what comes in first, then the shared tail. */
 const PAGES_TREE = (ids: string[]): Row[] => [["pages", "Pages & navigation"], ["menu", "Pages & navigation"], ...ids.map((id) => [id, "Pages & navigation", "Sections"] as Row), ["static-pages", "Pages & navigation"], ["social", "Pages & navigation"]];
 const BUSINESS: Row[] = [
-  ["selling", "Selling"],
+  ["selling", "Selling"], ["clientarea", "Selling"],
   ["enquiries", "Forms & records"], ["forms", "Forms & records"], ["warranty-records", "Forms & records"], ["warranty", "Forms & records"],
   ["look", "Look & feel"], ["brand", "Look & feel"],
   ...PAGES_TREE(["hero", "products", "clients", "services", "stats", "work", "about", "process", "team", "testimonials", "pricing", "faq", "cta", "video", "wall", "contact", "footer"]),

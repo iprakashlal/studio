@@ -905,12 +905,13 @@ export function invoiceLookCard(kind: "restaurant" | "store" = "store"): Card[] 
 }
 const g2c = (a: Field, b: Field): Field => ({ t: "grid", cols: 2, fields: [a, b] });
 
-export function accountLookCard(kind: "restaurant" | "store"): Card {
+export function accountLookCard(kind: "restaurant" | "store" | "business"): Card {
+  const biz = kind === "business";
   const o = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
   const S = (path: string, label: string, pairs: [string, string][]): Field => ({ t: "select", path: "account.ui." + path, label, options: o(pairs) });
   return { title: "Account customization", fields: [
-    { t: "note", text: `How the sign-in step, “My account” and the checkout look. They always use this theme's accent colour, corners, fonts and dark mode; the choices below shape the rest. To see them in the preview, switch accounts on (Selling → User accounts), then tap “Sign in” ${kind === "restaurant" ? "on the Order now page" : "in the header"}: the preview signs you in with any number and any code, and shows a sample account.` },
-    { t: "previewPages", text: "Show it in the live preview (with sample data; any number and any code signs in):", pages: kind === "restaurant" ? [{ file: "order.html?preview=cart", label: "Checkout" }, { file: "order.html?preview=signin", label: "Sign-in step" }, { file: "order.html?preview=account", label: "My account" }] : [{ file: "checkout.html?preview=cart", label: "Checkout" }, { file: "checkout.html?preview=signin", label: "Sign-in step" }, { file: "index.html?preview=account", label: "My account" }] },
+    { t: "note", text: biz ? "How the sign-in step and “My account” look and what they say. They always use this theme's accent colour, corners, fonts and dark mode; the choices below shape the rest. The buttons under this note show each of them in the preview with a sample account (any email and any code signs in)." : `How the sign-in step, “My account” and the checkout look. They always use this theme's accent colour, corners, fonts and dark mode; the choices below shape the rest. To see them in the preview, switch accounts on (Selling → User accounts), then tap “Sign in” ${kind === "restaurant" ? "on the Order now page" : "in the header"}: the preview signs you in with any number and any code, and shows a sample account.` },
+    { t: "previewPages", text: "Show it in the live preview (with sample data; any number and any code signs in):", pages: biz ? [{ file: "index.html?preview=signin", label: "Sign-in step" }, { file: "index.html?preview=account", label: "My account" }, { file: "index.html?preview=documents", label: "Documents" }] : kind === "restaurant" ? [{ file: "order.html?preview=cart", label: "Checkout" }, { file: "order.html?preview=signin", label: "Sign-in step" }, { file: "order.html?preview=account", label: "My account" }] : [{ file: "checkout.html?preview=cart", label: "Checkout" }, { file: "checkout.html?preview=signin", label: "Sign-in step" }, { file: "index.html?preview=account", label: "My account" }] },
     { t: "grid", cols: 2, fields: [
       S("panel", "“My account” opens as", [["", "A panel from the right"], ["left", "A panel from the left"], ["sheet", "A card in the middle"], ["full", "The whole screen"]]),
       S("head", "Top of “My account”", [["", "A coloured banner with a greeting"], ["plain", "Plain, no banner"]]),
@@ -919,7 +920,7 @@ export function accountLookCard(kind: "restaurant" | "store"): Card {
       S("cards", "Order cards", [["", "Lifted, with a shadow"], ["outline", "Outlined"], ["filled", "Tinted"]]),
       S("tabs", "Tabs", [["", "Underlined"], ["pills", "Pills"], ["blocks", "A switch"]]),
       S("track", "Order tracking", [["", "A progress bar"], ["steps", "The steps one under another"]]),
-      S("checkout", "Checkout sections", [["", "Cards"], ["steps", "Numbered steps"], ["plain", "Plain"]]),
+      ...(biz ? [] : [S("checkout", "Checkout sections", [["", "Cards"], ["steps", "Numbered steps"], ["plain", "Plain"]])]),
     ] },
     { t: "grid", cols: 2, fields: [
       { t: "text", path: "account.ui.signTitle", label: "Sign-in heading", ph: "Sign in or create your account" },
@@ -935,18 +936,29 @@ export function accountLookCard(kind: "restaurant" | "store"): Card {
       { t: "text", path: "account.ui.emptyNow", label: "When no order is in progress", ph: "No order in progress." },
       { t: "text", path: "account.ui.emptyOrders", label: "When there are no orders", ph: "No orders yet. They show here once you place one while signed in." }] },
     { t: "grid", cols: 3, fields: [
-      S("startView", "Opens on (when nothing is in progress)", [["", "Order history"], ["profile", "Profile"]]),
+      S("startView", "Opens on (when nothing is in progress)", [["", "Order history"], ...(biz ? [["docs", "Documents"] as [string, string]] : []), ["profile", "Profile"]]),
       { t: "toggle", path: "account.ui.hideNow", label: "Hide the “current order” tab" },
-      { t: "toggle", path: "account.ui.hidePills", label: "Hide the points and order count" }] },
-    { t: "note", text: "Checkout: the section titles and two extra lines. Leave a box empty to keep the standard wording." },
+      { t: "toggle", path: "account.ui.hidePills", label: biz ? "Hide the order count" : "Hide the points and order count" }] },
+    ...(biz ? [
+      { t: "note", text: "Documents: the words of the tab where you and the customer share files and links. Leave a box empty to keep the standard wording." } as Field,
+      { t: "grid", cols: 2, fields: [
+        { t: "text", path: "account.ui.tabDocs", label: "Tab: documents", ph: "Documents" },
+        { t: "text", path: "account.ui.docsFor", label: "Label of the order picker", ph: "For order" },
+        { t: "text", path: "account.ui.docsUpload", label: "Upload button", ph: "Upload a file" },
+        { t: "text", path: "account.ui.docsLink", label: "Link button", ph: "Share a link" }] } as Field,
+      { t: "textarea", path: "account.ui.docsHint", label: "Line under the buttons", rows: 2, ph: "A PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB. For anything larger, share a link.", hint: "The file types and the 10 MB limit stay as they are whatever this line says." } as Field,
+      { t: "text", path: "account.ui.emptyDocs", label: "When nothing is shared yet", ph: "Nothing shared yet. Upload a file or share a link, and it shows here for you and us." } as Field,
+    ] : [
+    { t: "note", text: "Checkout: the section titles and two extra lines. Leave a box empty to keep the standard wording." } as Field,
     { t: "grid", cols: 2, fields: [
       { t: "text", path: "account.ui.coDetails", label: "Section: your details", ph: "Your details" },
       { t: "text", path: "account.ui.coAddress", label: "Section: delivery address", ph: "Delivery address" },
-      ...(kind === "store" ? [{ t: "text", path: "account.ui.coPay", label: "Section: payment", ph: "Payment" } as Field, { t: "text", path: "account.ui.coOrder", label: "Section: order summary", ph: "Order" } as Field] : [])] },
-    { t: "text", path: "account.ui.coTrust", label: "Reassurance line before the order button (optional)", ph: "Secure checkout · Easy returns · Questions? WhatsApp us" },
+      ...(kind === "store" ? [{ t: "text", path: "account.ui.coPay", label: "Section: payment", ph: "Payment" } as Field, { t: "text", path: "account.ui.coOrder", label: "Section: order summary", ph: "Order" } as Field] : [])]  } as Field,
+    { t: "text", path: "account.ui.coTrust", label: "Reassurance line before the order button (optional)", ph: "Secure checkout · Easy returns · Questions? WhatsApp us" } as Field,
     ...(kind === "store" ? [
       { t: "text", path: "account.ui.coNote", label: "Note under the order button", ph: "Nothing is charged yet. You'll pay and send the order on the next screen." } as Field,
       { t: "toggle", path: "account.ui.coNoteOff", label: "Hide the note under the order button" } as Field] : []),
+    ]),
   ] };
 }
 /** Selling → User accounts: customer accounts and what goes with them, in one place. */

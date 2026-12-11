@@ -4,7 +4,7 @@ import type { Category, Field, TemplateDef } from "./types";
 import { BODY_FONTS, DISPLAY_FONTS, FX_AXES, HERO_FX_AXIS, LOADER_ON_AXIS, LINE_BREAKS_AXIS, type Axis } from "../themes/catalog";
 import { BIZ_AXES, BIZ_TAGS, BIZ_THEMES, businessThemeValues } from "../themes/business";
 import { INTRO_CARD, NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, PATTERN_COLOUR_FIELDS } from "../themes/fields";
-import { themeOnly, ANIM_BG_FIELDS, adminCategory, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, MENU_SPECIAL, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard } from "./common";
+import { themeOnly, ANIM_BG_FIELDS, adminCategory, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, MENU_SPECIAL, accountLookCard, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard } from "./common";
 
 const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
 const g3 = (...fields: Field[]): Field => ({ t: "grid", cols: 3, fields });
@@ -228,6 +228,7 @@ const schema: Category[] = [
         { t: "note", text: "What it needs: the site published on its own database (Host to External Services), and a way to send the code (email sending, or WhatsApp / SMS, under Connections). Until the site can send a code, the link stays hidden and nothing else on the site changes. To link straight to it, add #account to the site's address. Orders placed with the email a customer signs in with show under their orders." }] },
       { title: "Documents", fields: [{ t: "toggle", path: "account.docs.on", label: "Customers and you can share files and links", def: true },
         { t: "note", text: "Either side can upload a file (a PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB each) or paste a link such as Google Drive, and mark it for one of the customer's orders. Each item has its own comments, written with formatting (bold, lists, headings, links). Files are kept in the site's own database and only that customer and your team can open them. Your side is under Forms & records → Client area." }] },
+      accountLookCard("business"),
     ],
   },
   {

@@ -239,7 +239,7 @@
     const c = A.C(), P = (c.food.categories || []).flatMap((k) => k.items || []).filter((d) => d && d.name && !isNaN(parseFloat(String(d.price || "")))).slice(0, 3), ot = c.ordering || {};
     const rows = P.length ? P.map((d, i) => ({ n: d.name, q: i ? 1 : 2, p: parseFloat(String(d.price)) })) : [{ n: "Paneer tikka", q: 2, p: 280 }, { n: "Butter naan", q: 3, p: 60 }];
     const sub = rows.reduce((a, x) => a + x.p * x.q, 0), pack = +ot.packing || 0, pct = +ot.taxPercent || 0, incl = !!ot.taxIncluded, tax = pct && !incl ? Math.round((sub + pack) * pct) / 100 : 0, del = 40;
-    const n = { no: "1042", at: new Date().toISOString(), name: "Asha Rao", address: "12 MG Road, Pune 411001", items: rows, bill: { sub, disc: 0, pack, del, tax, pct, tip: 0, incl, total: Math.round(sub + pack + tax + del) } };
+    const n = { no: "1042", at: new Date().toISOString(), name: "Your Name", address: "12 MG Road, Pune 411001", items: rows, bill: { sub, disc: 0, pack, del, tax, pct, tip: 0, incl, total: Math.round(sub + pack + tax + del) } };
     setTimeout(() => loadInv().then(() => { const f = $("#inv-pv"); if (f) { f.srcdoc = window.SiteInvoice.html(invOf(n), invSite(), { bar: false }); f.onload = () => { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 20 + "px"; } catch (e) {} }; } }).catch(() => {}), 0);
     return `<div class="wrap" style="padding:18px 0 60px"><p class="soft" style="font-size:13px">Preview with a sample order. ${c.gst && c.gst.on ? "" : "Switch “Offer a GST invoice” on to offer it to guests."}</p><iframe id="inv-pv" title="Invoice preview" style="width:100%;height:1100px;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe></div>`;
   }

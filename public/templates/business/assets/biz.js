@@ -537,13 +537,18 @@ const payPage = () => `<section class="phead" id="page"><div class="wrap"><p cla
    when the site's database can send the code; until then its link in the menu stays hidden. */
 let acctP, acctReady = false;
 const acctOn = () => !!(C.account && C.account.on);
+// The editor's "Show it in the live preview" buttons: index.html?preview=signin | account | documents (sample data).
+const PV = PREVIEW ? (new URLSearchParams(location.search).get("preview") || "") : "", PVA = /^(signin|account|documents)$/.test(PV);
+let pvOpened = false;
 function clientArea() {
-  if (!acctOn()) return;
-  const A = C.account, base = { kind: "business", addresses: false, ask: {}, ui: A.ui || {}, docs: !!(A.docs && A.docs.on), bizName: C.brand.name, money: (n) => money(n), biz: { name: C.brand.name } };
+  if (!acctOn() && !PVA) return;
+  const A = C.account || {}, base = { kind: "business", addresses: false, ask: {}, ui: A.ui || {}, docs: !!(A.docs && A.docs.on), bizName: C.brand.name, money: (n) => money(n), biz: { name: C.brand.name } };
   const start = (opts) => (acctP ||= new Promise((ok, no) => { if (window.SiteAcct) return ok(); const s = document.createElement("script"); s.src = "assets/acct.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }))
     .then(() => { window.SiteAcct.init(opts); acctReady = true; $$("[data-acct]").forEach((a) => { a.hidden = false; }); if (location.hash === "#account") window.SiteAcct.open(); }).catch(() => {});
+  // In the preview every change is shown at once: the sample account takes the new words and looks each time.
+  if (PREVIEW) return void start({ ...base, docs: base.docs || PV === "documents", demo: true, signedIn: PV === "account" || PV === "documents", api: "", site: "preview", acct: { by: A.by || "email", phone: [], email: true } })
+    .then(() => { if (PVA && !pvOpened && window.SiteAcct) { pvOpened = true; window.SiteAcct.open(PV === "documents" ? "docs" : undefined); } });
   if (acctReady) return void $$("[data-acct]").forEach((a) => { a.hidden = false; });
-  if (PREVIEW) return void start({ ...base, demo: true, api: "", site: "preview", acct: { by: A.by || "email", phone: [], email: true } });
   if (!(HOST && HOST.api && HOST.site)) return;
   fetch(HOST.api + "/site/" + encodeURIComponent(HOST.site) + "/can", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.acct) start({ ...base, api: HOST.api, site: HOST.site, acct: j.acct }); }).catch(() => {});
 }

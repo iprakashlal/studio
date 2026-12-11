@@ -126,7 +126,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 212;
+var CFDB_VERSION = 213;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -8699,7 +8699,8 @@ ${body}`)}${paras("Approve or hide it under Reviews in your site's admin page.",
         if (p === "/cfa" && req.method === "POST") {
           const q = await req.json(), method = String(q.method || "GET").toUpperCase(), path2 = String(q.path || "");
           if (!/^\/[\w\-./?=&%:,]*$/.test(path2) || path2.includes("..") || !["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return err(400, "Not a Cloudflare call the Studio makes.");
-          const inAcc = /^\/accounts\/([\w-]{1,64})\/(workers|d1)\//.exec(path2), zone = /^\/zones(\/|\?|$)/.test(path2);
+          const r2List = method === "GET" ? /^\/accounts\/([\w-]{1,64})\/r2\/buckets(\?[\w=&]*)?$/.exec(path2) : null;
+          const inAcc = r2List || /^\/accounts\/([\w-]{1,64})\/(workers|d1)\//.exec(path2), zone = /^\/zones(\/|\?|$)/.test(path2);
           if (!inAcc && !zone) return err(403, "The database only passes on calls about Workers, D1 and domains.");
           const A = inAcc ? inAcc[1] : /^[\w-]{1,64}$/.test(String(q.acct || "")) ? String(q.acct) : env.CF_ACCOUNT || "";
           const tok = tokenFor(A);

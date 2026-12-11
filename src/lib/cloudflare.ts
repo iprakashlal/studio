@@ -142,6 +142,13 @@ export class Cloudflare {
     }
   }
 
+  /** Whether the account has the "site-media" bucket: "bucket", "none", or "denied" when its buckets can't be listed
+   *  (R2 isn't switched on there, or the token has no R2 permission), with Cloudflare's own words. */
+  async mediaProbe(account: string): Promise<{ state: "bucket" | "none" | "denied"; why?: string }> {
+    try { const r = await this.api<{ buckets?: { name: string }[] }>("GET", `/accounts/${account}/r2/buckets?per_page=1000`); return { state: (r?.buckets || []).some((b) => b.name === MEDIA_BUCKET) ? "bucket" : "none" }; }
+    catch (e: any) { return { state: "denied", why: String(e?.message || e).slice(0, 200) }; }
+  }
+
   async upload(account: string, name: string, code: string, opts: { vars?: Record<string, string>; secrets?: Record<string, string>; keep?: boolean; d1?: { name: string; id: string }[]; /** R2 buckets to connect (the site-media bucket as MEDIA). */ r2?: { name: string; bucket: string }[]; assets?: { jwt: string; config: Record<string, unknown> }; ai?: boolean }) {
     const bindings = [
       ...(opts.assets ? [{ type: "assets", name: "ASSETS" }] : []),

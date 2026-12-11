@@ -943,6 +943,7 @@ export function accountLookCard(kind: "restaurant" | "store" | "business"): Card
       { t: "note", text: "Documents: the words of the tab where you and the customer share files and links. Leave a box empty to keep the standard wording." } as Field,
       { t: "grid", cols: 2, fields: [
         { t: "text", path: "account.ui.tabDocs", label: "Tab: documents", ph: "Documents" },
+        { t: "text", path: "account.ui.docsTitle", label: "Heading of the share area", ph: "Share a file or a link" },
         { t: "text", path: "account.ui.docsFor", label: "Label of the order picker", ph: "For order" },
         { t: "text", path: "account.ui.docsUpload", label: "Upload button", ph: "Upload a file" },
         { t: "text", path: "account.ui.docsLink", label: "Link button", ph: "Share a link" }] } as Field,

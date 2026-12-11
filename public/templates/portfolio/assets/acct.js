@@ -29,7 +29,7 @@
       if (body.op === "get") return ok({ ok: true, name: "Proposal.txt", type: "text/plain", b64: btoa("A sample file.") });
       return ok({ ok: true, docs: demoDocs }); }
     if (path === "acct/save") { demoProfile = { name: body.name, phone: body.phone || "", email: body.email || "", addresses: body.addresses || [], dob: body.dob || "", gender: body.gender || "" }; return ok({ ok: true, profile: demoProfile }); }
-    const P = demoProfile || { name: "Your Name", phone: "+91 98765 43210", email: "you@example.com", addresses: [{ label: "Home", line1: "12 MG Road", line2: "Camp", city: "Pune", pin: "411001", state: "Maharashtra" }] }, m = cfg.money || ((n) => String(n));
+    const P = demoProfile || { name: "Customer", phone: "+91 98765 43210", email: "you@example.com", addresses: [{ label: "Home", line1: "12 MG Road", line2: "Camp", city: "Pune", pin: "411001", state: "Maharashtra" }] }, m = cfg.money || ((n) => String(n));
     return ok({ ok: true, ...P, count: 2, points: cfg && cfg.kind === "business" ? 0 : 120, loyalty: cfg && cfg.kind === "business" ? null : { worth: 1, min: 50, maxPct: 50 }, orders: [
       { no: "SAMPLE-1002", at: new Date(Date.now() - 20 * 60000).toISOString(), total: m(640), status: "preparing", mode: cfg.kind === "store" ? "Shop order" : "Delivery", paid: true, pay: "Paid online", address: "12 MG Road, Pune", name: P.name, points: "Earned 32 points", items: it.map((x, i) => ({ n: x.n, q: i ? 1 : 2, i: x.i })), text: "" },
       { no: "SAMPLE-1001", at: new Date(Date.now() - 6 * day).toISOString(), total: m(420), status: "done", mode: cfg.kind === "store" ? "Shop order" : "Pick-up", paid: false, pay: "", address: "", name: P.name, points: "Earned 21 points", items: it.slice(0, 1).map((x) => ({ n: x.n, q: 1, i: x.i })), text: "" }] });
@@ -101,7 +101,12 @@
 .sa-chip{justify-self:end;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--sa-tint);color:var(--sa-acc);white-space:nowrap}.sa-chip[data-s=done]{background:rgba(30,122,70,.14);color:#1e7a46}.sa-chip[data-s=cancelled]{background:rgba(179,38,30,.12);color:#b3261e}
 .sa-more{padding:2px 16px 16px;display:grid;gap:12px}.sa-lines{margin:0;padding:0;list-style:none;display:grid;gap:8px}.sa-lines li{display:grid;grid-template-columns:auto 1fr auto;gap:11px;align-items:center;font-size:14px}
 .sa-lines img,.sa-lines i{width:40px;height:40px;border-radius:calc(var(--sa-r)*.4 + 3px);object-fit:cover;background:var(--sa-tint)}.sa-more pre{margin:0;white-space:pre-wrap;font:inherit;font-size:13px;color:var(--soft,#6b665d)}
-.sa-docs{display:grid;gap:12px}.sa-docadd{display:grid;gap:8px;padding:14px;border:1.5px dashed var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px)}.sa-docbtns,.sa-doclink{display:flex;gap:8px;flex-wrap:wrap}.sa-docbtns{align-items:center}.sa-doclink{align-items:stretch}
+.sa-side,.sa-main{display:grid;gap:16px;min-width:0;align-content:start}.sa-h{display:none}.sa-tabs button svg{display:none}
+.sa-tile{width:44px;height:44px;flex:none;border-radius:calc(var(--sa-r)*.6 + 4px);display:grid;place-items:center;background:var(--sa-tint);color:var(--sa-acc);font-size:11px;font-weight:800;letter-spacing:.04em}.sa-tile svg{width:20px;height:20px}
+.sa-docs{display:grid;gap:12px;container-type:inline-size;container-name:sad}
+.sa-docadd{display:grid;gap:14px;padding:16px;border:1.5px dashed var(--line,#ddd);border-radius:calc(var(--sa-r) + 2px);transition:border-color .15s,background .15s}.sa-docadd[data-over]{border-color:var(--sa-acc);border-style:solid;background:var(--sa-tint)}
+.sa-dz{display:flex;gap:13px;align-items:flex-start;min-width:0}.sa-dzt{display:grid;gap:3px;min-width:0}.sa-dzt b{font-family:var(--fd,inherit);font-size:16px;line-height:1.25}
+.sa-docbtns,.sa-doclink{display:flex;gap:8px;flex-wrap:wrap}.sa-docbtns{align-items:center}.sa-doclink{align-items:stretch}.sa-btn.pri.sa-up{cursor:pointer;padding:10px 18px;font-size:14px}
 .sa-doclink input{flex:1 1 180px;min-width:0;box-sizing:border-box;border:1.5px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:calc(var(--sa-r)*.7 + 2px);padding:10px 14px;font:inherit;font-size:15px;min-height:46px;transition:border-color .15s,box-shadow .15s}.sa-doclink input::placeholder{color:inherit;opacity:.5}.sa-doclink input:focus{outline:0;border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}.sa-doclink .sa-btn.pri{padding:10px 22px}
 .sa-doc b a{color:inherit;text-underline-offset:3px}
 .sa-pick{position:relative;display:grid;gap:6px;flex:1 1 100%;width:100%;min-width:0}.sa-pick-l{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--soft,#6b665d)}
@@ -112,9 +117,20 @@
 .sa-pick-t{display:grid;gap:1px;min-width:0;flex:1}.sa-pick-t b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sa-pick-t small{font-size:12px;opacity:.65}.sa-pick-o svg{width:16px;height:16px;flex:none;color:var(--sa-acc)}.sa-pick-o[aria-selected=true] b{color:var(--sa-acc)}
 @media (max-width:520px){.sa-docbtns{display:grid;grid-template-columns:1fr 1fr}.sa-docbtns>.sa-btn{justify-content:center;text-align:center}.sa-pick{grid-column:1/-1}
 .sa-doclink{display:grid;grid-template-columns:1fr}.sa-doclink input{width:100%;flex:none}.sa-doclink .sa-btn.pri{justify-content:center;min-height:46px}}
-.sa-doc{border:1px solid var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px);padding:12px 14px;display:grid;gap:10px}.sa-doc[data-who=business]{border-left:3px solid var(--sa-acc)}.sa-doch{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.sa-doch b{display:block;overflow-wrap:anywhere}.sa-doch span{font-size:12.5px;opacity:.7}.sa-docacts{display:flex;gap:12px;flex-wrap:wrap}
-.sa-notes{display:grid;gap:8px;border-top:1px solid var(--line,#ddd);padding-top:10px}.sa-note{padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.09)}.sa-note[data-who=customer]{margin-left:18px}.sa-note>span{font-size:12px;opacity:.7}.sa-rich{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.sa-rich p,.sa-rich ul,.sa-rich ol,.sa-rich blockquote,.sa-rich h3,.sa-rich h4{margin:4px 0}.sa-rich ul,.sa-rich ol{padding-left:20px}.sa-rich blockquote{border-left:3px solid var(--line,#ccc);padding-left:10px;opacity:.85}.sa-rich a{text-decoration:underline}
-.sa-ed{border:1.5px solid var(--line,#ddd);border-radius:10px;overflow:hidden}.sa-edbar{display:flex;flex-wrap:wrap;gap:2px;padding:4px;border-bottom:1px solid var(--line,#ddd);background:rgba(127,127,127,.06)}.sa-edbar button{border:0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;min-width:30px;height:30px;border-radius:6px;cursor:pointer}.sa-edbar button:hover{background:rgba(127,127,127,.16)}.sa-edbox{min-height:70px;padding:9px 11px;font-size:14px;line-height:1.5;outline:none}.sa-edbox:empty::before{content:attr(data-ph);opacity:.5}
+.sa-doc{background:var(--surface,#fff);border:1px solid var(--line,#ddd);border-radius:calc(var(--sa-r) + 2px);padding:14px 16px;display:grid;gap:12px;transition:box-shadow .2s}
+.sa-ui[data-cards=shadow] .sa-doc{border-color:transparent;box-shadow:0 1px 2px rgba(0,0,0,.06),0 10px 28px -18px rgba(0,0,0,.4)}.sa-ui[data-cards=filled] .sa-doc{border-color:transparent;background:color-mix(in srgb,var(--sa-acc) 7%,var(--surface,#fff))}
+.sa-doc[data-who=business] .sa-ft{background:var(--sa-acc);color:var(--sa-on)}
+.sa-doch{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 13px;align-items:center}.sa-docn{display:grid;gap:2px;min-width:0}.sa-docn b{display:block;overflow-wrap:anywhere;font-size:15px;line-height:1.3}.sa-docn span{font-size:12.5px;opacity:.7}
+.sa-docacts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.sa-act{display:inline-flex;align-items:center;gap:6px;border:0;background:rgba(127,127,127,.12);color:inherit;font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s}.sa-act svg{width:15px;height:15px;flex:none}.sa-act:hover,.sa-act[aria-expanded=true]{background:var(--sa-tint);color:var(--sa-acc)}.sa-act.sa-del:hover{background:rgba(179,38,30,.14);color:#b3261e}html[data-dark=true] .sa-act.sa-del:hover{color:#ff9e94}.sa-act:focus-visible{outline:2px solid var(--sa-acc);outline-offset:2px}
+@container sad (min-width:600px){.sa-docadd{grid-template-columns:minmax(0,1fr) auto;align-items:center}.sa-docadd>.sa-pick,.sa-docadd>.sa-doclink,.sa-docadd>.sa-bad{grid-column:1/-1}
+.sa-docadd>.sa-pick{display:flex;align-items:center;gap:10px;width:auto;justify-self:start;flex:none}.sa-docadd .sa-btn.sa-pick-b{width:auto;min-width:230px;max-width:340px}.sa-docadd .sa-pick-list{left:auto;right:0;min-width:290px}
+.sa-doch{grid-template-columns:auto minmax(0,1fr) auto}.sa-docacts{grid-column:auto;justify-content:flex-end}}
+.sa-notes{display:grid;gap:8px;border-top:1px solid var(--line,#ddd);padding-top:12px}.sa-note{justify-self:start;max-width:min(88%,560px);padding:9px 12px;border-radius:14px 14px 14px 4px;background:rgba(127,127,127,.12)}.sa-note[data-who=customer]{justify-self:end;border-radius:14px 14px 4px 14px;background:var(--sa-tint)}.sa-note>span{font-size:12px;opacity:.7}.sa-rich{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.sa-rich p,.sa-rich ul,.sa-rich ol,.sa-rich blockquote,.sa-rich h3,.sa-rich h4{margin:4px 0}.sa-rich ul,.sa-rich ol{padding-left:20px}.sa-rich blockquote{border-left:3px solid var(--line,#ccc);padding-left:10px;opacity:.85}.sa-rich a{text-decoration:underline}
+.sa-ed{border:1.5px solid var(--line,#ddd);border-radius:calc(var(--sa-r)*.7 + 2px);overflow:hidden;margin-top:4px;transition:border-color .15s,box-shadow .15s}.sa-ed:focus-within{border-color:var(--sa-acc);box-shadow:0 0 0 4px var(--sa-tint)}
+.sa-edbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 6px 6px 8px;border-top:1px solid var(--line,#ddd);background:rgba(127,127,127,.06)}.sa-edfmt{display:flex;flex-wrap:wrap;gap:2px;flex:1 1 auto;min-width:0}
+.sa-edfmt button{border:0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;min-width:30px;height:30px;border-radius:7px;cursor:pointer;display:inline-grid;place-items:center}.sa-edfmt button svg{width:15px;height:15px}.sa-edfmt button:hover{background:rgba(127,127,127,.18)}
+.sa-btn.pri.sa-send{margin-left:auto;padding:8px 18px;font-size:13.5px}.sa-edbox{min-height:64px;padding:11px 13px;font-size:14px;line-height:1.5;outline:none}.sa-edbox:empty::before{content:attr(data-ph);opacity:.5}
 .sa-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sa-btn{border:1.5px solid var(--line,#ddd);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px;transition:border-color .15s,filter .15s}.sa-btn:hover{border-color:var(--sa-acc)}.sa-btn svg{width:15px;height:15px}
 .sa-btn.pri{background:var(--sa-bb);color:var(--sa-bf);border-color:transparent;padding:12px 22px;font-size:14.5px}
 /* where the order is: a bar with a dot per step, or the steps one under another */
@@ -132,7 +148,36 @@
 .sa-addr{border:1px solid var(--line,#ddd);background:var(--surface,#fff);border-radius:calc(var(--sa-r) + 2px);padding:16px;display:grid;gap:12px}.sa-addr .sa-row{justify-content:space-between}.sa-addr b{font-size:13.5px}
 .sa-empty{border-radius:calc(var(--sa-r) + 2px);padding:30px 22px;text-align:center;color:var(--soft,#6b665d);font-size:14px;background:var(--sa-tint);display:grid;gap:8px;justify-items:center}.sa-empty svg{width:34px;height:34px;color:var(--sa-acc);opacity:.8}
 .sa-sub{font-family:var(--fd,inherit);font-weight:700;font-size:16px}
+/* Room to spare (the whole-screen account on a wide screen): who is signed in and the sections stay at the side,
+   the open section has the rest. The same parts stack on a narrow panel. */
+.sa-body{container-type:inline-size;container-name:sa}
+@container sa (min-width:620px){.sa:has(>.sa-side){max-width:720px;width:100%;margin:0 auto}}
+@container sa (min-width:900px){
+.sa:has(>.sa-side){grid-template-columns:minmax(250px,300px) minmax(0,1fr);gap:36px;max-width:1140px;align-items:start;padding-top:6px}
+.sa-side{position:sticky;top:0;gap:14px}.sa-main{gap:18px}.sa-h{display:block;font-size:26px}
+.sa-side .sa-hero{padding:22px;gap:18px}.sa-side .sa-me{flex-direction:column;align-items:flex-start;gap:12px}.sa-side .sa-me>div{width:100%}.sa-side .sa-av{width:62px;height:62px;font-size:25px}.sa-side .sa-me b{font-size:21px}
+.sa-drawer.sa-ui .sa-tabs{flex-direction:column;gap:3px;border:0;background:none;padding:0;overflow:visible;border-radius:0}
+.sa-drawer.sa-ui .sa-tabs button{display:flex;align-items:center;gap:12px;flex:none;width:100%;text-align:left;padding:11px 14px;border-radius:calc(var(--sa-r)*.7 + 2px);background:none;box-shadow:none;font-size:14.5px;transition:background .15s,color .15s}
+.sa-drawer.sa-ui .sa-tabs button::after{display:none}.sa-drawer.sa-ui .sa-tabs button svg{display:block;width:19px;height:19px;flex:none;opacity:.8}.sa-drawer.sa-ui .sa-tabs button span{flex:1}
+.sa-drawer.sa-ui .sa-tabs button:hover{background:rgba(127,127,127,.1)}.sa-drawer.sa-ui .sa-tabs button[aria-selected=true]{background:var(--sa-tint);color:var(--sa-acc)}.sa-drawer.sa-ui .sa-tabs button[aria-selected=true] em{background:var(--sa-acc);color:var(--sa-on)}
+.sa-drawer.sa-ui .sa-tabs em{margin-left:0}}
+@media (min-width:900px){.sa-back[data-panel=full] .sa-head{width:100%;max-width:1176px;margin:0 auto;box-sizing:border-box;padding-top:20px}}
 `;
+  const SV = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  /** The account's sections, each with its mark (shown beside the name when the sections are listed down the side). */
+  const TI = {
+    now: SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    orders: SV('<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12.5h6"/>'),
+    docs: SV('<path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+    profile: SV('<circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
+  };
+  const IX = {
+    up: SV('<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14"/>', 2),
+    link: SV('<path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1"/>', 2),
+    chat: SV('<path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19.5l1.5-4.3A7.5 7.5 0 1 1 20 11.5Z"/>'),
+    bin: SV('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/>'),
+    share: SV('<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V13"/>'),
+  };
   const IC = {
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
@@ -220,21 +265,24 @@
     const L = d.loyalty, worth = L && L.worth > 0 ? Math.round(d.points * L.worth * 100) / 100 : 0, m = cfg.money || ((n) => String(n));
     const tabs = [["now", T("tabNow", "Current order" + (live.length > 1 ? "s" : ""))], ["orders", T("tabOrders", "Order history")], ...(cfg.docs ? [["docs", T("tabDocs", "Documents")]] : []), ["profile", T("tabProfile", "Profile")]].filter((x) => !(x[0] === "now" && U().hideNow === true)), nm = String(d.name || "").trim();
     if (U().hideNow === true && view === "now") view = "orders";
-    return `<div class="sa"><div class="sa-hero"><div class="sa-me"><span class="sa-av" aria-hidden="true">${esc((nm || show(me.key).replace(/^\+/, "")).slice(0, 1).toUpperCase())}</span><div><b>${nm ? esc(T("hello", "Hi, {name}").replace(/\{name\}/g, nm.split(" ")[0])) : esc(T("welcome", "Welcome"))}</b><span>${esc(show(me.key))}</span></div><button type="button" class="sa-link" data-sa="out">Sign out</button></div>
+    return `<div class="sa"><aside class="sa-side"><div class="sa-hero"><div class="sa-me"><span class="sa-av" aria-hidden="true">${esc((nm || show(me.key).replace(/^\+/, "")).slice(0, 1).toUpperCase())}</span><div><b>${nm ? esc(T("hello", "Hi, {name}").replace(/\{name\}/g, nm.split(" ")[0])) : esc(T("welcome", "Welcome"))}</b><span>${esc(show(me.key))}</span></div><button type="button" class="sa-link" data-sa="out">Sign out</button></div>
       <div class="sa-pills"${U().hidePills === true ? " hidden" : ""}>${L ? `<span class="sa-pill"><b>${d.points}</b>point${d.points === 1 ? "" : "s"}${worth ? ` · worth up to ${esc(m(worth))}` : ""}</span>` : ""}<span class="sa-pill"><b>${d.count}</b>order${d.count === 1 ? "" : "s"}</span></div></div>
-      <div class="sa-tabs" role="tablist" aria-label="My account">${tabs.map(([k, l]) => `<button type="button" role="tab" data-sa="view" data-v="${k}" aria-selected="${view === k}">${l}${k === "now" && live.length ? `<em>${live.length}</em>` : ""}</button>`).join("")}</div>
+      <div class="sa-tabs" role="tablist" aria-label="My account">${tabs.map(([k, l]) => `<button type="button" role="tab" data-sa="view" data-v="${k}" aria-selected="${view === k}">${TI[k] || ""}<span>${l}</span>${k === "now" && live.length ? `<em>${live.length}</em>` : ""}</button>`).join("")}</div></aside>
+      <section class="sa-main" role="tabpanel" aria-label="${esc((tabs.find((t) => t[0] === view) || ["", ""])[1])}"><h3 class="sa-h">${(tabs.find((t) => t[0] === view) || ["", ""])[1]}</h3>
       ${view === "now" ? (live.length ? `<div class="sa-orders">${live.map((o) => orderHTML(o, true)).join("")}</div><p class="sa-soft">This updates by itself while it is open.</p>` : `<div class="sa-empty">${IC.bag}<span>${esc(T("emptyNow", "No order in progress."))}</span></div>`)
         : view === "orders" ? (past.length || live.length ? `<div class="sa-orders">${[...live, ...past].map((o) => orderHTML(o, false)).join("")}</div>` : `<div class="sa-empty">${IC.bag}<span>${esc(T("emptyOrders", "No orders yet. They show here once you place one while signed in."))}</span></div>`)
         : view === "docs" && cfg.docs ? docsHTML()
-        : profileHTML(d)}</div>`;
+        : profileHTML(d)}</section></div>`;
   }
   /* ---- Documents (a business's client area, cfg.docs): what the customer and the business share with each other. A file
      (up to 10 MB) or a link; each has its own comments, written with simple formatting. The database keeps and cleans it all. ---- */
   let docs = null, docBusy = "", docMsg = "", docOpen = 0, docAdd = "", docOrd = "", docPick = false, docDraft = { url: "", name: "" };
   const dday = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return ""; } };
   const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
-  const FMT = [["bold", "B", "Bold"], ["italic", "I", "Italic"], ["underline", "U", "Underline"], ["strikeThrough", "S", "Strike through"], ["insertUnorderedList", "•", "Bulleted list"], ["insertOrderedList", "1.", "Numbered list"], ["h3", "H", "Heading"], ["blockquote", "❝", "Quote"], ["link", "🔗", "Link"], ["removeFormat", "✕", "Clear formatting"]];
-  const editor = (id, ph) => `<div class="sa-ed"><div class="sa-edbar" role="toolbar" aria-label="Formatting">${FMT.map(([c, t, l]) => `<button type="button" data-sa="fmt" data-v="${c}:${id}" title="${l}" aria-label="${l}">${t}</button>`).join("")}</div><div class="sa-edbox" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(ph)}" data-ph="${esc(ph)}"></div></div>`;
+  const FMT = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strikeThrough", "<s>S</s>", "Strike through"], ["insertUnorderedList", "•", "Bulleted list"], ["insertOrderedList", "1.", "Numbered list"], ["h3", "H", "Heading"], ["blockquote", "❝", "Quote"], ["link", IX.link, "Link"], ["removeFormat", "✕", "Clear formatting"]];
+  const editor = (id, ph, send) => `<div class="sa-ed"><div class="sa-edbox" id="${id}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(ph)}" data-ph="${esc(ph)}"></div><div class="sa-edbar"><div class="sa-edfmt" role="toolbar" aria-label="Formatting">${FMT.map(([c, t, l]) => `<button type="button" data-sa="fmt" data-v="${c}:${id}" title="${l}" aria-label="${l}">${t}</button>`).join("")}</div>${send || ""}</div></div>`;
+  /** What a shared item is, for its tile: the file's kind in a few letters, or a link. */
+  const kindOf = (d) => { if (d.kind === "link") return ""; const e = (/\.([a-z0-9]{1,5})$/i.exec(String(d.name || "")) || [])[1] || ""; return e ? e.toUpperCase().slice(0, 4) : "FILE"; };
   const CHEV = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`, TICK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
   /** Which order a file or link is for: a pill that opens the list of this customer's orders (number, date, total). */
   function ordPick(orders) {
@@ -251,15 +299,16 @@
   function docsHTML() {
     if (!docs) { loadDocs(); return `<div role="status" aria-label="Loading your documents"><i class="sa-sk h"></i><i class="sa-sk"></i></div>`; }
     const orders = (data && data.orders) || [], L = docs.list || [];
-    const add = `<div class="sa-docadd"><div class="sa-docbtns"><label class="sa-btn sec">${docBusy === "file" ? "Uploading…" : esc(T2("docsUpload", "Upload a file"))}<input type="file" data-sa-file hidden${docBusy ? " disabled" : ""}></label><button type="button" class="sa-btn sec" data-sa="doclink">${docAdd === "link" ? "Cancel" : esc(T2("docsLink", "Share a link"))}</button>${orders.length ? ordPick(orders) : ""}</div>
+    const add = `<div class="sa-docadd" data-sa-drop><div class="sa-dz"><span class="sa-tile" aria-hidden="true">${IX.share}</span><div class="sa-dzt"><b>${esc(T2("docsTitle", "Share a file or a link"))}</b><span class="sa-soft">${esc(T2("docsHint", "A PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB. For anything larger, share a link."))}</span></div></div>
+      <div class="sa-docbtns"><label class="sa-btn pri sa-up">${IX.up}<span>${docBusy === "file" ? "Uploading…" : esc(T2("docsUpload", "Upload a file"))}</span><input type="file" data-sa-file hidden${docBusy ? " disabled" : ""}></label><button type="button" class="sa-btn sec" data-sa="doclink">${docAdd === "link" ? "Cancel" : IX.link + `<span>${esc(T2("docsLink", "Share a link"))}</span>`}</button></div>
+      ${orders.length ? ordPick(orders) : ""}
       ${docAdd === "link" ? `<div class="sa-doclink"><input id="sa-doc-url" type="url" inputmode="url" placeholder="https://drive.google.com/…" aria-label="Link" value="${esc(docDraft.url)}"><input id="sa-doc-name" type="text" placeholder="What it is (optional)" aria-label="Name" value="${esc(docDraft.name)}"><button type="button" class="sa-btn pri" data-sa="docsend"${docBusy ? " disabled" : ""}>${docBusy === "link" ? "Sharing…" : "Share"}</button></div>` : ""}
-
-      <p class="sa-soft">${esc(T2("docsHint", "A PDF, a picture, a Word, Excel or PowerPoint file, a CSV, a text file or a ZIP, up to 10 MB. For anything larger, share a link."))}</p>${docMsg ? `<p class="sa-bad" role="alert">${esc(docMsg)}</p>` : ""}</div>`;
-    const item = (d) => { const mine = d.who === "customer", open = docOpen === d.id;
-      return `<article class="sa-doc" data-who="${d.who}"><div class="sa-doch"><div><b>${d.kind === "link" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)}</a>` : esc(d.name)}</b><span>${mine ? "You" : esc(d.by || cfg.bizName || "The team")} · ${esc(dday(d.at))}${d.kind === "file" ? " · " + size(d.size) : " · link"}${d.order ? " · order " + esc(d.order) : ""}</span></div>
-        <div class="sa-docacts">${d.kind === "file" ? `<button type="button" class="sa-link" data-sa="docget" data-v="${d.id}">${docBusy === "get" + d.id ? "…" : "Download"}</button>` : ""}<button type="button" class="sa-link" data-sa="docopen" data-v="${d.id}" aria-expanded="${open}">${d.notes.length ? d.notes.length + " comment" + (d.notes.length === 1 ? "" : "s") : "Comment"}</button>${mine ? `<button type="button" class="sa-link" data-sa="docdel" data-v="${d.id}">Remove</button>` : ""}</div></div>
-        ${open ? `<div class="sa-notes">${d.notes.map((n) => `<div class="sa-note" data-who="${n.who}"><span>${n.who === "customer" ? "You" : esc(n.by || cfg.bizName || "The team")} · ${esc(dday(n.at))}</span><div class="sa-rich">${n.body}</div></div>`).join("")}${editor("sa-note-" + d.id, "Write a comment")}<button type="button" class="sa-btn" data-sa="docnote" data-v="${d.id}"${docBusy ? " disabled" : ""}>${docBusy === "note" + d.id ? "Sending…" : "Send comment"}</button></div>` : ""}</article>`; };
-    return `<div class="sa-docs">${add}${L.length ? L.map(item).join("") : `<div class="sa-empty">${IC.bag}<span>${esc(T2("emptyDocs", "Nothing shared yet. Upload a file or share a link, and it shows here for you and us."))}</span></div>`}</div>`;
+      ${docMsg ? `<p class="sa-bad" role="alert">${esc(docMsg)}</p>` : ""}</div>`;
+    const item = (d) => { const mine = d.who === "customer", open = docOpen === d.id, k = kindOf(d), n = d.notes.length;
+      return `<article class="sa-doc" data-who="${d.who}"><div class="sa-doch"><span class="sa-tile sa-ft" aria-hidden="true">${k ? esc(k) : IX.link}</span><div class="sa-docn"><b>${d.kind === "link" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)}</a>` : esc(d.name)}</b><span>${mine ? "You" : esc(d.by || cfg.bizName || "The team")} · ${esc(dday(d.at))}${d.kind === "file" ? " · " + size(d.size) : " · link"}${d.order ? " · order " + esc(d.order) : ""}</span></div>
+        <div class="sa-docacts">${d.kind === "file" ? `<button type="button" class="sa-act" data-sa="docget" data-v="${d.id}">${IC.down}<span>${docBusy === "get" + d.id ? "…" : "Download"}</span></button>` : ""}<button type="button" class="sa-act" data-sa="docopen" data-v="${d.id}" aria-expanded="${open}">${IX.chat}<span>${n ? n + " comment" + (n === 1 ? "" : "s") : "Comment"}</span></button>${mine ? `<button type="button" class="sa-act sa-del" data-sa="docdel" data-v="${d.id}" aria-label="Remove ${esc(d.name)}" title="Remove">${IX.bin}<span>Remove</span></button>` : ""}</div></div>
+        ${open ? `<div class="sa-notes">${d.notes.map((n) => `<div class="sa-note" data-who="${n.who}"><span>${n.who === "customer" ? "You" : esc(n.by || cfg.bizName || "The team")} · ${esc(dday(n.at))}</span><div class="sa-rich">${n.body}</div></div>`).join("")}${editor("sa-note-" + d.id, "Write a comment", `<button type="button" class="sa-btn pri sa-send" data-sa="docnote" data-v="${d.id}"${docBusy ? " disabled" : ""}>${docBusy === "note" + d.id ? "Sending…" : "Send comment"}</button>`)}</div>` : ""}</article>`; };
+    return `<div class="sa-docs">${add}${L.length ? L.map(item).join("") : `<div class="sa-empty">${TI.docs}<span>${esc(T2("emptyDocs", "Nothing shared yet. Upload a file or share a link, and it shows here for you and us."))}</span></div>`}</div>`;
   }
   const T2 = (k, d) => String(U()[k] || "").trim() || d;
   async function docCall(body, busy) {
@@ -279,16 +328,29 @@
     const to = e.key === "ArrowDown" ? Math.min(L.length - 1, i + 1) : e.key === "ArrowUp" ? Math.max(0, i - 1) : e.key === "Home" ? 0 : e.key === "End" ? L.length - 1 : -1;
     if (to >= 0 && L[to]) { e.preventDefault(); L[to].focus(); } }, true);
   document.addEventListener("click", (e) => { if (docPick && !(e.target.closest && e.target.closest("[data-sa-pick]"))) { if (e.target.closest && e.target.closest("[data-sa]")) { docPick = false; return; } e.preventDefault(); e.stopPropagation(); pickDraw(false); } }, true);
-  document.addEventListener("change", (e) => { const inp = e.target; if (!inp || !inp.matches || !inp.matches("[data-sa-file]") || !me) return; const f = inp.files && inp.files[0]; if (!f) return;
+  function sendFile(f) {
+    if (!f || !me || docBusy) return;
     if (f.size > 10 * 1024 * 1024) { docMsg = "That file is over 10 MB. Share a link to it instead."; return draw(); }
-    const order = docOrder(), rd = new FileReader(); rd.onload = () => { const s = String(rd.result || ""); docCall({ op: "add", kind: "file", name: f.name, b64: s.slice(s.indexOf(",") + 1), order }, "file"); }; rd.onerror = () => { docMsg = "That file couldn't be read."; draw(); }; rd.readAsDataURL(f); });
+    const order = docOrder(), rd = new FileReader(); rd.onload = () => { const s = String(rd.result || ""); docCall({ op: "add", kind: "file", name: f.name, b64: s.slice(s.indexOf(",") + 1), order }, "file"); }; rd.onerror = () => { docMsg = "That file couldn't be read."; draw(); }; rd.readAsDataURL(f);
+  }
+  document.addEventListener("change", (e) => { const inp = e.target; if (!inp || !inp.matches || !inp.matches("[data-sa-file]")) return; sendFile(inp.files && inp.files[0]); });
+  // A file dragged onto the add area is shared the same way (the area lights up while one is over it).
+  const dropAt = (e) => (e.target && e.target.closest ? e.target.closest("[data-sa-drop]") : null), hasFile = (e) => !!(e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0);
+  document.addEventListener("dragover", (e) => { const z = dropAt(e); if (!z || !hasFile(e)) return; e.preventDefault(); z.setAttribute("data-over", ""); });
+  document.addEventListener("dragleave", (e) => { const z = dropAt(e); if (z && !(e.relatedTarget && z.contains(e.relatedTarget))) z.removeAttribute("data-over"); });
+  document.addEventListener("drop", (e) => { const z = dropAt(e); if (!z || !hasFile(e)) return; e.preventDefault(); z.removeAttribute("data-over"); sendFile(e.dataTransfer.files && e.dataTransfer.files[0]); });
   /** A formatting button: applies to the selection inside its own comment box. */
   function fmt(v) { const [cmd, id] = String(v).split(":"), box = document.getElementById(id); if (!box) return; box.focus();
     try { if (cmd === "h3" || cmd === "blockquote") document.execCommand("formatBlock", false, cmd); else if (cmd === "link") { const u = window.prompt("Link address (https://…)", "https://"); if (u && /^https?:\/\//i.test(u)) document.execCommand("createLink", false, u); } else document.execCommand(cmd, false, null); } catch (e) { /* that format isn't available here */ } }
   function draw() {
     style();
     if (where && document.contains(where) && !me) where.innerHTML = formHTML(true);
-    if (modal) { const b = modal.querySelector(".sa-body"), y = b.scrollTop; b.innerHTML = me ? acctHTML() : formHTML(false); b.scrollTop = y; modal.querySelector(".sa-title").textContent = me ? "My account" : ""; }
+    if (modal) { const b = modal.querySelector(".sa-body"), y = b.scrollTop, kept = {}, at = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("sa-edbox") ? document.activeElement.id : "";
+      [].forEach.call(b.querySelectorAll(".sa-edbox[id]"), (el) => { if (el.innerHTML) kept[el.id] = el.innerHTML; });
+      { const u = document.getElementById("sa-doc-url"), n = document.getElementById("sa-doc-name"); if (u && b.contains(u)) docDraft = { url: u.value, name: n ? n.value : "" }; }
+      b.innerHTML = me ? acctHTML() : formHTML(false); b.scrollTop = y;
+      Object.keys(kept).forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = kept[id]; });
+      if (at) { const el = document.getElementById(at); if (el) { el.focus(); try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch (e) { /* the caret stays where the browser puts it */ } } } modal.querySelector(".sa-title").textContent = me ? "My account" : ""; }
   }
   const keepVal = () => { const i = document.getElementById("sa-val"); if (i) ui.val = i.value.trim(); };
   /** What is typed in the profile form, read back into the working copy (so a redraw keeps it). */

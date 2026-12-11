@@ -219,7 +219,7 @@ const schema: Category[] = [
     ],
   },
   {
-    id: "clientarea", label: "Client area", group: "Selling", desc: "Customers sign in with a one-time code and open “My account”: their orders, and documents you and they share with each other.",
+    id: "clientarea", label: "Website Account Settings", group: "Selling", desc: "Customers sign in with a one-time code and open “My account”: their orders, and documents you and they share with each other.",
     cards: [
       { title: "Signing in", fields: [{ t: "toggle", path: "account.on", label: "Let customers sign in to a client area" },
         { t: "when", path: "account.on", is: "true", fields: [

@@ -55,9 +55,13 @@ export function applyMenu(cats: Category[], extras: { id: string; label: string;
   // Order: items the setting lists, in its order; anything newer keeps its place after the item before it.
   const ordered: NavEntry[] = [];
   const listed = base.filter((e) => pos.has(e.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
-  const rest = base.filter((e) => !pos.has(e.id));
+  const rest = base.filter((e) => !pos.has(e.id)), moved = new Map<string, string>();
   ordered.push(...listed);
-  for (const e of rest) { const i = base.indexOf(e), prev = base.slice(0, i).reverse().find((x) => ordered.includes(x)); ordered.splice(prev ? ordered.indexOf(prev) + 1 : 0, 0, e); }
+  // It also follows that item to the heading the saved menu gave it, when the two share a heading to begin with
+  // (a section added to "Selling" after the menu was saved goes where the saved menu put the rest of "Selling").
+  for (const e of rest) { const i = base.indexOf(e), prev = base.slice(0, i).reverse().find((x) => ordered.includes(x)); ordered.splice(prev ? ordered.indexOf(prev) + 1 : 0, 0, e);
+    const to = prev && prev.group === e.group ? (conf.get(prev.id)?.group || moved.get(prev.id)) : undefined; if (to && to !== e.group) { moved.set(e.id, to); } }
+  for (const e of ordered) { const to = moved.get(e.id); if (to) { e.group = to; e.sub = undefined; } }
   for (const e of ordered) { const c = conf.get(e.id); if (c?.label) e.label = c.label; if (c?.group && c.group !== e.group) { e.group = c.group; e.sub = undefined; } }
   // Combine (one level; never into itself, an extra, or a section that is itself combined away).
   const byId = new Map(ordered.map((e) => [e.id, e]));

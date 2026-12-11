@@ -199,6 +199,9 @@ function FeedLinks() {
   );
 }
 
+/** A grid row of one-line boxes and switches, none with a hint under it. */
+const gridFlat = (fields: F[]) => fields.every((x: any) => ["text", "number", "select", "color", "toggle"].includes(x.t) && !x.hint && !x.rich && !x.code && !x.ml && !x.warn);
+
 export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
   const ctx = useCtx(); const { bump, root, tpl } = ctx;
   const id = `f-${base}-${"path" in f ? f.path : ""}`.replace(/[^\w-]/g, "_");
@@ -217,8 +220,10 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
     case "grid":
       return (
         // A switch beside a labelled box lines up with the box itself (below the label's line), not stretched to the row's height.
-        <div className={`grid gap-3.5 ${f.fields.some((x) => x.t === "toggle") && f.fields.some((x) => x.t !== "toggle") ? "items-start" : ""} ${f.cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : f.cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-          {f.fields.map((x, i) => x.t === "toggle" && f.fields.some((y) => y.t !== "toggle") ? <div key={i} className="min-w-0 sm:pt-[26px] [&>label]:min-h-[46px]"><FieldView f={x} obj={obj} base={base} /></div> : <FieldView key={i} f={x} obj={obj} base={base} />)}
+        // A row of plain boxes with nothing written under them lines up along the boxes' bottom edge, so a label that
+        // wraps onto a second line (or a switch with a long name) doesn't push its box out of line with its neighbours.
+        <div className={`grid gap-3.5 ${gridFlat(f.fields) ? "items-end" : f.fields.some((x) => x.t === "toggle") && f.fields.some((x) => x.t !== "toggle") ? "items-start" : ""} ${f.cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : f.cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          {f.fields.map((x, i) => x.t === "toggle" && f.fields.some((y) => y.t !== "toggle") ? <div key={i} className={`min-w-0 [&>label]:min-h-[46px] ${gridFlat(f.fields) ? "" : "sm:pt-[26px]"}`}><FieldView f={x} obj={obj} base={base} /></div> : <FieldView key={i} f={x} obj={obj} base={base} />)}
         </div>
       );
     case "translations":
@@ -332,7 +337,11 @@ export function FieldView({ f, obj, base }: { f: F; obj: any; base: string }) {
       return (
         <Field label={f.label} htmlFor={id} aside={aside}>
           <div className="flex gap-2">
-            <input type="color" aria-label={`${f.label} picker`} className="h-[42px] w-11 flex-none cursor-pointer rounded-lg border border-ink-600 bg-ink-950 p-0" value={/^#[0-9a-f]{6}$/i.test(val) ? val : "#000000"} onChange={(e) => set(e.target.value)} />
+            {/* No colour chosen: the swatch shows "none" (a struck-through tile), not black. */}
+            <span className="relative flex-none">
+              <input type="color" aria-label={`${f.label} picker`} className="block h-[46px] w-10 cursor-pointer rounded-lg border border-ink-600 bg-ink-950 p-0" value={/^#[0-9a-f]{6}$/i.test(val) ? val : "#000000"} onChange={(e) => set(e.target.value)} />
+              {!/^#[0-9a-f]{6}$/i.test(val || "") && <span aria-hidden data-no-colour className="pointer-events-none absolute inset-[3px] rounded-md border border-dashed border-ink-500 bg-ink-900" style={{ backgroundImage: "linear-gradient(to top right, transparent calc(50% - 1px), rgb(248 113 113 / .9) calc(50% - 1px), rgb(248 113 113 / .9) calc(50% + 1px), transparent calc(50% + 1px))" }} />}
+            </span>
             <ColorText id={id} value={val} onValid={set} />
           </div>
         </Field>
@@ -463,7 +472,7 @@ function ColorText({ id, value, onValid }: { id: string; value: string; onValid:
     last.current = value;
     if (txt !== value) setTxt(value);
   }
-  return <input id={id} className="input font-mono text-[13px]" maxLength={7} spellCheck={false} value={txt ?? ""} onChange={(e) => { setTxt(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { last.current = e.target.value; onValid(e.target.value); } }} />;
+  return <input id={id} className="input min-w-0 !px-2 font-mono text-[12.5px]" maxLength={7} spellCheck={false} placeholder="None" value={txt ?? ""} onChange={(e) => { setTxt(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { last.current = e.target.value; onValid(e.target.value); } }} />;
 }
 
 function useUpload() {

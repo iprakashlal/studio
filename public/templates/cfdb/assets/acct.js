@@ -67,7 +67,7 @@
 .sa-back[data-panel=left]{justify-content:flex-start}.sa-back[data-panel=sheet]{justify-content:center;align-items:center;padding:16px}
 .sa-drawer{width:min(480px,100vw);height:100%;background:var(--bg,#fff);color:var(--text,#1b1a17);font-family:var(--fb,inherit);box-shadow:0 0 70px -10px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;animation:sa-in .28s cubic-bezier(.2,.8,.2,1)}
 .sa-back[data-panel=left] .sa-drawer{animation-name:sa-inl}.sa-back[data-panel=full] .sa-drawer{width:100vw}
-.sa-back[data-panel=sheet] .sa-drawer{height:auto;max-height:min(92vh,880px);width:min(560px,100%);border-radius:calc(var(--sa-r) + 10px);animation-name:sa-up}
+.sa-back[data-panel=sheet] .sa-drawer{height:auto;max-height:min(92vh,920px);width:min(560px,100%);border-radius:calc(var(--sa-r) + 10px);animation-name:sa-up}
 @keyframes sa-in{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}@keyframes sa-inl{from{transform:translateX(-40px);opacity:0}to{transform:none;opacity:1}}@keyframes sa-up{from{transform:translateY(24px) scale(.98);opacity:0}to{transform:none;opacity:1}}@keyframes sa-fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.sa-drawer,.sa-back{animation:none}}
 .sa-head{display:flex;align-items:center;gap:10px;padding:14px 18px;flex:none}.sa-head .sa-title{flex:1;font-size:19px}
@@ -151,7 +151,9 @@
 /* Room to spare (the whole-screen account on a wide screen): who is signed in and the sections stay at the side,
    the open section has the rest. The same parts stack on a narrow panel. */
 .sa-body{container-type:inline-size;container-name:sa}
-@container sa (min-width:620px){.sa:has(>.sa-side){max-width:720px;width:100%;margin:0 auto}}
+/* the middle card is wider once someone is signed in (the sign-in step keeps its narrow card) */
+.sa-back[data-panel=sheet] .sa-drawer:has(.sa-side){width:min(780px,100%)}
+@container sa (min-width:620px){.sa:has(>.sa-side){max-width:760px;width:100%;margin:0 auto}}
 @container sa (min-width:900px){
 .sa:has(>.sa-side){grid-template-columns:minmax(250px,300px) minmax(0,1fr);gap:36px;max-width:1140px;align-items:start;padding-top:6px}
 .sa-side{position:sticky;top:0;gap:14px}.sa-main{gap:18px}.sa-h{display:block;font-size:26px}
@@ -265,14 +267,14 @@
     const L = d.loyalty, worth = L && L.worth > 0 ? Math.round(d.points * L.worth * 100) / 100 : 0, m = cfg.money || ((n) => String(n));
     const tabs = [["now", T("tabNow", "Current order" + (live.length > 1 ? "s" : ""))], ["orders", T("tabOrders", "Order history")], ...(cfg.docs ? [["docs", T("tabDocs", "Documents")]] : []), ["profile", T("tabProfile", "Profile")]].filter((x) => !(x[0] === "now" && U().hideNow === true)), nm = String(d.name || "").trim();
     if (U().hideNow === true && view === "now") view = "orders";
-    return `<div class="sa"><aside class="sa-side"><div class="sa-hero"><div class="sa-me"><span class="sa-av" aria-hidden="true">${esc((nm || show(me.key).replace(/^\+/, "")).slice(0, 1).toUpperCase())}</span><div><b>${nm ? esc(T("hello", "Hi, {name}").replace(/\{name\}/g, nm.split(" ")[0])) : esc(T("welcome", "Welcome"))}</b><span>${esc(show(me.key))}</span></div><button type="button" class="sa-link" data-sa="out">Sign out</button></div>
+    return `<div class="sa"><div class="sa-side"><div class="sa-hero"><div class="sa-me"><span class="sa-av" aria-hidden="true">${esc((nm || show(me.key).replace(/^\+/, "")).slice(0, 1).toUpperCase())}</span><div><b>${nm ? esc(T("hello", "Hi, {name}").replace(/\{name\}/g, nm.split(" ")[0])) : esc(T("welcome", "Welcome"))}</b><span>${esc(show(me.key))}</span></div><button type="button" class="sa-link" data-sa="out">Sign out</button></div>
       <div class="sa-pills"${U().hidePills === true ? " hidden" : ""}>${L ? `<span class="sa-pill"><b>${d.points}</b>point${d.points === 1 ? "" : "s"}${worth ? ` · worth up to ${esc(m(worth))}` : ""}</span>` : ""}<span class="sa-pill"><b>${d.count}</b>order${d.count === 1 ? "" : "s"}</span></div></div>
-      <div class="sa-tabs" role="tablist" aria-label="My account">${tabs.map(([k, l]) => `<button type="button" role="tab" data-sa="view" data-v="${k}" aria-selected="${view === k}">${TI[k] || ""}<span>${l}</span>${k === "now" && live.length ? `<em>${live.length}</em>` : ""}</button>`).join("")}</div></aside>
-      <section class="sa-main" role="tabpanel" aria-label="${esc((tabs.find((t) => t[0] === view) || ["", ""])[1])}"><h3 class="sa-h">${(tabs.find((t) => t[0] === view) || ["", ""])[1]}</h3>
+      <div class="sa-tabs" role="tablist" aria-label="My account">${tabs.map(([k, l]) => `<button type="button" role="tab" data-sa="view" data-v="${k}" aria-selected="${view === k}">${TI[k] || ""}<span>${l}</span>${k === "now" && live.length ? `<em>${live.length}</em>` : ""}</button>`).join("")}</div></div>
+      <div class="sa-main" role="tabpanel" aria-label="${esc((tabs.find((t) => t[0] === view) || ["", ""])[1])}"><h3 class="sa-h">${(tabs.find((t) => t[0] === view) || ["", ""])[1]}</h3>
       ${view === "now" ? (live.length ? `<div class="sa-orders">${live.map((o) => orderHTML(o, true)).join("")}</div><p class="sa-soft">This updates by itself while it is open.</p>` : `<div class="sa-empty">${IC.bag}<span>${esc(T("emptyNow", "No order in progress."))}</span></div>`)
         : view === "orders" ? (past.length || live.length ? `<div class="sa-orders">${[...live, ...past].map((o) => orderHTML(o, false)).join("")}</div>` : `<div class="sa-empty">${IC.bag}<span>${esc(T("emptyOrders", "No orders yet. They show here once you place one while signed in."))}</span></div>`)
         : view === "docs" && cfg.docs ? docsHTML()
-        : profileHTML(d)}</section></div>`;
+        : profileHTML(d)}</div></div>`;
   }
   /* ---- Documents (a business's client area, cfg.docs): what the customer and the business share with each other. A file
      (up to 10 MB) or a link; each has its own comments, written with simple formatting. The database keeps and cleans it all. ---- */
@@ -305,9 +307,9 @@
       ${docAdd === "link" ? `<div class="sa-doclink"><input id="sa-doc-url" type="url" inputmode="url" placeholder="https://drive.google.com/…" aria-label="Link" value="${esc(docDraft.url)}"><input id="sa-doc-name" type="text" placeholder="What it is (optional)" aria-label="Name" value="${esc(docDraft.name)}"><button type="button" class="sa-btn pri" data-sa="docsend"${docBusy ? " disabled" : ""}>${docBusy === "link" ? "Sharing…" : "Share"}</button></div>` : ""}
       ${docMsg ? `<p class="sa-bad" role="alert">${esc(docMsg)}</p>` : ""}</div>`;
     const item = (d) => { const mine = d.who === "customer", open = docOpen === d.id, k = kindOf(d), n = d.notes.length;
-      return `<article class="sa-doc" data-who="${d.who}"><div class="sa-doch"><span class="sa-tile sa-ft" aria-hidden="true">${k ? esc(k) : IX.link}</span><div class="sa-docn"><b>${d.kind === "link" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)}</a>` : esc(d.name)}</b><span>${mine ? "You" : esc(d.by || cfg.bizName || "The team")} · ${esc(dday(d.at))}${d.kind === "file" ? " · " + size(d.size) : " · link"}${d.order ? " · order " + esc(d.order) : ""}</span></div>
+      return `<div class="sa-doc" data-who="${d.who}"><div class="sa-doch"><span class="sa-tile sa-ft" aria-hidden="true">${k ? esc(k) : IX.link}</span><div class="sa-docn"><b>${d.kind === "link" ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)}</a>` : esc(d.name)}</b><span>${mine ? "You" : esc(d.by || cfg.bizName || "The team")} · ${esc(dday(d.at))}${d.kind === "file" ? " · " + size(d.size) : " · link"}${d.order ? " · order " + esc(d.order) : ""}</span></div>
         <div class="sa-docacts">${d.kind === "file" ? `<button type="button" class="sa-act" data-sa="docget" data-v="${d.id}">${IC.down}<span>${docBusy === "get" + d.id ? "…" : "Download"}</span></button>` : ""}<button type="button" class="sa-act" data-sa="docopen" data-v="${d.id}" aria-expanded="${open}">${IX.chat}<span>${n ? n + " comment" + (n === 1 ? "" : "s") : "Comment"}</span></button>${mine ? `<button type="button" class="sa-act sa-del" data-sa="docdel" data-v="${d.id}" aria-label="Remove ${esc(d.name)}" title="Remove">${IX.bin}<span>Remove</span></button>` : ""}</div></div>
-        ${open ? `<div class="sa-notes">${d.notes.map((n) => `<div class="sa-note" data-who="${n.who}"><span>${n.who === "customer" ? "You" : esc(n.by || cfg.bizName || "The team")} · ${esc(dday(n.at))}</span><div class="sa-rich">${n.body}</div></div>`).join("")}${editor("sa-note-" + d.id, "Write a comment", `<button type="button" class="sa-btn pri sa-send" data-sa="docnote" data-v="${d.id}"${docBusy ? " disabled" : ""}>${docBusy === "note" + d.id ? "Sending…" : "Send comment"}</button>`)}</div>` : ""}</article>`; };
+        ${open ? `<div class="sa-notes">${d.notes.map((n) => `<div class="sa-note" data-who="${n.who}"><span>${n.who === "customer" ? "You" : esc(n.by || cfg.bizName || "The team")} · ${esc(dday(n.at))}</span><div class="sa-rich">${n.body}</div></div>`).join("")}${editor("sa-note-" + d.id, "Write a comment", `<button type="button" class="sa-btn pri sa-send" data-sa="docnote" data-v="${d.id}"${docBusy ? " disabled" : ""}>${docBusy === "note" + d.id ? "Sending…" : "Send comment"}</button>`)}</div>` : ""}</div>`; };
     return `<div class="sa-docs">${add}${L.length ? L.map(item).join("") : `<div class="sa-empty">${TI.docs}<span>${esc(T2("emptyDocs", "Nothing shared yet. Upload a file or share a link, and it shows here for you and us."))}</span></div>`}</div>`;
   }
   const T2 = (k, d) => String(U()[k] || "").trim() || d;

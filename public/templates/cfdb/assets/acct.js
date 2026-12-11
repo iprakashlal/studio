@@ -481,12 +481,26 @@ ${B.inv && B.inv.terms ? `<h2>Terms</h2><p class="note" style="margin-top:4px">$
   }
   /** The page's address with #account on the end opens this (a link to "My account" from anywhere, or from a message). */
   const asked = () => /^#account$/i.test(location.hash);
+  /** The account asked for ahead of time, as soon as someone reaches for its link (pointing, tabbing or touching it),
+   *  so it is there by the time the window opens. Once per page; nothing is drawn. */
+  let warmed = false;
+  let inflight = null;
+  /** One request for the account at a time: opening the window while the early request is still out waits for it. */
+  function loadOnce(quiet) {
+    if (inflight) return inflight.then(() => (!data || data.error ? load(quiet) : draw()));
+    inflight = load(quiet).then(() => { inflight = null; }, () => { inflight = null; }); return inflight;
+  }
+  function warm() { if (warmed || !me || !cfg || !can || data) return; warmed = true; loadOnce(true); }
+  for (const ev of ["pointerover", "focusin", "touchstart"]) document.addEventListener(ev, (e) => { if (!warmed && e.target && e.target.closest && e.target.closest("[data-acct],[data-sa-open],.acctlink")) warm(); }, { passive: true, capture: true });
   function open(view) {
     if (!cfg || !can) return; style();
     if (!modal) { modal = document.createElement("div"); modal.className = "sa-back"; modal.setAttribute("data-panel", pickOf(U().panel, ["right", "left", "sheet", "full"])); modal.innerHTML = `<aside class="sa-drawer sa-ui"${looks()} role="dialog" aria-modal="true" aria-label="My account"><div class="sa-head"><span class="sa-title">My account</span><button type="button" class="sa-x" data-sa="close" aria-label="Close">×</button></div><div class="sa-body"></div></aside>`;
       modal.addEventListener("mousedown", (e) => { if (e.target !== modal) return; if (docPick) return pickDraw(false); shut(); }); document.body.appendChild(modal);
       clearInterval(timer); timer = setInterval(() => { if (modal && me && data && !data.error && data.orders.some(active)) load(true); }, 20000); }
-    ui.msg = ""; ui.saved = ""; ui.view = typeof view === "string" ? view : ""; draw(); if (me) load(); else { const f = document.getElementById("sa-val"); if (f) f.focus(); }
+    ui.msg = ""; ui.saved = ""; ui.view = typeof view === "string" ? view : ""; draw();
+    // the documents are asked for alongside the account itself, so their tab is ready when it is opened
+    if (me && cfg.docs && !docs && !cfg.demo) loadDocs();
+    if (me) loadOnce(!!(data && !data.error)); else { const f = document.getElementById("sa-val"); if (f) f.focus(); }
   }
   function shut() { clearInterval(timer); if (modal) { modal.remove(); modal = null; } if (asked()) try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* the address stays */ } }
   addEventListener("hashchange", () => { if (asked() && cfg && can && !modal) open(); });

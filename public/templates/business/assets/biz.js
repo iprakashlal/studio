@@ -550,6 +550,9 @@ function clientArea() {
     .then(() => { if (PVA && !pvOpened && window.SiteAcct) { pvOpened = true; window.SiteAcct.open(PV === "documents" ? "docs" : undefined); } });
   if (acctReady) return void $$("[data-acct]").forEach((a) => { a.hidden = false; });
   if (!(HOST && HOST.api && HOST.site)) return;
+  // the account's script is fetched while the site is asked whether accounts can work, not after
+  acctP ||= new Promise((ok, no) => { if (window.SiteAcct) return ok(); const s = document.createElement("script"); s.src = "assets/acct.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  acctP.catch(() => {});
   fetch(HOST.api + "/site/" + encodeURIComponent(HOST.site) + "/can", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.acct) start({ ...base, api: HOST.api, site: HOST.site, acct: j.acct }); }).catch(() => {});
 }
 document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest("[data-acct]"); if (!a || !window.SiteAcct) return; e.preventDefault(); window.SiteAcct.open(); });

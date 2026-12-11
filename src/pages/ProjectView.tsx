@@ -392,7 +392,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
             <button type="button" aria-pressed={pane === "edit"} className={`btn btn-sm border-0 ${pane === "edit" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("edit")}>Edit</button>
             <button type="button" aria-pressed={pane === "preview"} className={`btn btn-sm border-0 ${pane === "preview" ? "bg-ink-700" : "bg-transparent"}`} onClick={() => setPane("preview")}>Preview</button>
           </div>}
-          {project.template === "business" && !studio.repo.demo && <button type="button" className="btn btn-sm" onClick={() => setModal("inbox")} title="Save the enquiry form's enquiries as JSON files in a private GitHub repository (no email)">{project.inbox ? "Enquiry inbox ✓" : "Enquiry inbox"}</button>}
+          {/* Only where it is needed: a site with its own database saves enquiries there. It stays for a site already using the inbox, so it can still be changed. */}
+          {project.template === "business" && !studio.repo.demo && (!project.host?.cf?.api || !!project.inbox || draft?.form?.saveTo === "file") && <button type="button" className="btn btn-sm" onClick={() => setModal("inbox")} title="Save the enquiry form's enquiries as JSON files in a private GitHub repository (no email)">{project.inbox ? "Enquiry inbox ✓" : "Enquiry inbox"}</button>}
           <div data-tour="tools" className="flex flex-wrap gap-1.5">{tools.filter((t) => pinned.includes(t.id)).map((t) => <button key={t.id} type="button" className="btn btn-sm" onClick={() => setModal(t.id)} title={t.hint}>{t.label}</button>)}</div>
           <button type="button" className="btn btn-pri btn-sm" data-tour="save" disabled={!dirty || saving} aria-busy={saving} data-busy-label="Saving…" onClick={() => save()}>Save</button>
         </div>

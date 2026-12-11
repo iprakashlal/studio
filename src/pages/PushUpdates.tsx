@@ -183,7 +183,7 @@ export function UpdateAllCard({ session, index, demo }: { session: Session; inde
     connected: "Connected: new media of its sites now goes to the bucket.",
     already: "Already connected.",
     nobucket: "No bucket named site-media on its Cloudflare account, so it stays on the database.",
-    denied: "Its R2 buckets couldn't be read. Either R2 isn't switched on for that Cloudflare account, or the token kept for it has no “Workers R2 Storage” permission.",
+    denied: "Not using R2: its Cloudflare account has no R2 the Studio can read, so it stays on the database. Nothing to do, unless you want media storage on this account too (then switch R2 on there and give its token the “Workers R2 Storage” permission).",
     noaccess: "No access to its Cloudflare account from here: neither this device nor the Studio's database keeps its token.",
     failed: "Couldn't be connected.",
   };
@@ -240,9 +240,9 @@ export function UpdateAllCard({ session, index, demo }: { session: Session; inde
         {media.busy && <p className="hint" role="status">{media.step}…</p>}
         {media.rows && (media.rows.length ? <ul className="flex flex-col divide-y divide-ink-700 rounded-lg border border-ink-700 text-[13px]" aria-label="Media storage, by database">
           {media.rows.map((r) => <li key={r.api} className="flex flex-col gap-0.5 px-3 py-2">
-            <span className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 flex-none rounded-full ${r.result === "connected" || r.result === "already" ? "bg-emerald-400" : r.result === "nobucket" ? "bg-ink-500" : "bg-amber-400"}`} /><b className="text-ink-100">{r.name}</b><code className="font-mono text-[11.5px] text-ink-400">{r.api.replace(/^https:\/\//, "")}</code></span>
+            <span className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 flex-none rounded-full ${r.result === "connected" || r.result === "already" ? "bg-emerald-400" : r.result === "nobucket" || r.result === "denied" ? "bg-ink-500" : "bg-amber-400"}`} /><b className="text-ink-100">{r.name}</b><code className="font-mono text-[11.5px] text-ink-400">{r.api.replace(/^https:\/\//, "")}</code></span>
             <span className="text-ink-300">{MEDIA_SAYS[r.result]}</span>
-            {r.why && <span className="break-words text-ink-400">{r.why}</span>}
+            {r.why && r.result !== "denied" && <span className="break-words text-ink-400">{r.why}</span>}
           </li>)}
         </ul> : <p className="hint">No site has a database yet.</p>)}
       </div>}

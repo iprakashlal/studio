@@ -567,7 +567,7 @@ export function i18nCategory(group = "Settings"): Category {
 // ---------------------------------------------------------------- the site's own menu, with sub-menus (all templates)
 export type MenuOpts = { /** Where a link can go, besides a custom page and a web address. */ targets: { value: string; label: string }[]; /** Extra per-link fields for a target, e.g. the shop category. */ extra?: Field[]; where: string; /** A caution shown under the switch. */ note?: string; /** How the cart and account links behave in the list (sites that have them). */ special?: string };
 export const menuItem = (label = "New link", to = "", more: Record<string, unknown> = {}) => ({ id: "mi-" + Math.random().toString(36).slice(2, 8), label, show: true, to, page: "", cat: "", url: "", newTab: false, children: [] as any[], ...more });
-export const MENU_SPECIAL = '“My account” and the cart are in this list once the site has them. At the end of the list they stay where the header keeps them (beside its button); move one above another link and it is drawn among the links at that spot. Hide one here and it is hidden in the header too. Like every link here, this applies while “Use my own menu” is on.';
+export const MENU_SPECIAL = '“My account” and the cart are in this list once the site has them. At the end of the list they stay where the header keeps them (beside its button); move one above another link and it is drawn among the links at that spot. Hide one here and it is hidden in the header too. Like every link here, this applies while “Use my own menu” is on (changing the list switches it on).';
 /** Older content gets the menu's fields: the custom menu is off and starts as a copy of the automatic one. */
 export function prepareMenu(c: any, seed: () => any[], extras: { to: string; label: string; on: boolean }[] = []) {
   if (!c || typeof c !== "object") return;
@@ -609,7 +609,7 @@ export function menuCategory(o: MenuOpts, group = "Pages"): Category {
         ] },
       ] },
       { title: "Menu links", fields: [
-        { t: "note", text: "Open a link to rename it, point it somewhere, hide it, or add links under it. Use the arrows to reorder." },
+        { t: "note", text: "Open a link to rename it, point it somewhere, hide it, or add links under it. Use the arrows to reorder. Changing this list switches “Use my own menu” on, so the site follows it straight away." },
         ...(o.special ? [{ t: "note", text: o.special } as Field] : []),
         { t: "list", path: "menu.items", max: 14, add: () => menuItem("New link", o.targets[0]?.value || "url"), title, item: level(1) },
       ] },

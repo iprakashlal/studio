@@ -52,7 +52,7 @@ export function ClientDocsPanel({ cf, on }: { cf?: { api: string; site: string }
   if (!signed) return <div className="max-w-3xl"><SiteDbSignIn cf={cf} what="show its client area" /></div>;
   if (!who) return <SkelPanel label="Loading the client area" />;
   return <div className="flex max-w-4xl flex-col gap-4" data-client-docs>
-    {on === false && <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note">The client area is switched off for this site (Selling → Client area), so customers can't sign in to it. What was shared before is still here.</p>}
+    {on === false && <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-100" role="note">The client area is switched off for this site (Website Account Settings), so customers can't sign in to it. What was shared before is still here.</p>}
     {err && <p className="text-sm text-red-300" role="alert">{err}</p>}
     <section className="card flex flex-col gap-3 p-5" aria-label="Customers">
       <h3 className="text-[15px] font-extrabold text-ink-100">Customers</h3>

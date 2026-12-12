@@ -45,7 +45,7 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
   useEffect(() => {
     if (!st.ready || !active || !byId.has(active)) return;
     if (!siteTabs.isOpen(active) && st.tabs.length >= TAB_LIMIT) {
-      const spare = [...st.tabs].filter((id) => !st.dirty[id]).sort((a, b) => (st.used[a] || 0) - (st.used[b] || 0))[0];
+      const spare = [...st.tabs].filter((id) => !st.dirty[id] && !st.busy[id]).sort((a, b) => (st.used[a] || 0) - (st.used[b] || 0))[0];
       if (!spare) { toast(`${TAB_LIMIT} site admins are open, each with unsaved edits. Save or close one, then open this project again.`, "bad"); location.hash = siteTabs.get().studioHash; return; }
       toast(`Closed “${byId.get(spare)?.name || "a project"}” to make room (it had nothing unsaved). Up to ${TAB_LIMIT} site admins stay open.`);
       siteTabs.close(spare);
@@ -57,8 +57,9 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
   const [asking, setAsking] = useState<string | null>(null);
   const goStudio = () => { location.hash = siteTabs.get().studioHash || "#/"; };
   const shut = (id: string) => { const was = active === id; siteTabs.close(id); if (was) goStudio(); };
-  const close = (id: string) => { if (siteTabs.get().dirty[id]) setAsking(id); else shut(id); };
+  const close = (id: string) => { if (siteTabs.get().busy[id]) { toast(`“${byId.get(id)?.name || "This project"}” is still publishing. Its tab can be closed when it is done.`); return; } if (siteTabs.get().dirty[id]) setAsking(id); else shut(id); };
   const closeMany = async (ids: string[]) => {
+    ids = ids.filter((id) => !siteTabs.get().busy[id]); if (!ids.length) return;
     const unsaved = ids.filter((id) => siteTabs.get().dirty[id]);
     if (unsaved.length && !(await confirm(`Close ${ids.length} tab${ids.length === 1 ? "" : "s"}?`, `${unsaved.map((id) => byId.get(id)?.name || "A project").join(", ")} ${unsaved.length === 1 ? "has" : "have"} unsaved edits, which will be lost.`, "Close them", true))) return;
     ids.forEach(shut);
@@ -106,12 +107,14 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
   const nameOf = (id: string) => byId.get(id)?.name || "Project";
   const status = (id: string): { text: string; warn: boolean } => {
     const snap = st.snaps[id], dirty = !!st.dirty[id];
+    if (st.busy[id]) return { text: "Publishing… you can keep working in other tabs", warn: false };
+    if (st.done[id] && id !== active) return { text: "Finished: open it to see how it went", warn: false };
     if (id === active) return { text: dirty ? "Unsaved changes" : "All saved", warn: dirty };
     return dirty ? { text: "Unsaved changes", warn: true } : { text: snap ? "Saved" : "Open", warn: false };
   };
 
   const tab = (id: string) => {
-    const p = byId.get(id), act = id === active, dirty = !!st.dirty[id];
+    const p = byId.get(id), act = id === active, dirty = !!st.dirty[id], busy = !!st.busy[id], done = !!st.done[id] && !act;
     return (
       <div key={id} role="tab" aria-selected={act} tabIndex={0} draggable title={undefined}
         onClick={() => { location.hash = "#/p/" + id; }}
@@ -130,13 +133,15 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
         <span aria-hidden className={`h-2 w-2 flex-none rounded-full ${dotOf(p)}`} />
         <span className="min-w-0 flex-1 truncate">{p?.name || "Project"}</span>
         {dirty && <span className="sr-only">, unsaved changes</span>}
-        <button type="button" aria-label={`Close ${p?.name || "project"}${dirty ? " (has unsaved changes)" : ""}`} title={dirty ? "Unsaved changes. Close…" : "Close (Alt+W on the open tab)"}
+        {busy && <span role="status" aria-label="Publishing" title="Publishing… you can keep working in other tabs" className="h-3.5 w-3.5 flex-none animate-spin rounded-full border-2 border-brand-400/30 border-t-brand-400" />}
+        {done && !busy && <span role="status" aria-label="Finished" title="Finished: open it to see how it went" className="h-2 w-2 flex-none rounded-full bg-emerald-400" />}
+        {!busy && <button type="button" aria-label={`Close ${p?.name || "project"}${dirty ? " (has unsaved changes)" : ""}`} title={dirty ? "Unsaved changes. Close…" : "Close (Alt+W on the open tab)"}
           onClick={(e) => { e.stopPropagation(); close(id); }}
           className="relative grid h-5 w-5 flex-none place-items-center rounded-md text-ink-400 hover:bg-ink-700 hover:text-ink-100">
           {dirty
             ? <><span aria-hidden className="h-2 w-2 rounded-full bg-amber-400 group-hover:hidden" /><span aria-hidden className="hidden text-[13px] leading-none group-hover:block">×</span></>
             : <span aria-hidden className="text-[13px] leading-none">×</span>}
-        </button>
+        </button>}
       </div>
     );
   };

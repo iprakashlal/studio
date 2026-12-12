@@ -1,6 +1,7 @@
 // The Studio updating itself (its app files, never the projects): one job for the whole Studio, so it carries on
 // whichever screen is open or however the browser's tabs are switched, shows on every screen, and ends by reloading
 // onto the Projects page. Unsaved edits are never thrown away: then it waits for a press.
+import { siteTabs } from "./sitetabs";
 import { useEffect, useState } from "react";
 
 export type StudioUpdateState = { running: boolean; step: string; err: string; /** Done, and waiting for the person (unsaved edits open). */ ready: boolean };
@@ -31,7 +32,7 @@ export const studioUpdate = {
         const updated = await job((s) => set({ step: s }));
         removeEventListener("beforeunload", guard);
         if (!updated) { set({ running: false, step: "" }); return; }
-        if (studioDirty.on) { set({ running: false, step: "", ready: true }); return; }
+        if (studioDirty.on || siteTabs.anyBusy()) { set({ running: false, step: "", ready: true }); return; }
         set({ step: "Updated. Opening your projects" }); setTimeout(reloadToProjects, 900);
       } catch (e: any) {
         removeEventListener("beforeunload", guard);

@@ -53,7 +53,7 @@ import { BackupPanel } from "../editor/BackupPanel";
 import { useAssetMap } from "../editor/useAssets";
 import { BrandKitDialog } from "./BrandKitDialog";
 import { ApprovalDialog } from "./ApprovalDialog";
-import { DiyPill, Field, Modal, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
+import { DiyPill, Field, Modal, ModalScope, SkelEditor, Toggle, useConfirm, useToast } from "../ui/kit";
 import { diyCode } from "../lib/designapi";
 import { DiySettingsDialog } from "./DiySettingsDialog";
 import { ClientDetailsDialog } from "./DiyClientDetails";
@@ -62,7 +62,8 @@ type Modal = "" | "export" | "publish" | "host" | "live" | "history" | "details"
 
 /** A project's name for the Studio's database when it counts a wall's lookups: lower-case letters, digits and dashes. */
 const wallSid = (id: string) => (String(id || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 60) || "site");
-export function ProjectView({ studio, index, project, session, onIndex }: { studio: Studio; index: StudioIndex; project: ProjectMeta; session: Session; onIndex: (i: StudioIndex) => void }) {
+export function ProjectView({ studio, index, project, session, onIndex, active = true }: { studio: Studio; index: StudioIndex; project: ProjectMeta; session: Session; onIndex: (i: StudioIndex) => void; /** false: another tab is open while this project keeps publishing (Site admin tabs): its editor is put away, its dialogs keep working out of sight. */ active?: boolean }) {
+  const activeRef = useRef(active); activeRef.current = active;
   const barRef = useEqualButtons<HTMLDivElement>();
   const toast = useToast();
   const confirm = useConfirm();
@@ -78,13 +79,13 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const [pane, setPane] = useState<"edit" | "preview">("edit");
   // The live preview is each project's own choice, off until switched on; without it the look settings are left out too.
   // A site's editor is always flat (Material-style), whatever layout the Studio wears; it goes back on leaving.
-  useLayoutEffect(() => { setLayoutOverride("material"); return () => setLayoutOverride(null); }, []);
+  useLayoutEffect(() => { if (!active) return; setLayoutOverride("material"); return () => setLayoutOverride(null); }, [active]);
   // The live preview is always part of the editor (the site sits beside the form; Home and settings pages put it aside by themselves).
   const pvOn = true;
   // Click-to-edit from the preview: on small screens, switch to the editor to show the field.
   useEffect(() => { const on = () => setPane("edit"); addEventListener(GOTO_EVENT, on); return () => removeEventListener(GOTO_EVENT, on); }, []);
-  useEffect(() => { const on = () => setModal("pamphlet"); addEventListener(PAMPHLET_EVENT, on); return () => removeEventListener(PAMPHLET_EVENT, on); }, []);
-  useEffect(() => { const on = () => setModal("reviews"); addEventListener(GOOGLE_EVENT, on); return () => removeEventListener(GOOGLE_EVENT, on); }, []);
+  useEffect(() => { const on = () => { if (activeRef.current) setModal("pamphlet"); }; addEventListener(PAMPHLET_EVENT, on); return () => removeEventListener(PAMPHLET_EVENT, on); }, []);
+  useEffect(() => { const on = () => { if (activeRef.current) setModal("reviews"); }; addEventListener(GOOGLE_EVENT, on); return () => removeEventListener(GOOGLE_EVENT, on); }, []);
   const [modal, setModal] = useState<Modal>(() => {
     // Quick Setup on a project tile opens the project with its publish window ready.
     try { const v = sessionStorage.getItem("studio-open-modal") || ""; if (v.startsWith(project.id + ":")) { sessionStorage.removeItem("studio-open-modal"); const m = v.slice(project.id.length + 1); if (m === "host" || m === "publish") return m; } } catch { /* opens as usual */ }
@@ -182,7 +183,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
     toast("Changes discarded");
   };
   // The Studio's own update never reloads over unsaved changes.
-  useEffect(() => { studioDirty.on = dirty; return () => { studioDirty.on = false; }; }, [dirty]);
+  useEffect(() => { if (!active) return; studioDirty.on = dirty; return () => { studioDirty.on = false; }; }, [dirty, active]);
   // Site admin tabs: the tab shows the amber dot while there are unsaved edits, and keeps a snapshot of them (now and
   // then while editing, and on leaving), with the section and scroll, so the tab comes back as it was.
   useEffect(() => { siteTabs.setDirty(project.id, dirty); }, [dirty]);
@@ -200,6 +201,14 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   };
   useEffect(() => { if (!draft) return; const t = setTimeout(() => tabNow.current(), dirty ? 1500 : 0); return () => clearTimeout(t); }, [v, dirty, !!draft]);
   useEffect(() => () => tabNow.current(), []);
+  // Publishing (or saving) keeps the project open in the background when another tab is opened; its tab shows a spinner.
+  const [lockedN, setLockedN] = useState(0);
+  const onBusy = useCallback((d: number) => setLockedN((n) => Math.max(0, n + d)), []);
+  const scope = useMemo(() => ({ project: true, hidden: !active, busy: onBusy }), [active, onBusy]);
+  useEffect(() => { siteTabs.setBusy(project.id, lockedN > 0 || saving); }, [lockedN, saving]);
+  useEffect(() => () => siteTabs.setBusy(project.id, false), []);
+  // Back from the background: the editor opens where it was, scrolled where it was.
+  useEffect(() => { if (!active || !draft) return; const t = setTimeout(() => { const el = document.querySelector<HTMLElement>('[data-tour="form"]'); if (el && tabScroll.current) el.scrollTop = tabScroll.current; }, 80); return () => clearTimeout(t); }, [active]);
   // …and opens at the scroll it was left at.
   useEffect(() => { if (!draft || !snap?.scroll) return; const t = setTimeout(() => { const el = document.querySelector<HTMLElement>('[data-tour="form"]'); if (el) el.scrollTop = snap.scroll; }, 80); return () => clearTimeout(t); }, [!!draft]);
   useEffect(() => {
@@ -224,12 +233,14 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const slSrc = slLogo?.path ? img(slLogo) : /^(https:|data:image\/)/i.test(String(slLogo?.url || "")) ? String(slLogo.url) : "";
   const slFall = String([draft?.theme?.c1, draft?.theme?.accent].find(isHex) || "");
   useEffect(() => {
+    if (!active) return;
     if (!slOn) { setPageLook(null); return; }
     let live = true;
     setPageLook({ studio: true, mode: slMode, tint: slColor || slFall || null });
     if (!slColor && slSrc) accentFromImage(slSrc).then((a) => { if (live && a) setPageLook({ studio: true, mode: slMode, tint: a }); });
     return () => { live = false; };
-  }, [slOn, slMode, slColor, slSrc, slFall]);
+  }, [slOn, slMode, slColor, slSrc, slFall, active]);
+  useEffect(() => { if (!active) return; return () => setPageLook(null); }, [active]);
   useEffect(() => () => setPageLook(null), []);
 
   // This project's preview link (Settings → Publish & tools → Preview link), when the Studio is kept in Cloudflare.
@@ -243,7 +254,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // Ctrl+S (⌘S on a Mac) saves, as in any editor, instead of the browser saving the page as a file.
   const saveRef = useRef<() => void>(() => {});
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); saveRef.current(); } };
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { if (!activeRef.current) return; e.preventDefault(); saveRef.current(); } };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, []);
   const save = async (quiet = false): Promise<boolean> => {
@@ -406,9 +417,9 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
 
   // While a button is still working (Save, Publish, an export…), the project's own logo turns on a dark, blurred page.
   const pm = draft?.brand?.icon || draft?.brand?.logo, pmSrc = pm?.path ? img(pm) : /^(https:|data:image\/)/i.test(String(pm?.url || "")) ? String(pm.url) : "";
-  return (
-    <div className="flex h-[calc(100dvh-var(--tabs-h,0px))] flex-col">
-      <BusyOverlay logo={<ProjectMark src={pmSrc} name={project.name} />} />
+  return (<ModalScope.Provider value={scope}>
+    <div className={`flex h-[calc(100dvh-var(--tabs-h,0px))] flex-col ${active ? "" : "hidden"}`}>
+      {active && <BusyOverlay project logo={<ProjectMark src={pmSrc} name={project.name} />} />}
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <a href="#/projects" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
         <div className="flex min-w-0 flex-col gap-0.5 pl-1">
@@ -447,12 +458,12 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       )}
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || !pvOn || wide ? "flex" : "hidden"}`}>
-          <Editor start={snap ? snap.cat : undefined} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={onCat} noLook={!pvOn} full={!pvOn} flow={!pvOn || wide ? "whole" : "side"} commands={commands}
-            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={project.name} state={dirty ? "dirty" : "saved"} viewUrl={project.host?.url || null} tour={false} cf={project.host?.cf || null} account={project.host?.account} />} />
+          {active && <Editor start={openCat} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={onCat} noLook={!pvOn} full={!pvOn} flow={!pvOn || wide ? "whole" : "side"} commands={commands}
+            home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={project.name} state={dirty ? "dirty" : "saved"} viewUrl={project.host?.url || null} tour={false} cf={project.host?.cf || null} account={project.host?.account} />} />}
         </div>
         {pvOn && <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>
-          <Preview overlay follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}
-            actions={dirty && !saving ? <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button> : null} />
+          {active && <Preview overlay follow={catRoots(tpl, openCat)} tpl={tpl} base={`templates/${tpl.id}/`} content={previewContent} version={v} assets={assets.map}
+            actions={dirty && !saving ? <button type="button" className="btn btn-ghost btn-sm" onClick={discard} title="Throw away the changes made since the last save">Discard changes</button> : null} />}
         </div>}
       </div>
 
@@ -475,7 +486,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       {modal === "history" && <HistoryDialog {...{ studio, project, tpl, getBlob }} onLoad={(c) => { replaceDraft(c); setModal(""); toast("Loaded into the editor. Save to keep it."); }} onClose={() => setModal("")} />}
       {modal === "details" && <DetailsDialog {...{ studio, index, project, session, onIndex }} onImported={(c) => { replaceDraft(c); setSavedV(v + 1); }} onClose={() => setModal("")} />}
     </div>
-  );
+  </ModalScope.Provider>);
+
 }
 
 type Common = { studio: Studio; project: ProjectMeta; tpl: (typeof TEMPLATES)[string]; draft: any; dirty: boolean; save: (quiet?: boolean) => Promise<boolean>; onIndex: (i: StudioIndex) => void; getBlob: (p: string) => Promise<Blob | null>; onClose: () => void };

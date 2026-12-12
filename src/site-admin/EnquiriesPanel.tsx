@@ -214,7 +214,7 @@ function countOf(rows: Row[], only: Only | undefined): string {
   return only === "orders" ? `${n} ${n === 1 ? "order" : "orders"}` : `${n} ${n === 1 ? "enquiry" : "enquiries"}`;
 }
 function EnquiryList<R extends Row>({ rows: every, setStatus, remove, load, name, who, orders, setPaid, ship }: { /** Shop orders can carry a shipment (the site's database keeps it). */ ship?: Ship; rows: R[]; setStatus: (r: R, s: string) => void; remove: (r: R) => void; load: () => void; name: string; who: React.ReactNode; /** This inbox keeps an order's steps (the Cloudflare database does). */ orders?: boolean; setPaid?: (r: R, paid: boolean) => void }) {
-  const only = useContext(OnlyCtx);
+  const only = useContext(OnlyCtx), toast = useToast();
   const rows = useMemo(() => (only === "orders" ? every.filter((r) => isOrder(r.data)) : only === "enquiries" ? every.filter((r) => !isOrder(r.data)) : every), [every, only]);
   const [filter, setFilter] = useState("open");
   const [q, setQ] = useState("");
@@ -283,7 +283,13 @@ function EnquiryList<R extends Row>({ rows: every, setStatus, remove, load, name
                   {ord && ship && /shop/i.test(String(d.mode || "")) && r.status !== "cancelled" && <ShipBox r={r} ship={ship} />}
                   <div className="flex flex-wrap items-center gap-2">
                     {nx && <button type="button" className="btn btn-sm btn-pri" onClick={() => setStatus(r, nx[0])}>{nx[1]}</button>}
-                    {d.email && !ord && <a className="btn btn-sm btn-pri" href={`mailto:${d.email}?subject=${encodeURIComponent("Re: your enquiry")}`} onClick={() => setStatus(r, "replied")}>Reply by email</a>}
+                    {d.email && !ord && <a className="btn btn-sm btn-pri" href={`mailto:${encodeURI(String(d.email).trim())}?subject=${encodeURIComponent("Re: your enquiry")}`} onClick={() => {
+                      // The email app opens from the link itself. The card is marked Replied a moment later: changing it during
+                      // the click (it can leave the list, under a "New" filter) stopped some phones from opening the email app.
+                      // The address is copied too, for a device with no email app set up.
+                      const to = String(d.email).trim(); try { void navigator.clipboard?.writeText(to).catch(() => {}); } catch { /* not allowed here */ }
+                      setTimeout(() => { if (r.status !== "replied") void setStatus(r, "replied"); toast(`Opening your email app. If nothing opened, the address ${to} is copied: paste it into your email.`); }, 800);
+                    }}>Reply by email</a>}
                     {d.phone && <a className={`btn btn-sm ${d.email || nx ? "" : "btn-pri"}`} href={`tel:${String(d.phone).replace(/[^\d+]/g, "")}`}>Call</a>}
                     {d.phone && <a className="btn btn-sm" href={`https://wa.me/${d.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener">WhatsApp</a>}
                     <select aria-label="Status" className="input w-auto py-1.5 text-sm" value={r.status} onChange={(e) => setStatus(r, e.target.value)}>{SL.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

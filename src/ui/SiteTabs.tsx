@@ -147,7 +147,7 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
   };
 
   const pop = (x: number, y: number, w: number, children: ReactNode, label: string) => createPortal(
-    <div data-tabs-pop role="menu" aria-label={label} className="card fixed z-[60] flex flex-col gap-0.5 p-1.5 shadow-xl" style={{ left: Math.max(8, Math.min(x, innerWidth - w - 8)), top: y + 4, width: w }}>{children}</div>, document.body);
+    <div data-tabs-pop role="menu" aria-label={label} className="studio-own card fixed z-[60] flex flex-col gap-0.5 p-1.5 shadow-xl" style={{ left: Math.max(8, Math.min(x, innerWidth - w - 8)), top: y + 4, width: w }}>{children}</div>, document.body);
   const item = (label: string, run: () => void, danger = false, disabled = false) => (
     <button key={label} type="button" role="menuitem" disabled={disabled} onClick={() => { setMenu(null); setMore(false); setSheet(false); run(); }}
       className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-semibold disabled:opacity-40 ${danger ? "text-rose-300 hover:bg-rose-500/10" : "text-ink-200 hover:bg-ink-800 hover:text-ink-100"}`}>{label}</button>
@@ -162,7 +162,7 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
   const snapCard = (id: string, s: TabSnap | undefined) => {
     const p = byId.get(id), t = status(id), tp = p ? TEMPLATES[p.template] : undefined;
     return (
-      <div className="card pointer-events-none fixed z-[60] flex w-[260px] flex-col gap-1.5 p-3 text-[12.5px] shadow-xl" style={{ left: Math.max(8, Math.min(card!.x, innerWidth - 268)), top: card!.y + 6 }} role="tooltip">
+      <div className="studio-own card pointer-events-none fixed z-[60] flex w-[260px] flex-col gap-1.5 p-3 text-[12.5px] shadow-xl" style={{ left: Math.max(8, Math.min(card!.x, innerWidth - 268)), top: card!.y + 6 }} role="tooltip">
         <span className="flex items-center gap-2 font-extrabold text-ink-100"><span aria-hidden className={`h-2 w-2 rounded-full ${dotOf(p)}`} />{p?.name}</span>
         {tp && <span className="text-ink-400">{tp.name} website</span>}
         <span className={`flex items-start gap-2 ${t.warn ? "text-amber-200" : "text-ink-200"}`}>{t.warn && <span aria-hidden className="mt-[5px] h-2 w-2 flex-none rounded-full bg-amber-400" />}{t.text}{id !== active && s?.names?.length ? ": " + s.names.join(", ") + (s.more ? ` and ${s.more} more` : "") : ""}</span>
@@ -175,7 +175,7 @@ export function SiteTabs({ index }: { index: StudioIndex | null }) {
   const anyDirty = tabs.some((id) => st.dirty[id]);
 
   return (<>
-    <nav aria-label="Open site admins" className="fixed inset-x-0 top-0 z-[50] flex items-end border-b border-ink-700 bg-ink-950 px-2 pt-[env(safe-area-inset-top)]" style={{ height: "var(--tabs-h)" }}>
+    <nav aria-label="Open site admins" className="studio-own fixed inset-x-0 top-0 z-[50] flex items-end text-ink-100 border-b border-ink-700 bg-ink-950 px-2 pt-[env(safe-area-inset-top)]" style={{ height: "var(--tabs-h)" }}>
       {/* Wide screens: the tabs */}
       <div ref={strip} role="tablist" aria-label="Site admins" className="hidden h-full min-w-0 flex-1 items-end gap-0.5 sm:flex">
         <div role="tab" aria-selected={!active} tabIndex={0} onClick={goStudio} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goStudio(); } }} title="The Studio: Home, Projects, Updates, Settings (Alt+1)"

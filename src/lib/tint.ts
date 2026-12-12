@@ -124,3 +124,14 @@ export function applyTint(accent: string | null | undefined, mode: UiMode = "dar
   const css = ":root{" + Object.entries(pal).map(([k, v]) => `--${k}:${rgb(v).join(" ")}`).join(";") + "}";
   if (el.textContent !== css) el.textContent = css;
 }
+
+/** The Studio's own colours for the parts that belong to the Studio itself even while a site's editor shows that site's
+ *  own colours (Admin page → Editor colours): the Site admin tabs strip and its menus wear `.studio-own`. */
+export function applyStudioScope(accent: string | null | undefined, mode: UiMode = "dark") {
+  const id = "ui-studio-own"; let el = document.getElementById(id);
+  if (!el) { el = document.createElement("style"); el.id = id; document.head.appendChild(el); }
+  const base: Record<string, string> = { ...Object.fromEntries(Object.entries(INK).map(([k, v]) => ["ink-" + k, v])), "brand-600": "#3F5FE0", "brand-500": "#5B7CFF", "brand-400": "#8099FF", "brand-300": "#A8B9FF" };
+  const pal = { ...base, ...tintPalette(isHex(accent) ? accent : null, mode) };
+  const css = ".studio-own{color-scheme:" + mode + ";" + Object.entries(pal).map(([k, v]) => `--${k}:${rgb(v).join(" ")}`).join(";") + "}";
+  if (el.textContent !== css) el.textContent = css;
+}

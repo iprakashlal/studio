@@ -905,6 +905,23 @@ export function invoiceLookCard(kind: "restaurant" | "store" = "store"): Card[] 
 }
 const g2c = (a: Field, b: Field): Field => ({ t: "grid", cols: 2, fields: [a, b] });
 
+/** Offers & coupons for a shop or a business that sells (content.coupons): the same codes as a restaurant's (Offers &
+ *  coupons under Online ordering). They come off the goods before points, tax and the free-shipping limit; the site's
+ *  database works the discount out again itself for an online payment. */
+export function couponsCategory(kind: "store" | "business"): Category {
+  const who = kind === "store" ? "shoppers" : "customers";
+  return {
+    id: "coupons", label: "Offers & coupons", group: "Selling", desc: `Codes ${who} can use in the cart.`,
+    cards: [
+      { title: "Offers and coupons", fields: [{ t: "list", path: "coupons", max: 12, title: (it) => `${String(it.code || "CODE").toUpperCase()} · ${it.value || 0}${it.kind === "flat" ? " off" : "% off"}${it.on === false ? " (off)" : ""}`, add: () => ({ on: true, code: "", kind: "percent", value: 10, min: 0, max: 0, note: "" }),
+        item: [g3({ t: "text", path: "code", label: "Code", ph: "WELCOME10" }, { t: "select", path: "kind", label: "Kind", options: [{ value: "percent", label: "Percent off" }, { value: "flat", label: "Amount off" }] }, { t: "number", path: "value", label: "Value", min: 0, step: 1 }),
+          g3({ t: "number", path: "min", label: "Only on orders above", min: 0, step: 10 }, { t: "number", path: "max", label: "Most it takes off (percent; 0 = no limit)", min: 0, step: 10 }, { t: "toggle", path: "on", label: "Active" }),
+          { t: "text", path: "note", label: `Line shown to ${who} (optional)`, ph: "10% off your first order" }] },
+        { t: "note", text: `Active codes are listed in the cart so ${who} can tap one. A code comes off the goods before points and tax. It is checked on the ${kind === "store" ? "shopper's" : "customer's"} device and again by the site's database for an online payment, so treat it as a public offer, not a secret.` }] },
+    ],
+  };
+}
+
 export function accountLookCard(kind: "restaurant" | "store" | "business"): Card {
   const biz = kind === "business";
   const o = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));

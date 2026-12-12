@@ -126,7 +126,7 @@ var CFDB_UPGRADES = [
     "create index if not exists enquiries_ref on enquiries (site, ref)"
   ] }
 ];
-var CFDB_VERSION = 214;
+var CFDB_VERSION = 215;
 var CFDB_WORKER_NAME = "picaffectz-db";
 var SITE_DB_PREFIX = "pcz-site-";
 var siteDbName = (site) => SITE_DB_PREFIX + site;
@@ -3947,6 +3947,14 @@ function bizItems(c) {
   return out;
 }
 var shopOf = (c) => isBiz(c) ? { ...c, products: bizItems(c).map((x) => ({ id: x.id, name: x.name, price: x.price, images: x.img ? [x.img] : [] })), settings: { currency: String(c.shop.currency || "INR").toUpperCase(), taxPercent: +c.shop.taxPercent || 0, taxIncluded: c.shop.taxIncluded !== false, maxQty: +c.shop.maxQty || 10 }, shipping: {} } : c;
+function couponOffShop(c, code, sub) {
+  const want = String(code || "").trim().toUpperCase();
+  if (!want || !(sub > 0)) return 0;
+  const cp = (Array.isArray(c?.coupons) ? c.coupons : []).find((x) => x && x.on !== false && +x.value > 0 && String(x.code || "").trim().toUpperCase() === want);
+  if (!cp || sub < (+cp.min || 0)) return 0;
+  const d = Math.min(sub, cp.kind === "flat" ? +cp.value : Math.min(sub * +cp.value / 100, +cp.max > 0 ? +cp.max : Infinity));
+  return Math.round(d * 100) / 100;
+}
 function shopBill(c, q) {
   const S2 = c?.settings || {}, P = new Map((Array.isArray(c?.products) ? c.products : []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
   const lines2 = Array.isArray(q?.items) ? q.items.slice(0, 100) : [];
@@ -3974,10 +3982,11 @@ function shopBill(c, q) {
     } else if (H.rest === "no") return { error: "We don't deliver to that PIN code." };
     else fee = num3(H.restFee);
   }
-  const over = freeOver != null ? freeOver : Number(S2.freeShippingOver), free = over > 0 && sub >= over;
-  const pt = pointsFor(c, q.points, +q._bal || 0, sub);
-  const ship = free ? 0 : fee != null ? fee : Number(S2.shippingFee) || 0, pct = Number(S2.taxPercent) || 0, taxAdd = pct && !S2.taxIncluded ? Math.round((sub - pt.off) * pct) / 100 : 0;
-  return { total: Math.round((sub - pt.off + ship + taxAdd) * 100) / 100, points: pt.points, pointsOff: pt.off, net: Math.round((sub - pt.off) * 100) / 100 };
+  const disc = couponOffShop(c, q?.coupon, sub);
+  const over = freeOver != null ? freeOver : Number(S2.freeShippingOver), free = over > 0 && sub - disc >= over;
+  const pt = pointsFor(c, q.points, +q._bal || 0, sub - disc);
+  const ship = free ? 0 : fee != null ? fee : Number(S2.shippingFee) || 0, pct = Number(S2.taxPercent) || 0, taxAdd = pct && !S2.taxIncluded ? Math.round((sub - disc - pt.off) * pct) / 100 : 0;
+  return { total: Math.round((sub - disc - pt.off + ship + taxAdd) * 100) / 100, points: pt.points, pointsOff: pt.off, net: Math.round((sub - disc - pt.off) * 100) / 100 };
 }
 var PG = { rz: { name: "Razorpay", key: "razorpay", inr: true }, cf: { name: "Cashfree", key: "cashfree", inr: true }, pe: { name: "PhonePe", key: "phonepe", inr: true }, st: { name: "Stripe", key: "stripe" }, pp: { name: "PayPal", key: "paypal" } };
 var PG_CUR = ["INR", "USD", "EUR", "GBP", "AUD", "CAD", "SGD", "AED", "NZD", "CHF"];
@@ -9508,6 +9517,7 @@ export {
   cleanRich,
   codeLike,
   copiedBits,
+  couponOffShop,
   db_worker_default as default,
   evtBill,
   loyOf,

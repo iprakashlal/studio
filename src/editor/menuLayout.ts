@@ -54,7 +54,7 @@ const STORE: Row[] = [
   // Products & stock
   ["products", "Products & stock"], ["categories", "Products & stock"], ["inventory", "Products & stock", undefined, "Stock"],
   // Selling & checkout: how a shopper pays and gets it
-  ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"], ["feeds", "Selling & checkout", undefined, "Google & Meta feeds"],
+  ["pricing", "Selling & checkout"], ["delivery", "Selling & checkout"], ["checkout", "Selling & checkout"], ["payments", "Selling & checkout"], ["coupons", "Selling & checkout"], ["gst", "Selling & checkout"], ["users", "Selling & checkout"], ["orders", "Selling & checkout"], ["connections", "Selling & checkout"], ["feeds", "Selling & checkout", undefined, "Google & Meta feeds"],
   // Look & feel
   ["look", "Look & feel"], ["theme", "Look & feel"],
   // Pages & navigation: "Modify web components" (editor/components.ts) reaches the pages, the header and the footer
@@ -89,7 +89,7 @@ const PORTFOLIO: Row[] = [
 /** Business portfolio: what it sells and what comes in first, then the shared tail. */
 const PAGES_TREE = (ids: string[]): Row[] => [["pages", "Pages & navigation"], ["menu", "Pages & navigation"], ...ids.map((id) => [id, "Pages & navigation", "Sections"] as Row), ["static-pages", "Pages & navigation"], ["social", "Pages & navigation"]];
 const BUSINESS: Row[] = [
-  ["selling", "Selling"], ["clientarea", "Selling"],
+  ["selling", "Selling"], ["coupons", "Selling"], ["clientarea", "Selling"],
   ["enquiries", "Forms & records"], ["forms", "Forms & records"], ["warranty-records", "Forms & records"], ["warranty", "Forms & records"],
   ["look", "Look & feel"], ["brand", "Look & feel"],
   ...PAGES_TREE(["hero", "products", "clients", "services", "stats", "work", "about", "process", "team", "testimonials", "pricing", "faq", "cta", "video", "wall", "contact", "footer"]),

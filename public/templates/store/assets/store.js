@@ -398,19 +398,32 @@ function invOrder(id) {
   if (acc) return { id: acc.order_no, at: acc.created_at, items: acc.items, t: acc.totals, c: { name: acc.name || (loc && loc.c.name) || "", email: acc.email || "", phone: acc.phone || "", ...(acc.address || (loc && loc.c) || {}), gstin: (loc && loc.c.gstin) || "" } };
   return loc || null;
 }
+/* Offers & coupons (content.coupons): a code the shopper types or taps comes off the goods, before points, tax and the
+   free-shipping limit. The shop's database works it out again for an online payment. */
+const coupons = () => (Array.isArray(C.coupons) ? C.coupons : []).filter((c) => c && c.on !== false && String(c.code || "").trim() && +c.value > 0);
+const cpCode = () => String(store.get("coupon", "") || "").trim().toUpperCase();
+function couponFor(sub) {
+  const code = cpCode(); if (!code || !coupons().length) return { code: "", disc: 0, bad: "" };
+  const c = coupons().find((x) => String(x.code).trim().toUpperCase() === code);
+  if (!c) return { code: "", disc: 0, bad: `“${code}” isn't a code we have right now.` };
+  if (sub < (+c.min || 0)) return { code: "", disc: 0, bad: `${code} works on orders of ${money(+c.min)} or more.` };
+  const d = Math.min(sub, c.kind === "flat" ? +c.value : Math.min((sub * +c.value) / 100, +c.max > 0 ? +c.max : Infinity));
+  return { code, disc: Math.round(d * 100) / 100, bad: "" };
+}
 function totals(lines = cartLines(), pin = curPin()) {
   const S = C.settings, sub = lines.reduce((s, l) => s + Number(l.p.price) * l.qty, 0), q = shipQuote(pin);
+  const cp = couponFor(sub), disc = cp.disc;
   const over = q.freeOver != null ? q.freeOver : Number(S.freeShippingOver);
-  const free = over > 0 && sub >= over;
+  const free = over > 0 && sub - disc >= over;
   const ship = !lines.length || free ? 0 : q.fee != null ? q.fee : Number(S.shippingFee) || 0;
   const pct = Number(S.taxPercent) || 0;
-  const pt = ptsFor(sub), net = sub - pt.off; // points the buyer spends come off the goods, before tax
+  const pt = ptsFor(sub - disc), net = sub - disc - pt.off; // a coupon, then the points the buyer spends, come off the goods, before tax
   const taxAdd = pct && !S.taxIncluded ? Math.round(net * pct) / 100 : 0;
   const taxIn = pct && S.taxIncluded ? Math.round((net - net / (1 + pct / 100)) * 100) / 100 : 0;
   const total = Math.round((net + ship + taxAdd) * 100) / 100;
-  const left = over > 0 && !free ? over - sub : 0;
+  const left = over > 0 && !free ? over - (sub - disc) : 0;
   const L = C.loyalty || {}, earn = L.on && +L.earn > 0 ? Math.floor((net / 100) * +L.earn) : 0;
-  return { sub, ship, taxAdd, taxIn, total, left, free, pts: pt.pts, ptsOff: pt.off, earn };
+  return { sub, ship, taxAdd, taxIn, total, left, free, pts: pt.pts, ptsOff: pt.off, earn, ...(disc ? { code: cp.code, disc } : {}), cpBad: cp.bad };
 }
 /** Which of email and phone a shopper must give (Checkout → “A shopper must give”): email, phone, both or either one.
  *  Left alone, it is as before: email always, and the phone when it is asked for. A shop with accounts always needs the email. */
@@ -837,7 +850,7 @@ const PAGES = {
     <div class="wrap two"><div class="lines">${lines.map((l, i) => `<div class="line"><a class="im" href="${productUrl(l.p)}">${pimg(l.p)}</a><div><h3>${esc(l.p.name)}</h3><p class="meta">${l.opt ? esc(l.opt) + " · " : ""}${esc(money(l.p.price))} each</p>
       <div class="act"><div class="qty"><button type="button" data-line="${i}" data-d="-1" aria-label="Fewer"${l.qty <= 1 ? " disabled" : ""}>−</button><output>${l.qty}</output><button type="button" data-line="${i}" data-d="1" aria-label="More"${l.qty >= max ? " disabled" : ""}>+</button></div><button class="rm" type="button" data-rm="${i}">Remove</button></div></div>
       <div class="tot">${esc(money(l.p.price * l.qty))}</div></div>`).join("")}</div>
-    <aside class="sum"><h2>Summary</h2><div id="sumrows">${summaryRows(t)}</div>${pinBox()}
+    <aside class="sum"><h2>Summary</h2><div id="sumrows">${summaryRows(t)}</div><div id="cpbox">${couponBox(t)}</div>${pinBox()}
       ${t.left > 0 ? `<p class="note">Add <b>${esc(money(t.left))}</b> more for free shipping.</p>` : ""}
       ${below ? `<p class="note">The minimum order is <b>${esc(money(S.minOrder))}</b>.</p>` : ""}
       <a class="btn pri block" href="checkout.html"${below ? ' aria-disabled="true" style="pointer-events:none;opacity:.45"' : ""}>Checkout</a><a class="link" style="text-align:center" href="shop.html">Continue shopping</a></aside></div>`;
@@ -866,7 +879,7 @@ const PAGES = {
     <form class="wrap two" id="co" data-look="${esc(coLook())}" novalidate><div class="form">
       ${coParts(K, { contact: `<div class="box"><h2>${esc(uiT("coDetails", "Your details"))}</h2>${ME() ? `<p class="soft" style="font-size:13.5px;margin:-6px 0 12px">Signed in as <b>${esc(/@/.test(ME().key) ? ME().key : "+" + ME().key)}</b> · <a href="#" data-acct>My account</a></p>` : ""}<div class="fgrid">${fld("name", "Full name", "text", true, false, "name")}${fld("email", "Email", "email", mustGive().email, false, "email")}${mustGive().askPhone ? fld("phone", "Phone", "tel", mustGive().phone, false, "tel") : ""}</div>${mustGive().either ? `<p class="soft" style="font-size:13.5px;margin-top:8px">Give your email address or your phone number (or both), so we can reach you about the order.</p>` : ""}</div>`, address: `${K.askAddress ? `<div class="box"><h2>${esc(uiT("coAddress", "Delivery address"))}</h2>${SA.length > 1 ? `<div class="f" style="margin-bottom:12px"><label for="addrpick">Use a saved address</label><select class="in" id="addrpick">${SA.map((a, i) => `<option value="${i}"${i === Math.min(ADDR_AT, SA.length - 1) ? " selected" : ""}>${esc([a.label, a.line1, a.city].filter(Boolean).join(" · "))}</option>`).join("")}</select></div>` : ""}<div class="fgrid">${fld("address", "Address", "text", true, true, "street-address")}${fld("city", "City", "text", true, false, "address-level2")}${fld("pin", "PIN / postcode", "text", true, false, "postal-code")}${fld("state", "State", "text", true, false, "address-level1")}${gstOn() && C.gst.askGstin ? fld("gstin", "GSTIN, for a business invoice", "text", false, true) : ""}</div>${shipOn() ? `<p class="soft" id="pin-msg" role="status" style="font-size:14px;margin-top:8px"></p>` : ""}</div>` : ""}`, notes: `${K.askNotes ? `<div class="box"><div class="f"><label for="notes">Notes <span class="soft">(optional)</span></label><textarea class="in" id="notes" name="notes" rows="3"></textarea></div></div>` : ""}`, pay: `<div class="box"><h2>${esc(uiT("coPay", "Payment"))}</h2>${ms.length ? `<div class="pays" role="radiogroup" aria-label="Payment method">${ms.map((m, i) => `<label class="pay"><input type="radio" name="pm" value="${m.id}"${i === 0 ? " checked" : ""}><div><b>${esc(m.label)}</b><span>${esc(m.desc)}</span></div></label>`).join("")}</div>` : `<p class="note">Online payment isn't set up yet. Place the order and we'll contact you about payment.</p>`}</div>` })}
     </div>
-    <aside class="sum"><h2>${esc(uiT("coOrder", "Order"))}</h2><div class="mini">${lines.map((l) => `<div class="it"><div class="im">${pimg(l.p)}</div><div>${esc(l.p.name)}${l.opt ? `<br><span class="soft">${esc(l.opt)}</span>` : ""} × ${l.qty}</div><b>${esc(money(l.p.price * l.qty))}</b></div>`).join("")}</div><div id="sumrows">${summaryRows(t)}</div><div id="ptsbox">${ptsBox()}</div>
+    <aside class="sum"><h2>${esc(uiT("coOrder", "Order"))}</h2><div class="mini">${lines.map((l) => `<div class="it"><div class="im">${pimg(l.p)}</div><div>${esc(l.p.name)}${l.opt ? `<br><span class="soft">${esc(l.opt)}</span>` : ""} × ${l.qty}</div><b>${esc(money(l.p.price * l.qty))}</b></div>`).join("")}</div><div id="sumrows">${summaryRows(t)}</div><div id="cpbox">${couponBox(t)}</div><div id="ptsbox">${ptsBox()}</div>
       ${consentWords("") ? `<label class="co-consent"><input type="checkbox" id="co-consent"> <span>${esc(consentWords(""))}</span></label>` : ""}
       ${uiT("coTrust", "") ? `<p class="co-trust">${esc(uiT("coTrust", ""))}</p>` : ""}<p class="err" id="co-err" role="alert"></p><button class="btn pri block" type="submit">${esc(K.button)}</button>${C.account && C.account.ui && C.account.ui.coNoteOff === true ? "" : `<p class="soft" style="font-size:13px">${esc(uiT("coNote", "Nothing is charged yet. You'll pay and send the order on the next screen."))}</p>`}</aside></form>`;
   },
@@ -901,6 +914,7 @@ const PAGES = {
 function summaryRows(t) {
   const S = C.settings;
   return `<div class="row"><span>Subtotal</span><span>${esc(money(t.sub))}</span></div>
+    ${t.disc ? `<div class="row cp-row"><span>Coupon ${esc(t.code)}</span><span>− ${esc(money(t.disc))}</span></div>` : ""}
     ${t.ptsOff ? `<div class="row"><span>Points used (${t.pts})</span><span>− ${esc(money(t.ptsOff))}</span></div>` : ""}
     <div class="row"><span>Shipping</span><span>${t.ship ? esc(money(t.ship)) : "Free"}</span></div>
     ${t.taxAdd ? `<div class="row"><span>${esc(S.taxLabel)} (${S.taxPercent}%)</span><span>${esc(money(t.taxAdd))}</span></div>` : ""}
@@ -918,7 +932,7 @@ function newOrderId() {
 function orderText(o) {
   const L = [`${C.orders.messageIntro || "New order"} ${o.id}`, `Date: ${new Date(o.at).toLocaleString()}`, "", "Items:"];
   o.items.forEach((i) => L.push(`• ${i.name}${i.opt ? ` (${i.opt})` : ""} × ${i.qty} = ${money(i.price * i.qty)}`));
-  L.push("", `Subtotal: ${money(o.t.sub)}`); if (o.t.ptsOff) L.push(`Points used (${o.t.pts}): − ${money(o.t.ptsOff)}`);
+  L.push("", `Subtotal: ${money(o.t.sub)}`); if (o.t.disc) L.push(`Coupon ${o.t.code}: − ${money(o.t.disc)}`); if (o.t.ptsOff) L.push(`Points used (${o.t.pts}): − ${money(o.t.ptsOff)}`);
   L.push(`Shipping: ${o.t.ship ? money(o.t.ship) : "Free"}`);
   if (o.t.taxAdd) L.push(`${C.settings.taxLabel}: ${money(o.t.taxAdd)}`);
   L.push(`Total: ${money(o.t.total)}`, `Payment: ${o.methodLabel}`, "", "Customer:", o.c.name); if (o.c.email) L.push(o.c.email);
@@ -937,7 +951,7 @@ function orderPdf(id) {
       shop: { name: C.brand.name, lines: [K.address, K.phone, K.email, G.gstin ? "GSTIN: " + G.gstin : ""] },
       to: [o.c.name, o.c.email, o.c.phone, o.c.address ? `${o.c.address}, ${o.c.city} ${o.c.pin}, ${o.c.state}` : ""],
       rows: o.items.map((i) => ({ name: i.name + (i.opt ? ` (${i.opt})` : ""), qty: String(i.qty), amount: money(i.price * i.qty) })),
-      totals: [["Subtotal", money(o.t.sub)], ...(o.t.ptsOff ? [[`Points used (${o.t.pts})`, "- " + money(o.t.ptsOff)]] : []), ["Shipping", o.t.ship ? money(o.t.ship) : "Free"], ...(o.t.taxAdd ? [[C.settings.taxLabel || "Tax", money(o.t.taxAdd)]] : [])],
+      totals: [["Subtotal", money(o.t.sub)], ...(o.t.disc ? [[`Coupon ${o.t.code}`, "- " + money(o.t.disc)]] : []), ...(o.t.ptsOff ? [[`Points used (${o.t.pts})`, "- " + money(o.t.ptsOff)]] : []), ["Shipping", o.t.ship ? money(o.t.ship) : "Free"], ...(o.t.taxAdd ? [[C.settings.taxLabel || "Tax", money(o.t.taxAdd)]] : [])],
       total: ["Total", money(o.t.total)], foot: ["Payment: " + (o.methodLabel || ""), o.c.notes ? "Notes: " + o.c.notes : "", "This is your order as it was placed" + (G.gstin ? "." : ". It is not a tax invoice.")] }))
     .then((done) => { if (!done) copy(orderText(o), "Order details copied"); }).catch(() => copy(orderText(o), "Order details copied"));
 }
@@ -1051,6 +1065,28 @@ function langGate() {
   return true;
 }
 function lang() { if (window.SiteLang) window.SiteLang.mount(C, { navs: ["#nav"], again: render }); }
+/** The coupon box beside the summary: a code to type, or one of the active codes to tap. */
+function couponBox(t) {
+  const cps = coupons(); if (!cps.length || PAGE !== "cart" && PAGE !== "checkout") return "";
+  const on = t.code || "";
+  return `<div class="cpbox"><label class="lbl" for="cp-code">${esc(uiT("cpLabel", "Coupon code"))}</label>
+    <div class="cp-in"><input class="in" id="cp-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a code" value="${esc(on || cpCode())}">${on ? `<button type="button" class="btn" data-cp="off">Remove</button>` : `<button type="button" class="btn" data-cp="apply">Apply</button>`}</div>
+    ${on ? `<p class="cp-ok" role="status">${esc(on)} applied: you save ${esc(money(t.disc))}.</p>` : t.cpBad ? `<p class="cp-bad" role="alert">${esc(t.cpBad)}</p>` : ""}
+    ${on ? "" : `<ul class="cp-list" aria-label="Offers">${cps.map((c) => { const k = String(c.code).trim().toUpperCase(); return `<li><button type="button" data-cp="use" data-code="${esc(k)}"><b>${esc(k)}</b><span>${esc(c.note || (c.kind === "flat" ? money(+c.value) + " off" : c.value + "% off") + (+c.min > 0 ? ` on orders of ${money(+c.min)} or more` : ""))}</span></button></li>`; }).join("")}</ul>`}</div>`;
+}
+/** A coupon applied, changed or removed: the summary and the box are drawn again (the checkout form keeps what was typed). */
+function cpSet(code) {
+  store.set("coupon", String(code || "").trim().toUpperCase().slice(0, 30));
+  if (PAGE === "cart") { render(); const i = $("#cp-code"); if (i && !cpCode()) i.focus(); return; } // (the free-shipping and minimum-order notes follow)
+  const t = totals(cartLines(), curPin()), rows = $("#sumrows"), box = $("#cpbox");
+  if (rows) rows.innerHTML = summaryRows(t); if (box) box.innerHTML = couponBox(t);
+  ptsDraw();
+}
+document.addEventListener("click", (e) => {
+  const cb = e.target.closest && e.target.closest("[data-cp]");
+  if (cb) { const a = cb.getAttribute("data-cp"); if (a === "off") cpSet(""); else if (a === "use") cpSet(cb.getAttribute("data-code")); else { const i = $("#cp-code"); cpSet(i ? i.value : ""); } return; }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "cp-code") { e.preventDefault(); cpSet(e.target.value); } });
 /* PIN checks, the checkout's live shipping figure and the invoice button work on whatever page is drawn. */
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-pinchk]");
@@ -1313,10 +1349,10 @@ function bindCheckout() {
 /** What the shop's database keeps for an order (it shows under Purchased orders). */
 let AGREED = ""; // the consent given at checkout, saved with the order
 const orderData = (o) => ({ ...(AGREED ? { consent: AGREED } : {}), type: "Order", order_no: o.id, ...(o.k ? { okey: o.k } : {}), name: o.c.name, phone: o.c.phone, email: o.c.email, mode: "Shop order", address: [o.c.address, o.c.city, o.c.pin, o.c.state].filter(Boolean).join(", "),
-  items: o.items.map((i) => `${i.qty} × ${i.name}${i.opt ? ` (${i.opt})` : ""} = ${money(i.price * i.qty)}`).join("\n"), total: money(o.t.total), payment: o.utr ? "UPI, paid before ordering" : o.rz || o.pg ? `Paid online (${GWNAME[o.method]})` : o.methodLabel, utr: o.utr || "",
+  items: o.items.map((i) => `${i.qty} × ${i.name}${i.opt ? ` (${i.opt})` : ""} = ${money(i.price * i.qty)}`).join("\n"), ...(o.t.disc ? { coupon: `${o.t.code}: − ${money(o.t.disc)}` } : {}), total: money(o.t.total), payment: o.utr ? "UPI, paid before ordering" : o.rz || o.pg ? `Paid online (${GWNAME[o.method]})` : o.methodLabel, utr: o.utr || "",
   ...(o.rz ? { rz_order: o.rz.razorpay_order_id, rz_payment: o.rz.razorpay_payment_id, rz_sig: o.rz.razorpay_signature } : {}), ...(o.pg ? { pay_gw: o.pg.gw, pay_ref: o.pg.ref } : {}), notes: o.c.notes, ...(o.otp ? { otp_token: o.otp } : {}), ...(o.et ? { email_token: o.et } : {}), ...(o.ac ? { acct_token: o.ac } : {}), message: orderText(o) });
 /** The order as the database can price it again (what was bought, and the points asked for). */
-const orderCart = (o) => ({ items: o.items.map((i) => ({ id: i.id, qty: i.qty, opt: i.opt || "" })), pin: o.c.pin || "", points: (o.t && o.t.pts) || 0 });
+const orderCart = (o) => ({ items: o.items.map((i) => ({ id: i.id, qty: i.qty, opt: i.opt || "" })), pin: o.c.pin || "", points: (o.t && o.t.pts) || 0, coupon: (o.t && o.t.code) || "" });
 const sendOrder = (o) => fetch(HOST.api + "/enquire/" + encodeURIComponent(HOST.site), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: "checkout.html", data: orderData(o), cart: orderCart(o) }) });
 async function placeOrder(o) {
   // A shop hosted on the Studio's database keeps the order under Purchased orders too.
@@ -1331,7 +1367,7 @@ async function placeOrder(o) {
     if (o.saved && window.SiteAcct && SiteAcct.keepAddress && o.c && o.c.address) { try { SiteAcct.keepAddress({ label: "", line1: o.c.address, line2: "", city: o.c.city || "", pin: o.c.pin || "", state: o.c.state || "" }, o.c.name); } catch (e) { /* the order itself is placed */ } }
   }
   store.set("orders", [o, ...store.get("orders", [])].slice(0, 10));
-  cart = []; saveCart();
+  cart = []; saveCart(); store.set("coupon", "");
   history.pushState(null, "", `checkout.html?order=${encodeURIComponent(o.id)}`);
   render(); scrollTo(0, 0);
 }
@@ -1340,7 +1376,7 @@ async function payGateway(o, lines, err, btn) {
   const g = GWID[o.method], say = (t) => { err.textContent = t; if (btn) { btn.disabled = false; btn.textContent = C.checkout.button || "Place order"; } };
   if (btn) { btn.disabled = true; btn.textContent = "Opening payment…"; } err.textContent = "";
   try {
-    const r = await fetch(HOST.api + "/pay/" + g + "/" + encodeURIComponent(HOST.site), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ back: location.origin + location.pathname, order_no: o.id, total: o.t.total, pin: o.c.pin, name: o.c.name, email: o.c.email, phone: o.c.phone, items: lines.map((l) => ({ id: l.p.id, qty: l.qty, opt: l.opt || "" })), points: o.t.pts || 0, otp: o.otp || "", acct: o.ac || "" }) });
+    const r = await fetch(HOST.api + "/pay/" + g + "/" + encodeURIComponent(HOST.site), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ back: location.origin + location.pathname, order_no: o.id, total: o.t.total, pin: o.c.pin, name: o.c.name, email: o.c.email, phone: o.c.phone, items: lines.map((l) => ({ id: l.p.id, qty: l.qty, opt: l.opt || "" })), points: o.t.pts || 0, coupon: o.t.code || "", otp: o.otp || "", acct: o.ac || "" }) });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || !(j.order_id || j.go || j.session)) return say((j && j.error) || "Online payment couldn't start. Please try again, or choose another way to pay.");
     if (g === "rz") {

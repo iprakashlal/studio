@@ -109,22 +109,28 @@ export function App() {
   const repo = useMemo<Repo | null>(() => (demo ? new MemoryRepo() : session ? (isHosted(session) && host ? backendOf(host).repo() : new GitHubRepo(session.cfg, session.token)) : null), [demo, session, host]);
   // Search engines may list the DIY Studio page (as a visitor sees it); the Studio, its theme gallery and the rest stay out.
   // What the address means: on the DIY Studio's own address, the bare address is the DIY Studio page.
-  const route = diyHome && !session && BARE.test(hash) ? "#/design" : hash;
+  // (this device has seen this address as the DIY Studio's: it opens as that at once, without waiting for the Studio's
+  //  answer, so a reload after a long idle spell, or a slow answer, never shows the Studio's sign-in there)
+  const route = (diyHome || (!session && diyHere())) && !session && BARE.test(hash) ? "#/design" : hash;
   useEffect(() => { setIndexable(/^#\/design(\?|$)/.test(route) && !/[?&]track/.test(route) && !repo); /* (a customer's tracking page never is) */ }, [route, !!repo]);
 
-  const signOut = () => {
+  const signOut = (keepPage = false) => {
     if (host) backendOf(host).signOut().catch(() => {});
     sess.clear(NS);
     setSession(null);
     setDemo(false);
-    location.hash = "";
+    if (!keepPage) location.hash = "";
   };
+  /** A page anyone may open (the DIY Studio, the theme gallery, the Studio's own pages, preview and review links). */
+  const onPublicPage = () => /^#\/(design|themes)(\?|$)|^#\/(pages|preview|review)\//.test(location.hash) || diyHere();
 
   useEffect(() => {
     if (!session) return;
     return watchIdle(NS, () => {
-      signOut();
-      toast("Signed out after 30 minutes without activity");
+      // On a public page (the DIY Studio left open, say) the Studio signs out but the page stays: a reload shows the same page, not the sign-in.
+      const keep = onPublicPage();
+      signOut(keep);
+      if (!keep) toast("Signed out after 30 minutes without activity");
     });
   }, [session]);
 
@@ -172,7 +178,7 @@ export function App() {
       repo={repo}
       session={demo ? { cfg: repo.cfg, token: "", username: "demo" } : session!}
       onSession={setSession}
-      onSignOut={signOut}
+      onSignOut={() => signOut()}
       onForget={() => { device.clear(NS); signOut(); }}
     />
     <GuideTourHost />

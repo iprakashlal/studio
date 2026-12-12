@@ -3,6 +3,7 @@ import { heroGfxField } from "./herogfx";
 import type { Card, Category, Field, TemplateDef } from "./types";
 import { uid, vpaOk, paypalOk, httpsOk } from "../lib/util";
 import { BODY_FONTS, DISPLAY_FONTS, LINE_BREAKS_AXIS, SHOP_THEMES, STORE_AXES, STORE_LAYOUT_AXIS, onColor, storeThemeValues } from "../themes/catalog";
+import { couponsCategory } from "./common";
 import { themeOnly, gstCategory, adminCategory, loyaltyCard, accountsCategory, accountLookCard, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, MENU_SPECIAL, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard, feedsCategory } from "./common";
 import { NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, themeCards, PATTERN_COLOUR_FIELDS } from "../themes/fields";
 /** Every order the four parts of the checkout form can be in ("" is the usual one). The shop's script reads the names. */
@@ -242,6 +243,7 @@ const schema: Category[] = [
   },
 
   accountsCategory("store"),
+  couponsCategory("store"),
   {
     id: "payments", label: "Payments", group: "Selling", desc: "Turn on the ways customers can pay. A gateway shows at checkout once its keys are saved. The keys are kept on the shop's own Cloudflare database (Host to External Services), encrypted.",
     cards: [

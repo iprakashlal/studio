@@ -4,6 +4,7 @@ import type { Category, Field, TemplateDef } from "./types";
 import { BODY_FONTS, DISPLAY_FONTS, FX_AXES, HERO_FX_AXIS, LOADER_ON_AXIS, LINE_BREAKS_AXIS, type Axis } from "../themes/catalog";
 import { BIZ_AXES, BIZ_TAGS, BIZ_THEMES, businessThemeValues } from "../themes/business";
 import { INTRO_CARD, NAV_MODE_FIELD, NAV_MODE_MOB_FIELD, PATTERN_COLOUR_FIELDS } from "../themes/fields";
+import { couponsCategory } from "./common";
 import { themeOnly, ANIM_BG_FIELDS, adminCategory, legalCategory, codeCategory, customCodeCategory, withSectionBg, videoCategory, wallCategory, socialCategory, logoFields, consentCategory, emailsCategory, i18nCategory, prepareI18n, featuresCategory, festivalCategory, menuCategory, menuItem, prepareMenu, MENU_SPECIAL, accountLookCard, staticPagesCategory, heroSlidesCard, prepareSlides, prepareMaintenance, seoCategory, warrantyCategory, customFontsCard } from "./common";
 
 const g2 = (...fields: Field[]): Field => ({ t: "grid", cols: 2, fields });
@@ -231,6 +232,7 @@ const schema: Category[] = [
       accountLookCard("business"),
     ],
   },
+  couponsCategory("business"),
   {
     id: "payments", label: "Payments", group: "Selling", desc: "The ways customers can pay on the payment page. Each online one needs your own account with the payment company; its keys are kept on the site's Cloudflare database, encrypted.",
     cards: [

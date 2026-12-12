@@ -26,10 +26,44 @@
     if (X.PREVIEW && !L.length && X.items[0]) return [{ id: X.items[0].id, qty: 1, it: X.items[0] }];
     return L;
   }
+  /* Offers & coupons (content.coupons): a code typed or tapped in the cart comes off the goods, before tax. The site's
+     database works it out again for an online payment. */
+  const coupons = () => (Array.isArray(X.C.coupons) ? X.C.coupons : []).filter((c) => c && c.on !== false && String(c.code || "").trim() && +c.value > 0);
+  const cpKey = () => "biz-coupon:" + location.pathname.replace(/[^/]*$/, "");
+  const cpCode = () => String(load(cpKey(), "") || "").trim().toUpperCase();
+  function couponFor(sub) {
+    const code = cpCode(); if (!code || !coupons().length) return { code: "", disc: 0, bad: "" };
+    const c = coupons().find((x) => String(x.code).trim().toUpperCase() === code);
+    if (!c) return { code: "", disc: 0, bad: `“${code}” isn't a code we have right now.` };
+    if (sub < (+c.min || 0)) return { code: "", disc: 0, bad: `${code} works on orders of ${X.money(+c.min)} or more.` };
+    const d = Math.min(sub, c.kind === "flat" ? +c.value : Math.min((sub * +c.value) / 100, +c.max > 0 ? +c.max : Infinity));
+    return { code, disc: Math.round(d * 100) / 100, bad: "" };
+  }
   function totals(L) {
-    const S = X.C.shop, sub = L.reduce((n, l) => n + l.it.price * l.qty, 0), pct = Number(S.taxPercent) || 0;
+    const S = X.C.shop, gross = L.reduce((n, l) => n + l.it.price * l.qty, 0), pct = Number(S.taxPercent) || 0;
+    const cp = couponFor(gross), sub = gross - cp.disc;
     const tax = pct ? (S.taxIncluded === false ? Math.round(sub * pct) / 100 : Math.round((sub - sub / (1 + pct / 100)) * 100) / 100) : 0;
-    return { sub, tax, add: S.taxIncluded === false ? tax : 0, total: Math.round((sub + (S.taxIncluded === false ? tax : 0)) * 100) / 100, pct };
+    return { sub: gross, tax, add: S.taxIncluded === false ? tax : 0, total: Math.round((sub + (S.taxIncluded === false ? tax : 0)) * 100) / 100, pct, ...(cp.disc ? { code: cp.code, disc: cp.disc } : {}), cpBad: cp.bad };
+  }
+  /** The coupon box beside the summary: a code to type, or one of the active codes to tap. */
+  function couponBox(t) {
+    const cps = coupons(); if (!cps.length) return "";
+    const on = t.code || "";
+    return `<div class="sell-cp"><label for="sell-cp-code">Coupon code</label>
+      <div class="sell-cp-in"><input id="sell-cp-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a code" value="${X.esc(on || cpCode())}">${on ? `<button type="button" class="btn sec" data-cp="off">Remove</button>` : `<button type="button" class="btn sec" data-cp="apply">Apply</button>`}</div>
+      ${on ? `<p class="sell-cp-ok" role="status">${X.esc(on)} applied: you save ${X.esc(X.money(t.disc))}.</p>` : t.cpBad ? `<p class="sell-cp-bad" role="alert">${X.esc(t.cpBad)}</p>` : ""}
+      ${on ? "" : `<ul class="sell-cp-list" aria-label="Offers">${cps.map((c) => { const k = String(c.code).trim().toUpperCase(); return `<li><button type="button" data-cp="use" data-code="${X.esc(k)}"><b>${X.esc(k)}</b><span>${X.esc(c.note || (c.kind === "flat" ? X.money(+c.value) + " off" : c.value + "% off") + (+c.min > 0 ? ` on orders of ${X.money(+c.min)} or more` : ""))}</span></button></li>`; }).join("")}</ul>`}</div>`;
+  }
+  /** A coupon applied, changed or removed: the summary and the box are drawn again (the payment form keeps what was typed). */
+  function cpSet(code) {
+    save(cpKey(), String(code || "").trim().toUpperCase().slice(0, 30));
+    if ($("#sell-cart")) return drawCart();
+    const t = totals(lines()), rows = $("#sell-pay .sell-rows"), box = $("#sell-pay .sell-cpbox"), go = $("#sell-form button[type=submit]");
+    if (rows) rows.outerHTML = sumRows(t); if (box) box.innerHTML = couponBox(t); if (go && !go.disabled) go.textContent = `${X.C.shop.button || "Place order"} · ${X.money(t.total)}`;
+  }
+  function wireCp(el) {
+    el.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-cp]"); if (!b) return; const a = b.getAttribute("data-cp"); if (a === "off") cpSet(""); else if (a === "use") cpSet(b.getAttribute("data-code")); else { const i = $("#sell-cp-code"); cpSet(i ? i.value : ""); } });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "sell-cp-code") { e.preventDefault(); cpSet(e.target.value); } });
   }
   const keep = () => { save(key(), cart); badge(); };
   function add(id, qty, quiet) {
@@ -46,6 +80,7 @@
   /* ---- the cart page ---- */
   function drawCart() {
     const el = $("#sell-cart"); if (!el) return;
+    if (!el.dataset.cpw) { el.dataset.cpw = "1"; wireCp(el); }
     const L = lines(), t = totals(L), S = X.C.shop;
     if (!L.length) { el.innerHTML = `<div class="sell-empty"><p>Your ${X.esc((S.cartLabel || "cart").toLowerCase())} is empty.</p><a class="btn pri" href="${X.PAGES.home}">Continue browsing</a></div>`; return; }
     el.innerHTML = `<div class="sell-grid"><ul class="sell-lines" aria-label="In your ${X.esc((S.cartLabel || "cart").toLowerCase())}">${L.map((l) => `<li class="sell-line" data-id="${X.esc(l.id)}">
@@ -54,14 +89,14 @@
         <div class="sell-qty" role="group" aria-label="How many of ${X.esc(l.it.name)}"><button type="button" data-q="-1" aria-label="One less">−</button><span aria-live="polite">${l.qty}</span><button type="button" data-q="1" aria-label="One more"${l.qty >= max() ? " disabled" : ""}>+</button></div>
         <b class="sell-l-sum">${X.esc(X.money(l.it.price * l.qty))}</b>
         <button type="button" class="sell-rm" data-rm aria-label="Remove ${X.esc(l.it.name)}">×</button></li>`).join("")}</ul>
-      <aside class="sell-sum card">${sumRows(t)}<a class="btn pri sell-go" href="${X.PAGES.pay}">${X.esc(S.checkout || "Continue to payment")}</a>${S.delivery ? `<p class="sell-note">${X.esc(S.delivery)}</p>` : ""}</aside></div>`;
+      <aside class="sell-sum card">${sumRows(t)}<div class="sell-cpbox">${couponBox(t)}</div><a class="btn pri sell-go" href="${X.PAGES.pay}">${X.esc(S.checkout || "Continue to payment")}</a>${S.delivery ? `<p class="sell-note">${X.esc(S.delivery)}</p>` : ""}</aside></div>`;
     $$(".sell-line", el).forEach((li) => {
       const id = li.dataset.id;
       $$("[data-q]", li).forEach((b) => b.addEventListener("click", () => { const l = cart.find((x) => x.id === id) || (X.PREVIEW ? null : null); if (!l) return; l.qty += +b.dataset.q; if (l.qty < 1) cart = cart.filter((x) => x !== l); else l.qty = Math.min(max(), l.qty); keep(); drawCart(); }));
       $("[data-rm]", li).addEventListener("click", () => { cart = cart.filter((x) => x.id !== id); keep(); drawCart(); });
     });
   }
-  const sumRows = (t) => `<dl class="sell-rows"><div><dt>Subtotal</dt><dd>${X.esc(X.money(t.sub))}</dd></div>${t.pct ? `<div><dt>${X.esc(X.C.shop.taxLabel || "Tax")} ${t.pct}%${X.C.shop.taxIncluded === false ? "" : " (included)"}</dt><dd>${X.esc(X.money(t.tax))}</dd></div>` : ""}<div class="sell-total"><dt>Total</dt><dd>${X.esc(X.money(t.total))}</dd></div></dl>`;
+  const sumRows = (t) => `<dl class="sell-rows"><div><dt>Subtotal</dt><dd>${X.esc(X.money(t.sub))}</dd></div>${t.disc ? `<div class="sell-cp-row"><dt>Coupon ${X.esc(t.code)}</dt><dd>− ${X.esc(X.money(t.disc))}</dd></div>` : ""}${t.pct ? `<div><dt>${X.esc(X.C.shop.taxLabel || "Tax")} ${t.pct}%${X.C.shop.taxIncluded === false ? "" : " (included)"}</dt><dd>${X.esc(X.money(t.tax))}</dd></div>` : ""}<div class="sell-total"><dt>Total</dt><dd>${X.esc(X.money(t.total))}</dd></div></dl>`;
 
   /* ---- the payment page ---- */
   const P = () => X.C.payments || {};
@@ -81,6 +116,7 @@
   }
   function drawPay(err) {
     const el = $("#sell-pay"); if (!el) return;
+    if (!el.dataset.cpw) { el.dataset.cpw = "1"; wireCp(el); }
     const L = lines(), t = totals(L), S = X.C.shop, M = methods(), me = load("biz-me", {});
     if (!L.length) { el.innerHTML = `<div class="sell-empty"><p>Nothing to pay for yet.</p><a class="btn pri" href="${X.PAGES.home}">Continue browsing</a></div>`; return; }
     const cw = X.consentWords(S.consent);
@@ -98,7 +134,7 @@
         ${cw ? `<label class="consent"><input type="checkbox" name="consent" required> <span>${X.esc(cw)}</span></label>` : ""}
         <p class="form-msg${err ? " bad" : ""}" id="sell-err" role="alert">${err ? X.esc(err) : ""}</p>
       </div>
-      <aside class="sell-sum card"><h2 class="h3">Your order</h2><ul class="sell-mini">${L.map((l) => `<li><span>${l.qty} × ${X.esc(l.it.name)}</span><b>${X.esc(X.money(l.it.price * l.qty))}</b></li>`).join("")}</ul>${sumRows(t)}
+      <aside class="sell-sum card"><h2 class="h3">Your order</h2><ul class="sell-mini">${L.map((l) => `<li><span>${l.qty} × ${X.esc(l.it.name)}</span><b>${X.esc(X.money(l.it.price * l.qty))}</b></li>`).join("")}</ul>${sumRows(t)}<div class="sell-cpbox">${couponBox(t)}</div>
         <button class="btn pri sell-go" type="submit">${X.esc(S.button || "Place order")} · ${X.esc(X.money(t.total))}</button>${S.delivery ? `<p class="sell-note">${X.esc(S.delivery)}</p>` : ""}<a class="link sell-back" href="${X.PAGES.cart}">← ${X.esc(S.cartLabel || "Cart")}</a></aside></form>`;
     $("#sell-form").addEventListener("submit", place);
   }
@@ -110,11 +146,11 @@
       L: L.map((l) => ({ id: l.id, qty: l.qty, name: l.it.name, price: l.it.price })), t, method: m.id, methodLabel: m.label, consent: d.consent ? "Agreed on " + new Date().toISOString() + ": " + X.consentWords(X.C.shop.consent) : "" };
   }
   const dataOf = (o) => ({ ...(o.consent ? { consent: o.consent } : {}), type: "Order", order_no: o.no, name: o.c.name, email: o.c.email, phone: o.c.phone, mode: "Online order", address: o.c.address,
-    items: o.L.map((i) => `${i.qty} × ${i.name} = ${X.money(i.price * i.qty)}`).join("\n"), total: X.money(o.t.total),
+    items: o.L.map((i) => `${i.qty} × ${i.name} = ${X.money(i.price * i.qty)}`).join("\n"), ...(o.t.disc ? { coupon: `${o.t.code}: − ${X.money(o.t.disc)}` } : {}), total: X.money(o.t.total),
     payment: o.utr ? "UPI, paid before ordering" : o.rz || o.pg ? `Paid online (${GWNAME[o.method]})` : o.methodLabel, utr: o.utr || "", notes: o.c.notes,
     ...(o.rz ? { rz_order: o.rz.razorpay_order_id, rz_payment: o.rz.razorpay_payment_id, rz_sig: o.rz.razorpay_signature } : {}), ...(o.pg ? { pay_gw: o.pg.gw, pay_ref: o.pg.ref } : {}),
     message: `Order ${o.no}: ${o.L.map((i) => `${i.qty} × ${i.name}`).join(", ")}. Total ${X.money(o.t.total)}.` });
-  const cartOf = (o) => ({ items: o.L.map((i) => ({ id: i.id, qty: i.qty, opt: "" })) });
+  const cartOf = (o) => ({ items: o.L.map((i) => ({ id: i.id, qty: i.qty, opt: "" })), coupon: (o.t && o.t.code) || "" });
   const send = (o) => fetch(X.HOST.api + "/enquire/" + encodeURIComponent(X.HOST.site), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: X.PAGES.pay, data: dataOf(o), cart: cartOf(o) }) });
   async function place(e) {
     e.preventDefault();
@@ -134,7 +170,7 @@
     try {
       const r = await send(o), j = await r.json().catch(() => null);
       if (!r.ok) return say((j && j.error) || "The order couldn't be placed. Please try again.");
-      cart = []; keep(); save("biz-last", { no: o.no, at: Date.now(), total: o.t.total, email: o.c.email, paid: !!(o.rz || o.pg || o.utr), items: o.L.map((i) => `${i.qty} × ${i.name}`) });
+      cart = []; keep(); save(cpKey(), ""); save("biz-last", { no: o.no, at: Date.now(), total: o.t.total, email: o.c.email, paid: !!(o.rz || o.pg || o.utr), items: o.L.map((i) => `${i.qty} × ${i.name}`) });
       history.replaceState(null, "", X.PAGES.pay + "?done=" + encodeURIComponent(o.no)); done();
     } catch (x) { say("We couldn't reach the shop just now. Check your connection and try again; nothing was charged twice."); }
   }
@@ -150,7 +186,7 @@
   async function gateway(o) {
     const g = GW[o.method];
     try {
-      const r = await fetch(X.HOST.api + "/pay/" + g + "/" + encodeURIComponent(X.HOST.site), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ back: location.origin + location.pathname, order_no: o.no, total: o.t.total, name: o.c.name, email: o.c.email, phone: o.c.phone, items: cartOf(o).items }) });
+      const r = await fetch(X.HOST.api + "/pay/" + g + "/" + encodeURIComponent(X.HOST.site), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ back: location.origin + location.pathname, order_no: o.no, total: o.t.total, name: o.c.name, email: o.c.email, phone: o.c.phone, items: cartOf(o).items, coupon: cartOf(o).coupon }) });
       const j = await r.json().catch(() => null);
       if (!r.ok || !j || !(j.order_id || j.go || j.session)) return say((j && j.error) || "Online payment couldn't start. Please try again, or choose another way to pay.");
       if (g === "rz") {
@@ -180,7 +216,7 @@
       if (r.status === 502) return say((j && j.error) || "We couldn't confirm the payment just now. Reload this page in a moment; your order is kept.");
       save("biz-pend", null);
       if (!r.ok) return say((j && j.error) || "The payment wasn't completed, so the order isn't placed yet. You can try again.");
-      cart = []; keep(); save("biz-last", { no: o.no, at: Date.now(), total: o.t.total, email: o.c.email, paid: true, items: o.L.map((i) => `${i.qty} × ${i.name}`) });
+      cart = []; keep(); save(cpKey(), ""); save("biz-last", { no: o.no, at: Date.now(), total: o.t.total, email: o.c.email, paid: true, items: o.L.map((i) => `${i.qty} × ${i.name}`) });
       history.replaceState(null, "", X.PAGES.pay + "?done=" + encodeURIComponent(o.no)); done();
     }).catch(() => say("We couldn't confirm the payment just now. Check your connection and reload this page; your order is kept."));
     return true;

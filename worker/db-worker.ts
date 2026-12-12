@@ -1794,6 +1794,14 @@ export function bizItems(c: any): { id: string; name: string; price: number; img
 }
 /** A business site seen as a shop (its items as products, its shop settings as the shop's), for pricing and order lines. */
 const shopOf = (c: any) => (isBiz(c) ? { ...c, products: bizItems(c).map((x) => ({ id: x.id, name: x.name, price: x.price, images: x.img ? [x.img] : [] })), settings: { currency: String(c.shop.currency || "INR").toUpperCase(), taxPercent: +c.shop.taxPercent || 0, taxIncluded: c.shop.taxIncluded !== false, maxQty: +c.shop.maxQty || 10 }, shipping: {} } : c);
+/** What a shop's or business's coupon takes off goods worth `sub` (0 when the code isn't one of its active ones, or the order is below its minimum). */
+export function couponOffShop(c: any, code: unknown, sub: number): number {
+  const want = String(code || "").trim().toUpperCase(); if (!want || !(sub > 0)) return 0;
+  const cp = (Array.isArray(c?.coupons) ? c.coupons : []).find((x: any) => x && x.on !== false && +x.value > 0 && String(x.code || "").trim().toUpperCase() === want);
+  if (!cp || sub < (+cp.min || 0)) return 0;
+  const d = Math.min(sub, cp.kind === "flat" ? +cp.value : Math.min((sub * +cp.value) / 100, +cp.max > 0 ? +cp.max : Infinity));
+  return Math.round(d * 100) / 100;
+}
 export function shopBill(c: any, q: any): { total: number; points?: number; pointsOff?: number; net?: number } | { error: string } {
   const S = c?.settings || {}, P = new Map<string, any>((Array.isArray(c?.products) ? c.products : []).filter((p: any) => p && p.id).map((p: any) => [String(p.id), p]));
   const lines = Array.isArray(q?.items) ? q.items.slice(0, 100) : []; if (!lines.length) return { error: "The cart is empty." };
@@ -1810,11 +1818,13 @@ export function shopBill(c: any, q: any): { total: number; points?: number; poin
     const z = (Array.isArray(H.zones) ? H.zones : []).find((x: any) => x && x.on !== false && hit(x.pins));
     if (z) { fee = num(z.fee); freeOver = num(z.freeOver); } else if (H.rest === "no") return { error: "We don't deliver to that PIN code." }; else fee = num(H.restFee);
   }
-  const over = freeOver != null ? freeOver : Number(S.freeShippingOver), free = over > 0 && sub >= over;
+  // a coupon (content.coupons, Offers & coupons): off the goods, before points, tax and the free-shipping limit, as on the site
+  const disc = couponOffShop(c, q?.coupon, sub);
+  const over = freeOver != null ? freeOver : Number(S.freeShippingOver), free = over > 0 && sub - disc >= over;
   // points the buyer spends (q._bal: their balance, set by this database after their number is verified)
-  const pt = pointsFor(c, q.points, +q._bal || 0, sub);
-  const ship = free ? 0 : fee != null ? fee : Number(S.shippingFee) || 0, pct = Number(S.taxPercent) || 0, taxAdd = pct && !S.taxIncluded ? Math.round((sub - pt.off) * pct) / 100 : 0;
-  return { total: Math.round((sub - pt.off + ship + taxAdd) * 100) / 100, points: pt.points, pointsOff: pt.off, net: Math.round((sub - pt.off) * 100) / 100 };
+  const pt = pointsFor(c, q.points, +q._bal || 0, sub - disc);
+  const ship = free ? 0 : fee != null ? fee : Number(S.shippingFee) || 0, pct = Number(S.taxPercent) || 0, taxAdd = pct && !S.taxIncluded ? Math.round((sub - disc - pt.off) * pct) / 100 : 0;
+  return { total: Math.round((sub - disc - pt.off + ship + taxAdd) * 100) / 100, points: pt.points, pointsOff: pt.off, net: Math.round((sub - disc - pt.off) * 100) / 100 };
 }
 
 /* ---- Payment gateways a site's owner can connect with their own keys. The amount is always worked out here, the gateway is

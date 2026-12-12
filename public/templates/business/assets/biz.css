@@ -589,3 +589,18 @@ html[data-layout=center] .hero-media:not(.none):not(.col){aspect-ratio:21/9;widt
 
 /* While the intro screen is up, the hero waits hidden and makes its entrance as the intro leaves. */
 @media (prefers-reduced-motion:no-preference){html.fx-loading:not(.lp-done) .hero :is(.hero-text,.htx,.h-text)>*,html.fx-loading:not(.lp-done) .hero :is(.hero-media:not(.none),.art,.stage-wrap){opacity:0}}
+/* Offers & coupons (content.coupons): the code box beside the cart and payment summary */
+.sell-cp{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.sell-cp label{font-size:14px;font-weight:600;color:var(--text)}
+.sell-cp-in{display:flex;gap:8px}
+.sell-cp-in input{font:inherit;font-size:15px;color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--rs);padding:10px 12px;min-width:0;flex:1;text-transform:uppercase;letter-spacing:.04em}
+.sell-cp-in input:focus{outline:none;border-color:var(--c1);box-shadow:0 0 0 4px color-mix(in srgb,var(--c1) 16%,transparent)}
+.sell-cp-in .btn{flex:none;padding:10px 16px}
+.sell-cp-ok{margin:0;font-size:14px;font-weight:600;color:var(--text)}.sell-cp-bad{margin:0;font-size:14px;color:#B91C1C}
+.sell-cp-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.sell-cp-list button{width:100%;display:flex;align-items:baseline;gap:10px;text-align:left;padding:9px 12px;border:1.5px dashed var(--line);border-radius:var(--rs);background:transparent;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.sell-cp-list button:hover,.sell-cp-list button:focus-visible{border-color:var(--c1);outline:none}
+.sell-cp-list b{letter-spacing:.05em;flex:none}.sell-cp-list span{color:var(--soft);min-width:0}
+.sell-rows .sell-cp-row dd{color:var(--text)}
+html[data-dark=true] .sell-cp-bad{color:#FCA5A5}
+.sell-cp-in input::placeholder{text-transform:none;letter-spacing:0}

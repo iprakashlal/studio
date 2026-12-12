@@ -42,8 +42,10 @@
     var G = (C && C.gst) || {}, S = (C && C.settings) || {}, prods = (C && C.products) || [], t = o.t || {};
     var def = rate(G.defaultRate, 18), onTop = !!(+S.taxPercent && !S.taxIncluded && +t.taxAdd);
     var seller = stateOf(G.state), buyer = stateOf((o.c || {}).state || (/^\d{2}[A-Z0-9]{13}$/i.test(String((o.c || {}).gstin || "").trim()) ? String(o.c.gstin).trim().slice(0, 2) : "")), intra = !seller || !buyer || seller[0] === buyer[0];
+    // a coupon (t.disc) lowers every goods line by the same share, so the taxable values add up to what was charged
+    var goodsSum = (o.items || []).reduce(function (s, it) { return s + it.price * it.qty; }, 0), cpShare = +t.disc > 0 && goodsSum > 0 ? Math.max(0, 1 - +t.disc / goodsSum) : 1;
     var lines = (o.items || []).map(function (it) {
-      var p = prods.filter(function (x) { return x.id === it.id; })[0] || {}, gross = r2(it.price * it.qty);
+      var p = prods.filter(function (x) { return x.id === it.id; })[0] || {}, gross = r2(it.price * it.qty * cpShare);
       var r = onTop ? +S.taxPercent : rate(p.gstRate, def), taxable = onTop ? gross : r2(gross / (1 + r / 100)), tax = onTop ? r2(gross * r / 100) : r2(gross - taxable);
       return { name: it.name + (it.opt ? " (" + it.opt + ")" : ""), hsn: String(p.hsn || G.defaultHsn || ""), qty: it.qty, unit: r2(taxable / (it.qty || 1)), taxable: taxable, rate: r, tax: tax };
     });

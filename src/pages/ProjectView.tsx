@@ -8,6 +8,8 @@ import { loadHostConfig as loadStudioHost } from "../lib/studiohost";
 import type { SiteSignin } from "../lib/exporter";
 import { useMyRole } from "../lib/myrole";
 import { studioDirty } from "../lib/studioupdate";
+import { siteTabs } from "../lib/sitetabs";
+import { changedPaths, nameChanges } from "../editor/changes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useEqualButtons } from "../lib/equalButtons";
 import { currentBadge } from "../lib/badge";
@@ -67,6 +69,9 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   const tpl = TEMPLATES[project.template];
   const [draft, setDraft] = useState<any>(null);
   const [err, setErr] = useState("");
+  // Site admin tabs: this project's tab as it was left (unsaved edits, section, scroll), read once as it opens.
+  const [snap] = useState(() => siteTabs.snap(project.id));
+  const restored = useRef(false);
   const [v, setV] = useState(0);
   const [savedV, setSavedV] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -101,7 +106,16 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
         const c = await studio.loadContent(project.id);
         setOpenAt(2);
         await pdReady();
-        if (live) { const d = merge(defaults.current, c || {}); diyPkgInto(d, project); applyDefaults(d, project.template); setDraft(d); }
+        if (live) {
+          const d = merge(defaults.current, c || {}); diyPkgInto(d, project); applyDefaults(d, project.template);
+          // Back to its tab with unsaved edits: they come back on top of the saved content. If the content was saved
+          // from somewhere else meanwhile, ask which to keep.
+          const keepEdits = !!snap?.draft && (snap.contentAt === String(project.contentAt || "") || await confirm(`“${project.name}” was saved somewhere else while its tab was in the background`,
+            "Keep your unsaved edits on top (saving replaces the other changes), or open the saved version and drop your edits?", "Keep my unsaved edits"));
+          if (!live) return;
+          if (keepEdits) { savedCopy.current = JSON.stringify(d); restored.current = true; setDraft(snap!.draft); setV(1); setSavedV(0); }
+          else { if (snap?.draft) siteTabs.dropDraft(project.id); setDraft(d); }
+        }
         // Came from the card's client-feedback strip: open the review link's comments.
         try { if (live && sessionStorage.getItem("site-studio:open-approve") === project.id) { sessionStorage.removeItem("site-studio:open-approve"); setModal("approve"); } } catch { /* private mode */ }
       } catch (e) {
@@ -113,7 +127,9 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       try {
         const st = await studio.siteState(project, site);
         if (!live) return;
-        if (st.kind === "pull") {
+        // (unsaved edits brought back from the tab are never replaced by themselves: the choice is offered instead)
+        if (st.kind === "pull" && restored.current) setConflict({ siteAt: st.siteAt });
+        else if (st.kind === "pull") {
           const r = await studio.importFromSite(project.id, site);
           if (!live) return;
           onIndex(r.index);
@@ -167,6 +183,25 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   };
   // The Studio's own update never reloads over unsaved changes.
   useEffect(() => { studioDirty.on = dirty; return () => { studioDirty.on = false; }; }, [dirty]);
+  // Site admin tabs: the tab shows the amber dot while there are unsaved edits, and keeps a snapshot of them (now and
+  // then while editing, and on leaving), with the section and scroll, so the tab comes back as it was.
+  useEffect(() => { siteTabs.setDirty(project.id, dirty); }, [dirty]);
+  const tabScroll = useRef(snap?.scroll || 0);
+  useEffect(() => { const on = (e: Event) => { const t = e.target as HTMLElement | null; if (t?.dataset?.tour === "form") tabScroll.current = t.scrollTop; }; document.addEventListener("scroll", on, true); return () => document.removeEventListener("scroll", on, true); }, []);
+  // (what the content was while there was nothing unsaved, after the editor filled in what it fills: the base the tab names changes against)
+  const tabBase = useRef("");
+  useEffect(() => { if (!dirty && draft) tabBase.current = JSON.stringify(draft); });
+  const tabNow = useRef<() => void>(() => {});
+  tabNow.current = () => {
+    if (!draft) return;
+    let names: string[] = [], more = 0;
+    if (dirty) try { const n = nameChanges(tpl, draft, changedPaths(draft, JSON.parse(tabBase.current || savedCopy.current || "{}"))); names = n.named.map((x) => x.label).slice(0, 4); more = Math.max(0, n.named.length - 4) + n.other; } catch { /* names are a nicety */ }
+    siteTabs.keep(project.id, { draft: dirty ? draft : null, contentAt: String(project.contentAt || ""), cat: openCat, scroll: tabScroll.current, settsPv, names, more, at: Date.now() });
+  };
+  useEffect(() => { if (!draft) return; const t = setTimeout(() => tabNow.current(), dirty ? 1500 : 0); return () => clearTimeout(t); }, [v, dirty, !!draft]);
+  useEffect(() => () => tabNow.current(), []);
+  // …and opens at the scroll it was left at.
+  useEffect(() => { if (!draft || !snap?.scroll) return; const t = setTimeout(() => { const el = document.querySelector<HTMLElement>('[data-tour="form"]'); if (el) el.scrollTop = snap.scroll; }, 80); return () => clearTimeout(t); }, [!!draft]);
   useEffect(() => {
     const on = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } };
     addEventListener("beforeunload", on);
@@ -198,10 +233,10 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   useEffect(() => () => setPageLook(null), []);
 
   // This project's preview link (Settings → Publish & tools → Preview link), when the Studio is kept in Cloudflare.
-  const [openCat, setOpenCat] = useState(AT_HOME); // the editor opens on Home (see AdminHome)
+  const [openCat, setOpenCat] = useState(snap?.cat || AT_HOME); // the editor opens on Home (see AdminHome), or where its tab was left
   // The same layout as a site's own admin: the menu, the site, then a flat form; site-wide settings as one open page (the
   // preview steps aside there until "Settings: with preview" is pressed, for this visit).
-  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(false), [panel, setPanel] = useState(false);
+  const [setts, setSetts] = useState(false), [settsPv, setSettsPv] = useState(!!snap?.settsPv), [panel, setPanel] = useState(false);
   const onCat = useCallback((id: string, settings?: boolean, pan?: boolean) => { setOpenCat(id); if (settings !== undefined) setSetts(settings); if (pan !== undefined) setPanel(pan); }, []);
   const [pv, setPv] = useState<PreviewState>(null), pvDb = useRef<{ api: string; studio: string } | null>(null);
   useEffect(() => { if (studio.repo.demo) return; loadStudioHost().then(async (h) => { if (!h || h.kind !== "cloudflare") return; pvDb.current = { api: h.api, studio: h.studio }; setPv(await pvGet(h.api, h.studio, project.id).catch(() => null)); }).catch(() => {}); }, [project.id]);
@@ -343,7 +378,8 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // The confirm is async, so stop the link first and navigate ourselves.
   const onBack = async (e: React.MouseEvent) => {
     e.preventDefault();
-    if (dirty && !(await confirm("Leave without saving?", "You have unsaved changes in this project.", "Leave", true))) return;
+    // The project stays open in its tab (Site admin tabs), unsaved edits and all.
+    if (dirty && !siteTabs.isOpen(project.id) && !(await confirm("Leave without saving?", "You have unsaved changes in this project.", "Leave", true))) return;
     location.hash = "#/projects";
   };
 
@@ -371,7 +407,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
   // While a button is still working (Save, Publish, an export…), the project's own logo turns on a dark, blurred page.
   const pm = draft?.brand?.icon || draft?.brand?.logo, pmSrc = pm?.path ? img(pm) : /^(https:|data:image\/)/i.test(String(pm?.url || "")) ? String(pm.url) : "";
   return (
-    <div className="flex h-[100dvh] flex-col">
+    <div className="flex h-[calc(100dvh-var(--tabs-h,0px))] flex-col">
       <BusyOverlay logo={<ProjectMark src={pmSrc} name={project.name} />} />
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-3 py-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-4">
         <a href="#/projects" onClick={onBack} className="btn btn-ghost btn-sm" aria-label="Back to projects">← Projects</a>
@@ -411,7 +447,7 @@ export function ProjectView({ studio, index, project, session, onIndex }: { stud
       )}
       <div className="flex min-h-0 flex-1">
         <div data-tour="edit" className={`min-h-0 min-w-0 flex-1 flex-col lg:contents ${pane === "edit" || !pvOn || wide ? "flex" : "hidden"}`}>
-          <Editor tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={onCat} noLook={!pvOn} full={!pvOn} flow={!pvOn || wide ? "whole" : "side"} commands={commands}
+          <Editor start={snap ? snap.cat : undefined} tpl={tpl} draft={draft} version={v} onChange={bump} upload={upload} img={img} cf={project.host?.cf} extras={extras} menu={studioMenu(index.menus?.[tpl.id])} onCategory={onCat} noLook={!pvOn} full={!pvOn} flow={!pvOn || wide ? "whole" : "side"} commands={commands}
             home={(api) => <AdminHome tpl={tpl} draft={draft} api={api} name={project.name} state={dirty ? "dirty" : "saved"} viewUrl={project.host?.url || null} tour={false} cf={project.host?.cf || null} account={project.host?.account} />} />
         </div>
         {pvOn && <div data-tour="preview" className={`min-h-0 min-w-0 flex-col border-l border-ink-700 lg:order-2 lg:flex-1 lg:border-l-0 lg:border-r ${wide ? "lg:hidden" : "lg:flex"} ${pane === "preview" && !wide ? "flex flex-1" : "hidden"}`}>

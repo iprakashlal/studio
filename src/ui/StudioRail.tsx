@@ -80,7 +80,7 @@ export function StudioRail({ mark, name, badge, items, who, signOut, onSignOut }
 
   return (<>
     {/* Phones and tablets: a slim bar with the menu button */}
-    <div className="sticky top-0 z-40 flex items-center gap-2 border-b border-ink-700/60 bg-ink-950/70 px-2 py-1.5 pt-[max(6px,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
+    <div className="sticky top-[var(--tabs-h,0px)] z-40 flex items-center gap-2 border-b border-ink-700/60 bg-ink-950/70 px-2 py-1.5 pt-[max(6px,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
       {burger()}
       <div className="flex min-w-0 items-center gap-2.5 font-extrabold">{brand}</div>
       {badge && <div className="ml-auto">{badge}</div>}

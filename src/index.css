@@ -607,3 +607,7 @@ input:autofill{background:transparent}
 .rich-note ul{list-style:disc;padding-left:1.25rem}.rich-note ol{list-style:decimal;padding-left:1.25rem}
 .rich-note blockquote{border-left:3px solid rgb(var(--ink-600,100 100 110));padding-left:.6rem;opacity:.9}
 .rich-note h3{font-weight:800;font-size:1.05em}.rich-note h4{font-weight:700}.rich-note a{text-decoration:underline}.rich-note pre,.rich-note code{font-family:ui-monospace,monospace;font-size:.92em;white-space:pre-wrap}
+
+/* Site admin tabs (src/ui/SiteTabs.tsx): while the strip is shown, the page starts below it and the Studio's menu too. */
+#root { padding-top: var(--tabs-h, 0px); }
+.studio-rail.studio-rail { top: var(--tabs-h, 0px); }

@@ -58,6 +58,8 @@ import { DesignLookTab, DesignPageCard, DiyPaymentsCard, ThemesSettingsTab } fro
 import { NavLinksCard } from "./NavLinksCard";
 import { useDesignSettings } from "../lib/designs";
 import { ProjectView } from "./ProjectView";
+import { SiteTabs } from "../ui/SiteTabs";
+import { siteTabs, useSiteTabs } from "../lib/sitetabs";
 import { NS } from "./App";
 import { autoUpdateStudio } from "../lib/autoupdate";
 import { reloadToProjects, studioUpdate, useStudioUpdate } from "../lib/studioupdate";
@@ -115,6 +117,9 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   const [addrReady, setAddrReady] = useState(false), [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => { if (!index || waitedOut) return; const t = setTimeout(() => setWaitedOut(true), 6000); return () => clearTimeout(t); }, [!!index]);
   const hash = useHash();
+  // Site admin tabs (the projects open in tabs, with their unsaved edits): read once for this person.
+  const tabsNow = useSiteTabs();
+  useEffect(() => { void siteTabs.load(session.username || "", { persist: !repo.demo }); }, [session.username, repo.demo]);
 
   const load = () => {
     setErr(""); setBootAt(1);
@@ -216,7 +221,7 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
   const updNote = upd.ready ? <div role="status" aria-label="Studio update" className="flex w-full flex-col gap-2 rounded-lg border border-brand-500/40 bg-ink-900 px-4 py-3 text-[13px] text-ink-100 shadow-xl"><span><b>The Studio is updated.</b> You have unsaved changes open, so it hasn't reloaded. Save them, then reload to use the new version.</span><button type="button" className="btn btn-pri btn-sm self-start" onClick={reloadToProjects}>Reload to Projects</button></div>
     : null;   // while an update runs, its progress is on the S and D icons (a ring with the percentage; hover for the details)
   // The live-sites update is mounted once here, so it carries on (minimised) on every Studio screen.
-  const updBanner = <><Dock>{updNote}</Dock><PushUpdatesHost studio={studio} index={index} token={session.token} />{!repo.demo && <Explorer studio={studio} index={index} route={route} hosted={isHosted(session)} />}</>;
+  const updBanner = <><SiteTabs index={index} /><Dock>{updNote}</Dock><PushUpdatesHost studio={studio} index={index} token={session.token} />{!repo.demo && <Explorer studio={studio} index={index} route={route} hosted={isHosted(session)} />}</>;
   const gal = useDesignSettings().gallery || {};
   // A custom link (Settings → General → links) named like a built-in one (Analytics, Themes, Partners) takes its place.
   const customLabel = (label: string) => (index?.prefs?.links || []).some((l) => l.label.trim().toLowerCase() === label.trim().toLowerCase());
@@ -251,6 +256,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
 
   if (projectId) {
     if (!project) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Project not found</h1><p className="text-sm text-ink-300">It may have been deleted on another device.</p><a className="btn btn-pri self-start" href="#/projects">Back to projects</a></div></main></>;
+    // (a tab coming back needs its kept edits first)
+    if (!tabsNow.ready) return <SkelEditor note="Opening the editor" />;
     return <>{updBanner}<ProjectView key={project.id} studio={studio} index={index} project={project} session={session} onIndex={setIndex} /></>;
   }
 

@@ -19,8 +19,8 @@ export type TabSnap = {
 
 export const TAB_LIMIT = 6;
 
-type State = { ready: boolean; tabs: string[]; dirty: Record<string, boolean>; snaps: Record<string, TabSnap>; used: Record<string, number>; studioHash: string };
-let state: State = { ready: false, tabs: [], dirty: {}, snaps: {}, used: {}, studioHash: "#/" };
+type State = { ready: boolean; tabs: string[]; dirty: Record<string, boolean>; /** Publishing (or another long job) in it now. */ busy: Record<string, boolean>; /** Finished while its tab was in the background. */ done: Record<string, boolean>; snaps: Record<string, TabSnap>; used: Record<string, number>; studioHash: string };
+let state: State = { ready: false, tabs: [], dirty: {}, busy: {}, done: {}, snaps: {}, used: {}, studioHash: "#/" };
 let key = "", persist = true;
 const subs = new Set<() => void>();
 const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach((f) => f()); };
@@ -70,6 +70,9 @@ export const siteTabs = {
   move(id: string, to: number) { const t = state.tabs.filter((x) => x !== id); t.splice(Math.max(0, Math.min(to, t.length)), 0, id); set({ tabs: t }); saveList(); },
   /** The open project's editor tells whether it has unsaved edits (its tab shows the amber dot). */
   setDirty(id: string, on: boolean) { if (!!state.dirty[id] === on) return; set({ dirty: { ...state.dirty, [id]: on } }); },
+  setBusy(id: string, on: boolean) { if (!!state.busy[id] === on) return; set({ busy: { ...state.busy, [id]: on } }); },
+  setDone(id: string, on: boolean) { if (!!state.done[id] === on) return; set({ done: { ...state.done, [id]: on } }); },
+  anyBusy: () => Object.values(state.busy).some(Boolean),
   /** The snapshot a project's editor opens from (null: open it as usual). */
   snap: (id: string): TabSnap | null => state.snaps[id] || null,
   /** Keeps a project's snapshot (when its editor is left, and now and then while edits are unsaved). Ignored once the tab is closed. */

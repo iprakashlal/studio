@@ -20,7 +20,7 @@ export function useLogoLoader(): boolean {
 const busyOf = (b: HTMLElement) => b.getAttribute("aria-busy") === "true" || /…\s*$/.test((b.textContent || "").trim());
 const labelOf = (b: HTMLElement) => b.getAttribute("data-busy-label") || (b.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Working…";
 
-export function BusyOverlay({ logo, studio }: { /** The mark shown inside the ring. */ logo: ReactNode; /** In the Studio: switched off with the logo loader (its pages have skeletons). */ studio?: boolean }) {
+export function BusyOverlay({ logo, studio, project }: { /** Inside a project: below the Site admin tabs, so another tab can be opened while it works. */ project?: boolean; /** The mark shown inside the ring. */ logo: ReactNode; /** In the Studio: switched off with the logo loader (its pages have skeletons). */ studio?: boolean }) {
   const [label, setLabel] = useState(""), [secs, setSecs] = useState(0), [hidden, setHidden] = useState(false);
   const logoOn = useLogoLoader();
   const watch = useRef<{ el: HTMLElement; at: number; was: boolean } | null>(null);
@@ -43,7 +43,7 @@ export function BusyOverlay({ logo, studio }: { /** The mark shown inside the ri
   }, []);
   if (!label || hidden || (studio && !logoOn)) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[95] grid place-items-center bg-black/70 backdrop-blur-lg" role="status" aria-live="polite" aria-label={label} style={{ animation: "busyIn .2s ease" }}>
+    <div className={`fixed ${project ? "inset-x-0 bottom-0 top-[var(--tabs-h,0px)]" : "inset-0"} z-[95] grid place-items-center bg-black/70 backdrop-blur-lg`} role="status" aria-live="polite" aria-label={label} style={{ animation: "busyIn .2s ease" }}>
       <div className="flex flex-col items-center gap-4 px-8 py-7 text-white">
         <span className="relative grid h-24 w-24 place-items-center">
           <span className="absolute inset-0 rounded-full border-[3px] border-white/15" />

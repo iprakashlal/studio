@@ -23,7 +23,7 @@ import { setThemeAllow, setThemeLimit } from "../themes/limit";
 import { DASH_DEFAULT, DASH_STATS } from "../lib/dashstats";
 import { TEMPLATES } from "../schema";
 import { StudioEmailCard, StudioPageLinks, StudioPagesCard } from "./StudioPage";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isHosted } from "../lib/backend";
 import type { Session } from "../lib/auth";
 import { explain, type Repo } from "../lib/repo";
@@ -76,7 +76,46 @@ function useHash() {
 
 const olderData = () => { try { return sessionStorage.getItem("site-studio:data") === "github"; } catch { return false; } };
 
-export function Workspace({ repo, session, onSession, onSignOut, onForget }: { repo: Repo; session: Session; onSession: (s: Session) => void; onSignOut: () => void; onForget: () => void }) {
+// Site admin tabs: the projects' editors are drawn by one layer beside the Studio's screens (ProjectLayer below), so a
+// project that is still publishing stays open in the background while another tab (or the Studio) is used.
+type LayerArgs = { studio: Studio; index: StudioIndex; session: Session; onIndex: (i: StudioIndex) => void; active: string | null };
+let layerArgs: LayerArgs | null = null;
+const layerSubs = new Set<() => void>();
+const setLayer = (a: LayerArgs | null) => { const o = layerArgs; if (o && a && o.studio === a.studio && o.index === a.index && o.session === a.session && o.onIndex === a.onIndex && o.active === a.active) return; layerArgs = a; layerSubs.forEach((f) => f()); };
+const useLayer = () => useSyncExternalStore((f) => { layerSubs.add(f); return () => { layerSubs.delete(f); }; }, () => layerArgs);
+
+/** The open project's editor, and any project still publishing in the background (put away, its dialogs working out of sight). */
+function ProjectLayer() {
+  const a = useLayer(), tabs = useSiteTabs(), toast = useToast();
+  const [st, setSt] = useState<{ active: string | null; kept: string[] }>({ active: null, kept: [] });
+  const active = a?.active ?? null;
+  // (worked out while drawing, so the project being left is never taken down before it is kept)
+  if (active !== st.active) {
+    const was = st.active, kept = st.kept.filter((x) => x !== active);
+    if (was && siteTabs.get().busy[was] && !kept.includes(was)) kept.push(was);
+    setSt({ active, kept });
+  }
+  // A project kept in the background leaves when its tab is closed or the project is gone.
+  const kept = st.kept.filter((id) => tabs.tabs.includes(id) && a?.index.projects.some((p) => p.id === id));
+  // Finished in the background: said once, and its tab shows it until it is opened.
+  const wasBusy = useRef<Record<string, boolean>>({});
+  useEffect(() => {
+    for (const id of kept) { const b = !!tabs.busy[id]; if (wasBusy.current[id] && !b) { siteTabs.setDone(id, true); toast(`“${a?.index.projects.find((p) => p.id === id)?.name || "A project"}” has finished. Open its tab to see how it went.`); } wasBusy.current[id] = b; }
+  }, [tabs.busy, kept.join()]);
+  useEffect(() => { if (active) siteTabs.setDone(active, false); }, [active]);
+  // Closing the Studio while a project publishes stops it: the browser asks first.
+  useEffect(() => { const on = (e: BeforeUnloadEvent) => { if (siteTabs.anyBusy()) { e.preventDefault(); e.returnValue = ""; } }; addEventListener("beforeunload", on); return () => removeEventListener("beforeunload", on); }, []);
+  if (!a) return null;
+  const ids = [...kept, ...(active && !kept.includes(active) ? [active] : [])];
+  return <>{ids.map((id) => { const p = a.index.projects.find((x) => x.id === id); return p ? <ProjectView key={id} studio={a.studio} index={a.index} project={p} session={a.session} onIndex={a.onIndex} active={id === active} /> : null; })}</>;
+}
+
+export function Workspace(props: { repo: Repo; session: Session; onSession: (s: Session) => void; onSignOut: () => void; onForget: () => void }) {
+  useEffect(() => () => setLayer(null), []);
+  return <><ProjectLayer /><WorkspaceView {...props} /></>;
+}
+
+function WorkspaceView({ repo, session, onSession, onSignOut, onForget }: { repo: Repo; session: Session; onSession: (s: Session) => void; onSignOut: () => void; onForget: () => void }) {
   const toast = useToast();
   const studio = useMemo(() => {
     const st = new Studio(repo);
@@ -244,6 +283,9 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
       who={role.name || session.username} signOut={repo.demo ? "Exit demo" : "Sign out"} onSignOut={onSignOut} /></>
   );
 
+  // The open project's editor is drawn by ProjectLayer (Site admin tabs): it is told which project that is.
+  const layerReady = !!index && (waitedOut || ((addrReady || !!repo.demo) && client !== undefined));
+  useLayoutEffect(() => { setLayer(index ? { studio, index, session, onIndex: setIndex, active: !err && layerReady && project && tabsNow.ready ? project.id : null } : null); });
   if (err) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Couldn't load your projects</h1><p className="text-sm text-ink-300">{err}</p><button className="btn btn-pri self-start" onClick={load}>Try again</button></div></main></>;
   const ready = !!index && (waitedOut || ((addrReady || !!repo.demo) && client !== undefined));
   if (!ready) { const note = index ? (client === undefined ? "Checking what your role shows" : "Getting your websites' addresses") : [repo.demo ? "Starting the demo" : "Unlocking your publishing token on this device", repo.demo ? "Loading the sample projects" : "Reading your projects", "Preparing the dashboard"][Math.min(2, bootAt)];
@@ -258,7 +300,8 @@ export function Workspace({ repo, session, onSession, onSignOut, onForget }: { r
     if (!project) return <>{header}<main className="mx-auto max-w-xl px-4 py-16"><div className="card flex flex-col gap-4 p-6"><h1 className="text-xl font-extrabold">Project not found</h1><p className="text-sm text-ink-300">It may have been deleted on another device.</p><a className="btn btn-pri self-start" href="#/projects">Back to projects</a></div></main></>;
     // (a tab coming back needs its kept edits first)
     if (!tabsNow.ready) return <SkelEditor note="Opening the editor" />;
-    return <>{updBanner}<ProjectView key={project.id} studio={studio} index={index} project={project} session={session} onIndex={setIndex} /></>;
+    // (the editor itself is drawn by ProjectLayer)
+    return <>{updBanner}</>;
   }
 
   // DIY Studio: the chat that builds a preview (signed in, its previews are kept in the Studio).

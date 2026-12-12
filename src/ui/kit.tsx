@@ -37,16 +37,22 @@ export function ToastHost({ children }: { children: ReactNode }) {
 }
 
 // ---------- modal ----------
+/** Where a dialog is drawn: inside a project's editor (it stays below the Site admin tabs, so another tab can be opened
+ *  while it works), and whether that project is in the background now (its dialogs keep working, out of sight). A dialog
+ *  that is still working (locked) is counted, so the project's tab can show that it is busy. */
+export const ModalScope = createContext<{ project?: boolean; hidden?: boolean; busy?: (d: number) => void }>({});
 export function Modal({ title, onClose: close, children, wide, footer, xl, desk, locked }: { title: string; onClose: () => void; /** Something is still working (publishing, say): the dialog can't be closed by ✕, Esc or a click outside until it is done. */ locked?: boolean; children: ReactNode; wide?: boolean; footer?: ReactNode; /** Uses most of the screen's width, and the body lays itself out (its own columns scroll, not the dialog). */ xl?: boolean; /** A working window on a desktop: most of the screen's width, its body laid out in columns by the caller; one column on a phone. */ desk?: boolean }) {
+  const scope = useContext(ModalScope);
   const onClose = () => { if (!locked) close(); };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !scope.hidden && onClose();
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
-  }, [close, locked]);
+  }, [close, locked, scope.hidden]);
+  useEffect(() => { if (!locked || !scope.busy) return; scope.busy(1); return () => scope.busy?.(-1); }, [locked, scope.busy]);
   // Drawn on the page itself, not inside the card that opened it: a card with a glass blur would otherwise trap the dialog inside its own box.
   return createPortal(
-    <div className="fixed inset-0 z-[200] grid place-items-center bg-black/60 px-4 py-6 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`fixed ${scope.project ? "inset-x-0 bottom-0 top-[var(--tabs-h,0px)]" : "inset-0"} z-[200] grid place-items-center bg-black/60 px-4 py-6 backdrop-blur-sm ${scope.hidden ? "hidden" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className={`card flex max-h-[calc(100vh-48px)] w-full flex-col overflow-hidden rounded-2xl shadow-2xl ${xl ? "h-[calc(100vh-48px)] max-w-[min(1480px,96vw)]" : desk ? "max-w-[min(1600px,96vw)]" : wide ? "max-w-2xl" : "max-w-md"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-ink-700 px-5 py-3.5">
           <h2 className="text-[15px] font-extrabold">{title}</h2>

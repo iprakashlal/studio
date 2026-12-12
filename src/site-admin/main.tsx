@@ -11,6 +11,11 @@ import { startAutoContrast } from "../lib/autocontrast";
 // Every site admin is flat (Material-style); its own colours (Admin page colours) still apply.
 setLayoutOverride("material");
 
+// On a phone, pulling down at the top of the admin (or of the site in its preview) must scroll, never refresh the page:
+// the browser's pull-to-refresh reloaded the whole admin whenever the preview was scrolled back up.
+document.documentElement.style.overscrollBehaviorY = "contain";
+document.body.style.overscrollBehaviorY = "contain";
+
 // Dark text on a dark panel (or light on light, as Admin page colours can give) is switched to a readable colour by itself.
 startAutoContrast();
 

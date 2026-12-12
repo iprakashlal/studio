@@ -67,7 +67,9 @@ function bigCard(fields: any[]): boolean {
   return walk(fields || []) || n > 6;
 }
 
-export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands, flow, home }: {
+export function Editor({ tpl, draft, version, onChange, upload, img, extras = [], onCategory, site = false, menu: savedMenu, cf, noLook = false, full = false, commands, flow, home, start }: {
+  /** Opens on this section (AT_HOME: Home) rather than the first: a site admin tab coming back where it was left. */
+  start?: string;
   /** The site admin's Home (it opens there): drawn in place of a section, with the menu beside it. Given what it needs to send people on. */
   home?: (api: { nav: { id: string; label: string; group: string; desc?: string; extra?: boolean; from: string[] }[]; go: (id: string) => void; goPath: (path: string) => void; used: Record<string, number> }) => ReactNode;
   /** The site admin's layout: the menu, then the site, then this form on the right ("side"), or the form using the whole width ("whole": the preview is put away). The form is flat: plain headings, nothing folds. */
@@ -99,7 +101,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   tpl.prepare?.(draft);
   // Only natural looks: older mesh, blob and floating-shape settings take their nearest natural setting (src/fx/natural.js).
   if (draft?.theme && Natural) Object.assign(draft.theme, Natural.theme(draft.theme));
-  const [cat, setCat] = useState(tpl.schema[0].id);
+  const [cat, setCat] = useState(start && start !== AT_HOME ? start : tpl.schema[0].id);
   // Modify web components: one component open by itself (only its own cards), reached from the tree in the menu.
   // The old standard admin page name reads as what it is now: studio.
   if (draft?.cms && /^\s*admin(\.html?)?\s*$/i.test(String(draft.cms.adminPage ?? ""))) draft.cms.adminPage = "studio";
@@ -111,7 +113,7 @@ export function Editor({ tpl, draft, version, onChange, upload, img, extras = []
   const [tabSel, setTabSel] = useState<Record<string, string>>({}), [twoCol, setTwoCol] = useState(false);
   const [only, setOnly] = useState<{ key: string; label: string; where: string; refs: { cat: string; title: string }[] } | null>(null), [selKey, setSelKey] = useState("");
   // Home (the site admin opens there). Going to any section leaves it; the Home button, or HOME_EVENT, comes back.
-  const [atHome, setAtHome] = useState(!!home);
+  const [atHome, setAtHome] = useState(!!home && (!start || start === AT_HOME));
   useEffect(() => { if (!home) return; const on = () => { setAtHome(true); setQ(""); setSheet(false); }; addEventListener(HOME_EVENT, on); return () => removeEventListener(HOME_EVENT, on); }, [!!home]);
   /** Opens a section whole (the plain menu, search, a jump from the preview). */
   const goCat = (id: string) => { setAtHome(false); setOnly(null); setSelKey(""); setCat(id); };

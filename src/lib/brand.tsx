@@ -4,7 +4,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { basePath } from "./util";
-import { applyTint, isHex, type UiMode } from "./tint";
+import { applyStudioScope, applyTint, isHex, type UiMode } from "./tint";
 
 export const DEFAULT_NAME = "Picaffectz Studio";
 export type Brand = { name: string; logo: string /* small data: URL, or "" */; v?: number; /** The interface is coloured from the logo: its main colour (#rrggbb), or "" for the standard colours. */ tint?: string; /** Light or dark interface (dark when unset). */ mode?: UiMode; /** A quiet movement on the Studio's logo: one of LOGO_ANIMS, or "" for still. */ anim?: string; /** The shape of the Studio's screens: one of UI_LAYOUTS ("classic" when unset). */ layout?: string; /** The Studio's own background (Settings → Customize → Studio layout): none = the layout's own. */ bg?: StudioBg };
@@ -90,6 +90,8 @@ function applyDoc(b: Brand) {
   if (css) { root.dataset.studioBg = ""; root.style.setProperty("--studio-bg", css); } else { delete root.dataset.studioBg; root.style.removeProperty("--studio-bg"); }
   // Text sitting straight on that background reads light on a dark one and dark on a light one.
   bgTone(css ? b.bg : undefined).then((t) => { if (bgCss(cur.bg) !== css) return; if (t) root.dataset.bgTone = t; else delete root.dataset.bgTone; });
+  // (the Studio's own parts, such as the Site admin tabs, keep the Studio's own colours whatever the page wears)
+  applyStudioScope(b.tint || null, studioMode() as UiMode);
   if (pageLook && !pageLook.studio) { applyTint(pageLook.tint || null, (pageLook.mode || studioMode()) as any); delete document.documentElement.dataset.layout; return; }
   // Theme → Studio: the Studio's own layout always; a background of the page's own (or a light / dark or accent picked over
   // the Studio) only changes the colours, never the layout.

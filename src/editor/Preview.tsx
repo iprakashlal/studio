@@ -93,6 +93,9 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
       if (sec) sec.scrollIntoView({ behavior: "smooth", block: sec.tagName === "HEADER" ? "start" : "start" });
     } catch { /* another origin */ }
   }, [followKey]);
+  // The site in the preview keeps its scrolling to itself: reaching its top never pulls the page around it (on a phone that
+  // was the browser's pull-to-refresh, reloading the whole admin).
+  const noPull = () => { try { const d = frame.current?.contentDocument; if (d) { d.documentElement.style.overscrollBehavior = "contain"; if (d.body) d.body.style.overscrollBehavior = "contain"; } } catch { /* another origin */ } };
   const wire = () => { if (!editable) return; try { const d = frame.current?.contentDocument; if (d) clickToEdit(d, live); } catch { /* another origin */ } };
 
   const linkRef = useRef(onEditLink); linkRef.current = onEditLink;
@@ -231,7 +234,7 @@ export function Preview({ follow, tpl, base, content, version, assets, editable 
       </div>
       <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
         <div className="absolute left-1/2 top-3 origin-top overflow-hidden rounded-lg border border-ink-700 bg-white shadow-2xl" style={{ width: dw, height: (size.h - 24) / scale, transform: `translateX(-50%) scale(${scale})` }}>
-          <iframe ref={frame} name="cms-preview" title="Site preview" src={src} onLoad={() => { wire(); wireLinks(); }} className="h-full w-full border-0" />
+          <iframe ref={frame} name="cms-preview" title="Site preview" src={src} onLoad={() => { noPull(); wire(); wireLinks(); }} className="h-full w-full border-0" />
         </div>
       </div>
     </div>
